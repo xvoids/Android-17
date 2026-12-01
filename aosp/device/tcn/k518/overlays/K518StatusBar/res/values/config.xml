@@ -1,0 +1,1 @@
+<resources><string-array name="config_statusBarIconsToExclude"><item>rotate</item><item>headset</item><item>battery</item></string-array></resources>

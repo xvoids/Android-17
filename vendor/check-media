@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""Check the DRM and codec declarations and installed files in the K518 vendor tree."""
+from pathlib import Path
+import argparse
+import xml.etree.ElementTree as ET
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("vendor_root", type=Path)
+    root = parser.parse_args().vendor_root
+    manifest = ET.parse(root / "etc/vintf/manifest.xml").getroot()
+    hids = {(hal.findtext("name"), entry.text)
+            for hal in manifest.findall("hal") for entry in hal.findall("fqname")}
+    for interface in ("ICryptoFactory", "IDrmFactory"):
+        if ("android.hardware.drm", f"@1.2::{interface}/clearkey") not in hids:
+            raise SystemExit(f"Missing ClearKey {interface} declaration")
+    if ("android.hardware.media.omx", "@1.0::IOmx/default") not in hids:
+        raise SystemExit("Missing OMX service declaration")
+    required = [
+        "bin/hw/android.hardware.drm@1.2-service.clearkey",
+        "etc/init/android.hardware.drm@1.2-service.clearkey.rc",
+        "lib/mediadrm/libdrmclearkeyplugin.so",
+        "bin/hw/android.hardware.media.omx@1.0-service",
+        "etc/media_codecs.xml",
+    ]
+    for name in required:
+        if not (root / name).is_file():
+            raise SystemExit(f"Missing vendor component: {name}")
+    codecs = ET.parse(root / "etc/media_codecs.xml").getroot()
+    avc = {node.get("name") for node in codecs.iter("MediaCodec") if node.get("type") == "video/avc"}
+    if not {"OMX.rk.video_encoder.avc", "OMX.rk.video_decoder.avc"}.issubset(avc):
+        raise SystemExit("Missing Rockchip H.264 encoder or decoder declaration")
+    forbidden = ("widevine", "libwvdrmengine", "libwvhidl")
+    hits = []
+    for path in root.rglob("*"):
+        if any(term in path.name.lower() for term in forbidden):
+            hits.append(str(path.relative_to(root)))
+        elif path.suffix in (".rc", ".xml") and path.is_file() and b"widevine" in path.read_bytes().lower():
+            hits.append(str(path.relative_to(root)))
+    if hits:
+        raise SystemExit("Widevine is present: " + ", ".join(sorted(hits)))
+    print("Widevine absent; ClearKey, OMX and Rockchip AVC encoder/decoder declarations verified")
+
+
+if __name__ == "__main__":
+    main()
