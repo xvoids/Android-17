@@ -11,3 +11,5 @@ PRODUCT_PACKAGES += \
 
 PRODUCT_COPY_FILES += \
     device/tcn/k518/vendor/k518-power.sh:$(TARGET_COPY_OUT_VENDOR)/etc/k518-power.sh
+
+PRODUCT_PACKAGES += k518-libGLES_mali k518-gralloc.rk30board k518-hwcomposer.rk30board k518-libdrm_rockchip k518-libgralloc_drm k518-librga k518-libsync_vendor
