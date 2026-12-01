@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""Apply K518 media package selection to a writable vendor staging tree."""
+import argparse
+from pathlib import Path
+import shutil
+import stat
+import xml.etree.ElementTree as ET
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("vendor_tree", type=Path)
+    root = parser.parse_args().vendor_tree.resolve(strict=True)
+    manifest = root / "etc/vintf/manifest.xml"
+    template = Path(__file__).resolve().parents[1] / "aosp/device/tcn/k518/vendor/manifest.xml"
+    # Preserve unrelated HAL declarations and the inode's SELinux and ownership metadata.
+    original = manifest.read_bytes()
+    drop = {
+        b"<fqname>@1.2::ICryptoFactory/widevine</fqname>",
+        b"<fqname>@1.2::IDrmFactory/widevine</fqname>",
+    }
+    candidate = b"".join(line for line in original.splitlines(keepends=True)
+                         if line.strip() not in drop)
+    if ET.canonicalize(candidate) != ET.canonicalize(template.read_bytes()):
+        raise SystemExit("Unexpected K518 VINTF manifest; check source configuration before packaging")
+    manifest.write_bytes(candidate)
+    paths = [
+        "bin/hw/android.hardware.drm@1.2-service.widevine",
+        "etc/init/android.hardware.drm@1.2-service.widevine.rc",
+        "lib/libwvhidl.so",
+        "lib/mediadrm/libwvdrmengine.so",
+    ]
+    for name in paths:
+        (root / name).unlink(missing_ok=True)
+    player = root / "app/Rk4kVideoPlayer"
+    if player.exists():
+        if not stat.S_ISDIR(player.lstat().st_mode):
+            raise SystemExit("Unexpected file type for vendor player directory")
+        shutil.rmtree(player)
+
+
+if __name__ == "__main__":
+    main()

@@ -2,13 +2,16 @@
 """Check the DRM and codec declarations and installed files in the K518 vendor tree."""
 from pathlib import Path
 import argparse
+import subprocess
 import xml.etree.ElementTree as ET
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("vendor_root", type=Path)
-    root = parser.parse_args().vendor_root
+    parser.add_argument("--system-root", type=Path, help="system-as-root tree containing system/product")
+    args = parser.parse_args()
+    root = args.vendor_root
     manifest = ET.parse(root / "etc/vintf/manifest.xml").getroot()
     hids = {(hal.findtext("name"), entry.text)
             for hal in manifest.findall("hal") for entry in hal.findall("fqname")}
@@ -34,13 +37,26 @@ def main():
     forbidden = ("widevine", "libwvdrmengine", "libwvhidl")
     hits = []
     for path in root.rglob("*"):
+        if "rk4kvideoplayer" in path.name.lower():
+            hits.append(str(path.relative_to(root)))
+            continue
         if any(term in path.name.lower() for term in forbidden):
             hits.append(str(path.relative_to(root)))
         elif path.suffix in (".rc", ".xml") and path.is_file() and b"widevine" in path.read_bytes().lower():
             hits.append(str(path.relative_to(root)))
     if hits:
-        raise SystemExit("Widevine is present: " + ", ".join(sorted(hits)))
-    print("Widevine absent; ClearKey, OMX and Rockchip AVC encoder/decoder declarations verified")
+        raise SystemExit("Excluded media components are present: " + ", ".join(sorted(hits)))
+    if args.system_root:
+        apk = args.system_root / "system/product/app/Gallery2/Gallery2.apk"
+        dump = subprocess.check_output(["aapt", "dump", "xmltree", str(apk), "AndroidManifest.xml"], text=True)
+        activity = next((block for block in dump.split("E: activity (")
+                         if '="com.android.gallery3d.app.MovieActivity"' in block.split("E: intent-filter")[0]), "")
+        filters = activity.split("E: intent-filter")[1:]
+        if not any(all(f'="{value}"' in rule for value in ("android.intent.action.VIEW",
+                   "android.intent.category.DEFAULT", "content", "video/mp4")) for rule in filters):
+            raise SystemExit("Gallery2 MovieActivity does not handle local MP4 files")
+        print("Gallery2 MovieActivity declares ACTION_VIEW for content: video/mp4")
+    print("Rockchip player and Widevine absent; ClearKey, OMX and Rockchip AVC encoder/decoder declarations verified")
 
 
 if __name__ == "__main__":
