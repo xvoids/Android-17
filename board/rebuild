@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+dest=out/board
+mkdir -p "$dest"
+# RSCE build 16 retains the input tree in sector 4 before the two boot logos.
+python3 - "$dest/base.dtb" <<'PY'
+from pathlib import Path
+import struct
+import sys
+resource = Path('boot/second.bin').read_bytes()
+offset = 4 * 512
+magic, size = struct.unpack_from('>II', resource, offset)
+if magic != 0xd00dfeed or size > len(resource) - offset:
+    raise SystemExit('Invalid base DTB in boot resource')
+Path(sys.argv[1]).write_bytes(resource[offset:offset+size])
+PY
+printf '%s  %s\n' 0fdb4c7007419b6bcf6709072efe9976cb97328c4c0f847b868623b47906d65f "$dest/base.dtb" | shasum -a 256 -c -
+cc -E -P -nostdinc -I board/include -x assembler-with-cpp board/mpp.dts |
+    dtc -q -@ -I dts -O dtb -o "$dest/mpp.dtbo" -
+fdtoverlay -i "$dest/base.dtb" -o "$dest/k518.dtb" "$dest/mpp.dtbo"
+printf '%s  %s\n' 9c54be58c975cdff404365a29d2f8ba015b6477acd08d7dedb0e8b9f084d0df4 "$dest/k518.dtb" | shasum -a 256 -c -
