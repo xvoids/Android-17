@@ -17,3 +17,6 @@ hash=d3cef533c6801ba6b6912601c1002d784858111c1c750a10c7ef8b49749f63e4
 echo "$hash  $dst/out/arch/arm/boot/zImage" | sha256sum -c -
 mkdir -p "$here/../out"
 cp "$dst/out/arch/arm/boot/zImage" "$here/../out/zImage"
+if [[ ${K518_BUILD_RADIO:-0} == 1 ]]; then
+    "$here/../radio/build" "$dst/linux" "$dst/out" "$here/../out/radio"
+fi
