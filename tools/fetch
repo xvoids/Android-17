@@ -2,14 +2,27 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p .cache
+repo=xvoids/Android-17
+tag=k518-a17-build16-r1
 while read -r hash file; do
-    if ! (cd .cache && printf '%s  %s\n' "$hash" "$file" | shasum -a 256 -c - >/dev/null 2>&1); then
-        tmp=$(mktemp -d .cache/download.XXXXXXXX)
-        trap 'rm -rf "$tmp"' EXIT
-        gh release download k518-a17-build16 --repo xvoids/Android-17 --pattern "$file" --dir "$tmp"
-        (cd "$tmp" && printf '%s  %s\n' "$hash" "$file" | shasum -a 256 -c -)
-        mv "$tmp/$file" ".cache/$file"
-        rmdir "$tmp"
-        trap - EXIT
+    if (cd .cache && printf '%s  %s\n' "$hash" "$file" | shasum -a 256 -c - >/dev/null 2>&1); then
+        continue
     fi
+    tmp=$(mktemp -d .cache/download.XXXXXXXX)
+    trap 'rm -rf "$tmp"' EXIT
+    awk -v prefix="$file.part" 'index($2, prefix) == 1' parts.sha256 > "$tmp/parts.sha256"
+    if [[ -s "$tmp/parts.sha256" ]]; then
+        gh release download "$tag" --repo "$repo" --pattern "$file.part*" --dir "$tmp"
+        (cd "$tmp" && shasum -a 256 -c parts.sha256)
+        while read -r part_hash part; do
+            cat "$tmp/$part" >> "$tmp/$file"
+            rm "$tmp/$part"
+        done < "$tmp/parts.sha256"
+    else
+        gh release download "$tag" --repo "$repo" --pattern "$file" --dir "$tmp"
+    fi
+    (cd "$tmp" && printf '%s  %s\n' "$hash" "$file" | shasum -a 256 -c -)
+    mv "$tmp/$file" ".cache/$file"
+    rm -rf "$tmp"
+    trap - EXIT
 done < assets.sha256
