@@ -1,28 +1,81 @@
-#!/usr/bin/env bash
-set -euo pipefail
-cd "$(dirname "$0")/.."
-mkdir -p .cache
-repo=xvoids/Android-17
-tag=k518-a17-build16-r1
-while read -r hash file; do
-    if (cd .cache && printf '%s  %s\n' "$hash" "$file" | shasum -a 256 -c - >/dev/null 2>&1); then
-        continue
-    fi
-    tmp=$(mktemp -d .cache/download.XXXXXXXX)
-    trap 'rm -rf "$tmp"' EXIT
-    awk -v prefix="$file.part" 'index($2, prefix) == 1' parts.sha256 > "$tmp/parts.sha256"
-    if [[ -s "$tmp/parts.sha256" ]]; then
-        gh release download "$tag" --repo "$repo" --pattern "$file.part*" --dir "$tmp"
-        (cd "$tmp" && shasum -a 256 -c parts.sha256)
-        while read -r part_hash part; do
-            cat "$tmp/$part" >> "$tmp/$file"
-            rm "$tmp/$part"
-        done < "$tmp/parts.sha256"
-    else
-        gh release download "$tag" --repo "$repo" --pattern "$file" --dir "$tmp"
-    fi
-    (cd "$tmp" && printf '%s  %s\n' "$hash" "$file" | shasum -a 256 -c -)
-    mv "$tmp/$file" ".cache/$file"
-    rm -rf "$tmp"
-    trap - EXIT
-done < assets.sha256
+#!/usr/bin/env python3
+"""Download the pinned GitHub assets and verify the assembled input files."""
+import hashlib
+import os
+import shutil
+import subprocess
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CACHE = ROOT / ".cache"
+PARTS = CACHE / "parts"
+REPO = "xvoids/Android-17"
+TAG = "k518-a17-build16-r1"
+
+
+def manifest(name):
+    entries = {}
+    for line in (ROOT / name).read_text().splitlines():
+        digest, filename = line.split()
+        entries[filename] = digest
+    return entries
+
+
+def matches(path, expected):
+    if not path.is_file():
+        return False
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest() == expected
+
+
+def download(name, expected, dest):
+    if matches(dest, expected):
+        return
+    with tempfile.TemporaryDirectory(dir=CACHE) as scratch:
+        path = Path(scratch) / name
+        for attempt in range(3):
+            completed = subprocess.run([
+                "gh", "release", "download", TAG, "--repo", REPO,
+                "--pattern", name, "--dir", scratch, "--clobber",
+            ])
+            if completed.returncode == 0 and matches(path, expected):
+                path.replace(dest)
+                return
+        raise RuntimeError(f"Unable to download and verify {name}")
+
+
+def main():
+    PARTS.mkdir(parents=True, exist_ok=True)
+    parts = manifest("parts.sha256")
+    jobs = max(1, min(16, int(os.environ.get("DOWNLOAD_JOBS", "8"))))
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        for name, digest in manifest("assets.sha256").items():
+            dest = CACHE / name
+            if matches(dest, digest):
+                continue
+            names = sorted(part for part in parts if part.startswith(name + ".part"))
+            if not names:
+                download(name, digest, dest)
+            else:
+                tasks = [pool.submit(download, p, parts[p], PARTS / p) for p in names]
+                for task in tasks:
+                    task.result()
+                with tempfile.TemporaryDirectory(dir=CACHE) as scratch:
+                    joined = Path(scratch) / name
+                    with joined.open("wb") as target:
+                        for p in names:
+                            with (PARTS / p).open("rb") as source:
+                                shutil.copyfileobj(source, target, 1024 * 1024)
+                    if not matches(joined, digest):
+                        raise RuntimeError(f"Invalid reconstructed file: {name}")
+                    joined.replace(dest)
+            print(f"{name}: SHA-256 OK", flush=True)
+
+
+if __name__ == "__main__":
+    main()
