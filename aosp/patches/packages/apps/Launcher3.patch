@@ -1,0 +1,63 @@
+diff --git a/src/com/android/launcher3/Launcher.java b/src/com/android/launcher3/Launcher.java
+index 986e748..a08e125 100644
+--- a/src/com/android/launcher3/Launcher.java
++++ b/src/com/android/launcher3/Launcher.java
+@@ -511,6 +511,58 @@ public class Launcher extends StatefulActivity<LauncherState>
+                     RuleController.parseRules(this, R.xml.split_configuration));
+         }
+         mStartupLatencyLogger.logEnd(LAUNCHER_LATENCY_STARTUP_ACTIVITY_ON_CREATE);
++        observeK518BootIcons();
++    }
++
++    private static boolean sK518BootFrameSent;
++    private static final String K518_PROGRESS = "k518.boot.PROGRESS";
++    private void notifyK518Progress(int progress) {
++        android.content.Intent intent = new android.content.Intent(K518_PROGRESS)
++                .setPackage("k518.boot").putExtra("percent", progress);
++        android.app.BroadcastOptions options = android.app.BroadcastOptions.makeBasic();
++        options.setShareIdentityEnabled(true);
++        sendBroadcast(intent, null, options.toBundle());
++    }
++
++    private boolean hasVisibleK518Icon(android.view.View v) {
++        if (v == null || !v.isShown() || v.getAlpha() <= 0f) return false;
++        if (v instanceof BubbleTextView && ((BubbleTextView) v).getIcon() != null
++                && v.getGlobalVisibleRect(new android.graphics.Rect())) return true;
++        if (v instanceof android.view.ViewGroup) {
++            android.view.ViewGroup group = (android.view.ViewGroup) v;
++            for (int i = 0; i < group.getChildCount(); i++) {
++                if (hasVisibleK518Icon(group.getChildAt(i))) return true;
++            }
++        }
++        return false;
++    }
++
++    private void observeK518BootIcons() {
++        if (sK518BootFrameSent || android.os.SystemClock.elapsedRealtime() > 180000) return;
++        final android.view.View root = getRootView();
++        root.post(new Runnable() {
++            @Override public void run() {
++                if (sK518BootFrameSent || isDestroyed() || !root.isAttachedToWindow()
++                        || android.os.SystemClock.elapsedRealtime() > 180000) return;
++                if (!hasVisibleK518Icon(getHotseat()) && !hasVisibleK518Icon(getWorkspace())) {
++                    root.postDelayed(this, 80);
++                    return;
++                }
++                Runnable committed = () -> {
++                    if (isDestroyed() || sK518BootFrameSent) return;
++                    sK518BootFrameSent = true;
++                    notifyK518Progress(100);
++                    android.util.Log.i("K518Progress", "Launcher icon frame ready");
++                };
++                if (root.isHardwareAccelerated()) {
++                    root.getViewTreeObserver().registerFrameCommitCallback(committed);
++                    root.invalidate();
++                } else {
++                    root.postOnAnimation(() -> root.postOnAnimation(committed));
++                }
++            }
++        });
++        notifyK518Progress(95);
+     }
+ 
+     @NonNull View getAccessibilityActionView() {

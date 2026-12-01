@@ -1,0 +1,77 @@
+diff --git a/android/Android.bp b/android/Android.bp
+index 47fc1b9..38a3580 100644
+--- a/android/Android.bp
++++ b/android/Android.bp
+@@ -6,27 +6,6 @@ package {
+     default_applicable_licenses: ["external_rust_cros-libva_license"],
+ }
+ 
+-soong_config_module_type_import {
+-    from: "system/desktop/cros-codecs/Android.bp",
+-    module_types: [
+-        "rust_defaults_cros_codecs_protected_content",
+-    ],
+-}
+-
+-rust_defaults_cros_codecs_protected_content {
+-    name: "cros_libva_protected_content_rust_bindgen_defaults",
+-    soong_config_variables: {
+-        protected_content: {
+-            intel: {
+-                header_libs: [
+-                    "//vendor/intel/widevine/oemcrypto:libva_protected_content_headers",
+-                ],
+-                cflags: ["-DINTEL_PROTECTED_CONTENT_HEADERS"],
+-           },
+-        },
+-    },
+-}
+-
+ rust_binary_host {
+     name: "cros_libva_bindgen_build",
+     srcs: [
+@@ -58,7 +37,6 @@ rust_bindgen {
+     source_stem: "bindings",
+     cflags: ["-I external/rust/cros-libva/lib"],
+     visibility: ["//external/rust/cros-libva/lib"],
+-    defaults: ["cros_libva_protected_content_rust_bindgen_defaults"],
+ 
+     vendor: true,
+     enabled: false,
+diff --git a/lib/Android.bp b/lib/Android.bp
+index ecf574a..8e4cee0 100644
+--- a/lib/Android.bp
++++ b/lib/Android.bp
+@@ -9,24 +9,6 @@ package {
+     default_applicable_licenses: ["external_rust_cros-libva_license"],
+ }
+ 
+-soong_config_module_type_import {
+-    from: "system/desktop/cros-codecs/Android.bp",
+-    module_types: [
+-        "rust_defaults_cros_codecs_protected_content",
+-    ],
+-}
+-
+-rust_defaults_cros_codecs_protected_content {
+-    name: "cros_libva_protected_content_rust_library_defaults",
+-    soong_config_variables: {
+-        protected_content: {
+-            intel: {
+-                features: ["intel-protected-content-headers"],
+-            },
+-        },
+-    },
+-}
+-
+ rust_library {
+     name: "libcros_libva",
+     crate_name: "cros_libva",
+@@ -34,7 +16,6 @@ rust_library {
+     cargo_pkg_version: "0.0.8",
+     crate_root: "src/lib.rs",
+     edition: "2021",
+-    defaults: ["cros_libva_protected_content_rust_library_defaults"],
+     rustlibs: [
+         "liblog_rust",
+     ],

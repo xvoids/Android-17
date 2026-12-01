@@ -1,0 +1,45 @@
+diff --git a/libs/ui/GraphicBufferMapper.cpp b/libs/ui/GraphicBufferMapper.cpp
+index 91c760e..a20ffd4 100644
+--- a/libs/ui/GraphicBufferMapper.cpp
++++ b/libs/ui/GraphicBufferMapper.cpp
+@@ -19,6 +19,7 @@
+ //#define LOG_NDEBUG 0
+ 
+ #include <ui/GraphicBufferMapper.h>
++#include <android-base/properties.h>
+ 
+ #include <grallocusage/GrallocUsageConversion.h>
+ 
+@@ -54,6 +55,10 @@ using LockResult = GraphicBufferMapper::LockResult;
+ ANDROID_SINGLETON_STATIC_INSTANCE( GraphicBufferMapper )
+ 
+ static bool requireMapper4() {
++    if (android::base::GetProperty("ro.product.vendor.device", "") == "k518" &&
++        android::base::GetProperty("ro.board.platform", "") == "rk3288") {
++        return false;
++    }
+     return android_get_device_api_level() >= 36 && flags::require_gralloc4_or_newer();
+ }
+ 
+diff --git a/services/surfaceflinger/Scheduler/VsyncConfiguration.cpp b/services/surfaceflinger/Scheduler/VsyncConfiguration.cpp
+index 8cbb17c..91eba1e 100644
+--- a/services/surfaceflinger/Scheduler/VsyncConfiguration.cpp
++++ b/services/surfaceflinger/Scheduler/VsyncConfiguration.cpp
+@@ -138,7 +138,16 @@ VsyncConfigSet PhaseOffsets::constructOffsets(nsecs_t vsyncDuration) const {
+     if (vsyncDuration < std::chrono::nanoseconds(15ms).count()) {
+         return getHighFpsOffsets(vsyncDuration);
+     } else {
+-        return getDefaultOffsets(vsyncDuration);
++        auto configs = getDefaultOffsets(vsyncDuration);
++        // K518 runs its 61 Hz panel at half rate for 30 fps video.
++        constexpr nsecs_t kHalfRatePeriodNs = 32786884;
++        if (vsyncDuration == kHalfRatePeriodNs) {
++            for (auto* config : {&configs.early, &configs.earlyGpu, &configs.late}) {
++                config->sfWorkDuration -= 500us;
++                config->sfOffset += std::chrono::nanoseconds(500us).count();
++            }
++        }
++        return configs;
+     }
+ }
+ 

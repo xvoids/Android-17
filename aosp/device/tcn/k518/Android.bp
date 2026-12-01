@@ -1,0 +1,5 @@
+prebuilt_apex {
+    name: "com.android.vndk.v29",
+    src: "com.android.vndk.v29.apex",
+    system_ext_specific: true,
+}

@@ -1,0 +1,2 @@
+packages/SystemUI/res/drawable/ic_sysbar_soft_shutdown.xml
+packages/SystemUI/res/layout/nav_power_menu.xml

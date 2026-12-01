@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p .cache
+while read -r hash file; do
+    if ! (cd .cache && printf '%s  %s\n' "$hash" "$file" | shasum -a 256 -c - >/dev/null 2>&1); then
+        tmp=$(mktemp -d .cache/download.XXXXXXXX)
+        trap 'rm -rf "$tmp"' EXIT
+        gh release download k518-a17-build16 --repo xvoids/Android-17 --pattern "$file" --dir "$tmp"
+        (cd "$tmp" && printf '%s  %s\n' "$hash" "$file" | shasum -a 256 -c -)
+        mv "$tmp/$file" ".cache/$file"
+        rmdir "$tmp"
+        trap - EXIT
+    fi
+done < assets.sha256

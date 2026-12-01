@@ -1,0 +1,19 @@
+diff --git a/init/selinux.cpp b/init/selinux.cpp
+index 4baf9a4..6cf4e0a 100644
+--- a/init/selinux.cpp
++++ b/init/selinux.cpp
+@@ -802,6 +802,14 @@ int SetupSelinux(char** argv) {
+         LoadSelinuxPolicyMicrodroid();
+     } else {
+         LoadSelinuxPolicyAndroid();
++
++        // K518 stage one mounts devtmpfs before labels are available. Second-stage
++        // logging opens these nodes before the normal /dev restorecon pass.
++        for (const char* path : {"/dev/null", "/dev/kmsg"}) {
++            if (selinux_android_restorecon(path, 0) == -1) {
++                PLOG(FATAL) << "restorecon failed for " << path;
++            }
++        }
+     }
+ 
+     SelinuxSetEnforcement();

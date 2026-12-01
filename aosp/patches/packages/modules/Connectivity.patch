@@ -1,0 +1,50 @@
+diff --git a/bpf/loader/NetBpfLoad.cpp b/bpf/loader/NetBpfLoad.cpp
+index 7ba3247..0ed45d3 100644
+--- a/bpf/loader/NetBpfLoad.cpp
++++ b/bpf/loader/NetBpfLoad.cpp
+@@ -85,6 +85,15 @@ using std::chrono::steady_clock;
+ namespace android {
+ namespace bpf {
+ 
++static bool isK518Arm32Port() {
++    struct utsname kernel = {};
++    return isArm() && android_get_device_api_level() == 37 &&
++            GetProperty("ro.product.vendor.device", "") == "k518" &&
++            GetProperty("ro.board.platform", "") == "rk3288" &&
++            uname(&kernel) == 0 && (!strcmp(kernel.release, "5.10.157-k518-ro") ||
++                                     !strcmp(kernel.release, "5.10.252-k518-ro"));
++}
++
+ // This verifies the macro and the C++ api are in sync, and that they're compile time known.
+ constexpr auto useLibBpf = COM_ANDROID_TETHERING_READONLY_FLAGS_USE_LIBBPF;
+ static_assert(std::is_same<decltype(useLibBpf), const bool>::value, "useLibBpf must be a boolean.");
+@@ -1003,6 +1012,12 @@ static int validateProg(const borrowed_fd& fd, const char* const progPinLoc) {
+     if (!isUser) ALOGD("prog %s id %d len jit:%d xlat:%d", progPinLoc, progId, jitLen, xlatLen);
+ 
+     if (!jitLen && api_level_full >= NETBPFLOAD_25Q2_VER) {
++        // ARM32 JIT on this kernel can fall back to the interpreter. The
++        // verifier has accepted this program and the translated code exists.
++        if (xlatLen > 0 && isK518Arm32Port()) {
++            ALOGW("K518: using verified interpreted program %s", progPinLoc);
++            return 0;
++        }
+         ALOGE("Kernel eBPF JIT failure for %s", progPinLoc);
+         return -ENOTSUP;
+     }
+@@ -1594,8 +1609,14 @@ static int doLoad(char** argv, char * const envp[]) {
+     }
+ 
+     if (isKernel32Bit() && isAtLeast25Q2) {
+-        ALOGE("Android 25Q2 requires 64 bit kernel.");
+-        return 9;
++        // The K518 port uses ARM EABI on both sides of the syscall interface.
++        // Limit this bring-up path to the kernel tested with the port. Keep
++        // all of the normal map/program loading and verification below.
++        if (!isK518Arm32Port()) {
++            ALOGE("Android 25Q2 requires 64 bit kernel.");
++            return 9;
++        }
++        ALOGW("K518 ARMv7: loading network BPF programs");
+     }
+ 
+     // 6.6 is highest version supported by Android V, so this is effectively W+ (sdk=36+)

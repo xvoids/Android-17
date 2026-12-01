@@ -1,0 +1,183 @@
+diff --git a/packages/SystemUI/res/values-sw372dp/config.xml b/packages/SystemUI/res/values-sw372dp/config.xml
+index 07b797a32..58bf174ad 100644
+--- a/packages/SystemUI/res/values-sw372dp/config.xml
++++ b/packages/SystemUI/res/values-sw372dp/config.xml
+@@ -21,5 +21,5 @@
+      for different hardware and product builds. -->
+ <resources>
+     <!-- Nav bar button default ordering/layout -->
+-    <string name="config_navBarLayout" translatable="false">left[.25W],back[.5WC];home;recent[.5WC],right[.25W]</string>
++    <string name="config_navBarLayout" translatable="false">power_menu[.25WC],back[.5WC];home;recent[.5WC],right[.25W]</string>
+ </resources>
+diff --git a/packages/SystemUI/res/values-sw600dp/config.xml b/packages/SystemUI/res/values-sw600dp/config.xml
+index cd78af717..8b82e7255 100644
+--- a/packages/SystemUI/res/values-sw600dp/config.xml
++++ b/packages/SystemUI/res/values-sw600dp/config.xml
+@@ -24,7 +24,7 @@
+     <bool name="config_quickSettingsMediaLandscapeCollapsed">false</bool>
+ 
+     <!-- Nav bar button default ordering/layout -->
+-    <string name="config_navBarLayout" translatable="false">left;back,home,recent;right</string>
++    <string name="config_navBarLayout" translatable="false">power_menu;back,home,recent;right</string>
+ 
+     <!-- orientation of the dead zone when touches have recently occurred elsewhere on screen -->
+     <integer name="navigation_bar_deadzone_orientation">0</integer>
+diff --git a/packages/SystemUI/res/values-sw900dp/config.xml b/packages/SystemUI/res/values-sw900dp/config.xml
+index 221b0139e..b0d312552 100644
+--- a/packages/SystemUI/res/values-sw900dp/config.xml
++++ b/packages/SystemUI/res/values-sw900dp/config.xml
+@@ -19,6 +19,6 @@
+ <resources>
+ 
+     <!-- Nav bar button default ordering/layout -->
+-    <string name="config_navBarLayout" translatable="false">back,home,left;space;right,recent</string>
++    <string name="config_navBarLayout" translatable="false">power_menu,back,home,left;space;right,recent</string>
+ 
+ </resources>
+diff --git a/packages/SystemUI/res/values/config.xml b/packages/SystemUI/res/values/config.xml
+index f1d7ed35d..a4d119eba 100644
+--- a/packages/SystemUI/res/values/config.xml
++++ b/packages/SystemUI/res/values/config.xml
+@@ -384,7 +384,7 @@
+     </string-array>
+ 
+     <!-- Nav bar button default ordering/layout -->
+-    <string name="config_navBarLayout" translatable="false">left[.5W],back[1WC];home;recent[1WC],right[.5W]</string>
++    <string name="config_navBarLayout" translatable="false">power_menu[.5WC],back[1WC];home;recent[1WC],right[.5W]</string>
+     <string name="config_navBarLayoutQuickstep" translatable="false">back[1.7WC];home;contextual[1.7WC]</string>
+     <string name="config_navBarLayoutHandle" translatable="false">back[70AC];home_handle;ime_switcher[70AC]</string>
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/navigationbar/views/NavigationBar.java b/packages/SystemUI/src/com/android/systemui/navigationbar/views/NavigationBar.java
+index c0ded474f..02110d43b 100644
+--- a/packages/SystemUI/src/com/android/systemui/navigationbar/views/NavigationBar.java
++++ b/packages/SystemUI/src/com/android/systemui/navigationbar/views/NavigationBar.java
+@@ -1962,6 +1962,8 @@ public class NavigationBar extends ViewController<NavigationBarView> implements
+         }
+         Region region = new Region();
+         Map<View, Rect> touchRegionCache = mView.getButtonTouchRegionCache();
++        updateButtonLocation(
++                region, touchRegionCache, mView.getPowerMenuButton(), inScreenSpace, useNearestRegion);
+         updateButtonLocation(
+                 region, touchRegionCache, mView.getBackButton(), inScreenSpace, useNearestRegion);
+         updateButtonLocation(
+diff --git a/packages/SystemUI/src/com/android/systemui/navigationbar/views/NavigationBarInflaterView.java b/packages/SystemUI/src/com/android/systemui/navigationbar/views/NavigationBarInflaterView.java
+index fe2f3890b..af1ef18f4 100644
+--- a/packages/SystemUI/src/com/android/systemui/navigationbar/views/NavigationBarInflaterView.java
++++ b/packages/SystemUI/src/com/android/systemui/navigationbar/views/NavigationBarInflaterView.java
+@@ -389,6 +389,8 @@ public class NavigationBarInflaterView extends FrameLayout {
+         }
+         if (HOME.equals(button)) {
+             v = inflater.inflate(R.layout.home, parent, false);
++        } else if ("power_menu".equals(button)) {
++            v = inflater.inflate(R.layout.nav_power_menu, parent, false);
+         } else if (BACK.equals(button)) {
+             v = inflater.inflate(R.layout.back, parent, false);
+         } else if (RECENT.equals(button)) {
+diff --git a/packages/SystemUI/src/com/android/systemui/navigationbar/views/NavigationBarView.java b/packages/SystemUI/src/com/android/systemui/navigationbar/views/NavigationBarView.java
+index 30927c3a7..4a845713e 100644
+--- a/packages/SystemUI/src/com/android/systemui/navigationbar/views/NavigationBarView.java
++++ b/packages/SystemUI/src/com/android/systemui/navigationbar/views/NavigationBarView.java
+@@ -124,6 +124,7 @@ public class NavigationBarView extends FrameLayout {
+     private KeyButtonDrawable mBackIcon;
+     private KeyButtonDrawable mHomeDefaultIcon;
+     private KeyButtonDrawable mRecentIcon;
++    private KeyButtonDrawable mPowerMenuIcon;
+     private KeyButtonDrawable mDockedIcon;
+     private Context mLightContext;
+     private int mLightIconColor;
+@@ -310,6 +311,15 @@ public class NavigationBarView extends FrameLayout {
+ 
+         mScreenPinningNotify = new ScreenPinningNotify(mContext);
+ 
++        ButtonDispatcher powerMenu = new ButtonDispatcher(R.id.nav_power_menu);
++        powerMenu.setOnClickListener(v -> {
++            try {
++                WindowManagerGlobal.getWindowManagerService().showGlobalActions();
++            } catch (RemoteException e) {
++                Log.w(TAG, "Cannot open the power menu", e);
++            }
++        });
++        mButtonDispatchers.put(R.id.nav_power_menu, powerMenu);
+         mButtonDispatchers.put(R.id.back, new ButtonDispatcher(R.id.back));
+         mButtonDispatchers.put(R.id.home, new ButtonDispatcher(R.id.home));
+         mButtonDispatchers.put(R.id.home_handle, new ButtonDispatcher(R.id.home_handle));
+@@ -421,6 +431,10 @@ public class NavigationBarView extends FrameLayout {
+         return mButtonDispatchers.get(R.id.recent_apps);
+     }
+ 
++    ButtonDispatcher getPowerMenuButton() {
++        return mButtonDispatchers.get(R.id.nav_power_menu);
++    }
++
+     public ButtonDispatcher getBackButton() {
+         return mButtonDispatchers.get(R.id.back);
+     }
+@@ -471,6 +485,7 @@ public class NavigationBarView extends FrameLayout {
+             mHomeDefaultIcon = getHomeDrawable();
+         }
+         if (densityChange || dirChange) {
++            mPowerMenuIcon = getDrawable(R.drawable.ic_sysbar_soft_shutdown);
+             mRecentIcon = getDrawable(R.drawable.ic_sysbar_recent);
+             mContextualButtonGroup.updateIcons(mLightIconColor, mDarkIconColor);
+         }
+@@ -614,6 +629,7 @@ public class NavigationBarView extends FrameLayout {
+         }
+         getHomeButton().setImageDrawable(homeIcon);
+         getBackButton().setImageDrawable(backIcon);
++        getPowerMenuButton().setImageDrawable(mPowerMenuIcon);
+ 
+         updateRecentsIcon();
+ 
+@@ -664,6 +680,7 @@ public class NavigationBarView extends FrameLayout {
+         }
+ 
+         getBackButton().setVisibility(disableBack       ? View.INVISIBLE : View.VISIBLE);
++        getPowerMenuButton().setVisibility(disableHome ? View.INVISIBLE : View.VISIBLE);
+         getHomeButton().setVisibility(disableHome       ? View.INVISIBLE : View.VISIBLE);
+         getRecentsButton().setVisibility(disableRecent  ? View.INVISIBLE : View.VISIBLE);
+         getHomeHandle().setVisibility(disableHomeHandle ? View.INVISIBLE : View.VISIBLE);
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/ui/composable/UnifiedBattery.kt b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/ui/composable/UnifiedBattery.kt
+index f1a61333a..9a922186c 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/ui/composable/UnifiedBattery.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/ui/composable/UnifiedBattery.kt
+@@ -167,6 +167,10 @@ fun UnifiedBattery(
+     isDarkProvider: () -> IsAreaDark,
+     modifier: Modifier,
+ ) {
++    val resources = androidx.compose.ui.platform.LocalContext.current.resources
++    if ("battery" in resources.getStringArray(com.android.systemui.res.R.array.config_statusBarIconsToExclude)) {
++        return
++    }
+     var bounds by remember { mutableStateOf(Rect()) }
+ 
+     val colorProvider = {
+diff --git a/services/core/java/com/android/server/power/hint/HintManagerService.java b/services/core/java/com/android/server/power/hint/HintManagerService.java
+index 5d9e51289..ec2c89f89 100644
+--- a/services/core/java/com/android/server/power/hint/HintManagerService.java
++++ b/services/core/java/com/android/server/power/hint/HintManagerService.java
+@@ -324,12 +324,10 @@ public final class HintManagerService extends SystemService {
+         mPowerHalVersion = 0;
+         mVendorApiLevel = Integer.parseInt(SystemProperties.get(PROPERTY_VENDOR_API_LEVEL, ""));
+         mUsesFmq = false;
+-        if (mPowerHal != null) {
+-            try {
+-                mSupportInfo = getSupportInfo();
+-            } catch (RemoteException e) {
+-                throw new IllegalStateException("Could not contact PowerHAL!", e);
+-            }
++        try {
++            mSupportInfo = getSupportInfo();
++        } catch (RemoteException e) {
++            throw new IllegalStateException("Could not contact PowerHAL!", e);
+         }
+         if (mSupportInfo.headroom.isCpuSupported) {
+             mCpuHeadroomCache = new HeadroomCache<>(2, mSupportInfo.headroom.cpuMinIntervalMillis);
+@@ -363,7 +361,7 @@ public final class HintManagerService extends SystemService {
+ 
+     SupportInfo getSupportInfo() throws RemoteException {
+         try {
+-            mPowerHalVersion = mPowerHal.getInterfaceVersion();
++            mPowerHalVersion = mPowerHal == null ? 0 : mPowerHal.getInterfaceVersion();
+             if (mPowerHalVersion >= 6) {
+                 return mPowerHal.getSupportInfo();
+             }

@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tools/fetch
+mkdir -p out/images
+zstd -dfq .cache/system.img.zst -o out/images/system.img
+zstd -dfq .cache/vendor.img.zst -o out/images/vendor1-prefix.img
+zstd -dfq .cache/resource.img.zst -o out/images/resource.img
+if [[ ! -e out/zImage ]]; then zstd -dfq .cache/zImage.zst -o out/zImage; fi
+python3 tools/boot.py out/zImage out/images/boot.img
+cp images.sha256 out/SHA256SUMS
+(cd out && shasum -a 256 -c SHA256SUMS)
+if [[ $(uname -s) == Darwin && $(uname -m) == arm64 ]]; then
+    mkdir -p out/tools
+    cp loader/{rkdeveloptool,libusb-1.0.0.dylib} out/tools/
+    cc -Wno-deprecated-declarations -O2 loader/k518-restore.c -o out/tools/k518-restore
+    (cd out && ./tools/k518-restore --check)
+fi

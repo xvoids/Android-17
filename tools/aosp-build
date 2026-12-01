@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -eo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+dst=${1:?pass an empty build directory on a case-sensitive Linux filesystem}
+mkdir -p "$dst"
+cd "$dst"
+if [[ -n $(ls -A) ]]; then echo "Expected empty workspace" >&2; exit 1; fi
+# Use the manifest from this exact checkout; all project remote URLs are absolute.
+repo init -u "$root" -b "$(git -C "$root" rev-parse HEAD)" -m default.xml
+repo sync -c -j"${SYNC_JOBS:-6}" --no-clone-bundle
+python3 "$root/tools/overlay.py" "$PWD" "$root/aosp"
+mkdir -p device/tcn
+cp -R "$root/aosp/device/tcn/." device/tcn/
+export OUT_DIR=out SOONG_NINJA=ninja
+source build/envsetup.sh
+lunch aosp_arm-cp2a-userdebug
+test "$(get_build_var PLATFORM_SDK_VERSION)" = 37
+m -j"${JOBS:-8}" systemimage simg2img
