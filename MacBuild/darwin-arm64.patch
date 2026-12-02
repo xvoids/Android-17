@@ -133,3 +133,113 @@
 +HOST_LIBPROFILE_RT := $(darwin_clang_resource_dir)/lib/darwin/libclang_rt.profile_osx.a
 +HOST_LIBCRT_BUILTINS := $(darwin_clang_resource_dir)/lib/darwin/libclang_rt.osx.a
 +endif
+--- a/build/soong/shared/paths.go
++++ b/build/soong/shared/paths.go
+@@ -18,7 +18,16 @@
+ 
+ import (
+ 	"path/filepath"
++	"runtime"
+ )
++
++// HostOutputTag names the installation directory for tools built on this host.
++func HostOutputTag(prebuiltTag string) string {
++	if runtime.GOOS == "darwin" && runtime.GOARCH == "arm64" {
++		return "darwin-arm64"
++	}
++	return prebuiltTag
++}
+ 
+ // Joins the path strings in the argument list, taking absolute paths into
+ // account. That is, if one of the strings is an absolute path, the ones before
+--- a/build/soong/ui/build/config.go
++++ b/build/soong/ui/build/config.go
+@@ -1424,7 +1424,7 @@
+ }
+ 
+ func (c *configImpl) HostToolDir() string {
+-	return filepath.Join(c.OutDir(), "host", c.PrebuiltOS(), "bin")
++	return filepath.Join(c.HostOut(), "bin")
+ }
+ 
+ func (c *configImpl) UsedEnvFile(tag string) string {
+@@ -2016,7 +2016,7 @@
+ }
+ 
+ func (c *configImpl) HostOut() string {
+-	return filepath.Join(c.hostOutRoot(), c.HostPrebuiltTag())
++	return filepath.Join(c.hostOutRoot(), shared.HostOutputTag(c.HostPrebuiltTag()))
+ }
+ 
+ // This probably needs to be multi-valued, so not exporting it for now
+--- a/build/soong/android/config.go
++++ b/build/soong/android/config.go
+@@ -1013,7 +1013,7 @@
+ // BlueprintToolLocation returns the directory containing build system tools
+ // from Blueprint, like soong_zip and merge_zips.
+ func (c *config) HostToolDir() string {
+-	return filepath.Join(c.outDir, "host", c.PrebuiltOS(), "bin")
++	return filepath.Join(c.outDir, "host", shared.HostOutputTag(c.PrebuiltOS()), "bin")
+ }
+ 
+ func (c *config) HostToolPath(ctx PathContext, tool string) Path {
+--- a/build/soong/android/rule_builder_test.go
++++ b/build/soong/android/rule_builder_test.go
+@@ -354,7 +354,7 @@
+ 			"command3 input3 out_local/soong/module/output2 out_local/soong/module/output3 input3 out_local/soong/module/output2",
+ 		}
+ 
+-		wantDepMergerCommand := "out_local/host/" + ctx.Config().PrebuiltOS() + "/bin/dep_fixer " +
++		wantDepMergerCommand := "out_local/host/" + shared.HostOutputTag(ctx.Config().PrebuiltOS()) + "/bin/dep_fixer " +
+ 			"out_local/soong/module/DepFile out_local/soong/module/depfile out_local/soong/module/ImplicitDepFile out_local/soong/module/depfile2"
+ 
+ 		AssertDeepEquals(t, "rule.Commands()", wantCommands, rule.Commands())
+@@ -592,7 +592,7 @@
+ 		rspFile := filepath.Join(outDir, "rsp")
+ 		rspFile2 := filepath.Join(outDir, "rsp2")
+ 		manifest := filepath.Join(outDir, "sbox.textproto")
+-		sbox := filepath.Join("out", "host", result.Config.PrebuiltOS(), "bin/sbox")
++		sbox := filepath.Join("out", "host", shared.HostOutputTag(result.Config.PrebuiltOS()), "bin/sbox")
+ 		sandboxPath := shared.TempDirForOutDir("out/soong")
+ 
+ 		cmd := sbox + ` --sandbox-path ` + sandboxPath + ` --output-dir ` + sboxOutDir + ` --manifest ` + manifest
+--- a/build/soong/golang/golang_test.go
++++ b/build/soong/golang/golang_test.go
+@@ -19,6 +19,7 @@
+ 	"testing"
+ 
+ 	"android/soong/android"
++	"android/soong/shared"
+ 
+ 	"github.com/google/blueprint/bootstrap"
+ )
+@@ -48,7 +49,7 @@
+ 
+ 	bin := result.ModuleForTests(t, "gobin", result.Config.BuildOSTarget.String())
+ 
+-	expected := "^out/host/" + result.Config.PrebuiltOS() + "/bin/go/gobin/?[^/]*/pkg/gobin$"
++	expected := "^out/host/" + shared.HostOutputTag(result.Config.PrebuiltOS()) + "/bin/go/gobin/?[^/]*/pkg/gobin$"
+ 	actual := android.PathsRelativeToTop(bin.OutputFiles(result.TestContext, t, ""))
+ 	if len(actual) != 1 {
+ 		t.Fatalf("Expected 1 output file, got %v", actual)
+--- a/build/soong/golang/Android.bp
++++ b/build/soong/golang/Android.bp
+@@ -11,6 +11,7 @@
+         "blueprint-bootstrap",
+         "soong",
+         "soong-android",
++        "soong-shared",
+     ],
+     srcs: [
+         "golang.go",
+--- a/build/make/core/config.mk
++++ b/build/make/core/config.mk
+@@ -628,7 +628,7 @@
+ endif
+ # Mac builds default to ALLOW_MISSING_DEPENDENCIES, at least until the host
+ # tools aren't enabled by default for Mac.
+-ifeq ($(HOST_OS),darwin)
++ifeq ($(HOST_OS)-$(HOST_ARCH),darwin-x86_64)
+   ALLOW_MISSING_DEPENDENCIES := true
+ endif
+ .KATI_READONLY := ALLOW_MISSING_DEPENDENCIES
