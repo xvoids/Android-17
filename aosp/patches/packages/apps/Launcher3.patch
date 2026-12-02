@@ -61,3 +61,22 @@ index 986e748..a08e125 100644
      }
  
      @NonNull View getAccessibilityActionView() {
+diff --git a/quickstep/src/com/android/launcher3/taskbar/NavbarButtonsViewController.java b/quickstep/src/com/android/launcher3/taskbar/NavbarButtonsViewController.java
+index 5e29e64..bda09a9 100644
+--- a/quickstep/src/com/android/launcher3/taskbar/NavbarButtonsViewController.java
++++ b/quickstep/src/com/android/launcher3/taskbar/NavbarButtonsViewController.java
+@@ -343,11 +343,10 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
+         mNavButtonsView.setLayoutParams(navButtonsViewLayoutParams);
+ 
+         mIsImeRenderingNavButtons = mContext.imeDrawsImeNavBar();
+-        if (!mIsImeRenderingNavButtons) {
+-            // IME switcher
++        // On K518 the restart button occupies the three-button bar's contextual slot.
++        if (!mIsImeRenderingNavButtons && !isThreeButtonNav) {
+             mImeSwitcherButton = addButton(com.android.internal.R.drawable.ic_ime_switcher,
+-                    BUTTON_IME_SWITCH,
+-                    isThreeButtonNav ? mStartContextualContainer : mEndContextualContainer,
++                    BUTTON_IME_SWITCH, mEndContextualContainer,
+                     mControllers.navButtonController, R.id.ime_switcher);
+             // A11y and IME Switcher buttons overlap on phone mode, show only a11y if both visible.
+             mPropertyHolders.add(new StatePropertyHolder(mImeSwitcherButton,
