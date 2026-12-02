@@ -55,3 +55,14 @@ MacBuild/build-armv7-rust "$WORK" "$AOSP"
 После установки нативного Rust в каталог AOSP `prebuilts/rust-toolchain/darwin/1.93.1` примените `profman-darwin.patch` из корня AOSP с помощью `git apply`. Патч включает хостовые заголовки профилей и отладочные библиотеки ART для Darwin ARM64. В отдельной проверке Soong сформировал правила сборки хостовых `profman`, `profmand` и варианта Rust std с ASan.
 
 Для хостовой проверки памяти нужен пакет `llvm@22` из Homebrew для Apple Silicon. Проверена версия 22.1.8. Выполните `MacBuild/setup-rust-asan "$AOSP"`. Скрипт извлекает ARM64-срез библиотеки ASan, настраивает относительный путь загрузки, подписывает библиотеку и запускает проверку памяти с нативным Rust. Затем он подключает библиотеку к правилам Soong для Darwin ARM64. Обычно работающая программа читает признак доступности первого байта и признак защищённой области сразу за выделенным блоком. При зависании проверка завершится с ошибкой через 15 секунд.
+
+### Компоновка хостовых библиотек с SDK macOS
+
+При компоновке ICU закреплённый Android LLD из Clang r584948b выдаёт `unknown architecture` при чтении `libSystem.tbd` из SDK 27.2. На этом Mac установлена также версия SDK 15.4, с которой тот же LLD собрал `libicuuc-host.dylib` для ARM64. Чтобы выбрать её в отдельном дереве сборки Mac, примените `darwin-sdk.patch` из корня AOSP с помощью `git apply` и перед запуском Soong задайте переменную в своей оболочке.
+
+```bash
+export MACBUILD_DARWIN_SYSROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX15.4.sdk
+test -r "$MACBUILD_DARWIN_SYSROOT/usr/lib/libSystem.tbd"
+```
+
+Переменная задаёт sysroot хостового компилятора C/C++ и линкера. Для инструментов Xcode Soong использует выбранный в системе комплект разработчика.
