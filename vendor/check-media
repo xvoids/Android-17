@@ -12,6 +12,9 @@ def main():
     parser.add_argument("--system-root", type=Path, help="system-as-root tree containing system/product")
     args = parser.parse_args()
     root = args.vendor_root
+    rules = [line.partition("#")[0].split() for line in (root / "etc/ueventd.rc").read_text().splitlines()]
+    if [rule for rule in rules if rule[:1] == ["/dev/rga"]] != [["/dev/rga", "0600", "mediacodec", "root"]]:
+        raise SystemExit("Missing or conflicting K518 RGA device permissions")
     manifest = ET.parse(root / "etc/vintf/manifest.xml").getroot()
     hids = {(hal.findtext("name"), entry.text)
             for hal in manifest.findall("hal") for entry in hal.findall("fqname")}

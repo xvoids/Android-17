@@ -23,6 +23,15 @@ def main():
                          if line.strip() not in drop)
     if ET.canonicalize(candidate) != ET.canonicalize(template.read_bytes()):
         raise SystemExit("Unexpected K518 VINTF manifest; check source configuration before packaging")
+    # Give the hardware codec service exclusive access to the RGA blitter at boot.
+    rules = root / "etc/ueventd.rc"
+    original_rules = rules.read_text()
+    kept = [line for line in original_rules.splitlines()
+            if line.split()[:1] != ["/dev/rga"]]
+    kept.append("/dev/rga 0600 mediacodec root")
+    updated_rules = "\n".join(kept) + "\n"
+    if updated_rules != original_rules:
+        rules.write_text(updated_rules)
     manifest.write_bytes(candidate)
     paths = [
         "bin/hw/android.hardware.drm@1.2-service.widevine",

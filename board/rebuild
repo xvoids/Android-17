@@ -20,3 +20,7 @@ cc -E -P -nostdinc -I board/include -x assembler-with-cpp board/mpp.dts |
     dtc -q -@ -I dts -O dtb -o "$dest/mpp.dtbo" -
 fdtoverlay -i "$dest/base.dtb" -o "$dest/k518.dtb" "$dest/mpp.dtbo"
 printf '%s  %s\n' 9c54be58c975cdff404365a29d2f8ba015b6477acd08d7dedb0e8b9f084d0df4 "$dest/k518.dtb" | shasum -a 256 -c -
+# The tested API37 encoder uses the RK3288 blitter without coherent DMA.
+cp "$dest/k518.dtb" "$dest/k518-rga.dtb"
+fdtput -d "$dest/k518-rga.dtb" /rga@ff920000 dma-coherent
+printf '%s  %s\n' 8988ed416a52e9d2d2be5c9d804ee74303467f80e907fc74254e494e044ef2b0 "$dest/k518-rga.dtb" | shasum -a 256 -c -
