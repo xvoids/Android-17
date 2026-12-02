@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Validate raw K518 partition images in a private mount namespace.
+set -euo pipefail
+if (( $# < 3 )); then
+    echo "usage: $0 SYSTEM_IMG VENDOR1_IMG CHECKVINTF [checkvintf options]" >&2
+    exit 2
+fi
+root=$(cd "$(dirname "$0")/.." && pwd)
+system=$(realpath "$1")
+vendor=$(realpath "$2")
+checkvintf=$(realpath "$3")
+shift 3
+for spec in "system.img:$system" "vendor1-prefix.img:$vendor"; do
+    name=${spec%%:*}
+    image=${spec#*:}
+    sectors=$(awk -v name="\"images/$name\"," '$1 == "{" name {sub(/},$/, "", $3); print $3}' "$root/loader/k518-restore.c")
+    test "$sectors" -gt 0
+    size=$(stat -c %s "$image")
+    limit=$((sectors * 512))
+    printf '%s %s / %s bytes\n' "$name" "$size" "$limit"
+    if ((size != limit)); then
+        echo "Image length differs from the K518 Loader write range" >&2
+        exit 1
+    fi
+done
+exec unshare --mount --propagation private bash -euo pipefail -c '
+    dir=$(mktemp -d)
+    trap '\''umount "$dir/vendor" 2>/dev/null || true
+           umount "$dir/system" 2>/dev/null || true
+           rmdir "$dir"/{vendor,system} "$dir"'\'' EXIT
+    mkdir "$dir"/{system,vendor}
+    mount -t erofs -o ro,loop "$1" "$dir/system"
+    mount -t ext4 -o ro,noload,loop "$2" "$dir/vendor"
+    checkvintf=$3
+    shift 3
+    platform="$dir/system/system"
+    "$checkvintf" --check-compat \
+        --dirmap "/system:$platform" \
+        --dirmap "/system_ext:$platform/system_ext" \
+        --dirmap "/product:$platform/product" \
+        --dirmap "/vendor:$dir/vendor" "$@"
+' bash "$system" "$vendor" "$checkvintf" "$@"
