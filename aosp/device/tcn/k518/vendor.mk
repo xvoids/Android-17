@@ -15,3 +15,9 @@ PRODUCT_COPY_FILES += \
 PRODUCT_PACKAGES += k518-libGLES_mali k518-gralloc.rk30board k518-hwcomposer.rk30board k518-libdrm_rockchip k518-libgralloc_drm k518-librga k518-libsync_vendor
 
 PRODUCT_PACKAGES += K518OwnerDisplay
+
+
+# This source is staged from the Tablet Client repository for an API37 image.
+ifneq ($(wildcard device/tcn/k518/tablet-client-native/Android.bp),)
+PRODUCT_PACKAGES += libqw1_tablet_capture_surface_api37
+endif

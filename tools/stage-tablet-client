@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Stage the requested Tablet Client sources in an AOSP workspace.
+set -euo pipefail
+
+[[ $# == 3 ]] || {
+    echo 'Usage: stage-tablet-client AOSP_WORKSPACE TABLET_CLIENT_CHECKOUT COMMIT_SHA' >&2
+    exit 2
+}
+workspace=$(cd "$1" && pwd)
+source_checkout=$(cd "$2" && pwd)
+revision=$3
+[[ $revision =~ ^[0-9a-f]{40}$ ]]
+git -C "$source_checkout" cat-file -e "$revision^{commit}"
+origin=$(git -C "$source_checkout" remote get-url origin)
+case "$origin" in
+    https://github.com/xvoids/Tablet_client.git|https://github.com/xvoids/Tablet_client|git@github.com:xvoids/Tablet_client.git) ;;
+    *) echo 'Expected a checkout of xvoids/Tablet_client' >&2; exit 2 ;;
+esac
+board="$workspace/device/tcn/k518"
+test -f "$board/vendor.mk"
+target="$board/tablet-client-native"
+if [[ -e $target || -L $target ]]; then
+    echo "Tablet Client module directory already exists: $target" >&2
+    exit 2
+fi
+stage=$(mktemp -d "$board/.tablet-client.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+git -C "$source_checkout" archive "$revision" android17/native | tar -xf - -C "$stage"
+module="$stage/android17/native"
+test -f "$module/Android.bp"
+mv "$module" "$target"
+printf 'Tablet Client native module from %s\n' "$revision"
