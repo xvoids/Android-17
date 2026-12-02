@@ -43,11 +43,12 @@ diff --git a/private/file_contexts b/private/file_contexts
 diff --git a/private/property_contexts b/private/property_contexts
 --- a/private/property_contexts
 +++ b/private/property_contexts
-@@ -235,3 +235,7 @@
+@@ -235,3 +235,8 @@
 +ctl.start$qw1_tablet       u:object_r:qw1_tablet_start_prop:s0 exact string
 +ctl.start$qw1_tablet_stop  u:object_r:qw1_tablet_stop_prop:s0 exact string
 +ctl.start$qw1_tablet_provision u:object_r:qw1_tablet_provision_prop:s0 exact string
 +sys.qw1_tablet.status_ready u:object_r:qw1_tablet_status_prop:s0 exact bool
++sys.qw1_tablet.serial u:object_r:qw1_tablet_serial_prop:s0 exact string
  ctl.start$artd_pre_reboot          u:object_r:ctl_artd_pre_reboot_prop:s0
  ctl.stop$artd_pre_reboot           u:object_r:ctl_artd_pre_reboot_prop:s0
  ctl.restart$artd_pre_reboot        u:object_r:ctl_artd_pre_reboot_prop:s0

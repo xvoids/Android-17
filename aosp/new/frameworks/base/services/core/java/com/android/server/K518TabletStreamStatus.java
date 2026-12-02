@@ -35,6 +35,7 @@ public final class K518TabletStreamStatus extends SystemService {
     private static final String STOP = "android.intent.action.STOP_K518_TABLET_SCREEN";
     private static final String STREAM = "init.svc.qw1_tablet";
     private static final String READY = "sys.qw1_tablet.status_ready";
+    private static final String SERIAL = "sys.qw1_tablet.serial";
     private static final int NOTICE = 1;
     private static final String INSTALLER = "io.qw1.tablet.client";
     private static final String PROVISION = "io.qw1.k518.action.PROVISION_TABLET";
@@ -98,7 +99,7 @@ public final class K518TabletStreamStatus extends SystemService {
         ResultReceiver reply = request.getParcelableExtra("reply", ResultReceiver.class);
         if (reply == null) return;
         String operation = request.getStringExtra("operation");
-        String serial = SystemProperties.get("ro.serialno");
+        String serial = SystemProperties.get(SERIAL);
         if ("serial".equals(operation)) {
             Bundle result = new Bundle();
             result.putString("serial", serial);
@@ -170,7 +171,11 @@ public final class K518TabletStreamStatus extends SystemService {
             NotificationChannel channel = mNotifications.getNotificationChannel(CHANNEL);
             if (mNotifications.areNotificationsEnabled() && channel != null
                     && channel.getImportance() != NotificationManager.IMPORTANCE_NONE) {
-                SystemProperties.set(READY, "1");
+                String serial = SystemProperties.get("ro.serialno");
+                if (serial.matches("[A-Za-z0-9_-]{1,91}")) {
+                    SystemProperties.set(SERIAL, serial);
+                    SystemProperties.set(READY, "1");
+                }
             }
         } catch (RuntimeException error) {
             Slog.e("K518TabletStreamStatus", "Could not enable the tablet stream", error);

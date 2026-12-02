@@ -24,4 +24,7 @@ set_prop(qw1_tablet, qw1_tablet_start_prop)
 get_prop(qw1_tablet, init_service_status_private_prop)
 allow qw1_tablet qw1_tablet_setup_exec:file { rx_file_perms execute_no_trans };
 unix_socket_connect(system_server, qw1_tablet_setup, qw1_tablet)
-get_prop(qw1_tablet, serialno_prop)
+system_internal_prop(qw1_tablet_serial_prop)
+set_prop(system_server, qw1_tablet_serial_prop)
+get_prop(qw1_tablet, qw1_tablet_serial_prop)
+userdebug_or_eng(`get_prop(su, qw1_tablet_serial_prop)')
