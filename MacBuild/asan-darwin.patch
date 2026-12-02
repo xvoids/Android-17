@@ -1,0 +1,38 @@
+--- a/build/soong/rust/sanitize.go
++++ b/build/soong/rust/sanitize.go
+@@ -283,7 +283,11 @@
+ 		var deps []string
+ 
+ 		if mod.IsSanitizerEnabled(cc.Asan) {
+-			if mod.Host() {
++			if mctx.Os() == android.Darwin && mctx.Arch().ArchType == android.Arm64 {
++				variations = append(variations, blueprint.Variation{Mutator: "link", Variation: "shared"})
++				depTag = cc.SharedDepTag()
++				deps = []string{"libmacbuild_asan"}
++			} else if mod.Host() {
+ 				variations = append(variations,
+ 					blueprint.Variation{Mutator: "link", Variation: "static"})
+ 				depTag = cc.StaticDepTag(false)
+--- a/prebuilts/rust-toolchain/darwin/Android.bp
++++ b/prebuilts/rust-toolchain/darwin/Android.bp
+@@ -3,3 +3,20 @@
+     crate_name: "std",
+     sysroot: true,
+ }
++
++cc_prebuilt_library_shared {
++    name: "libmacbuild_asan",
++    host_supported: true,
++    device_supported: false,
++    enabled: false,
++    target: {
++        darwin_arm64: {
++            enabled: true,
++            srcs: ["macbuild/libclang_rt.asan_osx_dynamic.dylib"],
++        },
++    },
++    sanitize: { never: true },
++    strip: { none: true },
++    stl: "none",
++    system_shared_libs: [],
++}
