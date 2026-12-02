@@ -45,7 +45,13 @@ public final class K518TabletStreamStatus extends SystemService {
             "/dev/socket/qw1_tablet_setup", LocalSocketAddress.Namespace.FILESYSTEM);
 
     private final Handler mHandler = BackgroundThread.getHandler();
-    private final Runnable mRefresh = this::update;
+    private final Runnable mRefresh = new Runnable() {
+        @Override
+        public void run() {
+            update();
+            mHandler.postDelayed(this, 1000);
+        }
+    };
     private final ExecutorService mProvisioner = Executors.newSingleThreadExecutor();
     private final AtomicBoolean mProvisioning = new AtomicBoolean();
     private NotificationManager mNotifications;
@@ -165,8 +171,8 @@ public final class K518TabletStreamStatus extends SystemService {
     @Override
     public void onBootPhase(int phase) {
         if (phase != PHASE_BOOT_COMPLETED) return;
-        SystemProperties.addChangeCallback(this::scheduleUpdate);
-        scheduleUpdate();
+        // Android does not dispatch init's property changes to Java callbacks.
+        mHandler.post(mRefresh);
         try {
             NotificationChannel channel = mNotifications.getNotificationChannel(CHANNEL);
             if (mNotifications.areNotificationsEnabled() && channel != null
@@ -180,10 +186,6 @@ public final class K518TabletStreamStatus extends SystemService {
         } catch (RuntimeException error) {
             Slog.e("K518TabletStreamStatus", "Could not enable the tablet stream", error);
         }
-    }
-
-    private void scheduleUpdate() {
-        if (!mHandler.hasCallbacks(mRefresh)) mHandler.post(mRefresh);
     }
 
     private void stop() {
