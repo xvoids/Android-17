@@ -37,8 +37,16 @@ public final class Mirror extends Service {
             }
             if (msg.replyTo == null) return true;
             Bundle data = msg.getData();
-            String allowed = Consent.settings(this).getString("registration", null);
-            if (allowed == null || !allowed.equals(data.getString("registration"))) {
+            SharedPreferences policy = Consent.settings(this);
+            String allowed = policy.getString("registration", null);
+            String requested = data.getString("registration");
+            String ticket = policy.getString("bootstrapTicket", null);
+            if (msg.what == 1 && allowed == null && ticket != null && requested != null
+                    && requested.matches("[0-9a-f]{64}") && ticket.equals(data.getString("enrollmentTicket"))
+                    && policy.edit().putString("registration", requested).remove("bootstrapTicket").commit()) {
+                allowed = requested;
+            }
+            if (allowed == null || !allowed.equals(requested)) {
                 reply(msg.replyTo, 4);
                 return true;
             }
