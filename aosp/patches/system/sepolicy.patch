@@ -29,3 +29,14 @@ index 4bf086c..0ec8ac7 100644
 +    srcs: ["k518/29.0.compat.cil"],
 +    version: "29.0",
 +}
+diff --git a/vendor/file_contexts b/vendor/file_contexts
+--- a/vendor/file_contexts
++++ b/vendor/file_contexts
+@@ -114,6 +114,7 @@
+ /(vendor|system/vendor)/bin/hw/rild                                           u:object_r:rild_exec:s0
+ /(vendor|system/vendor)/bin/hw/android\.hardware\.tetheroffload-service\.example u:object_r:hal_tetheroffload_default_exec:s0
+ /(vendor|system/vendor)/bin/hw/android\.hardware\.thermal@1\.[01]-service        u:object_r:hal_thermal_default_exec:s0
++/(vendor|system/vendor)/bin/hw/k518-thermal-service                              u:object_r:hal_thermal_default_exec:s0
+ /(vendor|system/vendor)/bin/hw/android\.hardware\.thermal-service\.example       u:object_r:hal_thermal_default_exec:s0
+ /(vendor|system/vendor)/bin/hw/android\.hardware\.threadnetwork-service(\.sim)?  u:object_r:hal_threadnetwork_default_exec:s0
+ /(vendor|system/vendor)/bin/hw/android\.hardware\.trusty\.hwcryptohal-service    u:object_r:hal_hwcrypto_default_exec:s0

@@ -1,4 +1,4 @@
-service vendor.k518-thermal /vendor/bin/hw/android.hardware.thermal@1.0-service
+service vendor.k518-thermal /vendor/bin/hw/k518-thermal-service
     class hal
     user system
     group system readproc

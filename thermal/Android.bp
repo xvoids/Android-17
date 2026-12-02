@@ -1,6 +1,6 @@
 cc_binary {
     name: "k518-thermal-service",
-    stem: "android.hardware.thermal@1.0-service",
+    overrides: ["android.hardware.thermal@1.0-service"],
     vendor: true,
     relative_install_path: "hw",
     srcs: ["thermal.cpp"],
