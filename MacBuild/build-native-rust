@@ -64,6 +64,6 @@ debuginfo-level = 0
 incremental = false
 EOF
 cd "rustc-$version-src"
-python3 x.py build --config "$work/macbuild-rust.toml" --stage 1 -j "${MACBUILD_JOBS:-6}" compiler/rustc library/std src/tools/clippy
+python3 x.py build --config "$work/macbuild-rust.toml" --stage 1 -j "${MACBUILD_JOBS:-6}" compiler/rustc library/std library/proc_macro src/tools/clippy
 arch -arm64 "build/$host/stage1/bin/rustc" -vV
 arch -arm64 "build/$host/stage1/bin/clippy-driver" --version
