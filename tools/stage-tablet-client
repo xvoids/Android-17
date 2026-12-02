@@ -2,14 +2,19 @@
 # Stage the requested Tablet Client sources in an AOSP workspace.
 set -euo pipefail
 
-[[ $# == 3 ]] || {
-    echo 'Usage: stage-tablet-client AOSP_WORKSPACE TABLET_CLIENT_CHECKOUT COMMIT_SHA' >&2
+[[ $# == 5 ]] || {
+    echo 'Usage: stage-tablet-client AOSP_WORKSPACE TABLET_CLIENT_CHECKOUT COMMIT_SHA SIGNED_SETUP SHA256' >&2
     exit 2
 }
 workspace=$(cd "$1" && pwd)
 source_checkout=$(cd "$2" && pwd)
 revision=$3
-[[ $revision =~ ^[0-9a-f]{40}$ ]]
+setup=$4
+setup_digest=$5
+[[ $revision =~ ^[0-9a-f]{40}$ && $setup_digest =~ ^[0-9a-f]{64}$ ]]
+[[ -f $setup && ! -L $setup ]]
+digest=$(openssl dgst -sha256 -r < "$setup")
+[[ ${digest%% *} == "$setup_digest" ]]
 git -C "$source_checkout" cat-file -e "$revision^{commit}"
 origin=$(git -C "$source_checkout" remote get-url origin)
 case "$origin" in
@@ -28,5 +33,8 @@ trap 'rm -rf -- "$stage"' EXIT
 git -C "$source_checkout" archive "$revision" android17/native | tar -xf - -C "$stage"
 module="$stage/android17/native"
 test -f "$module/Android.bp"
+install -m 0755 "$setup" "$module/tablet-setup"
+digest=$(openssl dgst -sha256 -r < "$module/tablet-setup")
+[[ ${digest%% *} == "$setup_digest" ]]
 mv "$module" "$target"
 printf 'Tablet Client native module from %s\n' "$revision"

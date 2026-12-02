@@ -32,19 +32,21 @@ index 4bf086c..0ec8ac7 100644
 diff --git a/private/file_contexts b/private/file_contexts
 --- a/private/file_contexts
 +++ b/private/file_contexts
-@@ -562,5 +562,6 @@
+@@ -562,5 +562,7 @@
  /(system_ext|system/system_ext)/bin/hwservicemanager         u:object_r:hwservicemanager_exec:s0
  /(system_ext|system/system_ext)/bin/hw/android\.hidl\.allocator@1\.0-service u:object_r:hal_allocator_default_exec:s0
  /(system_ext|system/system_ext)/bin/rkp_cert_processor       u:object_r:rkp_cert_processor_exec:s0
 +/(system_ext|system/system_ext)/bin/qw1-tablet-boot           u:object_r:qw1_tablet_exec:s0
++/(system_ext|system/system_ext)/bin/qw1-tablet-setup          u:object_r:qw1_tablet_setup_exec:s0
  /(system_ext|system/system_ext)/bin/serialservice            u:object_r:serialservice_exec:s0
  /(system_ext|system/system_ext)/bin/wificond                 u:object_r:wificond_exec:s0
 diff --git a/private/property_contexts b/private/property_contexts
 --- a/private/property_contexts
 +++ b/private/property_contexts
-@@ -235,3 +235,6 @@
+@@ -235,3 +235,7 @@
 +ctl.start$qw1_tablet       u:object_r:qw1_tablet_start_prop:s0 exact string
 +ctl.start$qw1_tablet_stop  u:object_r:qw1_tablet_stop_prop:s0 exact string
++ctl.start$qw1_tablet_provision u:object_r:qw1_tablet_provision_prop:s0 exact string
 +sys.qw1_tablet.status_ready u:object_r:qw1_tablet_status_prop:s0 exact bool
  ctl.start$artd_pre_reboot          u:object_r:ctl_artd_pre_reboot_prop:s0
  ctl.stop$artd_pre_reboot           u:object_r:ctl_artd_pre_reboot_prop:s0

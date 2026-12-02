@@ -14,3 +14,14 @@ set_prop(system_server, qw1_tablet_stop_prop)
 get_prop(system_server, init_service_status_private_prop)
 set_prop(system_server, qw1_tablet_status_prop)
 get_prop(qw1_tablet, qw1_tablet_status_prop)
+
+type qw1_tablet_setup_exec, system_file_type, exec_type, file_type;
+type qw1_tablet_setup_socket, file_type;
+system_internal_prop(qw1_tablet_provision_prop)
+
+set_prop(system_server, qw1_tablet_provision_prop)
+set_prop(qw1_tablet, qw1_tablet_start_prop)
+get_prop(qw1_tablet, init_service_status_private_prop)
+allow qw1_tablet qw1_tablet_setup_exec:file { rx_file_perms execute_no_trans };
+unix_socket_connect(system_server, qw1_tablet_setup, qw1_tablet)
+get_prop(qw1_tablet, serialno_prop)

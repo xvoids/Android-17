@@ -8,7 +8,9 @@ tablet_revision=
 if [[ ${1:-} == --tablet-client ]]; then
     tablet_checkout=$(cd "${2:?pass a Tablet Client checkout}" && pwd)
     tablet_revision=${3:?pass its full commit SHA}
-    shift 3
+    tablet_setup=$(realpath "${4:?pass the signed native installer}")
+    tablet_setup_digest=${5:?pass the installer SHA-256}
+    shift 5
 fi
 dst=${1:?pass a build directory on a case-sensitive Linux filesystem}
 mkdir -p "$dst"
@@ -26,7 +28,7 @@ python3 "$root/tools/overlay.py" "$PWD" "$root/aosp"
 mkdir -p device/tcn
 cp -R "$root/aosp/device/tcn/." device/tcn/
 if [[ -n $tablet_checkout ]]; then
-    "$root/tools/stage-tablet-client" "$PWD" "$tablet_checkout" "$tablet_revision"
+    "$root/tools/stage-tablet-client" "$PWD" "$tablet_checkout" "$tablet_revision" "$tablet_setup" "$tablet_setup_digest"
 fi
 mkdir -p device/tcn/k518/thermal
 cp "$root"/thermal/{Android.bp,thermal.cpp,k518-thermal.rc,k518-thermal.xml} device/tcn/k518/thermal/

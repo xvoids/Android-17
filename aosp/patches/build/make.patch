@@ -36,7 +36,7 @@ index 4fdb3ab..9110c9f 100644
 +        true: ["com.android.vndk.v29", "k518_plat_29.0.cil", "k518_29.0.compat.cil"],
 +        default: [],
 +    }) + select(soong_config_variable("k518", "tablet_client_api37"), {
-+        true: ["libqw1_tablet_capture_surface_api37", "qw1-tablet-boot"],
++        true: ["libqw1_tablet_capture_surface_api37", "qw1-tablet-boot", "qw1-tablet-setup"],
 +        default: [],
 +    }) + select(product_variable("debuggable"), {
          true: ["frameworks-base-overlays-debug"],
