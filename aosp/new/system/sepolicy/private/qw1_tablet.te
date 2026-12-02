@@ -2,3 +2,15 @@ type qw1_tablet, domain, coredomain;
 type qw1_tablet_exec, system_file_type, exec_type, file_type;
 
 init_daemon_domain(qw1_tablet)
+
+system_internal_prop(qw1_tablet_start_prop)
+system_internal_prop(qw1_tablet_stop_prop)
+system_internal_prop(qw1_tablet_status_prop)
+
+userdebug_or_eng(`
+    set_prop(su, qw1_tablet_start_prop)
+')
+set_prop(system_server, qw1_tablet_stop_prop)
+get_prop(system_server, init_service_status_private_prop)
+set_prop(system_server, qw1_tablet_status_prop)
+get_prop(qw1_tablet, qw1_tablet_status_prop)

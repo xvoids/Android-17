@@ -181,3 +181,20 @@ index 5d9e51289..ec2c89f89 100644
              if (mPowerHalVersion >= 6) {
                  return mPowerHal.getSupportInfo();
              }
+diff --git a/services/java/com/android/server/SystemServer.java b/services/java/com/android/server/SystemServer.java
+--- a/services/java/com/android/server/SystemServer.java
++++ b/services/java/com/android/server/SystemServer.java
+@@ -2375,6 +2375,13 @@
+             t.traceBegin("StartNotificationManager");
+             mSystemServiceManager.startService(NotificationManagerService.class);
+             SystemNotificationChannels.removeDeprecated(context);
+             SystemNotificationChannels.createAll(context);
++            if ("k518".equals(SystemProperties.get("ro.product.vendor.device"))) {
++                try {
++                    mSystemServiceManager.startService(K518TabletStreamStatus.class);
++                } catch (RuntimeException error) {
++                    reportWtf("starting K518 Tablet Client status", error);
++                }
++            }
+             notification = INotificationManager.Stub.asInterface(
+                     ServiceManager.getService(Context.NOTIFICATION_SERVICE));
