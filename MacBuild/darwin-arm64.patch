@@ -1,0 +1,135 @@
+--- a/build/soong/ui/build/path.go
++++ b/build/soong/ui/build/path.go
+@@ -21,7 +21,6 @@
+ 	"path/filepath"
+ 	"strings"
+ 
+-	"github.com/google/blueprint/microfactory"
+ 
+ 	"android/soong/ui/build/paths"
+ 	"android/soong/ui/metrics"
+@@ -135,12 +134,8 @@
+ 	myPath := filepath.Join(config.OutDir(), ".path")
+ 	interposer := myPath + "_interposer"
+ 
+-	// Bootstrap the path_interposer Go binary with microfactory.
+-	var cfg microfactory.Config
+-	cfg.Map("android/soong", "build/soong")
+-	cfg.TrimPath, _ = filepath.Abs(".")
+-	if _, err := microfactory.Build(&cfg, interposer, "android/soong/cmd/path_interposer"); err != nil {
+-		ctx.Fatalln("Failed to build path interposer:", err)
++	if _, err := os.Stat(interposer); err != nil {
++		ctx.Fatalln("Missing prebuilt Darwin path_interposer:", err)
+ 	}
+ 
+ 	// envsetup.sh can keep prepending paths across consecutive runs, causing
+--- a/build/soong/android/arch.go
++++ b/build/soong/android/arch.go
+@@ -1739,6 +1739,8 @@
+ 			switch runtime.GOARCH {
+ 			case "amd64":
+ 				return X86_64
++			case "arm64":
++				return Arm64
+ 			default:
+ 				panic(fmt.Sprintf("unsupported arch: %s", runtime.GOARCH))
+ 			}
+--- a/build/soong/android/androidmk.go
++++ b/build/soong/android/androidmk.go
+@@ -830,7 +830,7 @@
+ 	// On Mac, only expose host darwin modules to Make, as that's all we claim to support.
+ 	// In reality, some of them depend on device-built (Java) modules, so we can't disable all
+ 	// device modules in Soong, but we can hide them from Make (and thus the build user interface)
+-	if runtime.GOOS == "darwin" && module.Os() != Darwin {
++	if runtime.GOOS == "darwin" && runtime.GOARCH != "arm64" && module.Os() != Darwin {
+ 		return false
+ 	}
+ 
+--- a/build/soong/cc/config/darwin_host.go
++++ b/build/soong/cc/config/darwin_host.go
+@@ -56,6 +56,7 @@
+ 		"14",
+ 		"15",
+ 		"26",
++		"27",
+ 	}
+ 
+ 	darwinAvailableLibraries = append(
+--- a/build/make/core/envsetup.mk
++++ b/build/make/core/envsetup.mk
+@@ -162,9 +162,11 @@
+     $(error Unsupported HOST_CROSS_OS $(HOST_CROSS_OS))
+   endif
+ else ifeq ($(HOST_OS),darwin)
+-  HOST_CROSS_OS := darwin
+-  HOST_CROSS_ARCH := arm64
+-  HOST_CROSS_2ND_ARCH :=
++  ifeq (,$(filter arm64,$(UNAME)))
++    HOST_CROSS_OS := darwin
++    HOST_CROSS_ARCH := arm64
++    HOST_CROSS_2ND_ARCH :=
++  endif
+ endif
+ 
+ ifeq ($(HOST_OS),)
+@@ -176,6 +178,9 @@
+   HOST_ARCH := x86_64
+   HOST_2ND_ARCH := x86
+   HOST_IS_64_BIT := true
++else ifeq ($(HOST_OS)-$(filter arm64,$(UNAME)),darwin-arm64)
++  HOST_ARCH := arm64
++  HOST_IS_64_BIT := true
+ else
+ ifneq (,$(findstring i686,$(UNAME))$(findstring x86,$(UNAME)))
+ $(error Building on a 32-bit x86 host is not supported: $(UNAME)!)
+@@ -383,7 +388,11 @@
+ .KATI_READONLY := SOONG_OUT_DIR HOST_OUT_ROOT
+ 
+ # We want to avoid two host bin directories in multilib build.
++ifeq ($(HOST_OS)-$(HOST_ARCH),darwin-arm64)
++HOST_OUT := $(HOST_OUT_ROOT)/darwin-arm64
++else
+ HOST_OUT := $(HOST_OUT_ROOT)/$(HOST_OS)-$(HOST_PREBUILT_ARCH)
++endif
+ 
+ # Soong now installs to the same directory as Make.
+ SOONG_HOST_OUT := $(HOST_OUT)
+--- a/build/make/core/main.mk
++++ b/build/make/core/main.mk
+@@ -250,7 +250,7 @@
+     build/make/target/board/android-info.mk
+ 
+ # Android.mk files are only used on Linux builds, Mac only supports Android.bp
+-ifeq ($(HOST_OS),linux)
++ifneq (,$(filter linux darwin,$(HOST_OS)))
+   ifeq ($(PRODUCT_IGNORE_ALL_ANDROIDMK),true)
+     allowed_androidmk_files :=
+     ifdef PRODUCT_ANDROIDMK_ALLOWLIST_FILE
+@@ -1054,8 +1054,8 @@
+ )
+ endef
+ 
+-ifeq ($(HOST_OS),darwin)
+-  # Target builds are not supported on Mac
++ifeq ($(HOST_OS)-$(HOST_ARCH),darwin-x86_64)
++  # Intel Mac builds are host-only.
+   product_target_FILES :=
+   product_host_FILES := $(call host-installed-files,$(INTERNAL_PRODUCT))
+ else ifdef FULL_BUILD
+@@ -1185,7 +1185,7 @@
+ # contains everything that's built during the current make, but it also further
+ # extends ALL_DEFAULT_INSTALLED_MODULES.
+ ALL_DEFAULT_INSTALLED_MODULES := $(modules_to_install)
+-ifeq ($(HOST_OS),linux)
++ifneq (,$(filter linux darwin,$(HOST_OS)))
+   include $(BUILD_SYSTEM)/Makefile
+ endif
+ modules_to_install := $(sort $(ALL_DEFAULT_INSTALLED_MODULES))
+--- /dev/null
++++ b/build/make/core/clang/HOST_arm64.mk
+@@ -0,0 +1,5 @@
++ifeq ($(HOST_OS),darwin)
++darwin_clang_resource_dir := $(shell xcrun clang -print-resource-dir)
++HOST_LIBPROFILE_RT := $(darwin_clang_resource_dir)/lib/darwin/libclang_rt.profile_osx.a
++HOST_LIBCRT_BUILTINS := $(darwin_clang_resource_dir)/lib/darwin/libclang_rt.osx.a
++endif
