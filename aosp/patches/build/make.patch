@@ -27,13 +27,16 @@ diff --git a/target/product/gsi/Android.bp b/target/product/gsi/Android.bp
 index 4fdb3ab..9110c9f 100644
 --- a/target/product/gsi/Android.bp
 +++ b/target/product/gsi/Android.bp
-@@ -221,7 +221,10 @@ android_system_image {
+@@ -221,7 +221,13 @@ android_system_image {
          "PhotoTable",
          "preinstalled-packages-platform-aosp-product.xml",
          "ThemePicker",
 -    ] + select(product_variable("debuggable"), {
 +    ] + select(soong_config_variable("k518", "legacy_vendor"), {
 +        true: ["com.android.vndk.v29", "k518_plat_29.0.cil", "k518_29.0.compat.cil"],
++        default: [],
++    }) + select(soong_config_variable("k518", "tablet_client_api37"), {
++        true: ["libqw1_tablet_capture_surface_api37", "qw1-tablet-boot"],
 +        default: [],
 +    }) + select(product_variable("debuggable"), {
          true: ["frameworks-base-overlays-debug"],

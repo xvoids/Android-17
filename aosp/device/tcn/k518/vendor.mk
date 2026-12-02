@@ -19,5 +19,6 @@ PRODUCT_PACKAGES += K518OwnerDisplay
 
 # This source is staged from the Tablet Client repository for an API37 image.
 ifneq ($(wildcard device/tcn/k518/tablet-client-native/Android.bp),)
-PRODUCT_PACKAGES += libqw1_tablet_capture_surface_api37
+PRODUCT_PACKAGES += libqw1_tablet_capture_surface_api37 qw1-tablet-boot
+$(call soong_config_set_bool,k518,tablet_client_api37,true)
 endif
