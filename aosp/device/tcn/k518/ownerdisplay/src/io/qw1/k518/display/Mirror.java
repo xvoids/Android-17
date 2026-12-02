@@ -5,10 +5,7 @@ import android.content.*;
 import android.content.pm.PackageManager;
 import android.hardware.display.*;
 import android.os.*;
-import android.view.*;
-import android.graphics.PixelFormat;
-import android.graphics.drawable.GradientDrawable;
-import android.widget.Button;
+import android.view.Surface;
 
 /** Bound only by the signed Tablet Client. The broker owns the display and the stop action. */
 public final class Mirror extends Service {
@@ -18,8 +15,6 @@ public final class Mirror extends Service {
     private VirtualDisplay display;
     private Messenger peer;
     private Surface target;
-    private WindowManager windows;
-    private Button indicator;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Messenger inbox = new Messenger(new Handler(Looper.getMainLooper(), this::receive));
 
@@ -37,8 +32,16 @@ public final class Mirror extends Service {
             }
             if (msg.replyTo == null) return true;
             Bundle data = msg.getData();
-            String allowed = Consent.settings(this).getString("registration", null);
-            if (allowed == null || !allowed.equals(data.getString("registration"))) {
+            SharedPreferences policy = Consent.settings(this);
+            String allowed = policy.getString("registration", null);
+            String requested = data.getString("registration");
+            String ticket = policy.getString("bootstrapTicket", null);
+            if (msg.what == 1 && allowed == null && ticket != null && requested != null
+                    && requested.matches("[0-9a-f]{64}") && ticket.equals(data.getString("enrollmentTicket"))
+                    && policy.edit().putString("registration", requested).remove("bootstrapTicket").commit()) {
+                allowed = requested;
+            }
+            if (allowed == null || !allowed.equals(requested)) {
                 reply(msg.replyTo, 4);
                 return true;
             }
@@ -95,46 +98,16 @@ public final class Mirror extends Service {
         if (!visible() || target == null || !target.isValid()) { release(true); return; }
         int width = data.getInt("width"), height = data.getInt("height");
         if (width < 2 || height < 2 || width > 1920 || height > 1920) { release(true); return; }
-        showIndicator();
         display = getSystemService(DisplayManager.class).createVirtualDisplay("Показ экрана K518",
                 width, height, getResources().getDisplayMetrics().densityDpi, target,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR);
         if (display == null) { release(true); return; }
         handler.post(checkNotice);
     }
-    private void showIndicator() {
-        Display screen = getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY);
-        Context ui = createDisplayContext(screen).createWindowContext(
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null);
-        windows = ui.getSystemService(WindowManager.class);
-        float density = ui.getResources().getDisplayMetrics().density;
-        Button chip = new Button(ui);
-        chip.setText("Эфир · Стоп");
-        chip.setTextSize(13);
-        chip.setAllCaps(false);
-        chip.setTextColor(android.graphics.Color.WHITE);
-        chip.setMinHeight(0);
-        chip.setMinimumHeight(0);
-        chip.setPadding((int)(10*density), (int)(3*density), (int)(10*density), (int)(3*density));
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(0xffa32424);
-        background.setCornerRadius(16*density);
-        chip.setBackground(background);
-        chip.setOnClickListener(view -> revoke(this));
-        WindowManager.LayoutParams layout = new WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-                PixelFormat.TRANSLUCENT);
-        layout.gravity = Gravity.TOP | Gravity.RIGHT;
-        layout.setTitle("Показ экрана K518");
-        windows.addView(chip, layout);
-        indicator = chip;
-    }
     private void detach() {
         handler.removeCallbacks(checkNotice);
         if (display != null) { display.release(); display = null; }
         if (target != null) { target.release(); target = null; }
-        if (indicator != null) { windows.removeViewImmediate(indicator); indicator = null; }
     }
     private void release(boolean inform) {
         detach();

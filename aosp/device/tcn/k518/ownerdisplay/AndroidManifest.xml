@@ -1,8 +1,7 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.qw1.k518.display" android:versionCode="1" android:versionName="1">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.qw1.k518.display" android:versionCode="3" android:versionName="3">
     <permission android:name="io.qw1.k518.display.CONNECT" android:protectionLevel="signature|knownSigner" android:knownCerts="@array/client_certificates"/>
     <uses-permission android:name="android.permission.CAPTURE_VIDEO_OUTPUT"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS"/>
     <queries><package android:name="io.qw1.tablet.client"/></queries>
     <application android:label="Показ экрана K518" android:allowBackup="false" android:theme="@android:style/Theme.Material.Light">
