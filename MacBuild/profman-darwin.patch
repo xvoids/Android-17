@@ -1,0 +1,48 @@
+--- a/art/profman/Android.bp
++++ b/art/profman/Android.bp
+@@ -178,6 +178,9 @@
+     export_include_dirs: ["include"],
+     host_supported: true,
+     target: {
++        darwin_arm64: {
++            enabled: true,
++        },
+         darwin: {
+             enabled: false,
+         },
+--- a/art/libartbase/Android.bp
++++ b/art/libartbase/Android.bp
+@@ -296,6 +296,9 @@
+     ],
+ 
+     target: {
++        darwin_arm64: {
++            enabled: true,
++        },
+         windows: {
+             // Control the enabled property here rather than in
+             // libartbase_defaults, to ensure it overrides properties inherited
+--- a/art/libdexfile/Android.bp
++++ b/art/libdexfile/Android.bp
+@@ -238,6 +238,9 @@
+         "libdexfile_defaults",
+     ],
+     target: {
++        darwin_arm64: {
++            enabled: true,
++        },
+         android: {
+             shared_libs: [
+                 "libartbased",
+--- a/art/libprofile/Android.bp
++++ b/art/libprofile/Android.bp
+@@ -149,6 +149,9 @@
+         "libprofile_defaults",
+     ],
+     target: {
++        darwin_arm64: {
++            enabled: true,
++        },
+         android: {
+             shared_libs: [
+                 "libartbased",
