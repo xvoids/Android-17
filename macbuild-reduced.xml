@@ -736,4 +736,6 @@
   <project name="kernel/prebuilts/6.6/x86-64" path="kernel/prebuilts/6.6/x86_64" revision="b87e9b115da5dd1ed94b423657279c766057d5b3" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk" clone-depth="1"/>
   <project name="platform/external/replicaisland" path="external/replicaisland" revision="db2a3cfa0c07f1aebed52b92cba70b1d6cb161ee" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/tools/tradefederation/contrib" path="tools/tradefederation/contrib" revision="c3ddf62492ebe457514987aa98184e1ed3312e1a" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,tradefed"/>
+  <project name="platform/external/jetpack-camera-app" path="external/jetpack-camera-app" revision="bb818454ac4029c9bb073d029b526730d510fb0f" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/packages/apps/Car/RotaryController" path="packages/apps/Car/RotaryController" revision="2892d42bac31367cadc14a45d84ad0610debba2d" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk-cw-tvc,pdk-fs"/>
 </manifest>
