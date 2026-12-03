@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Keep optional host-harness tests outside the reduced K518 source tree.
+set -euo pipefail
+aosp=$(cd "${1:?pass the reduced K518 AOSP tree}" && pwd -P)
+test -f "$aosp/build/soong/soong_ui.bash"
+test -f "$aosp/device/tcn/k518/vendor.mk"
+archive=$(mktemp -d "$(dirname "$aosp")/k518-host-tests.XXXXXXXX")
+for path in \
+    platform_testing/tools/automotive/proxy \
+    system/core/init/test_reboot_fs_integrity \
+    frameworks/native/libs/binder/tests/binder_sdk \
+    platform_testing/tests/example/stubtest \
+    frameworks/native/services/gpuservice/vts; do
+    if test -d "$aosp/$path"; then
+        mkdir -p "$archive/$(dirname "$path")"
+        mv "$aosp/$path" "$archive/$path"
+    fi
+done
+printf '%s\n' "$archive"
