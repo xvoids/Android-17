@@ -1,0 +1,40 @@
+on post-fs-data
+    restorecon_recursive /data/qw1-tablet
+    mkdir /data/android17-mng 0700 root root
+    mkdir /data/misc/android17-mng-cube 0700 2950 2950
+    mkdir /data/misc/android17-mng-listener 0700 root root
+    mkdir /data/misc/android17-mng-listener/run 0700 root root
+    mkdir /data/local/uart-pty 0700 root root
+    mkdir /data/local/uart-pty/uart-history 0700 root root
+
+on zygote-start
+    start android17_mng_control
+
+service android17_mng_control /system_ext/bin/android17-mng serve
+    class late_start
+    user root
+    group root
+    disabled
+    socket android17_mng_control stream 0660 root system
+
+service android17_mng_cube /system_ext/bin/android17-mng run cube-server
+    class late_start
+    user root
+    group root
+    disabled
+    restart_period 5
+
+service android17_mng_listener /system_ext/bin/android17-mng run tcn-listener
+    class late_start
+    user root
+    group root
+    disabled
+    oneshot
+    gentle_kill
+
+service android17_mng_bridge /system_ext/bin/android17-mng run uart-pty-bridge
+    class late_start
+    user root
+    group root
+    disabled
+    oneshot

@@ -1,0 +1,19 @@
+#!/bin/bash
+# Add persistent boot logging to an unpacked K518 system image before EROFS packaging.
+set -euo pipefail
+root=$(realpath "${1:?staging root}")
+binary=$(realpath "${2:?ARMv7 mng-bootlog}")
+source_dir=$(cd "$(dirname "$0")/.." && pwd)
+sys="$root/system"
+exe="$sys/bin/mng-bootlog"
+rc="$sys/system_ext/etc/init/mng-k518-boot-trace.rc"
+contexts="$sys/etc/selinux/plat_file_contexts"
+label='/system/bin/mng-bootlog u:object_r:logcat_exec:s0'
+test -x "$sys/bin/logcat" && test -x "$sys/bin/sqlite3"
+test -f "$contexts" && test ! -L "$rc" && test ! -L "$exe"
+LC_ALL=C readelf -h "$binary" | awk '/Class:.*ELF32/ {elf=1} /Machine:.*ARM/ {arm=1} END {exit !(elf && arm)}'
+install -o 0 -g 2000 -m 0755 "$binary" "$exe"
+chcon --reference="$sys/bin/logcat" "$exe"
+install -o 0 -g 0 -m 0644 "$source_dir/aosp/device/tcn/k518/bootlog/mng-k518-boot-trace.rc" "$rc"
+chcon --reference="$sys/system_ext/etc/build.prop" "$rc"
+grep -Fxq "$label" "$contexts" || printf '\n%s\n' "$label" >> "$contexts"

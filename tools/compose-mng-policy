@@ -1,0 +1,60 @@
+#!/bin/bash
+# Добавляет правила менеджера к CIL платформы K518. Для каждого исключения
+# меняется одна проверка, а ограничения для других типов остаются прежними.
+set -euo pipefail
+
+if [[ $# != 2 && $# != 3 ]]; then
+    echo "usage: compose-mng-policy BASE_PLAT_CIL BASE_SHA256 [--tcn-vending] > plat_sepolicy.cil" >&2
+    exit 64
+fi
+root=$(cd "$(dirname "$0")/.." && pwd)
+source_policy=$1
+expected=$2
+vending=${3:-}
+[[ -z "$vending" || "$vending" == --tcn-vending ]]
+[[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+printf '%s  %s\n' "$expected" "$source_policy" | sha256sum --status -c -
+
+base_policy() {
+    awk -v vending="$vending" '
+$0 == "(neverallow base_typeattr_440 exec_type (file (write create setattr relabelfrom append unlink link rename)))" {
+    sub(/ exec_type /, " android17_mng_stock_exec "); ++write
+}
+$0 == "(neverallow base_typeattr_528 base_typeattr_300 (file (execute execute_no_trans)))" {
+    sub(/ base_typeattr_300 /, " android17_mng_stock_data "); ++execute
+}
+$0 == "(neverallow coredomain base_typeattr_475 (file (entrypoint)))" {
+    sub(/ base_typeattr_475 /, " android17_mng_stock_entry "); ++entry
+}
+vending && $0 == "(neverallow base_typeattr_510 self (capability (sys_ptrace)))" {
+    sub(/ base_typeattr_510 /, " android17_mng_stock_ptrace "); ++ptrace
+}
+vending && $0 == "(neverallow base_typeattr_530 self (capability (dac_read_search)))" {
+    sub(/ base_typeattr_530 /, " android17_mng_stock_dac_search "); ++dac_search
+}
+{print}
+END {
+    if (write != 1 || execute != 1 || entry != 1 || (vending && (ptrace != 1 || dac_search != 1))) {
+        print "Unexpected K518 platform policy layout" > "/dev/stderr"
+        exit 1
+    }
+}' "$source_policy"
+}
+if [[ -n "$vending" ]]; then
+    base_policy | python3 "$root/tools/compose-mng-vending"
+else
+    base_policy
+fi
+cat <<'CIL'
+(typeattribute android17_mng_stock_exec)
+(typeattributeset android17_mng_stock_exec (and (exec_type) (not (android17_mng_release android17_mng_listener_release android17_mng_bridge_release))))
+(typeattribute android17_mng_stock_data)
+(typeattributeset android17_mng_stock_data (and (base_typeattr_300) (not (android17_mng_release android17_mng_listener_release android17_mng_bridge_release))))
+(typeattribute android17_mng_stock_entry)
+(typeattributeset android17_mng_stock_entry (and (base_typeattr_475) (not (android17_mng_release android17_mng_listener_release android17_mng_bridge_release))))
+CIL
+cat "$root/aosp/device/tcn/k518/manager/android17-mng.cil"
+cat "$root/aosp/device/tcn/k518/manager/android17-mng-bridge.cil"
+if [[ -n "$vending" ]]; then
+    cat "$root/aosp/device/tcn/k518/manager/android17-mng-vending.cil"
+fi

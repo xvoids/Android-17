@@ -1,0 +1,5 @@
+ctl.start$android17_mng_cube u:object_r:android17_mng_cube_ctl:s0 exact string
+ctl.stop$android17_mng_cube u:object_r:android17_mng_cube_ctl:s0 exact string
+ctl.start$android17_mng_listener u:object_r:android17_mng_listener_ctl:s0 exact string
+ctl.stop$android17_mng_listener u:object_r:android17_mng_listener_ctl:s0 exact string
+ctl.start$android17_mng_bridge u:object_r:android17_mng_bridge_ctl:s0 exact string

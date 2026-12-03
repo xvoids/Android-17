@@ -1,0 +1,58 @@
+; Both authenticated WebSockets use the standard TLS port. Preserve its former
+; generic-port binding behaviour for the platform virtual-network helper.
+(type qw1_tablet_https_port)
+(roletype object_r qw1_tablet_https_port)
+(typeattributeset port_type (qw1_tablet_https_port))
+(portcon tcp (443 443) (u object_r qw1_tablet_https_port ((s0) (s0))))
+(allow crosvm_domain qw1_tablet_https_port (tcp_socket (name_bind)))
+(allow qw1_tablet self (tcp_socket (create getattr connect read write getopt setopt shutdown)))
+(allow qw1_tablet qw1_tablet_https_port (tcp_socket (name_connect)))
+(allow qw1_tablet dnsproxyd_socket (sock_file (write)))
+(allow qw1_tablet fwmarkd_socket (sock_file (write)))
+(allow qw1_tablet netd (unix_stream_socket (connectto)))
+(allow netd qw1_tablet (fd (use)))
+(allow netd qw1_tablet (tcp_socket (getattr getopt setopt)))
+(neverallow qw1_tablet self (tcp_socket (listen accept)))
+
+; K518 native mirror + EGL and the OMX.rk.video_encoder.avc input Surface.
+(typeattributeset halclientdomain (qw1_tablet))
+(typeattributeset hal_allocator_client (qw1_tablet))
+(typeattributeset hal_graphics_allocator_client (qw1_tablet))
+(typeattributeset hal_omx_client (qw1_tablet))
+(typeattributeset hal_codec2_client (qw1_tablet))
+(typeattributeset gpu_sphal_domain (qw1_tablet))
+(allow qw1_tablet surfaceflinger_service (service_manager (find)))
+(allow qw1_tablet surfaceflinger (binder (call transfer)))
+(allow surfaceflinger qw1_tablet (binder (call transfer)))
+(allow qw1_tablet surfaceflinger (fd (use)))
+(allow surfaceflinger qw1_tablet (fd (use)))
+(allow qw1_tablet mediaserver_service (service_manager (find)))
+(allow qw1_tablet mediaserver (binder (call transfer)))
+(allow mediaserver qw1_tablet (binder (call transfer)))
+(allow qw1_tablet mediaserver (fd (use)))
+(allow mediaserver qw1_tablet (fd (use)))
+(allow mediacodec qw1_tablet (binder (call transfer)))
+(allow mediacodec qw1_tablet (fd (use)))
+(allow qw1_tablet mediametrics_service (service_manager (find)))
+(allow qw1_tablet mediametrics (binder (call)))
+
+; The signed supervisor refuses to spawn the video pair until its memory limit
+; is installed and read back. K518 5.10 uses cgroup v2 with genfs labels.
+(type qw1_tablet_memcg)
+(roletype object_r qw1_tablet_memcg)
+(typeattributeset fs_type (qw1_tablet_memcg))
+(genfscon cgroup2 "/qw1-screen-" (u object_r qw1_tablet_memcg ((s0) (s0))))
+(genfscon proc "/sys/vm/panic_on_oom" (u object_r proc_panic ((s0) (s0))))
+(allow qw1_tablet proc_panic (file (getattr open read)))
+(allow qw1_tablet_memcg cgroup_v2 (filesystem (associate)))
+(typetransition qw1_tablet cgroup_v2 dir qw1_tablet_memcg)
+(allow qw1_tablet cgroup_v2 (dir (getattr open read search add_name remove_name write)))
+(allow qw1_tablet qw1_tablet_memcg (dir (getattr open read search create rmdir)))
+(allow qw1_tablet qw1_tablet_memcg (file (getattr open read write)))
+
+; The signed supervisor opens / with O_RDONLY|O_DIRECTORY, checks its inode
+; and read-only mount, then walks to its private release with openat().
+(allow qw1_tablet rootfs (dir (open read)))
+; app_process loads the selected ART boot image during signed verification.
+(allow qw1_tablet apex_module_data_file (dir (search)))
+(allow qw1_tablet apex_art_data_file (dir (search)))

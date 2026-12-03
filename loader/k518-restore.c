@@ -13,10 +13,14 @@
 #include <unistd.h>
 
 enum { SECTOR = 512, CHUNK = 32768, FACTORY = 6033408, FACTORY_COUNT = 24494080 };
+/* The Android system partition extends over the active /data alias.
+ * The safe physical range ends at the first sector of Android /data. */
+enum { SYSTEM_LBA = 737280, ANDROID_DATA_LBA = 2637824,
+       SYSTEM_COUNT = ANDROID_DATA_LBA - SYSTEM_LBA };
 static char rk[PATH_MAX];
 struct range { const char *file; unsigned start, count; };
 static const struct range images[] = {
-    {"images/system.img", 737280, 1900544},
+    {"images/system.img", SYSTEM_LBA, SYSTEM_COUNT},
     {"images/vendor1-prefix.img", 5554176, 458752},
     {"images/resource.img", 32768, 32768},
     {"images/boot.img", 114688, 65536},
@@ -141,11 +145,67 @@ static void process_image(const struct range *r, bool restore) {
     }
     fclose(f); printf("OK: %s, LBA %u + %u\n",r->file,r->start,r->count); fflush(stdout);
 }
+static void backup_system(const char *path) {
+    int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+    if (fd < 0) fail("create new TEST system backup");
+    for (unsigned off=0; off<SYSTEM_COUNT;) {
+        unsigned n=SYSTEM_COUNT-off;
+        if (n>CHUNK) n=CHUNK;
+        read_loader(SYSTEM_LBA+off,n);
+        size_t left=(size_t)n*SECTOR;
+        const unsigned char *cursor=got;
+        while (left) {
+            ssize_t count=write(fd,cursor,left);
+            if (count<0 && errno==EINTR) continue;
+            if (count<=0) fail("write TEST system backup");
+            cursor+=count;
+            left-=(size_t)count;
+        }
+        off+=n;
+    }
+    if (fsync(fd) || close(fd)) fail("sync TEST system backup");
+    printf("OK: TEST system range before Android /data, Loader LBA %u + %u\n",SYSTEM_LBA,SYSTEM_COUNT);
+}
+static void check_system_header(void) {
+    static const unsigned char erofs[]={0xe2,0xe1,0xf5,0xe0};
+    read_loader(SYSTEM_LBA,8);
+    if (memcmp(got+1024,erofs,sizeof erofs)) fail("TEST system EROFS header mismatch");
+}
+static unsigned system_image_count(const char *path) {
+    struct stat value;
+    if (lstat(path,&value) || !S_ISREG(value.st_mode) || value.st_size<=0 ||
+        value.st_size % SECTOR || (uint64_t)value.st_size / SECTOR > SYSTEM_COUNT)
+        fail("TEST system image exceeds the range before Android /data or is invalid");
+    return (unsigned)((uint64_t)value.st_size/SECTOR);
+}
+static void check_full_system_image(const char *path) {
+    static const unsigned char erofs[]={0xe2,0xe1,0xf5,0xe0};
+    if (system_image_count(path)!=SYSTEM_COUNT) fail("a complete TEST system image is required");
+    FILE *f=open_img(path,(size_t)SYSTEM_COUNT*SECTOR);
+    unsigned char magic[sizeof erofs];
+    if (fseek(f,1024,SEEK_SET) || fread(magic,1,sizeof magic,f)!=sizeof magic ||
+        memcmp(magic,erofs,sizeof erofs)) fail("local system image has no EROFS header");
+    fclose(f);
+}
+static void process_system(const char *path, unsigned count, bool write_image) {
+    struct range system={path,SYSTEM_LBA,count};
+    process_image(&system,write_image);
+}
 int main(int argc,char **argv) {
-    if (argc != 2) fail("usage: ./tools/k518-restore --check | --probe | --compare | --restore-test");
-    if (!strcmp(argv[1],"--check")) { verify_kit(); return 0; }
+    if (argc<2 || argc>4) fail("usage: ./tools/k518-restore --check | --probe | --compare | --restore-test | --backup-test-system FILE | --compare-test-system FILE | --write-test-system CURRENT TARGET | --recover-test-system BACKUP");
+    bool backup=argc==3&&!strcmp(argv[1],"--backup-test-system");
+    bool compare_system_only=argc==3&&!strcmp(argv[1],"--compare-test-system");
+    bool write_system=argc==4&&!strcmp(argv[1],"--write-test-system");
+    bool recover_system=argc==3&&!strcmp(argv[1],"--recover-test-system");
+    unsigned system_count=compare_system_only ? system_image_count(argv[2]) : 0;
+    if (argc>2 && !backup && !compare_system_only && !write_system && !recover_system)
+        fail("unexpected image path");
+    if (write_system || recover_system) check_full_system_image(argv[2]);
+    if (write_system) check_full_system_image(argv[3]);
+    if (argc==2&&!strcmp(argv[1],"--check")) { verify_kit(); return 0; }
     bool restore=!strcmp(argv[1],"--restore-test"), probe=!strcmp(argv[1],"--probe");
-    if (!restore && !probe && strcmp(argv[1],"--compare")) fail("unknown operation");
+    if (!restore && !probe && !backup && !compare_system_only && !write_system &&
+        !recover_system && strcmp(argv[1],"--compare")) fail("unknown operation");
     if (restore) verify_kit();
     if (!realpath("./tools/rkdeveloptool",rk)) fail("open the kit directory first");
     if (!mkdtemp(dir)) fail("temporary directory");
@@ -153,6 +213,20 @@ int main(int argc,char **argv) {
     snprintf(info,sizeof info,"%s/info",dir); atexit(cleanup);
     identify();
     if (probe) return 0;
+    if (backup || compare_system_only || write_system) check_system_header();
+    if (backup) { backup_system(argv[2]); return 0; }
+    if (compare_system_only) { process_system(argv[2],system_count,false); return 0; }
+    if (write_system) {
+        process_system(argv[2],SYSTEM_COUNT,false);
+        process_system(argv[3],SYSTEM_COUNT,true);
+        process_system(argv[3],SYSTEM_COUNT,false);
+        return 0;
+    }
+    if (recover_system) {
+        process_system(argv[2],SYSTEM_COUNT,true);
+        process_system(argv[2],SYSTEM_COUNT,false);
+        return 0;
+    }
     unsigned char before[CC_SHA256_DIGEST_LENGTH], after[CC_SHA256_DIGEST_LENGTH];
     if (restore) { puts("Reading full protected factory userdata before restore"); protect_digest(before); }
     for (size_t i=0;i<sizeof images/sizeof images[0];++i) process_image(&images[i],restore);

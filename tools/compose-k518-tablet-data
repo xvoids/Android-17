@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""Add the K518 installed-client policy to a fully composed MNG platform CIL."""
+from pathlib import Path
+import sys
+
+policy = sys.stdin.read()
+execution = "(neverallow base_typeattr_528 android17_mng_stock_data (file (execute execute_no_trans)))"
+# Keep the original assertion for all other domains, and keep it for the
+# Tablet Client against every other protected data type.
+for dac_group in ("android17_mng_stock_dac_search", "base_typeattr_530"):
+    dac = f"(neverallow {dac_group} self (capability (dac_read_search)))"
+    if policy.count(dac) == 1:
+        break
+else:
+    sys.exit("Unexpected platform DAC assertion")
+image_execution = "(neverallow base_typeattr_524 base_typeattr_525 (file (execute)))"
+if policy.count(image_execution) != 1 or policy.count(execution) != 1 or "(type qw1_tablet_data)" in policy:
+    sys.exit("Unexpected platform execution assertion")
+policy = policy.replace(dac, dac.replace(dac_group, "k518_other_dac_readers"))
+policy = policy.replace(execution, execution.replace("base_typeattr_528", "k518_other_data_runtimes"))
+policy = policy.replace(image_execution, image_execution.replace("base_typeattr_524", "k518_other_image_runtimes"))
+print(policy, end="")
+print("(typeattribute k518_other_image_runtimes)")
+print("(typeattributeset k518_other_image_runtimes (and (base_typeattr_524) (not (qw1_tablet))))")
+print("(typeattribute k518_other_image_files)")
+print("(typeattributeset k518_other_image_files (and (base_typeattr_525) (not (qw1_tablet_program))))")
+print("(neverallow qw1_tablet k518_other_image_files (file (execute)))")
+print("(typeattribute k518_other_dac_readers)")
+print(f"(typeattributeset k518_other_dac_readers (and ({dac_group}) (not (qw1_tablet))))")
+print("(typeattribute k518_other_data_runtimes)")
+print("(typeattributeset k518_other_data_runtimes (and (base_typeattr_528) (not (qw1_tablet))))")
+print("(typeattribute k518_other_runtime_data)")
+print("(typeattributeset k518_other_runtime_data (and (android17_mng_stock_data) (not (qw1_tablet_program))))")
+print("(neverallow qw1_tablet k518_other_runtime_data (file (execute execute_no_trans)))")
+manager = Path(__file__).resolve().parents[1] / "aosp/device/tcn/k518/manager"
+for name in ("qw1-tablet-data.cil", "qw1-tablet-stream.cil"):
+    print((manager / name).read_text(), end="")

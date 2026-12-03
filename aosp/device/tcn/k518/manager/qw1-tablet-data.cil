@@ -1,0 +1,65 @@
+; Native Tablet Client uses root-owned signed releases and a UID 2000 transport.
+(type qw1_tablet_data)
+(type qw1_tablet_state)
+(type qw1_tablet_bundle)
+(type qw1_tablet_program)
+(roletype object_r qw1_tablet_data)
+(roletype object_r qw1_tablet_state)
+(roletype object_r qw1_tablet_bundle)
+(roletype object_r qw1_tablet_program)
+(typeattributeset file_type (qw1_tablet_data qw1_tablet_state qw1_tablet_bundle qw1_tablet_program))
+(typeattributeset data_file_type (qw1_tablet_data qw1_tablet_state qw1_tablet_bundle qw1_tablet_program))
+(typeattributeset core_data_file_type (qw1_tablet_data qw1_tablet_state qw1_tablet_bundle qw1_tablet_program))
+
+; Existing trees are relabelled by init before service startup. Use the same
+; labels for in-process creation, including the inbox renamed into releases.
+(typetransition qw1_tablet system_data_root_file dir "qw1-tablet" qw1_tablet_data)
+(typetransition qw1_tablet qw1_tablet_data dir "state" qw1_tablet_state)
+(typetransition qw1_tablet qw1_tablet_data dir "bootstrap" qw1_tablet_bundle)
+(typetransition qw1_tablet qw1_tablet_data dir "releases" qw1_tablet_bundle)
+(typetransition qw1_tablet qw1_tablet_data dir ".bundle-receiving" qw1_tablet_bundle)
+(typetransition qw1_tablet qw1_tablet_data dir ".handoff-receiving" qw1_tablet_bundle)
+(typetransition qw1_tablet qw1_tablet_data dir "staging" qw1_tablet_bundle)
+(typetransition qw1_tablet qw1_tablet_bundle file "tablet-supervisor" qw1_tablet_program)
+(typetransition qw1_tablet qw1_tablet_bundle file "tablet-client" qw1_tablet_program)
+(typetransition qw1_tablet qw1_tablet_bundle file "libtablet-input.so" qw1_tablet_program)
+(allow init qw1_tablet_data (dir (getattr open read search relabelto)))
+(allow init qw1_tablet_state (dir (getattr open read search relabelto)))
+(allow init qw1_tablet_bundle (dir (getattr open read search relabelto)))
+(allow init qw1_tablet_data (file (getattr relabelto)))
+(allow init qw1_tablet_state (file (getattr relabelto)))
+(allow init qw1_tablet_bundle (file (getattr relabelto)))
+(allow init qw1_tablet_program (file (getattr relabelto)))
+(allow init qw1_tablet_data (sock_file (getattr relabelto)))
+(allow init qw1_tablet_state (sock_file (getattr relabelto)))
+
+(allow qw1_tablet system_data_root_file (dir (getattr open read search)))
+(allow qw1_tablet qw1_tablet_data (dir (getattr open read search write add_name remove_name)))
+(allow qw1_tablet qw1_tablet_data (file (getattr open read)))
+(allow qw1_tablet qw1_tablet_bundle (dir (getattr open read search write add_name remove_name create setattr rename reparent rmdir)))
+(allow qw1_tablet qw1_tablet_bundle (file (getattr open read map create write setattr unlink rename)))
+; Only the root supervisor can populate the private delivery inbox. Its
+; existing signature check gates activation; the transport drops to UID 2000.
+(allow qw1_tablet qw1_tablet_program (file (getattr open read map execute execute_no_trans create write setattr unlink rename)))
+(allow qw1_tablet qw1_tablet_state (dir (getattr open read search write add_name remove_name)))
+(allow qw1_tablet qw1_tablet_state (file (getattr open read write create setattr lock append unlink rename)))
+(allow qw1_tablet qw1_tablet_state (sock_file (create getattr setattr write unlink)))
+(allow qw1_tablet qw1_tablet_data (sock_file (create getattr setattr write unlink)))
+(allow qw1_tablet self (unix_stream_socket (create getattr bind listen accept connect connectto read write getopt setopt shutdown)))
+
+; The bootstrap checks the 0700 shell-owned client directory and 0600
+; credential before dropping transport privileges. DAC write override is unnecessary.
+(allow qw1_tablet self (capability (chown dac_read_search setuid setgid)))
+(allow qw1_tablet proc_random (file (getattr open read)))
+(allow qw1_tablet zygote_exec (file (getattr open read map execute execute_no_trans)))
+(neverallow qw1_tablet qw1_tablet_state (file (execute execute_no_trans)))
+(neverallow qw1_tablet qw1_tablet_data (file (execute execute_no_trans)))
+; The legacy vendor-29 policy treats installed application code through its
+; versioned APK data attribute. Bind only the three labelled payload files.
+; Do not import generic app or vendor read/execute/write permissions from it.
+(typeattribute qw1_tablet_other_program_domains)
+(typeattributeset qw1_tablet_other_program_domains (and (domain) (not (kernel init su qw1_tablet))))
+; Enumerate the file permissions: this platform libsepol expands (all) after
+; processing deny statements. The neverallow below verifies the result.
+(deny qw1_tablet_other_program_domains qw1_tablet_program (file (ioctl read write create getattr setattr lock relabelfrom relabelto append map unlink link rename execute quotaon mounton audit_access open execmod watch watch_mount watch_sb watch_with_perm watch_reads execute_no_trans entrypoint)))
+(neverallow qw1_tablet_other_program_domains qw1_tablet_program (file (all)))
