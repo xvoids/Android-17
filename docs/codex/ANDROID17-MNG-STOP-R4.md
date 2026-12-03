@@ -35,3 +35,40 @@ sudo tools/repack-mng-stop-r4 r3.img qw1-tablet-boot system-r4.img
 Размер system.img — 973078528 байт. SHA-256 обеих независимо упакованных копий — 073698baa9b6268ea853039761a1430563972219ba1901da8971e2bb8a48ac23. Прошли полное декодирование fsck.erofs --extract и сверка rsync -aHAXnic с наносекундной точностью времени. Изменились только размер и содержимое обработчика. Проверены ELF, UID, GID, режим и метка SELinux. В чистом каталоге Mac из опубликованных исходников и библиотеки r3 повторно собран побайтно идентичный ELF. [Скачать архив и манифест SHA-256](https://github.com/xvoids/Android-17/releases/tag/k518-a17-mng-stop-r4-test).
 
 После публикации оба вложения выпуска заново скачаны из GitHub в пустой каталог. Сверены тег и исходный commit, SHA-256 архива и распакованного раздела. Скачанный образ прошёл полный проход fsck.erofs --extract. Проверка не обращалась к планшету или серверу QW1.
+
+## Восстановление остановленного выпуска после перезагрузки
+
+В исходниках следующего установщика для API 37 добавлен путь восстановления существующей регистрации после отказа контроллера. Изменение входит в [Tablet Client PR 152](https://github.com/xvoids/Tablet_client/pull/152) с [commit 7bebcc6](https://github.com/xvoids/Tablet_client/commit/7bebcc6363505221e1bac57a520dfc838d3b0f7f). Опубликованный образ r4 этого изменения установщика ещё не содержит.
+
+Операция из APK проверяет входящий подписанный комплект. При выключенном автопоказе и наличии оставшихся служебных записей установщик также проверяет подпись и хеш уже выбранного выпуска. Он использует общий код штатного восстановления. Код сверяет UUID текущего ядра, тип и владельца метки, блокировку контроллера и состояние двух сокетов. Метка той же загрузки даёт отказ. Метка прошлой загрузки архивируется, а сокеты прежних процессов удаляются только после проверки, что никто их не слушает. Регистрация, выбор текущей и предыдущей версии и журнал setupRuntime.log сохраняются. Повтор после ошибки синхронизации подтверждает запись в обоих каталогах.
+
+Проверка на Mac прошла на двух отдельных загрузках Linux arm64 под QEMU с одним временным ext4. Первый запуск сохранил контрольные записи и подтвердил отказ в восстановлении внутри той же загрузки. Второй получил другой UUID от ядра, восстановил состояние и повторил операцию. Сверены сохранённые записи, байты прежней метки и отсутствие разрешения автозапуска. Для каждого запуска прошли также проверки занятой блокировки, повреждённых записей и сбоев unlink/fsync. На стенде использовалась искусственная регистрация.
+
+Для повторения возьмите указанный commit Tablet Client, Zig, QEMU, squashfs-tools, e2fsprogs и Linux arm64 с поддержкой squashfs, ext4, procfs и virtio-blk. Укажите пустой временный каталог в OUT и путь к ядру в KERNEL. Команды рассчитаны на Bash на Apple Silicon.
+
+```bash
+mkdir -p "$OUT/root"/{dev,proc,tmp,mnt} "$OUT/seed"
+cc=(zig cc -target aarch64-linux-musl -D_GNU_SOURCE -std=c11 -O2 -ffunction-sections
+    -fdata-sections -Isrc -Itools/recovery -static -Wl,--gc-sections)
+shared=(tools/recovery/installedRecovery.c src/supervisor.c)
+"${cc[@]}" tests/updates/k518Postboot.c "${shared[@]}" -o "$OUT/root/init"
+"${cc[@]}" tests/updates/retireInitialCandidate.c "${shared[@]}" \
+  -Wl,--wrap=unlinkat,--wrap=fsync -o "$OUT/root/regression"
+mksquashfs "$OUT/root" "$OUT/probe.squash" -all-root -no-xattrs -noappend -comp gzip
+printf 'fixture-v1\n' > "$OUT/seed/k518-recovery-test"
+dd if=/dev/zero of="$OUT/fixture.img" bs=1m count=16
+mke2fs -q -t ext4 -F -d "$OUT/seed" "$OUT/fixture.img"
+for boot in 1 2; do
+  qemu-system-aarch64 -nodefaults -machine virt,accel=hvf -cpu host -smp 1 -m 256M \
+    -nographic -serial stdio -monitor none -no-reboot -kernel "$KERNEL" \
+    -drive "file=$OUT/probe.squash,format=raw,if=virtio,readonly=on" \
+    -drive "file=$OUT/fixture.img,format=raw,if=virtio" \
+    -append 'console=ttyAMA0 root=/dev/vda rootfstype=squashfs ro init=/init panic=1 quiet' \
+    > "$OUT/boot-$boot.log" 2>&1 || exit 1
+  grep -F 'PASS saved selection, registration and stopped state' "$OUT/boot-$boot.log" || exit 1
+done
+```
+
+Отдельно проверены все четыре вложения [официального выпуска 89](https://github.com/xvoids/Tablet_client/releases/tag/tabletSetup89-api37-test) по SHA256SUMS. Из проверенного ELF извлечены встроенные bundle, открытый ключ и DEX-верификатор. Штатный Java-верификатор на Mac вернул ожидаемый хеш манифеста. Изменение одного байта пакета дало код 78 без выдачи хеша. С этими вложениями полностью скомпонован tabletSetup для ARMv7 API 37 и API 25 с NDK 30.0.16248370. Добавленный путь менеджера компилируется только для API 37.
+
+Для аппаратной приёмки остаются согласование совместимой подписи APK, установка на подготовленный TEST и проверка его настоящего эфира. При переходе на совершенно новый выпуск установщик пока запускает пробный сеанс для проверки кодировщика и связи до применения keepStopped. Приведённый тест подтверждает сохранение остановки самой процедурой восстановления. Он не подтверждает отсутствие кадров при пробном сеансе нового выпуска.
