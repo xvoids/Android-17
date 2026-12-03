@@ -328,3 +328,6 @@ Bluetooth AICS платформами, поддерживающими `bluetooth
 `attention-aidl-linux-host.patch` ограничивает вариант
 `libattention_native` хостами с нативными привязками Binder.
 Целевая библиотека Android сохраняется.
+
+`gpu-stats-linux-host.patch` ограничивает хостовой вариант статистики GPU
+платформами с libstatspull и libstatssocket. Целевой модуль Android сохраняется.
