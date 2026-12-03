@@ -12,6 +12,18 @@ index f64beb2..967f719 100644
  		partitionPaths = []string{"host", osName + "-" + archName, partition}
  	}
 
+diff --git a/etc/Android.bp b/etc/Android.bp
+index 54895d3..d8cb5f8 100644
+--- a/etc/Android.bp
++++ b/etc/Android.bp
+@@ -11,6 +11,7 @@ bootstrap_go_package {
+         "blueprint-proptools",
+         "soong",
+         "soong-android",
++        "soong-shared",
+     ],
+     srcs: [
+         "adb_keys.go",
 diff --git a/etc/prebuilt_etc_test.go b/etc/prebuilt_etc_test.go
 index d210cb1..5c1b332 100644
 --- a/etc/prebuilt_etc_test.go
