@@ -71,3 +71,4 @@ apply_host_patch system/tools/aidl aidl-analyzer-linux-host
 apply_host_patch build/soong nsjail-test-linux-host
 apply_host_patch external/zucchini zucchini-linux-host
 apply_host_patch hardware/interfaces power-supply-bpf-test-linux-host
+apply_host_patch packages/modules/Bluetooth bluetooth-avrcp-packets-darwin

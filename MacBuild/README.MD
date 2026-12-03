@@ -298,3 +298,7 @@ Android и Linux сохраняют исходную конфигурацию TL
 
 `power-supply-bpf-test-linux-host.patch` оставляет тест BPF-фильтра
 событий питания на Linux. Генерация BPF для Android сохраняется.
+
+`bluetooth-avrcp-packets-darwin.patch` предоставляет хостовой библиотеке
+пакетов AVRCP заголовок с inline-функцией `base::ByteSwap` из libchrome.
+Сборка библиотеки для Android сохраняет штатную линковку.
