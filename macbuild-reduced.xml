@@ -751,4 +751,5 @@
   <project name="platform/tools/content_addressed_storage/prebuilts" path="tools/content_addressed_storage/prebuilts" revision="973ab5876b89b0bf4b93a1620397b27183afaa6d" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,tools" clone-depth="1"/>
   <project name="platform/tools/doc_generation" path="tools/doc_generation" revision="08aac91132a0b7109130271c27717b07f80ff8c3" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,tools"/>
   <project name="platform/external/squashfs-tools" path="external/squashfs-tools" revision="0f1afb009e699504301b3c670fe00a679c5192ad" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/external/neon_2_sse" path="external/neon_2_sse" revision="80a68eefdccd99baeea4880baa1b4c25f2618725" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
 </manifest>
