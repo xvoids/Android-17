@@ -1,0 +1,65 @@
+"""Measure a fresh build and compare matching K518 ARMv7 compiler outputs."""
+import argparse
+import collections
+import json
+from pathlib import Path
+import statistics
+import subprocess
+import time
+
+# Keep representative device compilations small enough to inspect and version.
+MODULES = ("/external/rust/android-crates-io/crates/memchr/", "/frameworks/native/libs/binder/",
+           "/system/libbase/", "/system/core/libutils/")
+
+
+def collect(log):
+    durations = collections.defaultdict(list)
+    if log.exists():
+        with log.open(errors="replace") as stream:
+            for line in stream:
+                row = line.rstrip("\n").split("\t")
+                if len(row) != 5:
+                    continue
+                start, end, _, output, _ = row
+                _, marker, key = output.partition("/.intermediates/")
+                if (marker and "/android_arm_armv7-a-neon" in key
+                        and any(module in "/" + key for module in MODULES)
+                        and key.endswith((".o", ".rlib")) and start.isdecimal() and end.isdecimal()):
+                    durations[key].append(int(end) - int(start))
+    return durations
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", choices=["snapshot", "run"])
+    parser.add_argument("ninja_log", type=Path)
+    parser.add_argument("reference", type=Path)
+    parser.add_argument("command", nargs=argparse.REMAINDER)
+    args = parser.parse_args()
+    if args.mode == "snapshot":
+        with args.reference.open("x") as out:
+            json.dump(collect(args.ninja_log), out, sort_keys=True, indent=1)
+        return 0
+    if args.ninja_log.exists() or not args.command:
+        parser.error("run requires a fresh OUT_DIR and a build command")
+    reference = json.loads(args.reference.read_text())
+    start = time.monotonic()
+    child = subprocess.Popen(args.command)
+    while True:
+        try:
+            status = child.wait(timeout=60)
+        except subprocess.TimeoutExpired:
+            status = None
+        current = collect(args.ninja_log)
+        common = [key for key in current if key in reference and statistics.median(current[key]) > 0]
+        ratios = [statistics.median(reference[k]) / statistics.median(current[k]) for k in common]
+        print(json.dumps(dict(elapsed_s=round(time.monotonic()-start, 1),
+                              completed_sample_outputs=len(current), matched=len(common),
+                              median_linux_over_mac=round(statistics.median(ratios), 3) if ratios else None,
+                              exit_code=status)), flush=True)
+        if status is not None:
+            return status
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
