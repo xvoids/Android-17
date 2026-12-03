@@ -534,4 +534,7 @@
   <project name="platform/test/suite_harness" path="test/suite_harness" revision="37c7c43eeab409331d449e0c7899adf535894b0c" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="cts,pdk-cw-fs,pdk-fs"/>
   <project name="platform/tools/tradefederation" path="tools/tradefederation/core" revision="2139853a80ff1058cb333efd5e9984d3e09a14ec" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,tradefed"/>
   <project name="platform/tools/tradefederation/prebuilts" path="tools/tradefederation/prebuilts" revision="cff1e97158caa95de4919a38abf6f3ac10409f37" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,tradefed" clone-depth="1"/>
+  <project name="platform/external/jazzer-api" path="external/jazzer-api" revision="70ad0cedacf5ee3dfacaac8d693b711007b5cfc2" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/external/mockito" path="external/mockito" revision="39b32cedf78fc19d1f7d21bd796718333a5bf6be" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/external/objenesis" path="external/objenesis" revision="26a2fb53712b58f59c7d42edf9ae6df1ab27d469" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
 </manifest>
