@@ -906,3 +906,52 @@ TEST. Исходная проверенная сборка ядра исполь
 записей для 224 разных символов. Во всех пяти модулях
 `module_layout` равен `0x892b59e7`. Эталон служит для сверки
 CRC собранных модулей. [Эталон CRC](verification/linux-radio-module-crcs.tsv)
+
+Нативный Kbuild собрал `vmlinux` и `vmlinux.symvers`.
+173 символа ядра, импортируемых модулями Wi-Fi, совпали с
+эталоном по CRC. Остальные импорты предоставляют сами модули
+rtw88. Контрольная сумма таблицы экспортируемых символов
+сохранена в [журнале](verification/native-radio-kernel-exports.sha256).
+
+Пять модулей собраны из rtw88
+`f1dd7c3a5b87478ab23c3dbb1f8f0d6b82f3f71c` с
+`radio/kernel-5.10.patch`. Для этого шага Kbuild использовал
+`vmlinux.symvers` как таблицу встроенных экспортов.
+В новых модулях 279 записей CRC. Все совпали с Linux и
+таблицей экспортов, включая `module_layout`.
+`rtw_core` больше не импортирует `__aeabi_uidivmod`,
+что подтверждено разбором неопределённых ELF-символов.
+`vermagic`, зависимости, лицензии, имена микропрограмм и
+псевдонимы устройств совпали с Linux.
+[CRC нативных модулей](verification/native-radio-module-crcs.tsv),
+[SHA-256 модулей и микропрограммы](verification/native-radio-modules.sha256).
+
+Повторение использует закреплённый архив ядра, конфигурацию
+`kernel/config`, нативные инструменты AOSP и следующие шаги.
+`OUT` — новый каталог объектов ядра, `SRC` — распакованные
+исходники, `RTW` — чистый клон rtw88 на указанном коммите.
+
+```bash
+cp "$PORT/kernel/config" "$OUT/.config"
+git -C "$SRC" apply "$PORT/MacBuild/kernel-file2alias-darwin.patch"
+mkdir -p "$OUT/host-include"
+cp "$AOSP/external/elfutils/libelf/elf.h" "$OUT/host-include/"
+"$SRC/scripts/config" --file "$OUT/.config" --disable GCC_PLUGINS --disable STACKPROTECTOR_PER_TASK
+
+build_kernel() {
+    /usr/bin/arch -arm64 "$AOSP/prebuilts/build-tools/darwin-x86/bin/make" \
+      -C "$SRC" O="$OUT" ARCH=arm CROSS_COMPILE=/opt/homebrew/bin/arm-none-eabi- \
+      HOSTCC=/usr/bin/clang HOSTCXX=/usr/bin/clang++ CC=/opt/homebrew/bin/arm-none-eabi-gcc \
+      HOSTCFLAGS="-I$SRC/arch/arm/include/uapi -I$OUT/arch/arm/include/generated/uapi -I$OUT/host-include" "$@"
+}
+build_kernel olddefconfig
+build_kernel -j4 modules_prepare
+build_kernel -j4 vmlinux
+cp "$OUT/vmlinux.symvers" "$OUT/Module.symvers"
+git -C "$RTW" apply "$PORT/radio/kernel-5.10.patch"
+printf '%s\n' 'obj-m := rtw_core.o rtw_8723d.o rtw_8723x.o rtw_sdio.o rtw_8723ds.o' >> "$RTW/Makefile"
+build_kernel -j4 M="$RTW" modules
+```
+
+Эта проверка подтверждает статическую совместимость модулей.
+Загрузка драйвера на физическом TEST в неё не входит.
