@@ -670,4 +670,5 @@
   <project name="trusty/app/keymint" path="trusty/user/app/keymint" revision="48faccf3fd79ef3bc23171ed9373965e8c302b4c" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,trusty"/>
   <project name="trusty/app/sample" path="trusty/user/app/sample" revision="78e3bcb17ec4a0fc56af8f95c8db8e3983b52d1c" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,trusty"/>
   <project name="platform/system/software_defined_vehicle/lifecycle_management" path="system/software_defined_vehicle/lifecycle_management" revision="74813463c7293bf12e0791701b2037b1a26f48f8" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,swcar"/>
+  <project name="platform/system/software_defined_vehicle/service_bundles_registry" path="system/software_defined_vehicle/service_bundles_registry" revision="7c7146d71a4f3056c47ad6bcce0d485c69a6b707" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,swcar"/>
 </manifest>
