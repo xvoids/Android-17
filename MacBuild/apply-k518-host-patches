@@ -106,3 +106,4 @@ apply_host_patch system/core init-verifiers-darwin
 apply_host_patch build/soong system-prop-python3
 apply_host_patch external/erofs-utils liberofs-darwin
 apply_host_patch system/apex apex-ls-darwin
+apply_host_patch external/perfetto perfetto-protoc-darwin-framework
