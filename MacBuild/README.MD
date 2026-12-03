@@ -442,3 +442,11 @@ TMPDIR="$LOCAL_BUILD_VOLUME" MacBuild/check-images \
 исходные правила Android `fs_config` и описывает формат записи Linux
 `security.capability` v2 для упаковки ext4. Нативной пробой проверены все
 129 длин маски IPv6 и 20-байтовый формат записи capability.
+
+Проверка релиза `k518-a17-clean-linux-candidate` на Mac активировала
+44 APEX и вернула `COMPATIBLE` с конфигурацией TEST 5.10.275 из
+`kernel/config`. Длины `973078528` и `234881024` байт и обе SHA-256
+совпали с релизом. Журнал находится в
+`verification/native-vintf-linux-release.log`. Отдельная проба с
+четырёхбайтовым файлом показала, что скрипт останавливается на расхождении
+длины до распаковки.
