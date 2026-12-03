@@ -673,4 +673,5 @@
   <project name="platform/system/software_defined_vehicle/service_bundles_registry" path="system/software_defined_vehicle/service_bundles_registry" revision="7c7146d71a4f3056c47ad6bcce0d485c69a6b707" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,swcar"/>
   <project name="platform/packages/services/display_safety" path="packages/services/display_safety" revision="951af0fd68b691a69bab68542c981291ad4cf1c3" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,swcar"/>
   <project name="platform/system/software_defined_vehicle/some_ip" path="system/software_defined_vehicle/some_ip" revision="27bff3fe163ed0a048c573889416f69e88316211" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,swcar"/>
+  <project name="platform/external/rust/crates/v4l2r" path="external/rust/crates/v4l2r" revision="cb16254d4db8422ffe6cd00fba74be6b85f82b08" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
 </manifest>
