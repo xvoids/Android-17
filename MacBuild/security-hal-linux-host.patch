@@ -1,0 +1,16 @@
+diff --git a/hals/hal/Android.bp b/hals/hal/Android.bp
+index 9ed9122..734f35a 100644
+--- a/hals/hal/Android.bp
++++ b/hals/hal/Android.bp
+@@ -18,6 +18,11 @@ package {
+
+ rust_library {
+     name: "libhal_hal",
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     crate_name: "hal_hal",
+     srcs: ["src/lib.rs"],
+     host_supported: true,
