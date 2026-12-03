@@ -1,0 +1,2 @@
+{"elapsed_s": 60.0, "completed_sample_outputs": 535, "matched": 535, "median_linux_over_mac": 2.691, "exit_code": null, "existing_sample_outputs": 526, "new_sample_outputs": 9}
+{"elapsed_s": 72.2, "completed_sample_outputs": 604, "matched": 604, "median_linux_over_mac": 2.607, "exit_code": 0, "existing_sample_outputs": 526, "new_sample_outputs": 78}
