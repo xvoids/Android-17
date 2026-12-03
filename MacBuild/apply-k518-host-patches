@@ -57,3 +57,4 @@ apply_host_patch system/zygote zygote-linux-host
 apply_host_patch . bpftool-linux-host
 apply_host_patch . libbpf-linux-host
 apply_host_patch . aac-tests-linux-host
+apply_host_patch packages/modules/Connectivity remoteauth-jni-linux-host

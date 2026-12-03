@@ -248,3 +248,7 @@ K518 сохранены.
 `aac-tests-linux-host.patch` оставляет тесты и бенчмарки AAC для
 вариантов с `libFraunhoferAAC`. Android-сборка кодека сохраняет
 исходные зависимости.
+
+`remoteauth-jni-linux-host.patch` ограничивает хостовые JNI-библиотеку
+и тесты RemoteAuth платформами с Binder. Модуль для устройства Android
+сохраняет JNI-библиотеку.

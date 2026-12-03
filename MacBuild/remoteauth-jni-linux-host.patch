@@ -1,0 +1,16 @@
+diff --git a/remoteauth/service/jni/Android.bp b/remoteauth/service/jni/Android.bp
+index 3d345a2..6ffef27 100644
+--- a/remoteauth/service/jni/Android.bp
++++ b/remoteauth/service/jni/Android.bp
+@@ -5,6 +5,11 @@ package {
+
+ rust_defaults {
+     name: "libremoteauth_jni_rust_defaults",
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     crate_name: "remoteauth_jni_rust",
+     lints: "android",
+     clippy_lints: "android",
