@@ -676,4 +676,5 @@
   <project name="platform/external/rust/crates/v4l2r" path="external/rust/crates/v4l2r" revision="cb16254d4db8422ffe6cd00fba74be6b85f82b08" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="device/generic/goldfish" revision="296e55aa0244e8929e393e00e34471fef2a5d662" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/system/teeui" path="system/teeui" revision="e3011285b9883a300491d7bc45a12581e281287c" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/external/mesa3d" path="external/mesa3d" revision="875160ed32cc5bc32777fa04870a0a57ed38c987" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk-cw-fs,pdk-fs"/>
 </manifest>
