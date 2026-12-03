@@ -51,3 +51,4 @@ apply_host_patch frameworks/native fake-service-manager-linux-host
 apply_host_patch . binder-host-darwin
 apply_host_patch external/libopus opus-demo-linux-host
 apply_host_patch system/security security-hal-linux-host
+apply_host_patch packages/modules/Bluetooth bluetooth-avrcp-darwin-headers

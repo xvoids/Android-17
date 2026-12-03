@@ -222,3 +222,10 @@ single-threaded и Trusty mock только на поддерживаемых х
 `opus-demo-linux-host.patch` и `security-hal-linux-host.patch`.
 Они требуют хостовых вариантов библиотек Opus и Binder, которые
 исходный граф включает для Linux. Android-варианты сохранены.
+
+В Darwin ARM64-варианте `avrcp_headers` использует генерируемые
+заголовки Chromium через `bluetooth-avrcp-darwin-headers.patch`.
+Для Android и Linux glibc сохраняется исходная зависимость от
+`libchrome`. Повторная проверка подготовки в пустом каталоге
+подтвердила состав манифеста и закреплённые версии всех шести
+выборочных выгрузок.

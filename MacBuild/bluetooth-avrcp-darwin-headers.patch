@@ -1,0 +1,25 @@
+--- a/system/include/Android.bp
++++ b/system/include/Android.bp
+@@ -15,8 +15,20 @@
+
+     // We need this in case some file outside of the Bluetooth project includes
+     // bluetooth.h but doesn't include libchrome which avrcp.h depends on.
+-    static_libs: ["libchrome"],
+-    export_static_lib_headers: ["libchrome"],
++    target: {
++        android: {
++            static_libs: ["libchrome"],
++            export_static_lib_headers: ["libchrome"],
++        },
++        linux_glibc: {
++            static_libs: ["libchrome"],
++            export_static_lib_headers: ["libchrome"],
++        },
++        darwin_arm64: {
++            generated_headers: ["libchrome-include"],
++            export_generated_headers: ["libchrome-include"],
++        },
++    },
+
+     vendor_available: true,
+     host_supported: true,
