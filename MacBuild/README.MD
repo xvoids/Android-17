@@ -295,3 +295,6 @@ Android и Linux сохраняют исходную конфигурацию TL
 `zucchini-linux-host.patch` согласует хостовые варианты Zucchini
 с ограничением libchrome в AOSP. Библиотека для устройства и инструменты
 обновления на Linux сохраняют штатные зависимости.
+
+`power-supply-bpf-test-linux-host.patch` оставляет тест BPF-фильтра
+событий питания на Linux. Генерация BPF для Android сохраняется.
