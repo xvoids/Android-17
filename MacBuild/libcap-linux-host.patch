@@ -1,0 +1,28 @@
+diff --git a/cap/Android.bp b/cap/Android.bp
+index d8a4b06..7183d7e 100644
+--- a/cap/Android.bp
++++ b/cap/Android.bp
+@@ -23,6 +23,11 @@ rust_defaults {
+     crate_name: "cap",
+     edition: "2024",
+     host_supported: true,
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+
+     srcs: ["src/lib.rs"],
+     rustlibs: [
+@@ -54,6 +59,11 @@ rust_bindgen {
+     crate_name: "cap_bindgen",
+     edition: "2024",
+     host_supported: true,
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+
+     wrapper_src: "bindgen/libcap.h",
+     source_stem: "bindings",
