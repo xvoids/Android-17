@@ -10,13 +10,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work"
 mkdir rules compiled native db
-for pkg in tzdata tzcode; do
-    curl -fsSL --retry 3 -O "https://data.iana.org/time-zones/releases/${pkg}2026f.tar.gz"
-done
-icu_rev=6eac2f4d349d9f4a0825103bb41845d8e5ab7add
-for zone in metaZones timezoneTypes windowsZones zoneinfo64; do
-    curl -fsSL --retry 3 -O "https://raw.githubusercontent.com/unicode-org/icu-data/$icu_rev/tzdata/icunew/2026f/44/$zone.txt"
-done
+# IANA tzcode/tzdata 2026f and ICU data 6eac2f4d349d9f4a0825103bb41845d8e5ab7add.
+cp "$here"/inputs/{tzcode2026f.tar.gz,tzdata2026f.tar.gz,metaZones.txt,timezoneTypes.txt,windowsZones.txt,zoneinfo64.txt} .
 sha256sum --check "$here/sources.sha256"
 tar -xzf tzcode2026f.tar.gz -C rules
 tar -xzf tzdata2026f.tar.gz -C rules

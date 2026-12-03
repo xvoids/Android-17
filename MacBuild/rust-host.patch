@@ -1,0 +1,23 @@
+--- a/build/soong/rust/toolchain_library.go
++++ b/build/soong/rust/toolchain_library.go
+@@ -153,6 +153,7 @@
+ 		Linux_glibc_x86    hostPrebuiltTargetProps
+ 		Linux_musl_x86_64  hostPrebuiltTargetProps
+ 		Linux_musl_x86     hostPrebuiltTargetProps
++		Darwin_arm64       hostPrebuiltTargetProps
+ 		Darwin_x86_64      hostPrebuiltTargetProps
+ 	}
+ }
+@@ -180,7 +181,11 @@
+ 			p.Target.Linux_musl_x86_64.addPrebuiltToTarget(ctx, name, rustDir, "linux-musl-x86", "x86_64-unknown-linux-musl", rlib, solib)
+ 			p.Target.Linux_musl_x86.addPrebuiltToTarget(ctx, name, rustDir, "linux-musl-x86", "i686-unknown-linux-musl", rlib, solib)
+ 		} else if platform == "darwin" && ctx.Config().BuildOS == android.Darwin {
+-			p.Target.Darwin_x86_64.addPrebuiltToTarget(ctx, name, rustDir, "darwin-x86", "x86_64-apple-darwin", rlib, solib)
++			if ctx.Config().BuildArch == android.Arm64 {
++				p.Target.Darwin_arm64.addPrebuiltToTarget(ctx, name, rustDir, "darwin-arm64", "aarch64-apple-darwin", rlib, solib)
++			} else {
++				p.Target.Darwin_x86_64.addPrebuiltToTarget(ctx, name, rustDir, "darwin-x86", "x86_64-apple-darwin", rlib, solib)
++			}
+ 		} else {
+ 			p.Name = proptools.StringPtr("prebuilt_" + ctx.ModuleName() + "." + platform)
+ 		}

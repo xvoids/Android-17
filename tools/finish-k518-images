@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Package the Linux AOSP output in a fresh project-local candidate directory.
+set -euo pipefail
+if [[ $# != 3 || $(uname -s) != Linux || $(id -u) != 0 ]]; then
+    echo "Usage (Linux, root): finish-k518-images AOSP RADIO_DIR NEW_OUTPUT_DIR" >&2
+    exit 2
+fi
+root=$(cd "$(dirname "$0")/.." && pwd -P)
+aosp=$(realpath "$1")
+radio=$(realpath "$2")
+out=$(realpath -m "$3")
+product="$aosp/out/target/product/generic"
+bin="$aosp/out/host/linux-x86/bin"
+test -x "$bin/checkvintf"
+test -x "$bin/simg2img"
+test -r "$root/kernel/config"
+mkdir "$out"
+work=$(mktemp -d "$out/.pack.XXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+export TMPDIR="$work"
+raw_ext4() {
+    local src=$1 dest=$2 magic
+    magic=$(od -An -tx1 -N4 "$src" | tr -d ' \n')
+    if [[ $magic == 3aff26ed ]]; then
+        "$bin/simg2img" "$src" "$dest"
+    else
+        ln -s "$src" "$dest"
+    fi
+    test "$(blkid -p -s TYPE -o value "$dest")" = ext4
+}
+raw_ext4 "$product/system.img" "$work/system.raw"
+raw_ext4 "$product/vendor.img" "$work/vendor.raw"
+test "$(stat -Lc %s "$work/vendor.raw")" -le 234881024
+e2fsck -fn "$work/vendor.raw"
+"$root/system/pack" "$work/system.raw" "$radio" "$out/system.img"
+cp --sparse=always -L "$work/vendor.raw" "$out/vendor1-prefix.img"
+truncate -s 234881024 "$out/vendor1-prefix.img"
+(cd "$out" && sha256sum system.img vendor1-prefix.img > candidate.sha256)
+"$root/tools/check-k518-images" "$out/system.img" "$out/vendor1-prefix.img" \
+    "$bin/checkvintf" --property ro.product.first_api_level=25 \
+    --kernel "5.10.275:$root/kernel/config" 2>&1 | tee "$out/vintf.log"

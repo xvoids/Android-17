@@ -9,12 +9,10 @@ test -s "$obj/Module.symvers"
 release=$(cat "$obj/include/config/kernel.release")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-commit=f1dd7c3a5b87478ab23c3dbb1f8f0d6b82f3f71c
-git -C "$work" init -q
-git -C "$work" fetch -q --depth=1 https://github.com/lwfinger/rtw88.git "$commit"
-git -C "$work" checkout -q --detach FETCH_HEAD
-test "$(git -C "$work" rev-parse HEAD)" = "$commit"
-git -C "$work" apply "$here/kernel-5.10.patch"
+# Archived from lwfinger/rtw88 at f1dd7c3a5b87478ab23c3dbb1f8f0d6b82f3f71c.
+(cd "$here" && echo "4a32aff8ff1b9b2244faee9fcbd272209f05d4d963788aa4147df8cfe74a75ca  rtw88.tar.gz" | sha256sum -c -)
+tar -xzf "$here/rtw88.tar.gz" --strip-components=1 -C "$work"
+(cd "$work" && patch -p1 < "$here/kernel-5.10.patch")
 echo 'obj-m := rtw_core.o rtw_8723d.o rtw_8723x.o rtw_sdio.o rtw_8723ds.o' >> "$work/Makefile"
 make -C "$kernel" O="$obj" ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- \
     CC=/usr/bin/arm-linux-gnueabihf-gcc M="$work" -j"${JOBS:-8}" modules

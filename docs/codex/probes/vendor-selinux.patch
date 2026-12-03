@@ -1,0 +1,12 @@
+diff --git a/aosp/device/tcn/k518/vendor.mk b/aosp/device/tcn/k518/vendor.mk
+index 00c8f9d..a3b6157 100644
+--- a/aosp/device/tcn/k518/vendor.mk
++++ b/aosp/device/tcn/k518/vendor.mk
+@@ -5,6 +5,7 @@ PRODUCT_PACKAGES += \
+     K518StatusBar \
+     k518-display \
+     k518-thermal-service \
++    selinux_policy_vendor \
+     android.hardware.graphics.allocator@2.0-service \
+     android.hardware.graphics.composer@2.1-service \
+     android.hardware.media.omx@1.0-service
