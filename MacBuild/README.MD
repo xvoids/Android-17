@@ -849,3 +849,11 @@ Darwin ARM64. Запуск 195 пересобрал объекты libc++, на 
 который использовал Soong, успешно собран `system_ext/build.prop`.
 Следующий прогон использует эту переменную.
 [Поминутные замеры запуска 199](verification/native-system-199-timing.jsonl).
+
+Для Darwin `boot-profiles-darwin.patch` включает `dex_bootjars`
+в пакеты generic system целевого `aosp_arm`. Soong уже
+генерировал оба профиля с помощью `profman`. Make раньше
+полагался на зависимость через dex2oat. В запуске 202 Make
+включил `etc/boot-image.prof` и `etc/boot-image.bprof` в список
+файлов. Штатный `file_list_diff` прошёл, список исключений
+проверки не менялся.
