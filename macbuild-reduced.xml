@@ -564,4 +564,5 @@
   <project name="platform/external/connectedappssdk" path="external/connectedappssdk" revision="a892af49f8b58ef4631a1c050516053f831c0b20" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/external/google-benchmark" path="external/google-benchmark" revision="c42745dfc2b140fde975369e41a097b0ccddc346" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/external/arm-trusted-firmware" path="external/arm-trusted-firmware" revision="54fd6939e177f8ff529b10183254802c76df6d08" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/external/FP16" path="external/FP16" revision="e6ad60074cdb730af563c2d1553f472dc6115bf5" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
 </manifest>
