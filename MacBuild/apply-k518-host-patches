@@ -87,3 +87,4 @@ apply_host_patch packages/modules/Bluetooth bluetooth-le-audio-darwin
 apply_host_patch frameworks/native inputflinger-service-linux-host
 apply_host_patch frameworks/av mediautils-tests-linux-host
 apply_host_patch build/soong darwin-common-install-path
+apply_host_patch system/fs/fs_mgr snapuserd-linux-host

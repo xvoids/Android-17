@@ -1,0 +1,38 @@
+diff --git a/libsnapshot/snapuserd/Android.bp b/libsnapshot/snapuserd/Android.bp
+index 62f795f..7866724 100644
+--- a/libsnapshot/snapuserd/Android.bp
++++ b/libsnapshot/snapuserd/Android.bp
+@@ -95,6 +95,9 @@ cc_library_static {
+     ],
+     // We cannot support libublksrv on the host
+     target: {
++        darwin: {
++            enabled: false,
++        },
+         android: {
+             static_libs: [
+                 "libublksrv",
+@@ -282,6 +285,11 @@ cc_defaults {
+
+ cc_test {
+     name: "snapuserd_test",
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     defaults: ["snapuserd_test_defaults"],
+     host_supported: true,
+     test_suites: [
+@@ -322,6 +330,11 @@ cc_test {
+
+ cc_binary_host {
+     name: "snapuserd_extractor",
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     defaults: [
+         "fs_mgr_defaults",
+         "libsnapshot_cow_defaults",

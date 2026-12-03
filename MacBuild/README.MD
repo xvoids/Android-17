@@ -368,3 +368,7 @@ Binder и libmediautils. Тесты на устройстве остаются �
 `darwin-common-install-path.patch` согласует установку общих хостовых
 модулей и путь запуска на Apple Silicon. Диагностический граф служит
 для поиска блокеров и не используется как эталон скорости.
+
+`snapuserd-linux-host.patch` ограничивает хостовые snapuserd, тест и
+извлечение образов платформами с Linux device mapper. Код snapuserd для
+раннего запуска Android сохраняется.
