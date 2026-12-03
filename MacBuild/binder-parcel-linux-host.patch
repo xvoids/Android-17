@@ -1,0 +1,28 @@
+diff --git a/libs/binder/rust/tests/parcel_fuzzer/random_parcel/Android.bp b/libs/binder/rust/tests/parcel_fuzzer/random_parcel/Android.bp
+index 5cac647..59484b2 100644
+--- a/libs/binder/rust/tests/parcel_fuzzer/random_parcel/Android.bp
++++ b/libs/binder/rust/tests/parcel_fuzzer/random_parcel/Android.bp
+@@ -7,6 +7,11 @@ rust_bindgen {
+     name: "libbinder_random_parcel_bindgen",
+     crate_name: "binder_random_parcel_bindgen",
+     host_supported: true,
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     wrapper_src: "wrappers/RandomParcelWrapper.hpp",
+     source_stem: "bindings",
+     visibility: [":__subpackages__"],
+@@ -29,6 +34,11 @@ rust_library {
+     name: "libbinder_random_parcel_rs",
+     crate_name: "binder_random_parcel_rs",
+     host_supported: true,
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     srcs: [
+         "src/lib.rs",
+     ],

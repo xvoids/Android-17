@@ -1,0 +1,28 @@
+diff --git a/stats/stats_log_api_gen/Android.bp b/stats/stats_log_api_gen/Android.bp
+index e684783..00464f8 100644
+--- a/stats/stats_log_api_gen/Android.bp
++++ b/stats/stats_log_api_gen/Android.bp
+@@ -150,6 +150,11 @@ cc_library_static {
+ // ==========================================================
+ cc_test_host {
+     name: "stats-log-api-gen-test",
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     defaults: ["stats-log-api-gen-defaults"],
+     test_suites: [
+         "general-tests",
+@@ -228,6 +233,11 @@ filegroup {
+
+ cc_atomslog_library_static {
+     name: "libstatslog_test_external",
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     atoms_module: "test",
+     basename: "test_external_atoms",
+     namespace: "android::ExternalAtoms",

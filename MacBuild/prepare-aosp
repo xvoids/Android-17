@@ -37,6 +37,7 @@ if [[ $manifest == macbuild-reduced.xml ]]; then
   <remove-project name="platform/external/chromium-webview"/>
   <remove-project name="platform/prebuilts/android-emulator"/>
   <remove-project name="platform/prebuilts/remoteexecution-client"/>
+  <remove-project name="platform/prebuilts/rust-toolchain/linux-x86"/>
 </manifest>
 XML
 fi
@@ -76,6 +77,7 @@ if [[ $manifest == macbuild-reduced.xml ]]; then
     sparse_source external/chromium-webview "" /145.0.7632.218/arm/webview.apk /prebuilt/METADATA
     sparse_source prebuilts/android-emulator "" /trusty-x86_64/
     sparse_source prebuilts/remoteexecution-client "" /live/rewrapper
+    sparse_source prebuilts/rust-toolchain/linux-x86 "" /1.93.1/ /stable/
 fi
 
 python3 "$root/tools/overlay.py" "$dst" "$root/aosp"
