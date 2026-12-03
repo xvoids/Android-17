@@ -1,0 +1,28 @@
+diff --git a/media/utils/Android.bp b/media/utils/Android.bp
+index 5a45d48..6d11cab 100644
+--- a/media/utils/Android.bp
++++ b/media/utils/Android.bp
+@@ -76,6 +76,11 @@ cc_library_headers {
+ cc_library {
+     name: "libmediautils",
+     host_supported: true,
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     defaults: ["libmediautils_defaults"],
+     srcs: [
+         ":libmediautils_core_srcs",
+@@ -151,6 +156,11 @@ cc_library {
+ cc_library {
+     name: "libmediautils_delayed", // match with MEDIAUTILS_DELAYED_LIBRARY_NAME
+     host_supported: true,
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     defaults: ["libmediautils_defaults"],
+     srcs: [
+         "MediaUtilsDelayedLibrary.cpp",

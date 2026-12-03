@@ -80,3 +80,5 @@ apply_host_patch . libutils-tests-linux-host
 apply_host_patch system/core expresslog-statssocket-linux-host
 apply_host_patch frameworks/native attention-aidl-linux-host
 apply_host_patch frameworks/native gpu-stats-linux-host
+apply_host_patch frameworks/av mediautils-linux-host
+apply_host_patch system/media audioroute-alsa-linux-host

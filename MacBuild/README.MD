@@ -331,3 +331,8 @@ Bluetooth AICS платформами, поддерживающими `bluetooth
 
 `gpu-stats-linux-host.patch` ограничивает хостовой вариант статистики GPU
 платформами с libstatspull и libstatssocket. Целевой модуль Android сохраняется.
+
+`mediautils-linux-host.patch` ограничивает хостовые библиотеки mediautils
+платформами с Binder и libutilscallstack.
+`audioroute-alsa-linux-host.patch` оставляет хостовые варианты ALSA на
+поддерживаемых платформах. Звуковые модули для Android сохраняются.
