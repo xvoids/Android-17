@@ -106,3 +106,7 @@ arch -arm64 "$profman" --dump-only --profile-file="$profile_dir/test.prof"
 В сокращённом прогоне дополнительно вынесены два хостовых теста Tradefed: `BootImageProfileTest` и `PreloadCheck`. Для этого же прогона примените `git -C "$AOSP/tools/apksig" apply "$PORT/MacBuild/apksig-local-signing.patch"`. Патч исключает три опциональные цели удалённой подписи AWS/GCP. Обычная цель `apksigner` и её локальная подпись APK сохранены.
 
 В выбранной версии SDK `sdk_llvm-rs-cc` содержит только Linux-инструмент RenderScript. Чтобы Soong не создавал вариант с отсутствующим файлом, примените `git -C "$AOSP/prebuilts/sdk" apply "$PORT/MacBuild/sdk-renderscript-host.patch"`. Правка касается варианта Darwin ARM64.
+
+Данные часовых поясов 2026f проверены с нативным JDK 21 и ICU 78.3 на Darwin ARM64. Генератор `system/timezone/build` поддерживает macOS: `zic` строится без gettext, а JDK выбирается по хосту. `tzdata`, `tzlookup.xml` и четыре ресурса ICU побайтно совпали с проверенной Linux-сборкой.
+
+Патч локальной подписи для сокращённого графа сохраняет обычные тесты `apksig-test`. Из этой цели исключены тесты удалённых AWS/GCP KMS, которым не хватает SDK в сокращённом дереве.

@@ -1,5 +1,5 @@
 diff --git a/Android.bp b/Android.bp
-index df10768..eb44fde 100644
+index df10768..8033134 100644
 --- a/Android.bp
 +++ b/Android.bp
 @@ -52,43 +52,6 @@ java_library {
@@ -46,7 +46,7 @@ index df10768..eb44fde 100644
  // apksigner command-line tool for signing APKs and verifying their signatures
  // ============================================================
  java_defaults {
-@@ -118,49 +81,6 @@ java_binary_host {
+@@ -118,69 +81,19 @@ java_binary_host {
      },
  }
  
@@ -96,3 +96,24 @@ index df10768..eb44fde 100644
  java_test_host {
      name: "apksig-test",
      srcs: ["src/test/java/**/*.java"],
+-    exclude_srcs: [
+-        "src/test/java/com/android/apksig/kms/KeyWrapper.java",
+-        "src/test/java/com/android/apksig/kms/aws/AwsTestData.java",
+-        "src/test/java/com/android/apksig/kms/gcp/GcpTestData.java",
+-    ],
++    exclude_srcs: ["src/test/java/com/android/apksig/kms/**/*.java"],
+     java_resource_dirs: ["src/test/resources"],
+     static_libs: [
+         "apksig",
+-        "awssdk-kms",
+-        "awssdk-url-connection-client",
+         "bouncycastle-unbundled",
+         "conscrypt-unbundled",
+         "google-api-java-client-assembly",
+         "google-auth-library-java-credentials",
+         "google-auth-library-java-oauth2_http",
+         "junit",
+-        "google-cloud-kms",
+         "libprotobuf-java-util-full",
+         "slf4j-api",
+     ],
