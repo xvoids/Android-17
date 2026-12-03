@@ -175,10 +175,14 @@ final class TabletEditor implements AutoCloseable {
             case 13:
                 int key = operation == 12 ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT;
                 long now = SystemClock.uptimeMillis();
-                KeyEvent down = new KeyEvent(now, now, KeyEvent.ACTION_DOWN, key, 0,
-                        KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_LEFT_ON);
-                boolean sent = connection.sendKeyEvent(down);
-                return connection.sendKeyEvent(KeyEvent.changeAction(down, KeyEvent.ACTION_UP)) && sent ? 1 : 3;
+                int shift = KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_LEFT_ON;
+                KeyEvent modifier = new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SHIFT_LEFT, 0, shift);
+                KeyEvent arrow = new KeyEvent(now, now, KeyEvent.ACTION_DOWN, key, 0, shift);
+                boolean sent = connection.sendKeyEvent(modifier);
+                sent &= connection.sendKeyEvent(arrow);
+                sent &= connection.sendKeyEvent(KeyEvent.changeAction(arrow, KeyEvent.ACTION_UP));
+                sent &= connection.sendKeyEvent(KeyEvent.changeAction(modifier, KeyEvent.ACTION_UP));
+                return sent ? 1 : 3;
             default:
                 return 2;
         }
