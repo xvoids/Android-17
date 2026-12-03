@@ -1,0 +1,38 @@
+# Persistent K518 diagnostics. Reset the stage flags for this boot.
+on post-fs-data
+    mkdir /data/misc/logd 0750 logd log
+    restorecon /data/misc/logd
+    rm /data/misc/logd/mng-stage-bpf-ready
+    rm /data/misc/logd/mng-stage-netd-start
+    rm /data/misc/logd/mng-stage-zygote-start
+    rm /data/misc/logd/mng-stage-manager-start
+    rm /data/misc/logd/mng-stage-adbd-start
+    rm /data/misc/logd/mng-stage-boot-complete
+    write /data/misc/logd/mng-stage-post-fs-data reached
+    start mng_boot_trace
+
+on property:bpf.progs_loaded=1
+    write /data/misc/logd/mng-stage-bpf-ready reached
+
+on property:init.svc.netd=running
+    write /data/misc/logd/mng-stage-netd-start reached
+
+on property:init.svc.zygote=running
+    write /data/misc/logd/mng-stage-zygote-start reached
+
+on property:init.svc.android17_mng_control=running
+    write /data/misc/logd/mng-stage-manager-start reached
+
+on property:init.svc.adbd=running
+    write /data/misc/logd/mng-stage-adbd-start reached
+
+on property:sys.boot_completed=1
+    write /data/misc/logd/mng-stage-boot-complete reached
+
+service mng_boot_trace /system/bin/mng-bootlog -b main -b system -b events -b crash -b kernel -v threadtime -v epoch -v nsec NetdUpdatable:V NetBpfLoad:V BpfLoader:V netd:V audit:V auditd:V init:I libc:E adbd:W vold:I Zygote:V SystemServer:V AndroidRuntime:V PackageManager:W ActivityManager:W art:W installd:W boot_progress_start:I boot_progress_preload_start:I boot_progress_preload_end:I boot_progress_system_run:I boot_progress_pms_start:I boot_progress_pms_ready:I boot_progress_ams_ready:I boot_progress_enable_screen:I "*:W"
+    class late_start
+    disabled
+    user logd
+    group log
+    task_profiles ServiceCapacityLow
+    oom_score_adjust -600
