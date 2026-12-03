@@ -60,6 +60,7 @@ def outputs(header):
 def reduce_graph(entry, original_out, destination, paths, rules):
     files = set()
     retained = set()
+    validators = set()
     original_prefix = bytes(original_out)
     new_prefix = bytes(destination)
 
@@ -73,10 +74,14 @@ def reduce_graph(entry, original_out, destination, paths, rules):
             for stanza in statements(original):
                 first = stanza[0]
                 if first.startswith(b"build "):
-                    names = outputs(logical_header(stanza))
+                    header = logical_header(stanza)
+                    names = outputs(header)
                     if not paths.intersection(names):
                         continue
                     retained.update(names)
+                    _, marker, validation_inputs = header.partition(b" |@ ")
+                    if marker:
+                        validators.update(validation_inputs.split())
                 elif first.startswith(b"rule "):
                     if first.split()[1] not in rules:
                         continue
@@ -94,7 +99,7 @@ def reduce_graph(entry, original_out, destination, paths, rules):
                     continue
                 reduced.writelines(stanza)
     visit(entry)
-    return retained, files
+    return retained, files, validators
 
 
 def main():
@@ -103,6 +108,7 @@ def main():
     parser.add_argument("dot", type=Path, help="Ninja -t graph of the 604 targets")
     parser.add_argument("targets", type=Path, help="exact Ninja output paths")
     parser.add_argument("destination", type=Path, help="new directory for reduced Ninja files")
+    parser.add_argument("--validation-targets", type=Path, help="write additional Ninja validation targets")
     args = parser.parse_args()
     out = args.out.resolve()
     destination = args.destination.resolve()
@@ -113,11 +119,18 @@ def main():
     if not targets <= paths:
         parser.error("not all selected targets occur in the recorded graph")
     destination.mkdir()
-    kept, files = reduce_graph(out / "combined-aosp_arm.ninja", out, destination, paths, rules)
+    kept, files, validators = reduce_graph(out / "combined-aosp_arm.ninja", out, destination, paths, rules)
+    unresolved = validators - kept
+    if args.validation_targets is not None:
+        with args.validation_targets.open("xb") as manifest:
+            for validator in sorted(unresolved):
+                manifest.write(validator + b"\n")
     missing = targets - kept
     if missing:
         parser.error(f"missed {len(missing)} selected outputs, for example {min(missing).decode()}")
     print(f"Retained {len(kept)} output paths across {len(files)} Ninja files.")
+    if unresolved:
+        print(f"Add {len(unresolved)} validation targets to Ninja -t graph and reduce again.")
 
 
 if __name__ == "__main__":
