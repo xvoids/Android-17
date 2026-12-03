@@ -683,4 +683,6 @@
   <project name="platform/external/oboe" path="external/oboe" revision="0f51312ecdf768579447d49b4d74483f88bb2871" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/external/libxaac" path="external/libxaac" revision="8d9809f480fb56c68ff6b76927aceb382d55045e" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/external/webrtc" path="external/webrtc" revision="1895dc1134c158561e0ef668734d86d6bb20d993" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/external/libsrtp2" path="external/libsrtp2" revision="f50e3237d9f6d20e95293ffce692aaa60b7c81be" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/external/rnnoise" path="external/rnnoise" revision="1295d6828459cc82c3c29cc5d7d297215250a74b" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
 </manifest>
