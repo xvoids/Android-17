@@ -1,0 +1,44 @@
+diff --git a/reference/audio/tinyalsa-audio/Android.bp b/reference/audio/tinyalsa-audio/Android.bp
+index 2e9a0b6..0d5f14a 100644
+--- a/reference/audio/tinyalsa-audio/Android.bp
++++ b/reference/audio/tinyalsa-audio/Android.bp
+@@ -19,6 +19,11 @@ package {
+
+ rust_defaults {
+     name: "libtinyalsa_audio_defaults",
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     crate_name: "tinyalsa_audio",
+     edition: "2021",
+     vendor_available: true,
+diff --git a/reference/audio/tinyalsa-rs/Android.bp b/reference/audio/tinyalsa-rs/Android.bp
+index 633592b..4a6858a 100644
+--- a/reference/audio/tinyalsa-rs/Android.bp
++++ b/reference/audio/tinyalsa-rs/Android.bp
+@@ -19,6 +19,11 @@ package {
+
+ rust_defaults {
+     name: "libtinyalsa_rs_defaults",
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     crate_name: "tinyalsa_rs",
+     edition: "2021",
+     vendor_available: true,
+@@ -88,6 +93,11 @@ rust_binary {
+
+ rust_bindgen {
+     name: "libtinyalsa_bindgen_har",
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     crate_name: "tinyalsa_bindgen_har",
+     vendor_available: true,
+     source_stem: "tinyalsa_bindings",

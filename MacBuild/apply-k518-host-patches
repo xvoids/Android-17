@@ -38,3 +38,6 @@ apply_host_patch system/librustutils libcap-linux-host
 apply_host_patch prebuilts/build-tools parser-tools-darwin-arm64
 apply_host_patch system/core statspull-darwin-headers
 apply_host_patch frameworks/native inputflinger-linux-host
+apply_host_patch packages/services/display_safety display-safety-alsa-linux-host
+apply_host_patch frameworks/native binder-compat-linux-host
+apply_host_patch system/extras simpleperf-binutils-linux-host

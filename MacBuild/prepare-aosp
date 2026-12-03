@@ -1,15 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -ne 2 ]]; then
-    echo 'Usage: MacBuild/prepare-aosp /path/to/Android-17-source-port /path/to/empty/AOSP' >&2
+if [[ $# -lt 2 || $# -gt 3 || ( $# -eq 3 && $3 != --reduced ) ]]; then
+    echo 'Usage: MacBuild/prepare-aosp SOURCE_PORT EMPTY_AOSP [--reduced]' >&2
     exit 2
 fi
+manifest=default.xml
+if [[ ${3:-} == --reduced ]]; then
+    manifest=macbuild-reduced.xml
+fi
+
 root=$(cd "$1" && pwd -P)
 dst=$(cd "$2" && pwd -P)
 cd "$dst"
 case "$dst" in *[[:space:]]*) echo 'AOSP path must not contain whitespace.' >&2; exit 1 ;; esac
-for f in default.xml tools/overlay.py system/timezone/build thermal/Android.bp aosp/device/tcn/k518/Android.bp; do
+for f in "$manifest" tools/overlay.py system/timezone/build thermal/Android.bp aosp/device/tcn/k518/Android.bp; do
     test -f "$root/$f" || { echo "Missing source-port input: $root/$f" >&2; exit 1; }
 done
 if [[ -n $(ls -A) ]]; then echo 'Expected an empty AOSP directory.' >&2; exit 1; fi
@@ -22,8 +27,57 @@ with tempfile.TemporaryDirectory(dir=".") as d:
     echo 'Expected a writable case-sensitive filesystem.' >&2
     exit 1
 fi
-repo init --depth=1 --no-clone-bundle -u "$root" -b "$(git -C "$root" rev-parse HEAD)" -m default.xml
+
+repo init --depth=1 --no-clone-bundle -u "$root" -b "$(git -C "$root" rev-parse HEAD)" -m "$manifest"
+if [[ $manifest == macbuild-reduced.xml ]]; then
+    mkdir -p .repo/local_manifests
+    cat > .repo/local_manifests/macbuild-sparse.xml <<'XML'
+<manifest>
+  <remove-project name="platform/prebuilts/clang/host/linux-x86"/>
+  <remove-project name="platform/external/chromium-webview"/>
+  <remove-project name="platform/prebuilts/android-emulator"/>
+  <remove-project name="platform/prebuilts/remoteexecution-client"/>
+</manifest>
+XML
+fi
 repo sync -c -j"${MACBUILD_SYNC_JOBS:-2}" --no-tags --no-clone-bundle --retry-fetches=3
+
+sparse_source() {
+    local path="$1"
+    local revision="$2"
+    shift 2
+    local checkout="$dst/$path"
+    if [[ -z $revision ]]; then
+        revision=$(xmllint --xpath "string(/manifest/project[@path='$path']/@revision)" "$root/$manifest")
+    fi
+    if [[ ! $revision =~ ^[0-9a-f]{40}$ || -e $checkout ]]; then
+        echo "Invalid revision or occupied sparse checkout for $path" >&2
+        return 1
+    fi
+    mkdir -p "$(dirname "$checkout")"
+    git init -q "$checkout"
+    git -C "$checkout" remote add origin "https://android.googlesource.com/platform/$path"
+    git -C "$checkout" fetch --no-tags --depth=1 --filter=blob:none origin "$revision"
+    git -C "$checkout" sparse-checkout set --no-cone '/*' '!/*/' "$@"
+    git -C "$checkout" checkout --detach FETCH_HEAD
+    test "$(git -C "$checkout" rev-parse HEAD)" = "$revision"
+}
+
+if [[ $manifest == macbuild-reduced.xml ]]; then
+    # Keep target compiler inputs and the files read by Soong host-test metadata.
+    sparse_source prebuilts/clang/host/linux-x86 "" /soong/ \
+        /clang-r584948b/{AndroidVersion.txt,NOTICE,lib/clang/,android_libc++/,include/} \
+        /clang-r584948b/bin/{llvm-cxxfilt,llvm-objcopy,llvm-strip,llvm-symbolizer} \
+        /clang-r584948b/lib/x86_64-unknown-linux-gnu/libc++.so \
+        /clang-stable/lib/{python3/site-packages/clang/,libclang.so} \
+        /clang-3289846/lib64/libncurses.so.5 \
+        /clang-r547379/{AndroidVersion.txt,NOTICE} /clang-r563880c/{AndroidVersion.txt,NOTICE}
+    sparse_source prebuilts/clang/host/darwin-x86 e0a69f3e0420b66f2acb8ad1197af636f0bd2dee /clang-r584948b/
+    sparse_source external/chromium-webview "" /145.0.7632.218/arm/webview.apk /prebuilt/METADATA
+    sparse_source prebuilts/android-emulator "" /trusty-x86_64/
+    sparse_source prebuilts/remoteexecution-client "" /live/rewrapper
+fi
+
 python3 "$root/tools/overlay.py" "$dst" "$root/aosp"
 mkdir -p device/tcn
 cp -R "$root/aosp/device/tcn/." device/tcn/

@@ -171,3 +171,17 @@ Soong. В `system/librustutils` примените `libcap-linux-host.patch`:
 Продолжение прогона использует заголовки StatsD для Darwin bindgen
 и отключает хостовый InputFlinger AIDL, которому нужны Linux Binder
 и WindowInfo. Целевые варианты Android сохранены.
+
+Для нового дерева с сокращённым набором выполните
+`MacBuild/prepare-aosp "$PORT" "$AOSP" --reduced`. Этот режим выполняет
+`repo sync` из `macbuild-reduced.xml` и сам получает пять выборочных
+проектов. Проверено создание эффективного манифеста в пустом каталоге
+и совпадение закреплённых ревизий с рабочим деревом. Полный повторный
+`repo sync` через этот вход ещё предстоит проверить.
+
+Хостовая упаковка Linux binutils для Simpleperf исключена из целевых
+вариантов Android. Хостовые вспомогательные модули Binder NDK и аудио
+Display Safety с Linux-зависимостями отключены для Darwin. Генератор
+тестов RenderScript CPP использует Linux-компилятор из SDK и вынесен
+скриптом `prepare-k518-test-graph`. Эти правки применяются только к
+сокращённому прогону.
