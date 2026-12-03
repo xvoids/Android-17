@@ -109,6 +109,11 @@ apply_host_patch system/apex apex-ls-darwin
 apply_host_patch external/perfetto perfetto-protoc-darwin-framework
 apply_host_patch frameworks/base streaming-proto-darwin-framework
 apply_host_patch external/grpc-grpc-java grpc-java-plugin-darwin-framework
+apply_host_patch external/cronet cronet-histogram-python3
+apply_host_patch build/soong cronet-darwin-arm64-cflags
+apply_host_patch build/soong cronet-darwin-arm64-ldflags
+apply_host_patch external/cronet cronet-protoc-darwin-framework
+apply_host_patch frameworks/proto_logging statslog-darwin-framework
 apply_host_patch external/libchrome libchrome-include-python3
 apply_host_patch frameworks/proto_logging expresscatalog-prid64
 apply_host_patch frameworks/native keymap-parser-darwin

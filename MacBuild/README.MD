@@ -798,3 +798,19 @@ CoreFoundation для локальной зоны времени macOS.
 в цель `protoc-gen-grpc-java-plugin`. В запуске 193 цель
 слинковалась и проверена как Mach-O ARM64.
 [Замеры запуска 192](verification/native-system-192-timing.jsonl)
+
+Запуск 193 выполнил 19 302 действия за 490,3 с. Генератор
+таблицы имён Cronet вызывал `/usr/bin/env python`. Патч
+`cronet-histogram-python3.patch` указывает Python 3 в ветках
+stable и tot. Ninja воспроизвёл заголовок stable, SHA-256
+`75e16ad5b797a3f2fd88a70ffbc08aaeaac8e934823d1b19d523c026dc8b9136`.
+
+Для Cronet Soong убирает флаг `-msse3` только в варианте
+Darwin ARM64. Запуск 195 пересобрал объекты libc++, на которых
+остановился запуск 194. В том же варианте Soong применяет
+`-dead_strip` и `-fatal_warnings`, убирает ELF-специфичные
+аргументы и оставляет PIE по умолчанию Darwin. Прогоны 196 и
+197 подтвердили линковку генераторов Perfetto для Cronet.
+Генератор protobuf Cronet и `stats-log-api-gen` дополнительно
+линкуются с CoreFoundation для функций часового пояса Abseil.
+Обе цели слинковались в запуске 197.

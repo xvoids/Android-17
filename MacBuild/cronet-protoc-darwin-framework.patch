@@ -1,0 +1,24 @@
+--- a/stable/third_party/protobuf/Android.bp
++++ b/stable/third_party/protobuf/Android.bp
+@@ -2798,6 +2798,9 @@
+         "//external/cronet:__subpackages__",
+     ],
+     target: {
++        darwin: {
++            host_ldlibs: ["-framework CoreFoundation"],
++        },
+         host: {
+             cflags: [
+                 "-fno-delete-null-pointer-checks",
+--- a/tot/third_party/protobuf/Android.bp
++++ b/tot/third_party/protobuf/Android.bp
+@@ -2861,6 +2861,9 @@
+         "//external/cronet:__subpackages__",
+     ],
+     target: {
++        darwin: {
++            host_ldlibs: ["-framework CoreFoundation"],
++        },
+         host: {
+             cflags: [
+                 "-fno-delete-null-pointer-checks",

@@ -1,0 +1,61 @@
+diff --git a/cc/binary.go b/cc/binary.go
+index 6d8d66c..fe1cc05 100644
+--- a/cc/binary.go
++++ b/cc/binary.go
+@@ -265,7 +265,8 @@ func (binary *binaryDecorator) linkerFlags(ctx ModuleContext, flags Flags) Flags
+ 	flags = binary.baseLinker.linkerFlags(ctx, flags)
+
+ 	// Passing -pie to clang for Windows binaries causes a warning that -pie is unused.
+-	if ctx.Host() && !ctx.Windows() && !binary.static() {
++	// Darwin ARM64 already defaults to PIE. Cronet uses -Werror for linking.
++	if ctx.Host() && !ctx.Windows() && !binary.static() && !isCronetDarwinArm64(ctx) {
+ 		if !ctx.Config().IsEnvTrue("DISABLE_HOST_PIE") {
+ 			flags.Global.LdFlags = append(flags.Global.LdFlags, "-pie")
+ 		}
+diff --git a/cc/linker.go b/cc/linker.go
+index 88fae50..73f311d 100644
+--- a/cc/linker.go
++++ b/cc/linker.go
+@@ -547,6 +547,32 @@ func CommonLinkerFlags(ctx android.ModuleContext, flags Flags, toolchain config.
+ 	return flags
+ }
+
++func isCronetDarwinArm64(ctx ModuleContext) bool {
++	return ctx.Darwin() && ctx.Arch().ArchType == android.Arm64 &&
++		strings.HasPrefix(ctx.ModuleDir(), "external/cronet/")
++}
++
++// Cronet's generated host blueprints describe an ELF linker. Preserve the
++// Mach-O equivalents and let the Darwin toolchain provide its own defaults.
++func cronetDarwinLinkerFlags(ldflags []string) []string {
++	darwinFlags := make([]string, 0, len(ldflags))
++	for _, flag := range ldflags {
++		switch flag {
++		case "-Wl,--gc-sections":
++			flag = "-Wl,-dead_strip"
++		case "-Wl,--fatal-warnings":
++			flag = "-Wl,-fatal_warnings"
++		case "-pie", "-Wl,-O2", "-Wl,-z,defs", "-Wl,--as-needed", "-Wl,--build-id=sha1",
++			"-Wl,-z,noexecstack", "-Wl,-z,relro", "-Wl,-z,now", "-Wl,--icf=all",
++			"-Wl,--color-diagnostics", "-Wl,--undefined-version",
++			"-Wl,--no-call-graph-profile-sort", "-Wl,--disable-new-dtags":
++			continue
++		}
++		darwinFlags = append(darwinFlags, flag)
++	}
++	return darwinFlags
++}
++
+ func (linker *baseLinker) linkerFlags(ctx ModuleContext, flags Flags) Flags {
+ 	toolchain := ctx.toolchain()
+ 	allow_undefined_symbols := Bool(linker.Properties.Allow_undefined_symbols)
+@@ -560,6 +586,9 @@ func (linker *baseLinker) linkerFlags(ctx ModuleContext, flags Flags) Flags {
+
+ 	ldflags := linker.Properties.Ldflags.GetOrDefault(ctx, nil)
+ 	CheckBadLinkerFlags(ctx, "ldflags", ldflags)
++	if isCronetDarwinArm64(ctx) {
++		ldflags = cronetDarwinLinkerFlags(ldflags)
++	}
+
+ 	if !BoolDefault(linker.Properties.Pack_relocations, packRelocationsDefault) {
+ 		flags.Global.LdFlags = append(flags.Global.LdFlags, "-Wl,--pack-dyn-relocs=none")
