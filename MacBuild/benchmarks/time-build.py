@@ -31,7 +31,7 @@ def collect(log):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["snapshot", "run"])
+    parser.add_argument("mode", choices=["snapshot", "run", "resume"])
     parser.add_argument("ninja_log", type=Path)
     parser.add_argument("reference", type=Path)
     parser.add_argument("command", nargs=argparse.REMAINDER)
@@ -41,8 +41,9 @@ def main():
             json.dump(collect(args.ninja_log), out, sort_keys=True, indent=1)
         return 0
     if not args.command:
-        parser.error("run requires a build command")
-    if collect(args.ninja_log):
+        parser.error("run and resume require a build command")
+    existing = set(collect(args.ninja_log))
+    if args.mode == "run" and existing:
         parser.error("run requires an OUT_DIR without prior measured ARMv7 outputs")
     reference = json.loads(args.reference.read_text())
     start = time.monotonic()
@@ -55,10 +56,14 @@ def main():
         current = collect(args.ninja_log)
         common = [key for key in current if key in reference and statistics.median(current[key]) > 0]
         ratios = [statistics.median(reference[k]) / statistics.median(current[k]) for k in common]
-        print(json.dumps(dict(elapsed_s=round(time.monotonic()-start, 1),
-                              completed_sample_outputs=len(current), matched=len(common),
-                              median_linux_over_mac=round(statistics.median(ratios), 3) if ratios else None,
-                              exit_code=status)), flush=True)
+        sample = dict(elapsed_s=round(time.monotonic()-start, 1),
+                      completed_sample_outputs=len(current), matched=len(common),
+                      median_linux_over_mac=round(statistics.median(ratios), 3) if ratios else None,
+                      exit_code=status)
+        if args.mode == "resume":
+            sample["existing_sample_outputs"] = len(existing)
+            sample["new_sample_outputs"] = len(current.keys() - existing)
+        print(json.dumps(sample), flush=True)
         if status is not None:
             return status
 
