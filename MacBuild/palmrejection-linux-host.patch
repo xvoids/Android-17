@@ -1,0 +1,24 @@
+diff --git a/Android.bp b/Android.bp
+index 67ecf42..36a8c70 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -55,6 +55,9 @@ cc_library_static {
+     },
+     host_supported: true,
+     target: {
++        darwin: {
++            enabled: false,
++        },
+         host: {
+             cflags: [
+                 "-D__ANDROID_HOST__",
+@@ -94,6 +97,9 @@ cc_test {
+     },
+     host_supported: true,
+     target: {
++        darwin: {
++            enabled: false,
++        },
+         host: {
+             cflags: [
+                 "-D__ANDROID_HOST__",
