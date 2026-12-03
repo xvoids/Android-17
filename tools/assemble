@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
+if [[ ${1:-} == --tablet89-system ]]; then
+    shift
+    exec "$(dirname "$0")/assemble-tablet89-system" "$@"
+fi
 cd "$(dirname "$0")/.."
 tools/fetch
 mkdir -p out/images
