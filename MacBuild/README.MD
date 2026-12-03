@@ -157,3 +157,9 @@ Linux-комплектов этих версий.
 Soong. В `system/librustutils` примените `libcap-linux-host.patch`:
 `libcap` обслуживает Linux capabilities, поэтому его хостовые Rust-варианты
 отключены на Darwin. Целевые варианты Android сохранены.
+
+В `prebuilts/build-tools` примените `parser-tools-darwin-arm64.patch`.
+Закреплённые Darwin `m4`, `bison` и `flex` уже содержат ARM64-срезы.
+Их запуск через `arch -arm64` проверен. Генератор мнемоник i386 в
+`external/elfutils/libcpu` создал на Mac и Linux ARM64 одинаковые 515
+строк с SHA-256 `eb393be9b17b75d1a8f5301cfb6f652462da3762811304fc75e671cff66c069b`.

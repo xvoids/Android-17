@@ -1,0 +1,28 @@
+diff --git a/Android.bp b/Android.bp
+index 99327dd..0213794 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -87,6 +87,7 @@ prebuilt_build_tool {
+     },
+     target: {
+         darwin: {
++            enabled: true,
+             src: "darwin-x86/bin/bison",
+             deps: ["darwin-x86/lib64/libc++.dylib"],
+         },
+@@ -109,6 +110,7 @@ prebuilt_build_tool {
+     licenses: ["prebuilts_build-tools_flex_license"],
+     target: {
+         darwin: {
++            enabled: true,
+             src: "darwin-x86/bin/flex",
+         },
+         linux: {
+@@ -129,6 +131,7 @@ prebuilt_build_tool {
+     licenses: ["prebuilts_build-tools_gnu_license"],
+     target: {
+         darwin: {
++            enabled: true,
+             src: "darwin-x86/bin/m4",
+         },
+         linux: {
