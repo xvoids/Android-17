@@ -15,13 +15,19 @@ here=$(cd "$(dirname "$0")" && pwd -P)
 src=$(cd "$2" && pwd -P)
 case "$src" in *[[:space:]]*) echo 'AOSP path must not contain whitespace.' >&2; exit 1 ;; esac
 cd "$src"
-test -f build/soong/soong_ui.bash
-test -f build/make/core/main.mk
 out="$src/out-macbuild"
 goroot="$src/prebuilts/go/darwin-x86"
 go="$goroot/bin/go"
 ninja="$src/prebuilts/build-tools/darwin-x86/bin/ninja"
 patchfile="$here/darwin-arm64.patch"
+
+if [[ $action == benchmark && -s "$out/combined-aosp_arm.ninja" ]]; then
+    test -x "$ninja" || { echo 'Missing native Ninja binary.' >&2; exit 1; }
+    export OUT_DIR="$out"
+    exec bash "$here/benchmarks/run-604" "$ninja"
+fi
+test -f build/soong/soong_ui.bash
+test -f build/make/core/main.mk
 mkdir -p "$out"
 
 case_sensitive() (
@@ -108,9 +114,7 @@ case "$action" in
         "$out/soong_ui" --make-mode ${args[@]+"${args[@]}"} -j"${MACBUILD_JOBS:-2}" systemimage vendorimage
         ;;
     benchmark)
-        if [[ ! -s "$out/combined-aosp_arm.ninja" ]]; then
-            "$out/soong_ui" --make-mode ${args[@]+"${args[@]}"} --skip-ninja libbase libutils libbinder libmemchr
-        fi
+        "$out/soong_ui" --make-mode ${args[@]+"${args[@]}"} --skip-ninja libbase libutils libbinder libmemchr
         exec bash "$here/benchmarks/run-604" "$ninja"
         ;;
 esac
