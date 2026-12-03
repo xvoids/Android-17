@@ -25,4 +25,4 @@ export OUT_DIR=out SOONG_NINJA=ninja
 source build/envsetup.sh
 lunch aosp_arm-cp2a-userdebug
 test "$(get_build_var PLATFORM_SDK_VERSION)" = 37
-m -j"${JOBS:-8}" systemimage vendorimage simg2img
+m -j"${JOBS:-8}" systemimage vendorimage simg2img checkvintf apexd_host

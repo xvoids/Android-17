@@ -5,6 +5,9 @@ PRODUCT_PACKAGES += \
     K518StatusBar \
     k518-display \
     k518-thermal-service \
+    selinux_policy_vendor \
+    vendor_manifest.xml \
+    vendor_compatibility_matrix.xml \
     android.hardware.graphics.allocator@2.0-service \
     android.hardware.graphics.composer@2.1-service \
     android.hardware.media.omx@1.0-service

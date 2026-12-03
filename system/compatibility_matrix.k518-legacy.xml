@@ -1,0 +1,28 @@
+<compatibility-matrix version="9.0" type="framework" level="legacy">
+  <kernel version="5.10.275">
+    <config>
+      <key>CONFIG_ANDROID_BINDER_IPC</key>
+      <value type="tristate">y</value>
+    </config>
+    <config>
+      <key>CONFIG_DEVTMPFS</key>
+      <value type="tristate">y</value>
+    </config>
+    <config>
+      <key>CONFIG_EROFS_FS</key>
+      <value type="tristate">y</value>
+    </config>
+    <config>
+      <key>CONFIG_EXT4_FS</key>
+      <value type="tristate">y</value>
+    </config>
+    <config>
+      <key>CONFIG_IKCONFIG</key>
+      <value type="tristate">y</value>
+    </config>
+    <config>
+      <key>CONFIG_SECURITY_SELINUX</key>
+      <value type="tristate">y</value>
+    </config>
+  </kernel>
+</compatibility-matrix>

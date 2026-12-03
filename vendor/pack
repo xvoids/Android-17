@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Package the raw AOSP vendor filesystem for the K518 Loader write range.
+set -euo pipefail
+if (( $# != 2 )); then
+    echo "usage: vendor/pack AOSP_VENDOR_IMG OUTPUT_IMG" >&2
+    exit 2
+fi
+src=$(realpath "$1")
+out=$(realpath -m "$2")
+test "$src" != "$out"
+test -f "$src"
+test "$(blkid -p -s TYPE -o value "$src")" = ext4
+limit=234881024
+if (( $(stat -c %s "$src") > limit )); then
+    echo "vendor exceeds the 224 MiB K518 extent" >&2
+    exit 1
+fi
+e2fsck -fn "$src"
+mkdir -p "$(dirname "$out")"
+tmp=$(mktemp "$(dirname "$out")/.k518-vendor.XXXXXXXX")
+trap 'rm -f -- "$tmp"' EXIT
+cp --sparse=always "$src" "$tmp"
+truncate -s "$limit" "$tmp"
+chmod 644 "$tmp"
+mv -T "$tmp" "$out"
+sha256sum "$out"

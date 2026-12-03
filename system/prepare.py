@@ -4,7 +4,6 @@ import shutil
 import sys
 import zipfile
 from pathlib import Path
-from xml.etree import ElementTree as ET
 
 root, radio = map(Path, sys.argv[1:])
 system = root / "system"
@@ -29,19 +28,14 @@ for capex in (system / "apex").glob("*.capex"):
     set_metadata(dest, capex)
     capex.unlink()
 
-# Keep AOSP's other supported versions and generated VINTF entries.
-for name, parent, tag, value in [
-    ("compatibility_matrix.device.xml", "sepolicy", "sepolicy-version", "29.0"),
-    ("manifest.xml", "vendor-ndk", "version", "29"),
-]:
-    path = etc / "vintf" / name
-    tree = ET.parse(path)
-    node = tree.getroot().find(parent)
-    if node is None:
-        node = ET.SubElement(tree.getroot(), parent)
-    if value not in [el.text for el in node.findall(tag)]:
-        ET.SubElement(node, tag).text = value
-        tree.write(path, encoding="utf-8")
+# K518 uses the legacy device FCM and ships the VNDK 29 APEX.
+vintf = etc / "vintf"
+for name, destination in (
+    ("compatibility_matrix.k518-legacy.xml", vintf),
+    ("k518-vndk29.xml", vintf / "manifest"),
+):
+    source = Path(__file__).with_name(name)
+    install(source, destination / name)
 
 path = etc / "ueventd.rc"
 if not any(line.split() == ["/dev/mali0", "0666", "system", "system"] for line in path.read_text().splitlines()):

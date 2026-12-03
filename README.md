@@ -38,6 +38,23 @@ default.xml закрепляет 1084 проекта AOSP по commit SHA. В ao
 
 **Граница воспроизводимости выпуска.** Четыре установочных образа собираются из клона и закреплённых GitHub-артефактов. Ядро имеет проверку побайтного результата сборки из исходников. Конечный EROFS system и vendor с Rockchip OMX/Mali поставляются двоичными входами выпуска; полностью исходная сборка этих двух конечных разделов пока не квалифицирована. Манифест AOSP требует доступности upstream Google. Подписочный профиль, APK торгового приложения, настройки подключения, база автомата и пользовательские данные не включены.
 
+### Образы system и vendor1 из исходников
+
+После `tools/aosp-build` используйте результаты из `out/target/product/generic` того же дерева AOSP. Для `system/pack` сначала соберите драйвер Wi-Fi командой `radio/build`, указав исходники и выходной каталог ядра TEST. Скрипт проверяет версию модулей и SHA-256 микропрограммы.
+
+```bash
+product="$AOSP/out/target/product/generic"
+host="$AOSP/out/host/linux-x86/bin"
+sudo system/pack "$product/system.img" "$RADIO_OUT" "$IMAGES/system.img"
+vendor/pack "$product/vendor.img" "$IMAGES/vendor1-prefix.img"
+sudo tools/check-k518-images "$IMAGES/system.img" "$IMAGES/vendor1-prefix.img" \
+  "$host/checkvintf" --property ro.product.first_api_level=25 \
+  --kernel "5.10.275:$PWD/kernel/config"
+(cd "$IMAGES" && sha256sum system.img vendor1-prefix.img > SHA256SUMS)
+```
+
+Проверка монтирует EROFS и ext4 только для чтения и извлекает манифесты APEX из собранных образов. Размеры файлов должны равняться 973 078 528 и 234 881 024 байтам соответственно. Для извлечения APEX задайте `TMPDIR` на томе с достаточным свободным местом и передайте переменную через `sudo env`. Для установки на TEST действует отдельный порядок ниже.
+
 ## Установка на уже подготовленный TEST
 
 Нужны штатный Rockchip Loader, существующая разметка K518 и рабочий раздел данных Android 17. Восстановление пустой eMMC или инициализация нового /data — отдельные операции. Сначала проверить результат `tools/assemble`. На Mac перевести только TEST в аппаратный Loader с подключённым USB OTG и стабильным питанием.

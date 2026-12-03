@@ -25,18 +25,30 @@ for spec in "system.img:$system" "vendor1-prefix.img:$vendor"; do
 done
 exec unshare --mount --propagation private bash -euo pipefail -c '
     dir=$(mktemp -d)
-    trap '\''umount "$dir/vendor" 2>/dev/null || true
+    trap '\''rc=$?
+           umount "$dir/vendor" 2>/dev/null || true
            umount "$dir/system" 2>/dev/null || true
-           rmdir "$dir"/{vendor,system} "$dir"'\'' EXIT
-    mkdir "$dir"/{system,vendor}
+           rm -rf "$dir/apex"
+           rmdir "$dir"/{vendor,system,empty} "$dir"
+           exit "$rc"'\'' EXIT
+    mkdir "$dir"/{system,vendor,apex,empty}
     mount -t erofs -o ro,loop "$1" "$dir/system"
     mount -t ext4 -o ro,noload,loop "$2" "$dir/vendor"
     checkvintf=$3
     shift 3
     platform="$dir/system/system"
+    host_tools=$(dirname "$(dirname "$checkvintf")")
+    product="$platform/product"
+    test -d "$product" || product="$dir/empty"
+    "$host_tools/bin/apexd_host" --tool_path "$host_tools" --apex_path "$dir/apex" \
+        --system_path "$platform" --system_ext_path "$platform/system_ext" \
+        --product_path "$product" --vendor_path "$dir/vendor"
     "$checkvintf" --check-compat \
         --dirmap "/system:$platform" \
         --dirmap "/system_ext:$platform/system_ext" \
-        --dirmap "/product:$platform/product" \
+        --dirmap "/product:$product" \
+        --dirmap "/apex:$dir/apex" \
+        --dirmap "/odm:$dir/empty" \
+        --dirmap "/vendor_dlkm:$dir/empty" \
         --dirmap "/vendor:$dir/vendor" "$@"
 ' bash "$system" "$vendor" "$checkvintf" "$@"

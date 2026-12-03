@@ -39,3 +39,11 @@ index 4fdb3ab..9110c9f 100644
          true: ["frameworks-base-overlays-debug"],
          default: [],
      }),
+diff --git a/target/board/generic/BoardConfig.mk b/target/board/generic/BoardConfig.mk
+--- a/target/board/generic/BoardConfig.mk
++++ b/target/board/generic/BoardConfig.mk
+@@ -30 +30,4 @@
+ include build/make/target/board/BoardConfigGsiCommon.mk
++
++DEVICE_MANIFEST_FILE := device/tcn/k518/vendor/manifest.xml
++DEVICE_MATRIX_FILE := device/tcn/k518/vendor/compatibility_matrix.xml
