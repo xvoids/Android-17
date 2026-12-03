@@ -729,4 +729,5 @@
   <project name="trusty/external/trusted-firmware-a" path="external/trusty/arm-trusted-firmware" revision="1a7dc6816bbe464e400a3607bec02aeab51ee7af" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,trusty"/>
   <project name="trusty/external/trusty" path="external/trusty/bootloader" revision="1b0e72282564b2176b673de4f703566a71e9e093" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,trusty"/>
   <project name="kernel/prebuilts/common-modules/trusty/6.12/arm64" revision="36b655a113a38fe26146dac298262ea28878f9a2" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk" clone-depth="1"/>
+  <project name="platform/external/kmod" path="external/kmod" revision="41034538d81a8ee44e98dfaf6bd9d46f1f45adac" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
 </manifest>
