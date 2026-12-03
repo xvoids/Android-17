@@ -104,3 +104,5 @@ arch -arm64 "$profman" --dump-only --profile-file="$profile_dir/test.prof"
 Для сокращённого прогона выполните `MacBuild/prepare-k518-test-graph "$AOSP"` перед запуском Soong. Скрипт сохраняет вне дерева только конкретные тесты, для которых нужны отдельные хостовые стенды CMake, Tradefed или Cuttlefish. Исключённые тестовые цели сверены со списками установленных файлов проверенных Linux-образов K518.
 
 В сокращённом прогоне дополнительно вынесены два хостовых теста Tradefed: `BootImageProfileTest` и `PreloadCheck`. Для этого же прогона примените `git -C "$AOSP/tools/apksig" apply "$PORT/MacBuild/apksig-local-signing.patch"`. Патч исключает три опциональные цели удалённой подписи AWS/GCP. Обычная цель `apksigner` и её локальная подпись APK сохранены.
+
+В выбранной версии SDK `sdk_llvm-rs-cc` содержит только Linux-инструмент RenderScript. Чтобы Soong не создавал вариант с отсутствующим файлом, примените `git -C "$AOSP/prebuilts/sdk" apply "$PORT/MacBuild/sdk-renderscript-host.patch"`. Правка касается варианта Darwin ARM64.

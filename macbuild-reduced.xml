@@ -543,4 +543,5 @@
   <project name="platform/external/jackson-databind" path="external/jackson-databind" revision="bae0cbc2f3d02f17139813485dab566cb7e8e358" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/external/robolectric" path="external/robolectric" revision="87aa52b08f0a6bc65f373e0f542a33d8cfb3cfc1" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk-cw-fs,pdk-fs,sysui-studio"/>
   <project name="platform/test/robolectric-extensions" path="test/robolectric-extensions" revision="94254a13a5969eec7a4742320cc3f91e141d5593" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk-cw-fs,pdk-fs,sysui-studio"/>
+  <project name="platform/external/grpc-grpc" path="external/grpc-grpc" revision="a7112f326a9df61597d1bfdbdad7ad9ef3f764b7" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,tradefed"/>
 </manifest>

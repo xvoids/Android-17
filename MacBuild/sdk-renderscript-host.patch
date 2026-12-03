@@ -1,0 +1,14 @@
+diff --git a/tools/Android.bp b/tools/Android.bp
+index 3d28fe75..bd1efbdb 100644
+--- a/tools/Android.bp
++++ b/tools/Android.bp
+@@ -72,6 +72,9 @@ cc_prebuilt_library_shared {
+ prebuilt_build_tool {
+     name: "sdk_llvm-rs-cc",
+     target: {
++        darwin_arm64: {
++            enabled: false,
++        },
+         linux: {
+             src: "linux/bin/llvm-rs-cc",
+             deps: [
