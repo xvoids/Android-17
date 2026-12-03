@@ -36,7 +36,7 @@ MacBuild/macbuild dry-run "$AOSP"
 
 ## Rust для Apple Silicon и Android ARMv7
 
-`build-native-rust` собирает Rust 1.93.1-dev и LLVM 21.1.8 из открытого архива Rust. Начальный компилятор, Cargo и библиотеки для Mac имеют архитектуру ARM64. Скрипт проверяет SHA‑256 архивов и хранит файлы в указанном рабочем каталоге. Установите CMake и Ninja и выберите Xcode с доступным macOS SDK.
+`build-native-rust` собирает Rust 1.93.1-dev и LLVM 21.1.8 из открытого архива Rust. Начальный компилятор, Cargo и библиотеки для Mac имеют архитектуру ARM64. Скрипт проверяет SHA‑256 архивов и хранит файлы в указанном рабочем каталоге. Для получения архивов из приватного Release требуется gh с доступом к xvoids/Android-17. Установите CMake и Ninja и выберите Xcode с доступным macOS SDK.
 
 ```bash
 WORK=/Volumes/AOSP/k518-rust

@@ -11,7 +11,7 @@ work=$(pwd -P)
 case "$work" in *\"*|*\\*) echo 'Unsupported character in work directory' >&2; exit 2 ;; esac
 version=1.93.1
 host=aarch64-apple-darwin
-base=https://static.rust-lang.org/dist/2026-02-12
+release=k518-rust-1.93.1-darwin-arm64-inputs
 mkdir -p downloads bootstrap tmp cargo-home
 export TMPDIR="$work/tmp" CARGO_HOME="$work/cargo-home"
 export PATH="$work/bootstrap/bin:$PATH"
@@ -19,7 +19,8 @@ export PATH="$work/bootstrap/bin:$PATH"
 unpack() {
     local package=$1 digest=$2 archive="downloads/$1.tar.xz"
     if [[ ! -f $archive ]]; then
-        curl -fL --retry 3 "$base/$package.tar.xz" -o "$archive.part"
+        gh release download "$release" --repo xvoids/Android-17 \
+            --pattern "$package.tar.xz" --output "$archive.part" --clobber
         mv "$archive.part" "$archive"
     fi
     printf '%s  %s\n' "$digest" "$archive" | shasum -a 256 -c -
