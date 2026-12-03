@@ -639,4 +639,6 @@
   <project name="platform/external/libffi" path="external/libffi" revision="05b4080d903415b269d5145a4bbfa53d044fedd2" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/external/mockwebserver" path="external/mockwebserver" revision="e63d64d845e3f12d5970fa66120a023aab9b23fe" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/packages/apps/Car/systemlibs" path="packages/apps/Car/systemlibs" revision="50c8ca46d83136931d49d1c82ad9029ca8354dc1" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk-cw-tvc,pdk-fs"/>
+  <project name="platform/packages/apps/Car/SystemUI" path="packages/apps/Car/SystemUI" revision="8dd6b4135ad531ae26adc96f99a4f6f2eb693138" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk-cw-tvc,pdk-fs"/>
+  <project name="platform/system/libufdt" path="system/libufdt" revision="e352e2c836d6f2e0cca9a0eaa29848132cf7a6ce" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
 </manifest>
