@@ -1,0 +1,11 @@
+VINTF and Loader range test on macOS ARM64
+Inputs: Linux clean-clone system and macOS native vendor1-prefix.
+The inputs are read-only and no physical tablet is involved.
+system.img 973078528 / 973078528 bytes, Loader LBA [737280, 2637824), Linux LBA [745472, 2646016)
+vendor1-prefix.img 234881024 / 234881024 bytes, Loader LBA [5554176, 6012928), Linux LBA [5562368, 6021120)
+Protected Linux LBA ranges /data [2646016, 4939776), factory userdata [6041600, 30535680)
+APEX activated: 44
+COMPATIBLE
+29b295121959b40f78e8952f227621fac60c23f9fa37fefd556fd954e8dad0e1  linux/system.img
+8bd6a5ad56d2ce54ca9812fafe01e44247096c2e5b8ee2df3613b64733f8269e  macos/vendor1-prefix.img
+Negative controls rejected a system range crossing into /data, a shifted vendor1 range, an incorrect image length, and case-insensitive scratch.

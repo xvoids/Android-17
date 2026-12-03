@@ -25,22 +25,62 @@ for tool in "$host_tools/aprotoc" "$host_tools/checkvintf" "$fsckerofs" "$debugf
     }
 done
 
+# The recorded TEST map uses 512-byte Linux LBAs. Rockchip Loader
+# addresses the same sectors with an 8192-sector displacement.
+loader_to_linux=8192
+data_start=2646016
+data_end=4939776
+factory_start=6041600
+factory_end=30535680
 for spec in "system.img:$system" "vendor1-prefix.img:$vendor"; do
     name=${spec%%:*}
     image=${spec#*:}
-    sectors=$(awk -v name="\"images/$name\"," '$1 == "{" name {sub(/},$/, "", $3); print $3}' "$root/loader/k518-restore.c")
+    read -r start sectors < <(
+        awk -v name="\"images/$name\"," '$1 == "{" name {
+            sub(/,$/, "", $2)
+            sub(/},$/, "", $3)
+            print $2, $3
+        }' "$root/loader/k518-restore.c"
+    )
+    [[ $start =~ ^[0-9]+$ && $sectors =~ ^[0-9]+$ ]]
     test "$sectors" -gt 0
+    loader_end=$((start + sectors))
+    linux_start=$((start + loader_to_linux))
+    linux_end=$((loader_end + loader_to_linux))
     size=$(stat -f %z "$image")
     limit=$((sectors * 512))
-    printf '%s %s / %s bytes\n' "$name" "$size" "$limit"
+    printf '%s %s / %s bytes, Loader LBA [%s, %s), Linux LBA [%s, %s)\n' \
+        "$name" "$size" "$limit" "$start" "$loader_end" "$linux_start" "$linux_end"
     if (( size != limit )); then
         echo "Image length differs from the K518 Loader write range" >&2
         exit 1
     fi
+    if (( linux_end > factory_end ||
+          (linux_start < data_end && data_start < linux_end) ||
+          (linux_start < factory_end && factory_start < linux_end) )); then
+        echo "Loader write range intersects protected TEST storage or exceeds eMMC capacity" >&2
+        exit 1
+    fi
+    case "$name" in
+        system.img) expected_start=745472; expected_end=$data_start ;;
+        vendor1-prefix.img) expected_start=5562368; expected_end=6021120 ;;
+    esac
+    if (( linux_start != expected_start || linux_end != expected_end )); then
+        echo "Loader write range differs from the recorded TEST image extent" >&2
+        exit 1
+    fi
 done
+printf 'Protected Linux LBA ranges /data [%s, %s), factory userdata [%s, %s)\n' \
+    "$data_start" "$data_end" "$factory_start" "$factory_end"
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/k518-vintf.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
+touch "$work/CaseProbe"
+if [[ -e "$work/caseprobe" ]]; then
+    echo "Set TMPDIR to a case-sensitive filesystem for Android image extraction" >&2
+    exit 1
+fi
+rm "$work/CaseProbe"
 tools="$work/tools"
 mkdir -p "$work"/{system,vendor,apex,empty} "$tools"/{python,bin}
 
