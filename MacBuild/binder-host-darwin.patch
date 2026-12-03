@@ -1,7 +1,9 @@
+diff --git a/frameworks/native/libs/binder/Android.bp b/frameworks/native/libs/binder/Android.bp
+index b3caaae..d35afb2 100644
 --- a/frameworks/native/libs/binder/Android.bp
 +++ b/frameworks/native/libs/binder/Android.bp
-@@ -531,6 +531,11 @@
- 
+@@ -531,6 +531,11 @@ cc_defaults {
+
  cc_library_shared {
      name: "libbinder_on_trusty_mock",
 +    target: {
@@ -12,8 +14,18 @@
      defaults: [
          "libbinder_common_defaults",
          "trusty_mock_defaults",
-@@ -747,6 +752,11 @@
- 
+@@ -742,11 +747,21 @@ cc_defaults {
+
+ cc_library_host_shared {
+     name: "libbinder_sdk",
++    target: {
++        darwin_arm64: {
++            enabled: false,
++        },
++    },
+     defaults: ["libbinder_sdk_defaults"],
+ }
+
  cc_library_host_shared {
      name: "libbinder_sdk_single_threaded",
 +    target: {
@@ -24,3 +36,19 @@
      defaults: ["libbinder_sdk_defaults"],
      cflags: [
          "-DBINDER_RPC_SINGLE_THREADED",
+diff --git a/frameworks/native/libs/binder/ndk/Android.bp b/frameworks/native/libs/binder/ndk/Android.bp
+index 795eb09..560cc62 100644
+--- a/frameworks/native/libs/binder/ndk/Android.bp
++++ b/frameworks/native/libs/binder/ndk/Android.bp
+@@ -196,6 +196,11 @@ cc_library {
+
+ cc_library {
+     name: "libbinder_ndk_on_trusty_mock",
++    target: {
++        darwin_arm64: {
++            enabled: false,
++        },
++    },
+     defaults: [
+         "trusty_mock_defaults",
+     ],
