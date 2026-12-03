@@ -109,12 +109,17 @@ build() {
     fi
     local cmd
     for cmd in "${cmds[@]}"; do command -v "$cmd" || { echo "Требуется $cmd"; return 1; }; done
+    export GH_NO_UPDATE_NOTIFIER=1
     gh auth status --hostname github.com >/dev/null 2>&1 || { echo 'Требуется gh auth login с доступом к xvoids/Android-17'; return 1; }
     local parent=${K518_WORKDIR:-$(dirname "$output")}
     work=$(mktemp -d "$(cd "$parent" && pwd -P)/k518-build.XXXXXXXX")
     export TMPDIR=$work/tmp
-    mkdir "$TMPDIR"
+    export XDG_CACHE_HOME=$work/cache CLANG_MODULE_CACHE_PATH=$work/clang-cache
+    mkdir "$TMPDIR" "$XDG_CACHE_HOME"
     if [[ $mode == source ]]; then
+        # repo normally stores its downloaded signing keyring under ~/.repoconfig.
+        export REPO_CONFIG_DIR=$work/repo-config
+        mkdir "$REPO_CONFIG_DIR"
         [[ $work != *[[:space:]]* ]] || { echo 'Для AOSP нужен рабочий путь без пробелов'; return 1; }
         touch "$work/CaseTest"
         [[ ! -e "$work/casetest" ]] || { echo 'Для AOSP нужна ФС с учётом регистра'; return 1; }
