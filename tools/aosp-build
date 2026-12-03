@@ -2,6 +2,10 @@
 set -eo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 dst=${1:?pass an empty build directory on a case-sensitive Linux filesystem}
+if [[ $# -gt 2 || ( $# -eq 2 && $2 != init_second_stage ) ]]; then
+    echo "usage: aosp-build EMPTY_DIRECTORY [init_second_stage]" >&2
+    exit 64
+fi
 mkdir -p "$dst"
 cd "$dst"
 if [[ -n $(ls -A) ]]; then echo "Expected empty workspace" >&2; exit 1; fi
@@ -15,4 +19,8 @@ export OUT_DIR=out SOONG_NINJA=ninja
 source build/envsetup.sh
 lunch aosp_arm-cp2a-userdebug
 test "$(get_build_var PLATFORM_SDK_VERSION)" = 37
-m -j"${JOBS:-8}" systemimage simg2img
+if [[ $# -eq 2 ]]; then
+    m -j"${JOBS:-8}" init_second_stage
+else
+    m -j"${JOBS:-8}" systemimage simg2img
+fi

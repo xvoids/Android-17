@@ -1,0 +1,5 @@
+/data/qw1-tablet(/.*)?                                      u:object_r:qw1_tablet_data:s0
+/data/qw1-tablet/state(/.*)?                                u:object_r:qw1_tablet_state:s0
+/data/qw1-tablet/(bootstrap|releases|staging|\.bundle-receiving|\.handoff-receiving)(/.*)?  u:object_r:qw1_tablet_bundle:s0
+/data/qw1-tablet/bootstrap/tablet-supervisor               -- u:object_r:qw1_tablet_program:s0
+/data/qw1-tablet/(releases/([1-9][0-9]*|\.pending)|staging|\.bundle-receiving|\.handoff-receiving)/(tablet-supervisor|tablet-client|libtablet-input\.so) -- u:object_r:qw1_tablet_program:s0

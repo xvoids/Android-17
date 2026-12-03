@@ -1,0 +1,284 @@
+#!/bin/bash
+# Добавляет ARMv7-менеджер в копию EROFS и сверяет весь остальной образ.
+set -euo pipefail
+
+if [[ $# != 7 && $# != 9 && $# != 11 && $# != 12 ]]; then
+    echo "usage: build-mng-system BASE_IMAGE BASE_SHA256 MANAGER PLATFORM_PROFILES NEW_DIRECTORY BASE_PLAT_CIL_SHA256 SERVICES_JAR [TABLET_BOOT TABLET_SETUP [UART_GUARDIAN UART_CUTOVER [VENDING_CERT_DER]]]" >&2
+    echo "For a stripped base keyboard, set K518_LATINIME_APK to the full signed K518 LatinIME.apk." >&2
+    echo "For SELinux Enforcing, set K518_SYSTEM_INIT to the K518 AOSP init_second_stage binary." >&2
+    exit 64
+fi
+base=$(realpath "$1")
+checksum=$2
+manager=$(realpath "$3")
+profiles=$(realpath "$4")
+work=$5
+policy_checksum=$6
+source_dir=$(cd "$(dirname "$0")/.." && pwd)
+services_jar=$(realpath "$7")
+latinime=${K518_LATINIME_APK:-}
+bootlog=$(realpath "${K518_BOOTLOG:?set K518_BOOTLOG to the binary from tools/build-k518-bootlog}")
+system_init_target=system/bin/init
+system_init=
+if [[ -n ${K518_SYSTEM_INIT:-} ]]; then
+    system_init=$(realpath "$K518_SYSTEM_INIT")
+    LC_ALL=C readelf -h "$system_init" | awk '
+        $1 == "Class:" && $2 == "ELF32" { arm32 = 1 }
+        $1 == "Machine:" && $2 == "ARM" { arm = 1 }
+        END { exit !(arm32 && arm) }
+    '
+fi
+tablet_sources=()
+tablet_targets=()
+if [[ $# -ge 9 ]]; then
+    tablet_sources=("$(realpath "$8")" "$(realpath "$9")")
+    tablet_targets=(system/system_ext/bin/qw1-tablet-boot system/system_ext/bin/qw1-tablet-setup)
+fi
+bridge_sources=()
+bridge_targets=()
+if [[ $# -ge 11 ]]; then
+    bridge_sources=("$(realpath "${10}")" "$(realpath "${11}")")
+    bridge_targets=(system/system_ext/bin/qw1-uart-guardian system/system_ext/bin/qw1-uart-cutover)
+    test -f "$profiles/uart-pty-bridge"
+else
+    test ! -e "$profiles/uart-pty-bridge"
+fi
+vending=()
+if [[ $# == 12 ]]; then
+    vending_cert=$(realpath "${12}")
+    vending=(--tcn-vending)
+fi
+
+shopt -s nullglob
+bindings=("$profiles"/*.installer)
+test "${#bindings[@]}" -ne 0
+for profile in "$profiles"/*; do
+    test -f "$profile"
+    test ! -L "$profile"
+    name=${profile##*/}
+    if [[ "$name" =~ ^[a-z][a-z0-9-]{0,30}$ ]]; then
+        openssl pkey -pubin -inform DER -in "$profile" -noout
+    else
+        [[ "$name" =~ ^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+\.installer$ ]]
+        product=$(tail -c +33 "$profile")
+        [[ "$product" =~ ^[a-z][a-z0-9-]{0,30}$ ]]
+        test "$(stat -c %s "$profile")" -eq "$((32 + ${#product}))"
+        test -f "$profiles/$product"
+    fi
+done
+[[ "$checksum" =~ ^[0-9a-f]{64}$ ]]
+printf '%s  %s\n' "$checksum" "$base" | sha256sum -c -
+mkdir "$work"
+mkdir "$work/base" "$work/root" "$work/verify"
+trap 'mountpoint -q "$work/verify" && umount "$work/verify"; mountpoint -q "$work/base" && umount "$work/base"' EXIT
+
+mount -o loop,ro "$base" "$work/base"
+cp -a "$work/base/." "$work/root/"
+target=system/system_ext/bin/android17-mng
+reference=system/system_ext/etc/build.prop
+test ! -e "$work/root/$target"
+cp --preserve=xattr "$work/root/$reference" "$work/root/$target"
+cat "$manager" > "$work/root/$target"
+chown 0:0 "$work/root/$target"
+chmod 0700 "$work/root/$target"
+touch -r "$work/base/${target%/*}" "$work/root/${target%/*}"
+trust=system/system_ext/etc/android17-mng
+mkdir "$work/root/$trust"
+chcon --reference="$work/root/$reference" "$work/root/$trust"
+chown 0:0 "$work/root/$trust"
+chmod 0755 "$work/root/$trust"
+for profile in "$profiles"/*; do
+    destination="$work/root/$trust/${profile##*/}"
+    cp --preserve=xattr "$work/root/$reference" "$destination"
+    cat "$profile" > "$destination"
+    chown 0:0 "$destination"
+    chmod 0644 "$destination"
+done
+touch -r "$work/base/${trust%/*}" "$work/root/${trust%/*}"
+
+excludes=(--exclude="/$target" --exclude="/$trust/")
+ime=system/product/app/LatinIME
+# A base already containing the complete APK is also a valid input.
+latinime=${latinime:-$work/base/$ime/LatinIME.apk}
+"$source_dir/tools/install-k518-latinime" "$work/root" "$latinime"
+touch -r "$work/base/$ime" "$work/root/$ime"
+excludes+=(--exclude="/$ime/LatinIME.apk" --exclude="/$ime/oat/")
+# System owns the 0775 cgroup2 mount. Only the boot supervisor needs the
+# supplementary group to create its capture budget. Transport drops to INET.
+tablet_rc=system/system_ext/etc/init/qw1-tablet.rc
+sed '/^service qw1_tablet /,/^$/s/^    group root$/    group root system/' \
+    "$work/base/$tablet_rc" > "$work/root/$tablet_rc"
+test "$(grep -Fxc '    group root system' "$work/root/$tablet_rc")" = 1
+excludes+=(--exclude="/$tablet_rc")
+# HIDL tries the vendor implementation first. Its system fallback uses dlopen
+# in the default linker namespace and can load the platform ashmem mapper.
+hw=system/lib/hw
+mapper=android.hidl.memory@1.0-impl.so
+platform_hw=system/system_ext/lib/hw
+test ! -e "$work/root/$hw"
+mkdir -m 0755 "$work/root/$hw"
+chcon --reference="$work/root/$platform_hw" "$work/root/$hw"
+ln "$work/root/$platform_hw/$mapper" "$work/root/$hw/$mapper"
+touch -r "$work/base/system/lib" "$work/root/system/lib"
+excludes+=(--exclude="/$hw/")
+netd_rc=system/etc/init/netd.rc
+netd_caps='    capabilities CHOWN DAC_OVERRIDE DAC_READ_SEARCH FOWNER IPC_LOCK KILL NET_ADMIN NET_BIND_SERVICE NET_RAW SETUID SETGID'
+test "$(grep -Fxc "$netd_caps" "$work/base/$netd_rc")" = 2
+sed "s/^$netd_caps$/$netd_caps BPF/" "$work/base/$netd_rc" > "$work/root/$netd_rc"
+excludes+=(--exclude="/$netd_rc")
+if [[ -n $system_init ]]; then
+    test "$(stat -c '%u:%g:%a' "$work/base/$system_init_target")" = 0:2000:755
+    test ! -L "$work/root/$system_init_target"
+    cat "$system_init" > "$work/root/$system_init_target"
+    excludes+=(--exclude="/$system_init_target")
+fi
+for index in "${!bridge_targets[@]}"; do
+    leaf=${bridge_targets[index]}
+    test ! -e "$work/root/$leaf"
+    cp --preserve=xattr "$work/root/$reference" "$work/root/$leaf"
+    cat "${bridge_sources[index]}" > "$work/root/$leaf"
+    chown 0:0 "$work/root/$leaf"
+    chmod 0700 "$work/root/$leaf"
+    chcon u:object_r:android17_mng_bridge_guardian_exec:s0 "$work/root/$leaf"
+    excludes+=(--exclude="/$leaf")
+done
+touch -r "$work/base/${target%/*}" "$work/root/${target%/*}"
+for index in "${!tablet_targets[@]}"; do
+    leaf=${tablet_targets[index]}
+    test "$(stat -c '%u:%g:%a' "$work/base/$leaf")" = 0:2000:755
+    test ! -L "$work/root/$leaf"
+    cat "${tablet_sources[index]}" > "$work/root/$leaf"
+    excludes+=(--exclude="/$leaf")
+done
+se=system/etc/selinux
+policy=$se/plat_sepolicy.cil
+contexts=$se/plat_file_contexts
+properties=$se/plat_property_contexts
+fingerprint=$se/plat_sepolicy_and_mapping.sha256
+rc=system/system_ext/etc/init/android17-mng.rc
+manager_src=$source_dir/aosp/device/tcn/k518/manager
+expected=$(cat "$work/base/$fingerprint")
+mapping=
+for candidate in "$work/base/$se"/mapping/*.cil; do
+    [[ $candidate != *.compat.cil ]] || continue
+    hash=$(cat "$work/base/$policy" "$candidate" | sha256sum | cut -d' ' -f1)
+    if [[ "$hash" == "$expected" ]]; then
+        test -z "$mapping"
+        mapping=$candidate
+    fi
+done
+test -n "$mapping"
+"$source_dir/tools/compose-mng-policy" "$work/base/$policy" "$policy_checksum" "${vending[@]}" |
+    "$source_dir/tools/compose-k518-shared-memory" |
+    "$source_dir/tools/compose-k518-tablet-data" > "$work/composed.cil"
+cat "$work/composed.cil" > "$work/root/$policy"
+cat "$manager_src/android17-mng.file_contexts" "$manager_src/qw1-tablet-data.file_contexts" >> "$work/root/$contexts"
+cat "$manager_src/android17-mng.property_contexts" >> "$work/root/$properties"
+mapping_path=${mapping#"$work/base/"}
+cp --preserve=xattr "$work/root/$reference" "$work/root/$rc"
+cat "$manager_src/android17-mng.rc" > "$work/root/$rc"
+chown 0:0 "$work/root/$rc"
+chmod 0644 "$work/root/$rc"
+touch -r "$work/base/${rc%/*}" "$work/root/${rc%/*}"
+chcon u:object_r:android17_mng_exec:s0 "$work/root/$target"
+excludes+=(--exclude="/$policy" --exclude="/$contexts" --exclude="/$properties" --exclude="/$fingerprint" --exclude="/$rc")
+# Vendor API 29 models installed, signed application code through its APK
+# data attribute. The platform policy filters inherited accesses to this type.
+tablet_mapping=$se/mapping/29.0.cil
+grep -qxF '(typeattributeset apk_data_file_29_0 (apk_data_file))' "$work/base/$tablet_mapping"
+echo '(typeattributeset apk_data_file_29_0 (qw1_tablet_program))' >> "$work/root/$tablet_mapping"
+excludes+=(--exclude="/$tablet_mapping")
+if [[ ${#vending[@]} != 0 ]]; then
+    vending_mac=$se/plat_mac_permissions.xml
+    vending_apps=$se/plat_seapp_contexts
+    python3 "$source_dir/tools/bind-mng-vending" "$vending_cert" "$work/root/$vending_mac" "$work/root/$vending_apps"
+    vending_pin=$trust/tcn-vending-owner.sha256
+    cp --preserve=xattr "$work/root/$reference" "$work/root/$vending_pin"
+    python3 -c 'import hashlib,sys; sys.stdout.buffer.write(hashlib.sha256(open(sys.argv[1],"rb").read()).digest())' \
+        "$vending_cert" > "$work/root/$vending_pin"
+    chown 0:0 "$work/root/$vending_pin"
+    chmod 0644 "$work/root/$vending_pin"
+    printf '%s\n' '/dev/ttyS1 -c u:object_r:android17_mng_uart1:s0' >> "$work/root/$contexts"
+    stock_vending_mapping='(typeattributeset untrusted_app_27_29_0 (untrusted_app_27))'
+    vending_mapping=$se/mapping/29.0.cil
+    test "$(grep -Fxc "$stock_vending_mapping" "$work/base/$vending_mapping")" = 1
+    sed -i "s/^$stock_vending_mapping$/(typeattributeset untrusted_app_27_29_0 (untrusted_app_27 android17_mng_vending))/" "$work/root/$vending_mapping"
+    excludes+=(--exclude="/$vending_mac" --exclude="/$vending_apps" --exclude="/$vending_mapping")
+fi
+cat "$work/root/$policy" "$work/root/$mapping_path" | sha256sum | cut -d' ' -f1 > "$work/root/$fingerprint"
+
+services=system/framework/services.jar
+cat "$services_jar" > "$work/root/$services"
+# Артефакты dexpreopt относятся к исходному DEX. ART соберёт новые
+# при загрузке, сохранив исходные артефакты остальных JAR.
+stale=("$services.prof" system/framework/oat/arm/services.{art,odex,vdex})
+for file in "${stale[@]}"; do
+    unlink "$work/root/$file"
+    touch -r "$work/base/${file%/*}" "$work/root/${file%/*}"
+    excludes+=(--exclude="/$file")
+done
+excludes+=(--exclude="/$services")
+
+bootlog_target=system/bin/mng-bootlog
+bootlog_rc=system/system_ext/etc/init/mng-k518-boot-trace.rc
+"$source_dir/tools/install-k518-bootlog" "$work/root" "$bootlog"
+touch -r "$work/base/system/bin" "$work/root/system/bin"
+touch -r "$work/base/${bootlog_rc%/*}" "$work/root/${bootlog_rc%/*}"
+excludes+=(--exclude="/$bootlog_target" --exclude="/$bootlog_rc")
+
+uuid=$(dump.erofs -s "$base" | awk '/Filesystem UUID/ {print $NF}')
+mkfs.erofs --quiet -zlz4hc --preserve-mtime -U "$uuid" "$work/system.img" "$work/root"
+size=$(stat -c %s "$base")
+test "$(stat -c %s "$work/system.img")" -le "$size"
+truncate -s "$size" "$work/system.img"
+fsck.erofs "$work/system.img"
+mount -o loop,ro "$work/system.img" "$work/verify"
+test "$work/verify/$hw/$mapper" -ef "$work/verify/$platform_hw/$mapper"
+cmp "$latinime" "$work/verify/$ime/LatinIME.apk"
+test ! -e "$work/verify/$ime/oat"
+cmp "$bootlog" "$work/verify/$bootlog_target"
+cmp "$source_dir/aosp/device/tcn/k518/bootlog/mng-k518-boot-trace.rc" "$work/verify/$bootlog_rc"
+test "$(ls -Zd "$work/verify/$bootlog_target" | awk '{print $1}')" = u:object_r:logcat_exec:s0
+cmp "$manager" "$work/verify/$target"
+test "$(stat -c '%u:%g:%a' "$work/verify/$target")" = 0:0:700
+for expected_file in "$tablet_rc" "$tablet_mapping" "$policy" "$contexts" "$properties" "$fingerprint" "$rc"; do
+    cmp "$work/root/$expected_file" "$work/verify/$expected_file"
+done
+if [[ ${#vending[@]} != 0 ]]; then
+    cmp "$work/root/$vending_mac" "$work/verify/$vending_mac"
+    cmp "$work/root/$vending_apps" "$work/verify/$vending_apps"
+    cmp "$work/root/$vending_mapping" "$work/verify/$vending_mapping"
+    cmp "$work/root/$vending_pin" "$work/verify/$vending_pin"
+fi
+test "$(ls -Zd "$work/verify/$target" | awk '{print $1}')" = u:object_r:android17_mng_exec:s0
+for profile in "$profiles"/*; do
+    cmp "$profile" "$work/verify/$trust/${profile##*/}"
+done
+cmp "$services_jar" "$work/verify/$services"
+cmp "$work/root/$netd_rc" "$work/verify/$netd_rc"
+if [[ -n $system_init ]]; then
+    cmp "$system_init" "$work/verify/$system_init_target"
+    test "$(stat -c '%u:%g:%a' "$work/verify/$system_init_target")" = 0:2000:755
+    test "$(ls -Zd "$work/verify/$system_init_target" | awk '{print $1}')" = u:object_r:init_exec:s0
+fi
+for index in "${!bridge_targets[@]}"; do
+    leaf=${bridge_targets[index]}
+    cmp "${bridge_sources[index]}" "$work/verify/$leaf"
+    test "$(stat -c '%u:%g:%a' "$work/verify/$leaf")" = 0:0:700
+    test "$(ls -Zd "$work/verify/$leaf" | awk '{print $1}')" = u:object_r:android17_mng_bridge_guardian_exec:s0
+done
+for index in "${!tablet_targets[@]}"; do
+    leaf=${tablet_targets[index]}
+    cmp "${tablet_sources[index]}" "$work/verify/$leaf"
+    test "$(stat -c '%u:%g:%a' "$work/verify/$leaf")" = "$(stat -c '%u:%g:%a' "$work/base/$leaf")"
+    test "$(ls -Zd "$work/verify/$leaf" | awk '{print $1}')" = "$(ls -Zd "$work/base/$leaf" | awk '{print $1}')"
+done
+for file in "${stale[@]}"; do
+    test ! -e "$work/verify/$file"
+done
+rsync -aHAXnic --delete "${excludes[@]}" "$work/base/" "$work/verify/" > "$work/tree.diff"
+if [[ -s "$work/tree.diff" ]]; then
+    cat "$work/tree.diff" >&2
+    exit 1
+fi
+sha256sum "$work/system.img"

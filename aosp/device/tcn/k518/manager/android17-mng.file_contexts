@@ -1,0 +1,19 @@
+/(system_ext|system/system_ext)/bin/android17-mng                       u:object_r:android17_mng_exec:s0
+/data/android17-mng(/.*)?                                              u:object_r:android17_mng_state:s0
+/data/android17-mng/cube-server/release-[1-9][0-9]*           --       u:object_r:android17_mng_release:s0
+/data/android17-mng/cube-server/\.release-pending            --       u:object_r:android17_mng_release:s0
+/data/android17-mng/tcn-listener(/.*)?                                u:object_r:android17_mng_listener_state:s0
+/data/android17-mng/tcn-listener/release-[1-9][0-9]*          --       u:object_r:android17_mng_listener_release:s0
+/data/android17-mng/tcn-listener/\.release-pending           --       u:object_r:android17_mng_listener_release:s0
+/data/android17-mng/[a-z][a-z0-9-]*/lifecycle\.lock          --       u:object_r:android17_mng_lock:s0
+/data/misc/android17-mng-cube(/.*)?                                    u:object_r:android17_mng_cube_data:s0
+/data/misc/android17-mng-listener(/.*)?                                u:object_r:android17_mng_listener_data:s0
+/data/local/uart-pty                                                 u:object_r:android17_mng_uart_data:s0
+/data/local/uart-pty/uart-history(/.*)?                                u:object_r:android17_mng_listener_data:s0
+/(system_ext|system/system_ext)/bin/qw1-uart-(guardian|cutover)          u:object_r:android17_mng_bridge_guardian_exec:s0
+/data/android17-mng/uart-pty-bridge(/.*)?                            u:object_r:android17_mng_bridge_state:s0
+/data/android17-mng/uart-pty-bridge/release-[1-9][0-9]*        --       u:object_r:android17_mng_bridge_release:s0
+/data/android17-mng/uart-pty-bridge/\.release-pending         --       u:object_r:android17_mng_bridge_release:s0
+/data/local/uart-pty/boot-[0-9a-f-]+(/.*)?                             u:object_r:android17_mng_uart_data:s0
+/data/local/uart-pty/boot-[0-9a-f-]+/observe\.sock             -s       u:object_r:android17_mng_bridge_observe:s0
+/dev/socket/android17_mng_control                       -s             u:object_r:android17_mng_socket:s0

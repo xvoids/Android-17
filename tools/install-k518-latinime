@@ -1,0 +1,20 @@
+#!/bin/bash
+# Keep the signed, complete K518 product APK. ART regenerates its preopt data.
+set -euo pipefail
+[[ $# == 2 ]] || { echo "usage: install-k518-latinime STAGING_ROOT VERIFIED_K518_APK" >&2; exit 64; }
+dir=$1/system/product/app/LatinIME
+apk=$dir/LatinIME.apk
+stock=4ee82df8a527b53c05a5848ea01e7f2edc184d520b1de02316b7114c53a8651c
+stripped=a268abbe7449284bd87c3a95573bd5fa95018c5f5eeff4c2c9759dbfb92ed2a8
+printf '%s  %s\n' "$stock" "$2" | sha256sum --status -c -
+before=$(sha256sum "$apk" | cut -d' ' -f1)
+[[ $before == "$stock" || $before == "$stripped" ]] || { echo "Unrecognized K518 LatinIME build" >&2; exit 1; }
+if [[ $before != "$stock" ]]; then
+    cat "$2" > "$apk"
+fi
+# Only remove the two artifacts belonging to the replaced DEX.
+if [[ -d $dir/oat ]]; then
+    rm -f "$dir/oat/arm/LatinIME.odex" "$dir/oat/arm/LatinIME.vdex"
+    rmdir "$dir/oat/arm" "$dir/oat"
+fi
+cmp "$2" "$apk"

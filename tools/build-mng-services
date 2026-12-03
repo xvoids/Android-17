@@ -1,0 +1,56 @@
+#!/bin/bash
+# Патчит одну точку запуска в services.jar закреплённого пилота и добавляет шлюз отдельным DEX.
+set -euo pipefail
+
+if [[ $# != 6 ]]; then
+    echo "usage: build-mng-services BASE_JAR BASE_SHA256 SDK_ANDROID_JAR BUILD_TOOLS DEXLIB_CLASSPATH OUTPUT_JAR" >&2
+    exit 64
+fi
+root=$(cd "$(dirname "$0")/.." && pwd)
+base=$1
+expected=$2
+sdk=$3
+tools=$4
+deps=$5
+output=$(cd "$(dirname "$6")" && pwd)/$(basename "$6")
+[[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+[[ ! -e "$output" ]]
+printf '%s  %s\n' "$expected" "$base" | shasum -a 256 -c -
+if unzip -Z1 "$base" | grep -Fxq classes4.dex; then
+    echo "Unexpected fourth DEX in pilot" >&2
+    exit 65
+fi
+work=$(mktemp -d)
+trap 'find "$work" -depth -delete' EXIT
+mkdir "$work/tool" "$work/classes" "$work/gateway"
+mkdir -p "$work/stubs/android/os" "$work/hidden"
+# Публичный SDK не содержит SystemProperties, доступный system_server.
+# Заглушка нужна только javac и не попадает в системный DEX.
+cat > "$work/stubs/android/os/SystemProperties.java" <<'JAVA'
+package android.os;
+public final class SystemProperties {
+    public static native void set(String key, String value);
+    public static native String get(String key, String fallback);
+}
+JAVA
+javac --release 11 -d "$work/hidden" "$work/stubs/android/os/SystemProperties.java"
+javac -cp "$deps" -d "$work/tool" "$root/tools/PatchManagerGateway.java"
+unzip -p "$base" classes.dex > "$work/original.dex"
+java -Xmx2500m -cp "$work/tool:$deps" PatchManagerGateway "$work/original.dex" "$work/classes.dex"
+javac --release 11 -Xlint:all -cp "$sdk:$work/hidden" -d "$work/classes" \
+    "$root/aosp/new/frameworks/base/services/core/java/com/android/server/K518ManagerGateway.java"
+jar cf "$work/gateway.jar" -C "$work/classes" .
+"$tools/d8" --min-api 34 --lib "$sdk" --classpath "$work/hidden" --output "$work/gateway" "$work/gateway.jar"
+cp "$work/gateway/classes.dex" "$work/classes4.dex"
+cp "$base" "$work/services.jar"
+(cd "$work" && zip -q -0 services.jar classes.dex classes4.dex)
+"$tools/zipalign" -f 4 "$work/services.jar" "$work/services-verified.jar"
+unzip -tq "$work/services-verified.jar"
+"$tools/dexdump" -f "$work/classes.dex" > /dev/null
+"$tools/dexdump" -f "$work/classes4.dex" > /dev/null
+for index in 2 3; do
+    unzip -p "$base" "classes$index.dex" > "$work/unchanged.dex"
+    unzip -p "$work/services-verified.jar" "classes$index.dex" | cmp - "$work/unchanged.dex"
+done
+cp "$work/services-verified.jar" "$output"
+shasum -a 256 "$output"

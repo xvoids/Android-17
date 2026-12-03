@@ -1,0 +1,9 @@
+cc_binary {
+    name: "android17-mng",
+    system_ext_specific: true,
+    srcs: ["manager.c"],
+    init_rc: ["android17-mng.rc"],
+    shared_libs: ["libcrypto"],
+    c_std: "c11",
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+}

@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Bind the observed K518 trading APK signer to the dedicated app domain."""
+
+import hashlib
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+PACKAGE = "com.tcn.vending"
+SEINFO = "android17_mng_vending"
+CERT_SHA256 = "4d5c6950777effe0c8b5787bf6311f66cec8ae3a0bcfaffa920537c309375a7e"
+
+if len(sys.argv) != 4:
+    raise SystemExit("usage: bind-mng-vending CERT_DER PLAT_MAC_PERMISSIONS PLAT_SEAPP_CONTEXTS")
+
+cert, permissions, contexts = map(Path, sys.argv[1:])
+certificate = cert.read_bytes()
+if hashlib.sha256(certificate).hexdigest() != CERT_SHA256:
+    raise SystemExit("Trading APK signer does not match the pinned K518 signer")
+
+text = permissions.read_text()
+policy = ET.fromstring(text)
+signature = certificate.hex()
+if policy.tag != "policy" or any(
+    signer.get("signature", "").lower() == signature
+    or any(leaf.get("value") == signature for leaf in signer.findall("cert"))
+    for signer in policy.findall("signer")
+):
+    raise SystemExit("Unexpected or duplicate signer in platform MAC policy")
+
+end = "</policy>"
+if text.count(end) != 1:
+    raise SystemExit("Unexpected platform MAC policy ending")
+rule = (
+    f'    <signer signature="{signature}">\n'
+    f'        <package name="{PACKAGE}"><seinfo value="{SEINFO}" /></package>\n'
+    "    </signer>\n"
+)
+updated = text.replace(end, rule + end, 1)
+ET.fromstring(updated)
+
+current = contexts.read_text()
+if any(f"seinfo={SEINFO}" in line or f"name={PACKAGE} " in line for line in current.splitlines()):
+    raise SystemExit("Duplicate trading app SELinux mapping")
+selector = (
+    f"user=_app seinfo={SEINFO} name={PACKAGE} isPrivApp=false minTargetSdkVersion=26 "
+    f"domain={SEINFO} type=app_data_file levelFrom=user"
+)
+permissions.write_text(updated)
+contexts.write_text(current.rstrip("\n") + "\n" + selector + "\n")

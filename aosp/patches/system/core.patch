@@ -1,3 +1,15 @@
+diff --git a/init/Android.bp b/init/Android.bp
+--- a/init/Android.bp
++++ b/init/Android.bp
+@@ -142,8 +142,6 @@ libinit_cc_defaults {
+                 "-DALLOW_FIRST_STAGE_CONSOLE=1",
+                 "-UALLOW_LOCAL_PROP_OVERRIDE",
+                 "-DALLOW_LOCAL_PROP_OVERRIDE=1",
+-                "-UALLOW_PERMISSIVE_SELINUX",
+-                "-DALLOW_PERMISSIVE_SELINUX=1",
+                 "-UREBOOT_BOOTLOADER_ON_PANIC",
+                 "-DREBOOT_BOOTLOADER_ON_PANIC=1",
+                 "-UWORLD_WRITABLE_KMSG",
 diff --git a/init/selinux.cpp b/init/selinux.cpp
 index 4baf9a4..6cf4e0a 100644
 --- a/init/selinux.cpp

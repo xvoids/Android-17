@@ -181,3 +181,10 @@ index 5d9e51289..ec2c89f89 100644
              if (mPowerHalVersion >= 6) {
                  return mPowerHal.getSupportInfo();
              }
+diff --git a/services/java/com/android/server/SystemServer.java b/services/java/com/android/server/SystemServer.java
+--- a/services/java/com/android/server/SystemServer.java
++++ b/services/java/com/android/server/SystemServer.java
+@@ -3534,2 +3534,3 @@
+             }
++            K518ManagerGateway.registerOnBoot(context);
+             mSystemServiceManager.startBootPhase(t, SystemService.PHASE_THIRD_PARTY_APPS_CAN_START);

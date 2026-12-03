@@ -1,0 +1,12 @@
+#!/bin/bash
+# Compile on the Mac against the SQLite ABI of the selected K518 platform.
+set -euo pipefail
+if [[ $# != 3 ]]; then
+    echo "usage: ANDROID_NDK_ROOT=... build-k518-bootlog AOSP_SQLITE_HEADER_DIR K518_SYSTEM_LIB_DIR OUTPUT" >&2
+    exit 64
+fi
+root=$(cd "$(dirname "$0")/.." && pwd)
+cc="${ANDROID_NDK_ROOT:?set the pinned Android NDK}/toolchains/llvm/prebuilt/darwin-x86_64/bin/armv7a-linux-androideabi29-clang"
+test -f "$1/sqlite3.h" && test -f "$2/libsqlite.so"
+"$cc" -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -Os -fPIE -pie -Wl,-z,relro,-z,now \
+    -I"$1" "$root/aosp/device/tcn/k518/bootlog/bootlog.c" -L"$2" -lsqlite -o "$3"

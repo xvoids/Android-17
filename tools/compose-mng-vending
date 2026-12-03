@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+"""Extend the pinned API-27 app policy to a signer-selected vending domain."""
+
+import re
+import sys
+
+STOCK = "untrusted_app_27"
+VENDING = "android17_mng_vending"
+BOTH = "android17_mng_vending_compat"
+TYPE = re.compile(r"(?<![A-Za-z0-9_])untrusted_app_27(?![A-Za-z0-9_])")
+SET_RULES = {
+    "(allow", "(allowx", "(auditallow", "(auditallowx", "(dontaudit",
+    "(dontauditx", "(neverallow", "(neverallowx", "(typeattributeset",
+}
+
+for line in sys.stdin:
+    if line.lstrip().startswith(";") or not TYPE.search(line):
+        sys.stdout.write(line)
+        continue
+    rule = line.split(maxsplit=1)[0]
+    if rule in SET_RULES:
+        sys.stdout.write(TYPE.sub(BOTH, line))
+    elif rule in {"(type", "(roletype", "(typetransition"}:
+        sys.stdout.write(line)
+        sys.stdout.write(TYPE.sub(VENDING, line))
+    else:
+        raise SystemExit(f"Unclassified {STOCK} CIL rule: {rule}")
+
+print(f"(typeattribute {BOTH})")
+print(f"(typeattributeset {BOTH} ({STOCK} {VENDING}))")
