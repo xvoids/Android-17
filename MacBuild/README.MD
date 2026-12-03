@@ -315,3 +315,7 @@ Bluetooth AICS платформами, поддерживающими `bluetooth
 `bluetooth-metrics-darwin.patch` исключает из конфигурации macOS
 неиспользуемую линковку libchrome в хостовом коде метрик Bluetooth и
 его тестовой библиотеке. Реализация для Android сохраняет свои зависимости.
+
+`audioflinger-timing-tests-linux-host.patch` оставляет два теста
+синхронизации AudioFlinger на хостах, где есть `libaudioclient_headers`.
+Целевые модули Android сохраняют штатную конфигурацию.

@@ -1,0 +1,16 @@
+--- a/frameworks/av/services/audioflinger/timing/tests/Android.bp
++++ b/frameworks/av/services/audioflinger/timing/tests/Android.bp
+@@ -31,6 +31,7 @@
+         "-Werror",
+         "-Wextra",
+     ],
++    target: { darwin_arm64: { enabled: false, }, },
+ }
+
+ cc_test {
+@@ -77,4 +78,5 @@
+         "-Werror",
+         "-Wextra",
+     ],
++    target: { darwin_arm64: { enabled: false, }, },
+ }
