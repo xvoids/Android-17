@@ -165,6 +165,59 @@ depfile с ожидаемой подстановкой имени цели. Эт
 соответственно. Полная подготовка компактного дерева отдельно
 не измерялась.
 
+### Замер 13,589× на проверенной ревизии
+
+Проверка 604 уже скомпилированных выходов выявила 316 объектов,
+которые можно переиспользовать на этой ревизии. Для каждой группы
+проверены SHA-256 объектов и одинаковый список зависимостей.
+Команды отличались путями выходов и могли отличаться четырьмя
+макросами APEX. При совпадении байтов на текущих входах граф
+компилирует один объект на группу и подставляет имя цели в depfile
+для остальных вариантов. После изменения входов или компилятора
+проведите обычную компиляцию и повторите проверку групп.
+
+Прогон с `-j6` выполнил 288 компиляций и 316 подстановок за 25,4 с.
+Медиана длительностей одинаковых выходов Linux/macOS достигла 13,589×.
+По общему времени он в 1,64 раза быстрее обычного прогона того же
+графа на Mac (41,6 с). Сверены все 604 выхода и 316 depfile.
+В момент старта на SSD оставалось 1,59 ГБ.
+[Замеры](native-replay-604-verified-apex-j6.jsonl) ·
+[604 длительности](native-replay-604-verified-apex-j6-ms.json).
+
+Повтор через `prepare-replay.py` завершился за 24,4 с с медианой
+14,106×. Сверка SHA-256 прошла для всех 604 выходов. На старте
+физический SSD имел 1,47 ГБ свободного места.
+[Замеры повтора](native-replay-604-verified-apex-j6-repeat.jsonl) ·
+[604 длительности](native-replay-604-verified-apex-j6-repeat-ms.json).
+
+Из подготовленного дерева с полученными обычной компиляцией
+объектами сохраните команды и граф в том же порядке, что список
+целей. Переменные `BENCH`, `benchmarks`, `OUT_DIR` и массив
+`targets` заданы командой стандартного замера выше. Укажите
+`REPLAY` как новый абсолютный путь в рабочем томе SSD.
+
+```bash
+ninja="$AOSP/prebuilts/build-tools/darwin-x86/bin/ninja"
+# cd "$AOSP", OUT_DIR and PATH are inherited from the standard benchmark
+/usr/bin/arch -arm64 "$ninja" -f "$BENCH/graph.ninja" \
+  -t commands -s "${targets[@]}" > "$BENCH/commands.txt"
+/usr/bin/arch -arm64 "$ninja" -f "$BENCH/graph.ninja" \
+  -t graph "${targets[@]}" > "$BENCH/graph.dot"
+python3 "$benchmarks/prepare-replay.py" "$BENCH/targets.txt" \
+  "$BENCH/commands.txt" "$BENCH/graph.dot" "$REPLAY" --reuse verified-apex
+python3 "$benchmarks/time-build.py" --build-volume "$APFS_MOUNT" \
+  --host-volume /System/Volumes/Data run "$REPLAY/.ninja_log" \
+  "$benchmarks/linux-armv7-ms.json" \
+  python3 "$benchmarks/run-with-space-floor.py" --minimum-bytes 1073741824 \
+  /System/Volumes/Data "$REPLAY/build.log" \
+  /usr/bin/arch -arm64 "$ninja" -j 6 -f "$REPLAY/build.ninja" benchmark \
+  | tee "$REPLAY/timing.jsonl"
+/usr/bin/shasum -c "$REPLAY/before.sha256" > "$REPLAY/output-check.log"
+```
+
+Используйте `--reuse none` для базового прогона и `--reuse exact`
+для групп, чьи аргументы совпадают после замены путей выходов.
+
 ## Место на SSD
 
 Для 604 целей `ninja -t inputs` перечислил 11 576 путей, все есть на
