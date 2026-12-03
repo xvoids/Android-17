@@ -356,3 +356,7 @@ InputFlinger, диспетчера, статистики и их тестов и
 Android Stats. `inputflinger-service-linux-host.patch` ограничивает эти
 варианты поддерживаемыми хостами. Целевые модули ввода Android остаются
 в графе.
+
+`mediautils-tests-linux-host.patch` использует общую конфигурацию
+тестов mediautils для ограничения Darwin-вариантов, зависящих от
+Binder и libmediautils. Тесты на устройстве остаются доступны.

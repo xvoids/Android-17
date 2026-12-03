@@ -1,0 +1,24 @@
+diff --git a/media/utils/benchmarks/Android.bp b/media/utils/benchmarks/Android.bp
+index b9e0b66..e1a29b2 100644
+--- a/media/utils/benchmarks/Android.bp
++++ b/media/utils/benchmarks/Android.bp
+@@ -11,2 +11,7 @@ cc_benchmark {
+     name: "mediautils_delayed_library_benchmark",
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     host_supported: true,
+diff --git a/media/utils/tests/Android.bp b/media/utils/tests/Android.bp
+index ee4aca9..ede535e 100644
+--- a/media/utils/tests/Android.bp
++++ b/media/utils/tests/Android.bp
+@@ -54,2 +54,7 @@ cc_defaults {
+     name: "libmediautils_tests_defaults",
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+
