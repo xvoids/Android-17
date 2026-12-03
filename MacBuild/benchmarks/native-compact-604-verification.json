@@ -1,0 +1,60 @@
+{
+  "input_manifest_entries": 14812,
+  "input_manifest_sha256": "1c84122bb477aa368114cde59e3e4b3881c9dda1b859c7bf0b3e7159f8751e2d",
+  "original_aosp_access": "Denied by macOS sandbox for both benchmark runs; read denial tested",
+  "output_hashes": {
+    "checked_per_run": 604,
+    "matched_stock": 604,
+    "normalized_sha256_listing_digest": "656bb3c31da7aaa3fd4908f891022178f997859d46a1abe9a2672e4f9f8ec588"
+  },
+  "platform": "macOS ARM64, case-sensitive APFS sparsebundle on internal SSD",
+  "reuse_count": 316,
+  "reuse_depfiles_checked_in_original_workspace": 316,
+  "reuse_timing": {
+    "completed_sample_outputs": 604,
+    "disk": {
+      "build": {
+        "free_bytes": 1743437824,
+        "initial_free_bytes": 1887715328,
+        "min_sampled_free_bytes": 1743437824,
+        "peak_sampled_used_bytes": 191320334336,
+        "used_bytes": 191320334336
+      },
+      "host": {
+        "free_bytes": 1742966784,
+        "initial_free_bytes": 1883832320,
+        "min_sampled_free_bytes": 1742966784,
+        "peak_sampled_used_bytes": 992919617536,
+        "used_bytes": 992919617536
+      }
+    },
+    "elapsed_s": 23.8,
+    "exit_code": 0,
+    "matched": 604,
+    "median_linux_over_mac": 14.688
+  },
+  "stock_timing": {
+    "completed_sample_outputs": 604,
+    "disk": {
+      "build": {
+        "free_bytes": 1899081728,
+        "initial_free_bytes": 2047971328,
+        "min_sampled_free_bytes": 1899081728,
+        "peak_sampled_used_bytes": 191164690432,
+        "used_bytes": 191164690432
+      },
+      "host": {
+        "free_bytes": 1900060672,
+        "initial_free_bytes": 2048151552,
+        "min_sampled_free_bytes": 1900060672,
+        "peak_sampled_used_bytes": 992762523648,
+        "used_bytes": 992762523648
+      }
+    },
+    "elapsed_s": 40.2,
+    "exit_code": 0,
+    "matched": 604,
+    "median_linux_over_mac": 4.31
+  },
+  "workspace_kib_after_runs": 3324960
+}
