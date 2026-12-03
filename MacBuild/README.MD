@@ -278,3 +278,11 @@ K518 сохранены.
 `rustls-native-certs/Cargo.lock`. `rustls-native-certs-darwin.patch`
 включает штатный путь чтения доверенных сертификатов macOS.
 Android и Linux сохраняют исходную конфигурацию TLS.
+
+Проверка `rustls-native-certs` отдельным Mach-O ARM64 исполняемым
+файлом получила из системных настроек macOS 150 сертификатов без ошибок.
+
+`logd-linux-host.patch` и `aidl-analyzer-linux-host.patch` исключают
+из сборки macOS инструменты, которым нужен Binder. Агент logd и
+анализатор Android сохраняют свои объявления. Хостовый компилятор AIDL
+в обеих конфигурациях доступен.
