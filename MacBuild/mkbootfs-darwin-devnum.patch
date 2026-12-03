@@ -1,0 +1,57 @@
+diff --git a/mkbootfs/mkbootfs.cpp b/mkbootfs/mkbootfs.cpp
+index a45c6a2..17e441f 100644
+--- a/mkbootfs/mkbootfs.cpp
++++ b/mkbootfs/mkbootfs.cpp
+@@ -10,11 +10,13 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include <sys/stat.h>
+-#include <sys/sysmacros.h>
+ #include <sys/types.h>
+ #include <unistd.h>
+ 
++#if !defined(__APPLE__)
+ #include <linux/kdev_t.h>
++#include <sys/sysmacros.h>
++#endif
+ 
+ #include <private/android_filesystem_config.h>
+ #include <private/fs_config.h>
+@@ -303,11 +305,12 @@ static void devnodes_desc_error(const char* filename, unsigned long line_num,
+ 
+ static int append_devnodes_desc_dir(char* path, char* args)
+ {
+-    struct stat s;
++    struct stat s {};
++    unsigned mode;
+ 
+-    if (sscanf(args, "%o %d %d", &s.st_mode, &s.st_uid, &s.st_gid) != 3) return -1;
++    if (sscanf(args, "%o %u %u", &mode, &s.st_uid, &s.st_gid) != 3) return -1;
+ 
+-    s.st_mode |= S_IFDIR;
++    s.st_mode = static_cast<mode_t>(mode | S_IFDIR);
+ 
+     _eject(&s, path, strlen(path), NULL, 0);
+ 
+@@ -317,13 +320,19 @@ static int append_devnodes_desc_dir(char* path, char* args)
+ static int append_devnodes_desc_nod(char* path, char* args)
+ {
+     int minor, major;
+-    struct stat s;
++    struct stat s {};
++    unsigned mode;
+     char dev;
+ 
+-    if (sscanf(args, "%o %d %d %c %d %d", &s.st_mode, &s.st_uid, &s.st_gid,
++    if (sscanf(args, "%o %u %u %c %d %d", &mode, &s.st_uid, &s.st_gid,
+                &dev, &major, &minor) != 6) return -1;
+ 
++    s.st_mode = static_cast<mode_t>(mode);
++#if defined(__APPLE__)
++    s.st_rdev = makedev(major, minor);
++#else
+     s.st_rdev = MKDEV(major, minor);
++#endif
+     switch (dev) {
+     case 'b':
+         s.st_mode |= S_IFBLK;

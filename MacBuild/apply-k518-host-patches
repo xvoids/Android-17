@@ -97,3 +97,4 @@ apply_host_patch external/selinux checkpolicy-posix-network
 apply_host_patch system/core libcutils-fs-config-darwin
 apply_host_patch external/f2fs-tools f2fs-darwin-symlink-xattr
 apply_host_patch external/selinux libselinux-offline-darwin
+apply_host_patch system/core mkbootfs-darwin-devnum
