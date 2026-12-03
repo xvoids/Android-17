@@ -6,7 +6,7 @@ import os
 import shutil
 import subprocess
 import tempfile
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -46,7 +46,6 @@ def download(name, expected, dest):
             ])
             if completed.returncode == 0 and matches(path, expected):
                 path.replace(dest)
-                print(f"{name}: downloaded and verified", flush=True)
                 return
         raise RuntimeError(f"Unable to download and verify {name}")
 
@@ -56,26 +55,45 @@ def main():
     parser.add_argument("--kernel-source", action="store_true", help="fetch only the kernel source archive")
     parser.add_argument("--asset", action="append", choices=manifest("assets.sha256"),
                         help="fetch a named asset (repeatable)")
+    parser.add_argument("--progress", action="store_true", help="report verified download parts")
     args = parser.parse_args()
     PARTS.mkdir(parents=True, exist_ok=True)
     parts = manifest("parts.sha256")
     jobs = max(1, min(16, int(os.environ.get("DOWNLOAD_JOBS", "8"))))
+    assets = [(name, digest, sorted(p for p in parts if p.startswith(name + ".part")))
+              for name, digest in manifest("assets.sha256").items()
+              if (not args.asset or name in args.asset)
+              and (not args.kernel_source or name == "linux-source.tar.zst")]
+    total = sum(len(names) or 1 for _, _, names in assets)
+    done = 0
+
+    def progress(label):
+        if args.progress and total:
+            width = 24
+            filled = done * width // total
+            bar = "#" * filled + "-" * (width - filled)
+            print(f"Загрузка [{bar}] {done * 100 // total:3d}% {done}/{total}  {label}", flush=True)
+
+    progress("проверено частей")
     with ThreadPoolExecutor(max_workers=jobs) as pool:
-        for name, digest in manifest("assets.sha256").items():
-            if args.asset and name not in args.asset:
-                continue
-            if args.kernel_source and name != "linux-source.tar.zst":
-                continue
+        for name, digest, names in assets:
             dest = CACHE / name
             if matches(dest, digest):
+                done += len(names) or 1
+                progress(f"{name} (кэш, SHA-256 OK)")
                 continue
-            names = sorted(part for part in parts if part.startswith(name + ".part"))
             if not names:
                 download(name, digest, dest)
             else:
-                tasks = [pool.submit(download, p, parts[p], PARTS / p) for p in names]
-                for task in tasks:
+                tasks = {pool.submit(download, p, parts[p], PARTS / p): p for p in names}
+                for index, task in enumerate(as_completed(tasks), 1):
                     task.result()
+                    # Credit the last part only after the joined file passes SHA-256.
+                    if index < len(names):
+                        done += 1
+                        progress(tasks[task])
+                    if not args.progress:
+                        print(f"{tasks[task]}: SHA-256 OK", flush=True)
                 with tempfile.TemporaryDirectory(dir=CACHE) as scratch:
                     joined = Path(scratch) / name
                     with joined.open("wb") as target:
@@ -85,7 +103,11 @@ def main():
                     if not matches(joined, digest):
                         raise RuntimeError(f"Invalid reconstructed file: {name}")
                     joined.replace(dest)
-            print(f"{name}: SHA-256 OK", flush=True)
+            done += 1
+            if args.progress:
+                progress(f"{name} (SHA-256 OK)")
+            else:
+                print(f"{name}: SHA-256 OK", flush=True)
 
 
 if __name__ == "__main__":

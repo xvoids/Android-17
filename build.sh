@@ -131,9 +131,9 @@ build() {
     if (( EUID )); then elevate=(sudo); fi
     next 'Загрузка и проверка закреплённых компонентов'
     if [[ $mode == release ]]; then
-        tools/fetch --asset system.img.zst --asset vendor.img.zst --asset resource.img.zst --asset zImage.zst
+        tools/fetch --progress --asset system.img.zst --asset vendor.img.zst --asset resource.img.zst --asset zImage.zst
     else
-        tools/fetch --asset linux-source.tar.zst --asset resource.img.zst
+        tools/fetch --progress --asset linux-source.tar.zst --asset resource.img.zst
     fi
     next 'Сборка ядра и модулей либо упаковка принятого релиза'
     if [[ $mode == source ]]; then
@@ -177,4 +177,8 @@ build() {
     printf 'Этап %d/%d завершён за %d с\nГотово за %d с. Комплект: %s/kit\n' "$stage" "$total" "$((SECONDS-stage_start))" "$((SECONDS-start))" "$output"
 }
 # The pipeline waits for tee to flush the complete stdout/stderr transcript.
-build 2>&1 | tee "$log"
+if [[ -t 1 && ${TERM:-} != dumb ]] && command -v python3 >/dev/null; then
+    build 2>&1 | tee "$log" | python3 "$root/tools/build-console.py"
+else
+    build 2>&1 | tee "$log"
+fi
