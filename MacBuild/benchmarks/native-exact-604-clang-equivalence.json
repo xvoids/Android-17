@@ -1,0 +1,10 @@
+{
+  "candidate_duplicate_outputs": 183,
+  "candidate_groups": 94,
+  "clang_commands": 575,
+  "group_byte_comparisons": {
+    "objects_and_dependencies_identical": 94
+  },
+  "unclassified_clang_commands": 0,
+  "verified_reusable_outputs": 183
+}

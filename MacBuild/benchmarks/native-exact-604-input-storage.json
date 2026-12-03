@@ -1,0 +1,25 @@
+{
+  "digest_paths": "sorted unique paths with AOSP absolute prefix normalized and one terminal newline",
+  "files": {
+    "generated": {
+      "count": 279,
+      "logical_bytes": 6339698,
+      "stat_allocated_bytes": 7045120
+    },
+    "prebuilt": {
+      "count": 3900,
+      "logical_bytes": 2061478878,
+      "stat_allocated_bytes": 2047651840
+    },
+    "source": {
+      "count": 7122,
+      "logical_bytes": 109444751,
+      "stat_allocated_bytes": 127782912
+    }
+  },
+  "input_path_list_sha256": "ac15b5bed199fb1643a8394e0d1a68aed8a00e3741e73fafb26447f68a8e138d",
+  "method": "ninja -t inputs for the exact 604 targets, deduplicated regular files by device and inode",
+  "missing_graph_paths": 0,
+  "total_logical_bytes": 2177263327,
+  "unique_graph_paths": 11576
+}
