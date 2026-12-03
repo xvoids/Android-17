@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Download the pinned GitHub assets and verify the assembled input files."""
+import argparse
 import hashlib
 import os
 import shutil
@@ -50,11 +51,16 @@ def download(name, expected, dest):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--kernel-source", action="store_true", help="fetch only the kernel source archive")
+    args = parser.parse_args()
     PARTS.mkdir(parents=True, exist_ok=True)
     parts = manifest("parts.sha256")
     jobs = max(1, min(16, int(os.environ.get("DOWNLOAD_JOBS", "8"))))
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         for name, digest in manifest("assets.sha256").items():
+            if args.kernel_source and name != "linux-source.tar.zst":
+                continue
             dest = CACHE / name
             if matches(dest, digest):
                 continue

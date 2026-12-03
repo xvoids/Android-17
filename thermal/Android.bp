@@ -1,0 +1,10 @@
+cc_binary {
+    name: "k518-thermal-service",
+    overrides: ["android.hardware.thermal@1.0-service"],
+    vendor: true,
+    relative_install_path: "hw",
+    srcs: ["thermal.cpp"],
+    init_rc: ["k518-thermal.rc"],
+    vintf_fragments: ["k518-thermal.xml"],
+    shared_libs: ["android.hardware.thermal@1.0", "libhidlbase", "libutils"],
+}

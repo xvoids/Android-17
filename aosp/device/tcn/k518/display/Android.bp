@@ -1,0 +1,8 @@
+java_library {
+    name: "k518-display",
+    srcs: ["K518Display.java"],
+    sdk_version: "system_current",
+    installable: true,
+    soc_specific: true,
+    compile_dex: true,
+}

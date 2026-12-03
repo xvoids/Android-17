@@ -1,0 +1,1 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.tcn.k518.overlay.defaults"><uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/><overlay android:targetPackage="android" android:isStatic="true" android:priority="900"/><application android:hasCode="false"/></manifest>

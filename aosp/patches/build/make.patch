@@ -11,10 +11,12 @@ index e672fb4..4a2017b 100644
  
  #
  # All components inherited here go to system_ext image
-@@ -61,6 +63,9 @@ MODULE_BUILD_FROM_SOURCE ?= true
+@@ -61,6 +63,11 @@ MODULE_BUILD_FROM_SOURCE ?= true
  
  $(call inherit-product, $(SRC_TARGET_DIR)/product/gsi_release.mk)
  
++PRODUCT_BUILD_VENDOR_IMAGE := true
++$(call inherit-product, device/tcn/k518/vendor.mk)
 +$(call soong_config_set_bool,k518,legacy_vendor,true)
 +PRODUCT_PACKAGES += com.android.vndk.v29 k518_plat_29.0.cil k518_29.0.compat.cil
 +
@@ -37,3 +39,11 @@ index 4fdb3ab..9110c9f 100644
          true: ["frameworks-base-overlays-debug"],
          default: [],
      }),
+diff --git a/target/board/generic/BoardConfig.mk b/target/board/generic/BoardConfig.mk
+--- a/target/board/generic/BoardConfig.mk
++++ b/target/board/generic/BoardConfig.mk
+@@ -30 +30,4 @@
+ include build/make/target/board/BoardConfigGsiCommon.mk
++
++DEVICE_MANIFEST_FILE := device/tcn/k518/vendor/manifest.xml
++DEVICE_MATRIX_FILE := device/tcn/k518/vendor/compatibility_matrix.xml

@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Input is the raw system-as-root ext4 output of aosp_arm-cp2a-userdebug.
+set -euo pipefail
+if [[ $# != 3 ]]; then echo "usage: system/pack AOSP_SYSTEM_IMG RADIO_DIR OUTPUT_IMG" >&2; exit 2; fi
+if [[ $(id -u) != 0 ]]; then echo "Linux root is needed to preserve AOSP ownership and security xattrs" >&2; exit 2; fi
+here=$(cd "$(dirname "$0")" && pwd)
+src=$(realpath "$1")
+radio=$(realpath "$2")
+out=$(realpath -m "$3")
+test "$src" != "$out"
+test -f "$src"
+test "$(blkid -p -s TYPE -o value "$src")" = ext4
+if [[ ${K518_PRIVATE_MOUNT_NS:-} != 1 ]]; then
+    exec unshare --mount --propagation private env K518_PRIVATE_MOUNT_NS=1 "$0" "$src" "$radio" "$out"
+fi
+mkdir -p "$(dirname "$out")"
+work=$(mktemp -d "$(dirname "$out")/.k518-system.XXXXXXXX")
+trap 'if mountpoint -q "$work/base"; then umount "$work/base" || exit 1; fi; rm -rf "$work"' EXIT
+mkdir "$work/base" "$work/tree"
+mount -o ro,noload,loop "$src" "$work/base"
+rsync -aHAX --numeric-ids "$work/base/" "$work/tree/"
+umount "$work/base"
+python3 "$here/prepare.py" "$work/tree" "$radio"
+mkfs.erofs --quiet -zlz4hc,9 -T "${SOURCE_DATE_EPOCH:-1796072400}" \
+    -U 8ca70395-f432-4fe7-ad5a-8fbdce37b911 "$work/system.img" "$work/tree"
+fsck.erofs --extract "$work/system.img"
+limit=973078528
+if (( $(stat -c %s "$work/system.img") > limit )); then echo 'system exceeds the 928 MiB K518 extent' >&2; exit 1; fi
+truncate -s "$limit" "$work/system.img"
+chmod 644 "$work/system.img"
+mv -T "$work/system.img" "$out"
+sha256sum "$out"

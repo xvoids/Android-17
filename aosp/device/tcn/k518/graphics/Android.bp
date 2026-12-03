@@ -1,0 +1,73 @@
+cc_prebuilt_library_shared {
+    name: "k518-libGLES_mali",
+    stem: "libGLES_mali",
+    srcs: ["egl/libGLES_mali.so"],
+    vendor: true,
+    compile_multilib: "32",
+    relative_install_path: "egl",
+    strip: { none: true },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "k518-gralloc.rk30board",
+    stem: "gralloc.rk30board",
+    srcs: ["hw/gralloc.rk30board.so"],
+    vendor: true,
+    compile_multilib: "32",
+    relative_install_path: "hw",
+    strip: { none: true },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "k518-hwcomposer.rk30board",
+    stem: "hwcomposer.rk30board",
+    srcs: ["hw/hwcomposer.rk30board.so"],
+    vendor: true,
+    compile_multilib: "32",
+    relative_install_path: "hw",
+    strip: { none: true },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "k518-libdrm_rockchip",
+    stem: "libdrm_rockchip",
+    srcs: ["libdrm_rockchip.so"],
+    vendor: true,
+    compile_multilib: "32",
+    strip: { none: true },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "k518-libgralloc_drm",
+    stem: "libgralloc_drm",
+    srcs: ["libgralloc_drm.so"],
+    vendor: true,
+    compile_multilib: "32",
+    strip: { none: true },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "k518-librga",
+    stem: "librga",
+    srcs: ["librga.so"],
+    vendor: true,
+    compile_multilib: "32",
+    strip: { none: true },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "k518-libsync_vendor",
+    stem: "libsync_vendor",
+    srcs: ["libsync_vendor.so"],
+    vendor: true,
+    compile_multilib: "32",
+    strip: { none: true },
+    check_elf_files: false,
+}
+

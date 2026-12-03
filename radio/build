@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Build the five SDIO modules for the kernel that will actually load them.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+kernel=$(realpath "${1:?kernel source directory}")
+obj=$(realpath "${2:?configured kernel output directory}")
+dest=${3:?output directory}
+test -s "$obj/Module.symvers"
+release=$(cat "$obj/include/config/kernel.release")
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+commit=f1dd7c3a5b87478ab23c3dbb1f8f0d6b82f3f71c
+git -C "$work" init -q
+git -C "$work" fetch -q --depth=1 https://github.com/lwfinger/rtw88.git "$commit"
+git -C "$work" checkout -q --detach FETCH_HEAD
+test "$(git -C "$work" rev-parse HEAD)" = "$commit"
+git -C "$work" apply "$here/kernel-5.10.patch"
+echo 'obj-m := rtw_core.o rtw_8723d.o rtw_8723x.o rtw_sdio.o rtw_8723ds.o' >> "$work/Makefile"
+make -C "$kernel" O="$obj" ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- \
+    CC=/usr/bin/arm-linux-gnueabihf-gcc M="$work" -j"${JOBS:-8}" modules
+fw=firmware/rtw8723d_fw.bin
+(cd "$work" && echo "9c64e079815a333a3f7b731be7cc0be65206ebc883891659dc8ff5ed36a5e2f5  $fw" | sha256sum -c -)
+mkdir -p "$dest/rtw88"
+for module in rtw_core rtw_8723x rtw_8723d rtw_sdio rtw_8723ds; do
+    file="$work/$module.ko"
+    [[ $(modinfo -F vermagic "$file") == "$release "* ]]
+    install -m 0644 "$file" "$dest/$module.ko"
+done
+test "$(modinfo -F firmware "$work/rtw_8723d.ko" | grep -Fx rtw88/rtw8723d_fw.bin)" = rtw88/rtw8723d_fw.bin
+install -m 0644 "$work/$fw" "$dest/rtw88/rtw8723d_fw.bin"
