@@ -12,3 +12,24 @@ index f64beb2..967f719 100644
  		partitionPaths = []string{"host", osName + "-" + archName, partition}
  	}
 
+diff --git a/etc/prebuilt_etc_test.go b/etc/prebuilt_etc_test.go
+index d210cb1..5c1b332 100644
+--- a/etc/prebuilt_etc_test.go
++++ b/etc/prebuilt_etc_test.go
+@@ -23,6 +23,7 @@ import (
+ 	"github.com/google/blueprint/proptools"
+
+ 	"android/soong/android"
++	"android/soong/shared"
+ )
+
+ func TestMain(m *testing.M) {
+@@ -423,7 +424,7 @@ func TestPrebuiltUserShareHostInstallDirPath(t *testing.T) {
+
+ 	buildOS := result.Config.BuildOS.String()
+ 	p := result.Module("foo.conf", buildOS+"_common").(*PrebuiltEtc)
+-	expected := filepath.Join("out/host", result.Config.PrebuiltOS(), "usr", "share", "bar")
++	expected := filepath.Join("out/host", shared.HostOutputTag(result.Config.PrebuiltOS()), "usr", "share", "bar")
+ 	android.AssertPathRelativeToTopEquals(t, "install dir", expected, p.installDirPaths[0])
+ }
+
