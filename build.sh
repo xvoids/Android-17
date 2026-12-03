@@ -1,0 +1,164 @@
+#!/usr/bin/env bash
+# Build an offline installation kit in a new directory. No device access.
+set -euo pipefail
+
+usage() {
+    cat <<'HELP'
+Usage: ./build.sh [--source | --release] [--output NEW_DIRECTORY]
+  --source   Compile kernel, Wi-Fi, AOSP system and vendor on Linux x86-64.
+  --release  Assemble the pinned release on Apple Silicon or Linux x86-64.
+Default: source on Linux, release on macOS. Default output: ./K518-result-<timestamp>-<pid>.
+K518_WORKDIR sets the parent of the private scratch directory (default: output parent).
+JOBS, SYNC_JOBS, DOWNLOAD_JOBS control parallel jobs. See README for prerequisites.
+HELP
+}
+root=$(cd "$(dirname "$0")" && pwd -P)
+host=$(uname -s)/$(uname -m)
+mode=auto
+output=
+while (( $# )); do
+    case "$1" in
+        --help|-h) usage; exit 0 ;;
+        --release|--source) [[ $mode == auto ]] || { usage >&2; exit 2; }; mode=${1#--} ;;
+        --output) shift; output=${1:?--output needs a new directory name} ;;
+        *) usage >&2; exit 2 ;;
+    esac
+    shift
+done
+if [[ $mode == auto ]]; then
+    case "$host" in Darwin/*) mode=release ;; *) mode=source ;; esac
+fi
+output=${output:-"$PWD/K518-result-$(date +%Y%m%d-%H%M%S)-$$"}
+mkdir -p "$(dirname "$output")"
+mkdir -- "$output" || exit 1
+output=$(cd "$output" && pwd -P)
+log=$output/build.log
+touch "$log"
+work=
+stage=0
+total=6
+start=$SECONDS
+stage_start=$SECONDS
+next() {
+    if (( stage )); then printf 'Этап %d/%d завершён за %d с\n' "$stage" "$total" "$((SECONDS-stage_start))"; fi
+    stage=$((stage+1))
+    stage_start=$SECONDS
+    printf '\n[%d/%d] %s\n' "$stage" "$total" "$1"
+}
+cleanup() {
+    if [[ -n $work ]]; then rm -rf -- "$work"; fi
+}
+finish() {
+    local rc=$?
+    trap - EXIT
+    if (( rc )); then
+        printf 'Остановка на этапе %d/%d через %d с, код %d. Журнал: %s\n' "$stage" "$total" "$((SECONDS-stage_start))" "$rc" "$log" >&2
+        rm -rf -- "$output/.kit.partial"
+        cleanup || printf 'Не удалось очистить %s\n' "$work" >&2
+    fi
+    exit "$rc"
+}
+kit_inside() {
+    mkdir -p "$kit/tools"
+    cp loader/{rkdeveloptool,libusb-1.0.0.dylib,LICENSE-libusb,LICENSE-rkdeveloptool.txt} "$kit/tools/"
+    if [[ $host == Darwin/arm64 ]]; then
+        test -x "$kit/tools/k518-restore"
+    else
+        cp loader/k518-restore.c "$kit/tools/"
+    fi
+}
+raw_image() {
+    local input=$1
+    if [[ $(od -An -tx1 -N4 "$input" | tr -d ' \n') == 3aff26ed ]]; then
+        "$hostbin/simg2img" "$input" "$work/$2.raw"
+        RAW=$work/$2.raw
+    else
+        RAW=$input
+    fi
+}
+build() {
+    trap finish EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    printf 'K518 Android 17 | %s | режим %s | журнал %s\n' "$host" "$mode" "$log"
+    next 'Проверка среды и создание чистого рабочего каталога'
+    case "$host:$mode" in
+        Darwin/arm64:release|Linux/x86_64:release|Linux/x86_64:source) ;;
+        *) echo "Режим $mode не поддерживается на $host"; return 2 ;;
+    esac
+    local cmds=(git gh python3 zstd shasum)
+    if [[ $host == Darwin/arm64 ]]; then cmds+=(cc); fi
+    if [[ $mode == source ]]; then
+        cmds+=(repo make arm-linux-gnueabihf-gcc modinfo genrb curl mkfs.erofs fsck.erofs rsync e2fsck unshare)
+        if (( EUID )); then cmds+=(sudo); fi
+    fi
+    local cmd
+    for cmd in "${cmds[@]}"; do command -v "$cmd" || { echo "Требуется $cmd"; return 1; }; done
+    gh auth status --hostname github.com >/dev/null 2>&1 || { echo 'Требуется gh auth login с доступом к xvoids/Android-17'; return 1; }
+    local parent=${K518_WORKDIR:-$(dirname "$output")}
+    work=$(mktemp -d "$(cd "$parent" && pwd -P)/k518-build.XXXXXXXX")
+    export TMPDIR=$work/tmp
+    mkdir "$TMPDIR"
+    if [[ $mode == source ]]; then
+        [[ $work != *[[:space:]]* ]] || { echo 'Для AOSP нужен рабочий путь без пробелов'; return 1; }
+        touch "$work/CaseTest"
+        [[ ! -e "$work/casetest" ]] || { echo 'Для AOSP нужна ФС с учётом регистра'; return 1; }
+    fi
+    local revision
+    revision=$(git -C "$root" rev-parse HEAD)
+    echo "Порт Android-17: $revision"
+    # Local clone also accepts fully committed, unpublished revisions for testing.
+    git clone --quiet --no-checkout --no-hardlinks "$root" "$work/port"
+    git -C "$work/port" checkout -q --detach "$revision"
+    cd "$work/port"
+    local kit=$PWD/out hostbin product RAW
+    local elevate=()
+    if (( EUID )); then elevate=(sudo); fi
+    next 'Загрузка и проверка закреплённых компонентов'
+    if [[ $mode == release ]]; then
+        tools/fetch --asset system.img.zst --asset vendor.img.zst --asset resource.img.zst --asset zImage.zst
+    else
+        tools/fetch --asset linux-source.tar.zst --asset resource.img.zst
+    fi
+    next 'Сборка ядра и модулей либо упаковка принятого релиза'
+    if [[ $mode == source ]]; then
+        K518_BUILD_RADIO=1 kernel/rebuild.sh "$work"
+    else
+        tools/assemble
+    fi
+    next 'Подготовка четырёх образов разделов'
+    if [[ $mode == source ]]; then
+        export NINJA_STATUS='[%f/%t %p] '
+        tools/aosp-build "$work/aosp"
+        product=$work/aosp/out/target/product/generic
+        hostbin=$work/aosp/out/host/linux-x86/bin
+        mkdir -p "$kit/images"
+        raw_image "$product/system.img" system
+        "${elevate[@]}" env TMPDIR="$TMPDIR" system/pack "$RAW" "$kit/radio" "$kit/images/system.img"
+        raw_image "$product/vendor.img" vendor
+        vendor/pack "$RAW" "$kit/images/vendor1-prefix.img"
+        zstd -d .cache/resource.img.zst -o "$kit/images/resource.img"
+        python3 tools/boot.py "$kit/zImage" "$kit/images/boot.img"
+    fi
+    kit_inside
+    next 'Проверка разметки, целостности и комплекта'
+    if [[ $mode == source ]]; then
+        "${elevate[@]}" env TMPDIR="$TMPDIR" tools/check-k518-images "$kit/images/system.img" "$kit/images/vendor1-prefix.img" \
+            "$hostbin/checkvintf" --property ro.product.first_api_level=25 --kernel "5.10.275:$PWD/kernel/config"
+        (cd "$kit" && grep -E 'images/(boot|resource)\.img$' ../images.sha256 | sha256sum -c - && sha256sum images/*.img > SHA256SUMS)
+    fi
+    (cd "$kit" && shasum -a 256 -c SHA256SUMS)
+    next 'Сохранение комплекта и удаление временных файлов'
+    # Stage next to the log for atomic publication even across filesystems.
+    local pending=$output/.kit.partial
+    mkdir "$pending"
+    cp -R "$kit/images" "$kit/tools" "$kit/SHA256SUMS" "$pending/"
+    (cd "$pending" && shasum -a 256 -c SHA256SUMS)
+    cd "$output"
+    cleanup
+    work=
+    mv "$pending" "$output/kit"
+    printf 'Этап %d/%d завершён за %d с\nГотово за %d с. Комплект: %s/kit\n' "$stage" "$total" "$((SECONDS-stage_start))" "$((SECONDS-start))" "$output"
+}
+# The pipeline waits for tee to flush the complete stdout/stderr transcript.
+build 2>&1 | tee "$log"

@@ -46,6 +46,7 @@ def download(name, expected, dest):
             ])
             if completed.returncode == 0 and matches(path, expected):
                 path.replace(dest)
+                print(f"{name}: downloaded and verified", flush=True)
                 return
         raise RuntimeError(f"Unable to download and verify {name}")
 
@@ -53,12 +54,16 @@ def download(name, expected, dest):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--kernel-source", action="store_true", help="fetch only the kernel source archive")
+    parser.add_argument("--asset", action="append", choices=manifest("assets.sha256"),
+                        help="fetch a named asset (repeatable)")
     args = parser.parse_args()
     PARTS.mkdir(parents=True, exist_ok=True)
     parts = manifest("parts.sha256")
     jobs = max(1, min(16, int(os.environ.get("DOWNLOAD_JOBS", "8"))))
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         for name, digest in manifest("assets.sha256").items():
+            if args.asset and name not in args.asset:
+                continue
             if args.kernel_source and name != "linux-source.tar.zst":
                 continue
             dest = CACHE / name
