@@ -744,4 +744,5 @@
   <project name="platform/external/deqp" path="external/deqp" revision="eae519aaa6980b2a34ec07141bb19de3f6ddf69e" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk-cw-tvc,pdk-fs"/>
   <project name="platform/external/deqp-deps/SPIRV-Tools" path="external/deqp-deps/SPIRV-Tools" revision="4e0aa7940f17b47e67f7be80442d526b4fc54142" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk-cw-tvc,pdk-fs"/>
   <project name="platform/external/deqp-deps/amber" path="external/deqp-deps/amber" revision="e2217d1616b410dc65f72d0cdd0b73f0b72a860d" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk-cw-tvc,pdk-fs"/>
+  <project name="platform/external/deqp-deps/SPIRV-Headers" path="external/deqp-deps/SPIRV-Headers" revision="d425c460bde47239483e36ccbec5674cf39eb431" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk-cw-tvc,pdk-fs"/>
 </manifest>
