@@ -699,4 +699,6 @@
   <project name="platform/external/libconfig" path="external/libconfig" revision="71c612c5997130b7b3b303627c1b6052a1a1a19c" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/external/ms-tpm-20-ref" path="external/ms-tpm-20-ref" revision="fb134dfd4d859f3dbd389baf2a8f4420260282c2" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/external/tpm2-tss" path="external/tpm2-tss" revision="3b8b4cf06fdcfbd4c2d091ff74c77f41e97c289e" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/external/FXdiv" path="external/FXdiv" revision="560f529230274a871c00993a42740e7515a645af" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/external/cpuinfo" path="external/cpuinfo" revision="b6372c1f38d5cda04a74685271e7233bb180841d" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
 </manifest>
