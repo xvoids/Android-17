@@ -63,7 +63,7 @@ apply_host_patch packages/services/Car car-parcel-jni-linux-host
 apply_host_patch . audio-utils-binder-linux-host
 apply_host_patch system/update_engine update-engine-headers-darwin
 apply_host_patch system/software_defined_vehicle/platform sdv-dice-sample-darwin
-apply_host_patch . ubsan-minimal-darwin
+apply_host_patch . clang-host-resources-darwin
 apply_host_patch art jvmti-headers-darwin
 "$here/setup-rust-keychain" "$aosp"
 apply_host_patch external/rust/android-crates-io rustls-native-certs-darwin

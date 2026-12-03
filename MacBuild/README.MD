@@ -265,7 +265,7 @@ K518 сохранены.
 неиспользуемую Rust-зависимость Binder генератора тестовых данных DICE.
 Генератор остаётся доступен графу Soong.
 
-`ubsan-minimal-darwin.patch` подключает статический Apple ARM64 runtime
+`clang-host-resources-darwin.patch` подключает статический Apple ARM64 runtime
 из закреплённого Clang для Darwin-зависимостей Soong. Минимальный пример
 с ручной линковкой обнаружил целочисленное переполнение во время запуска.
 
@@ -345,3 +345,8 @@ Bluetooth AICS платформами, поддерживающими `bluetooth
 `external/erofs-utils`, что и `mkfs.erofs`. Оба бинарника подключаются
 через `erofs-darwin-host.patch`. На Mac проверено создание EROFS и
 извлечение контрольного файла с побайтной сверкой.
+
+`clang-host-resources-darwin.patch` также регистрирует нативные
+`llvm-objdump`, `llvm-dwarfdump`, `llvm-objcopy`, `llvm-readobj`,
+`llvm-strings` и `llvm-symbolizer` из того же закреплённого Clang.
+`objdump` и `dwarfdump` проверены на ARMv7 ELF, созданном на Mac.
