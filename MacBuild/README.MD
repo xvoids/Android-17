@@ -120,3 +120,13 @@ Soong разрешает зависимости всех найденных оп
 Для сокращённого прогона примените `git -C "$AOSP/test/vts-testcase/vndk" apply "$PORT/MacBuild/vts-without-abi-golden.patch"`. Это исключает хостовый тест VTS со справочными ABI-дампами, которые занимают около 3,7 ГиБ. Остальные проверки VNDK и проверка совместимости прошивки через `checkvintf` сохраняются.
 
 В сокращённом прогоне примените `git -C "$AOSP/tools/test/desktop/mobly" apply "$PORT/MacBuild/mobly-igt-linux-host.patch"`. На Darwin это отключает хостовый `WrappedIgtTest`, которому нужен Android-вариант IGT с 64-битным исполнением. Остальные модули Mobly остаются доступными.
+
+В сокращённом прогоне `prebuilts/android-emulator` и
+`prebuilts/remoteexecution-client` также синхронизируются выборочно.
+Возьмите SHA из `macbuild-reduced.xml` и используйте тот же fetch с
+фильтром blob, что для Clang. Шаблоны `git sparse-checkout set --no-cone`
+для обоих проектов начинаются с `'/*' '!/*/'`. Затем добавьте
+`'/trusty-x86_64/'` для эмулятора и `'/live/rewrapper'` для клиента.
+На SSD эти выгрузки заняли 305 МиБ и 26 МиБ соответственно. Linux-утилиты
+из выборки используются для разрешения имён в глобальном графе тестов.
+Полный прогон проверяет, не потребуются ли эти варианты целям K518.
