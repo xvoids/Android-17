@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# -ne 2 ]]; then
+    echo 'Usage: MacBuild/prepare-aosp /path/to/Android-17-source-port /path/to/empty/AOSP' >&2
+    exit 2
+fi
+root=$(cd "$1" && pwd -P)
+dst=$(cd "$2" && pwd -P)
+cd "$dst"
+case "$dst" in *[[:space:]]*) echo 'AOSP path must not contain whitespace.' >&2; exit 1 ;; esac
+for f in default.xml tools/overlay.py system/timezone/build thermal/Android.bp aosp/device/tcn/k518/Android.bp; do
+    test -f "$root/$f" || { echo "Missing source-port input: $root/$f" >&2; exit 1; }
+done
+if [[ -n $(ls -A) ]]; then echo 'Expected an empty AOSP directory.' >&2; exit 1; fi
+if ! python3 -c 'from pathlib import Path; import tempfile
+with tempfile.TemporaryDirectory(dir=".") as d:
+    p = Path(d)
+    (p / "a").touch()
+    if (p / "A").exists():
+        raise SystemExit(1)'; then
+    echo 'Expected a writable case-sensitive filesystem.' >&2
+    exit 1
+fi
+repo init --depth=1 --no-clone-bundle -u "$root" -b "$(git -C "$root" rev-parse HEAD)" -m default.xml
+repo sync -c -j"${MACBUILD_SYNC_JOBS:-2}" --no-tags --no-clone-bundle --retry-fetches=3
+python3 "$root/tools/overlay.py" "$dst" "$root/aosp"
+mkdir -p device/tcn
+cp -R "$root/aosp/device/tcn/." device/tcn/
+mkdir -p device/tcn/k518/thermal
+cp "$root"/thermal/{Android.bp,thermal.cpp,k518-thermal.rc,k518-thermal.xml} device/tcn/k518/thermal/
+echo 'AOSP sources prepared. See README.MD for the remaining release inputs.'

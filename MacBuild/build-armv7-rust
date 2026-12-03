@@ -1,0 +1,66 @@
+#!/bin/bash
+set -euo pipefail
+if [[ $# != 2 || $(uname -sm) != 'Darwin arm64' ]]; then
+    echo 'Usage: build-armv7-rust WORK_DIRECTORY K518_AOSP_DIRECTORY' >&2
+    exit 2
+fi
+work=$(cd "$1" && pwd -P)
+aosp=$(cd "$2" && pwd -P)
+cd "$work"
+host=aarch64-apple-darwin
+target=armv7-linux-androideabi
+bin="$aosp/prebuilts/clang/host/darwin-x86/clang-r584948b/bin"
+resources="$aosp/prebuilts/clang/host/linux-x86/clang-r584948b/lib/clang/22"
+sysroot="$work/android-ndk-r27c/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+archive="$work/ndk-r27c.zip"
+test -f "$work/macbuild-rust.toml"
+arch -arm64 "$bin/clang" --version
+test -s "$resources/lib/linux/arm/libunwind.a"
+if [[ ! -f $archive ]]; then
+    curl -fL --retry 3 https://dl.google.com/android/repository/android-ndk-r27c-linux.zip -o "$archive.part"
+    mv "$archive.part" "$archive"
+fi
+printf '%s  %s\n' 090e8083a715fdb1a3e402d0763c388abb03fb4e "$archive" | shasum -c -
+unzip -qo "$archive" '*/sysroot/usr/include/*' '*/sysroot/usr/lib/arm-linux-androideabi/*' '*/NOTICE'
+for driver in clang clang++; do
+    wrapper="$work/$target-$driver"
+    printf '#!/bin/bash\nexec /usr/bin/arch -arm64 %q --target=armv7a-linux-androideabi35 --sysroot=%q -resource-dir %q -fuse-ld=lld "$@"\n' \
+        "$bin/$driver" "$sysroot" "$resources" > "$wrapper"
+    chmod +x "$wrapper"
+done
+cp macbuild-rust.toml macbuild-armv7.toml
+cat >> macbuild-armv7.toml <<EOF
+[target.$target]
+cc = "$work/$target-clang"
+cxx = "$work/$target-clang++"
+linker = "$work/$target-clang"
+ar = "$bin/llvm-ar"
+ranlib = "$bin/llvm-ranlib"
+EOF
+export TMPDIR="$work/tmp" CARGO_HOME="$work/cargo-home"
+cd rustc-1.93.1-src
+python3 x.py build --config "$work/macbuild-armv7.toml" --stage 1 -j "${MACBUILD_JOBS:-6}" --target "$host,$target" library/std
+rustc="$PWD/build/$host/stage1/bin/rustc"
+arch -arm64 "$rustc" -vV
+mkdir -p "$work/k518-module-check"
+cd "$work/k518-module-check"
+arch -arm64 "$rustc" --target "$target" --edition=2018 --crate-name cfg_if --crate-type rlib \
+    "$aosp/external/rust/android-crates-io/crates/cfg-if/src/lib.rs" -o libcfg_if.rlib
+cat > consumer.rs <<'EOF'
+cfg_if::cfg_if! {
+    if #[cfg(all(target_os = "android", target_arch = "arm", target_pointer_width = "32"))] {
+        #[no_mangle]
+        pub extern "C" fn k518_threads() -> usize {
+            std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1)
+        }
+    } else {
+        compile_error!("Expected 32-bit Android ARM");
+    }
+}
+EOF
+arch -arm64 "$rustc" --edition=2018 --target "$target" -C opt-level=2 -C linker="$work/$target-clang" \
+    --extern cfg_if=libcfg_if.rlib --crate-type cdylib consumer.rs -o libk518_std_check.so
+arch -arm64 "$bin/llvm-readelf" -h -d --dyn-syms libk518_std_check.so > elf.txt
+for pattern in 'Class:.*ELF32' 'Machine:.*ARM' 'GLOBAL.* k518_threads$' 'NEEDED.*libc\.so'; do
+    grep -E "$pattern" elf.txt
+done
