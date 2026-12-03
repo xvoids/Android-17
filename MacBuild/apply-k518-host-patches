@@ -107,3 +107,4 @@ apply_host_patch build/soong system-prop-python3
 apply_host_patch external/erofs-utils liberofs-darwin
 apply_host_patch system/apex apex-ls-darwin
 apply_host_patch external/perfetto perfetto-protoc-darwin-framework
+apply_host_patch external/libchrome libchrome-include-python3

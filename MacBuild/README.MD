@@ -577,3 +577,17 @@ ARM64-бинарник `apex-ls -Z` прочитал из тестового ERO
 `.ipc.h` из штатного `consumer_port.proto`. Поминутный журнал
 второго запуска сохранён в
 `verification/native-system-second-pass-timing.jsonl`.
+
+Третий запуск `systemimage` выполнил 13 718 действий за 156,5 с.
+Девять задач генерации заголовков libchrome завершились до обработки
+файлов, поскольку `env` не нашёл команду `python`. Патч
+`libchrome-include-python3.patch` явно выбирает Python 3 в генераторе.
+На macOS закреплённый Python AOSP обработал штатный
+`base/component_export.h`.
+
+Поминутные замеры сохранены в
+`verification/native-system-third-pass-timing.jsonl`. Через одну
+минуту с Linux совпали 5 выходов, через две минуты — 307. К моменту
+остановки совпали 382 выхода, медиана отношения длительностей
+отдельных операций Linux к macOS составила 2,549. Полное время
+`systemimage` этим прогоном не измерено.
