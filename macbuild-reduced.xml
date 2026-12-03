@@ -537,4 +537,8 @@
   <project name="platform/external/jazzer-api" path="external/jazzer-api" revision="70ad0cedacf5ee3dfacaac8d693b711007b5cfc2" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/external/mockito" path="external/mockito" revision="39b32cedf78fc19d1f7d21bd796718333a5bf6be" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/external/objenesis" path="external/objenesis" revision="26a2fb53712b58f59c7d42edf9ae6df1ab27d469" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/external/geojson-jackson" path="external/geojson-jackson" revision="e2daf4b146e15048406f25a9656830755a7a68be" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/external/jackson-annotations" path="external/jackson-annotations" revision="1c7572b0e17962526a149b7da3fd5288e0be9b0c" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/external/jackson-core" path="external/jackson-core" revision="4587e3723df3ef0e440f14a65c29013ea340cbf5" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/external/jackson-databind" path="external/jackson-databind" revision="bae0cbc2f3d02f17139813485dab566cb7e8e358" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
 </manifest>
