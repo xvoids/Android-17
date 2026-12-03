@@ -587,4 +587,5 @@
   <project name="platform/external/chromiumos-config" path="external/chromiumos-config" revision="0f9ee62b2480d7ffa81c1584407813e7a6d930ca" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk" clone-depth="1"/>
   <project name="platform/external/python/pyfakefs" path="external/python/pyfakefs" revision="fb425ade1f96cbb1bed51732664358b1a16e90b4" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/system/libueventd-rs" path="system/libueventd-rs" revision="43f41cd5506656e937d332d60cd725764dfca716" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/external/fonttools" path="external/fonttools" revision="97cf2c42d30e48e1e6f7432079544dcd8b0af23c" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
 </manifest>
