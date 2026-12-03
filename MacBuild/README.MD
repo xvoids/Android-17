@@ -955,3 +955,12 @@ build_kernel -j4 M="$RTW" modules
 
 Эта проверка подтверждает статическую совместимость модулей.
 Загрузка драйвера на физическом TEST в неё не входит.
+
+Запуск 205 выполнил 26 065 действий за 782,0 с. Проверка
+политики APEX на Mac искала `libsepolwrap.so`, хотя Soong
+вложил нативную `libsepolwrap.dylib`. Патч
+`sepolwrap-darwin-library.patch` выбирает имя библиотечного
+файла по хостовой платформе. Для `com.android.runtime` повторно
+прошли проверки linkerconfig, SELinux и `host_apex_verifier`.
+[Журнал проверок APEX](verification/native-apex-sepolicy-library.log),
+[поминутные замеры запуска 205](verification/native-system-205-timing.jsonl).
