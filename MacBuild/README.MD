@@ -964,3 +964,13 @@ build_kernel -j4 M="$RTW" modules
 прошли проверки linkerconfig, SELinux и `host_apex_verifier`.
 [Журнал проверок APEX](verification/native-apex-sepolicy-library.log),
 [поминутные замеры запуска 205](verification/native-system-205-timing.jsonl).
+
+Запуск 206 выполнил 14 426 действий за 568 с и остановился
+по лимиту свободного места. Сжатие sparsebundle на внутреннем
+SSD вернуло около 0,23 ГиБ по числу занятых блоков.
+Граф и журнал Ninja, а также контрольный список Wi-Fi после
+повторного монтирования совпали по SHA-256.
+[Поминутные замеры запуска 206](verification/native-system-206-timing.jsonl)
+
+Для запуска 207 задан временный порог 4 ГиБ. Стандартные
+5 ГиБ в скрипте не изменены. Ninja остаётся на внутреннем SSD.
