@@ -1,0 +1,16 @@
+diff --git a/FileSystem.cpp b/FileSystem.cpp
+index a282720..69d8c61 100644
+--- a/FileSystem.cpp
++++ b/FileSystem.cpp
+@@ -76,7 +76,11 @@ status_t FileSystemImpl::modifiedTime(const std::string& path, timespec* mtime,
+         }
+         return saved_errno == 0 ? UNKNOWN_ERROR : -saved_errno;
+     }
++#if defined(__APPLE__)
++    *mtime = stat_buf.st_mtimespec;
++#else
+     *mtime = stat_buf.st_mtim;
++#endif
+     return OK;
+ }
+

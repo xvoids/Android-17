@@ -404,3 +404,7 @@ Kati. Для штатной упаковки остаются `host_init_verifie
 через `init_host_defaults` и используют Linux Device Mapper, libcap
 или Linux-интерфейсы init. Проверка образов этими инструментами
 остаётся обязательной для полного подтверждённого прогона.
+
+`libvintf-darwin-mtime.patch` использует `st_mtimespec` в macOS, чтобы
+`checkvintf` считывал время файлов с наносекундной точностью так же,
+как при использовании `st_mtim` на Linux.

@@ -92,3 +92,4 @@ apply_host_patch packages/modules/Bluetooth bluetooth-private-gatt-linux-host
 apply_host_patch build/soong apex-erofs-prebuilt-darwin
 apply_host_patch build/make device-aconfig-android-only
 apply_host_patch build/soong bindgen-clang-darwin
+apply_host_patch system/libvintf libvintf-darwin-mtime
