@@ -200,3 +200,7 @@ Binder NDK. Это задаёт `grpc-darwin-no-binder.patch` в
 дерево, где уже зарегистрирована библиотека `libmacbuild_asan`, а
 изменение Soong ещё не применено. В том числе проверены библиотека из
 Homebrew LLVM 22.1.8 и повторное применение хостовых правок.
+
+Хостовый bindgen для Minijail использует Linux-библиотеку `libminijail`.
+`minijail-linux-host.patch` отключает эту цель на Darwin. Генерация
+Android-варианта сохраняется для файловой системы TEST.

@@ -1,0 +1,16 @@
+diff --git a/Android.bp b/Android.bp
+index 73bac85..71ff66f 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -557,6 +557,11 @@ cc_binary {
+
+ rust_bindgen {
+     name: "libminijail_bindings",
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     crate_name: "minijail_bindings",
+     source_stem: "libminijail",
+     wrapper_src: "libminijail.h",
