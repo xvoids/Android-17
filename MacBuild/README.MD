@@ -234,3 +234,8 @@ single-threaded и Trusty mock только на поддерживаемых х
 `palmrejection-linux-host.patch`, поскольку им нужна библиотека
 `libchrome`. Патч сохраняет Android-вариант, который использует
 InputFlinger устройства.
+
+`zygote-linux-host.patch` ограничивает хостовые библиотеки и тесты
+Zygote платформами с Linux capabilities. Процедурный макрос сохраняет
+хостовую сборку на macOS. Он используется при компиляции целевого
+варианта Android.

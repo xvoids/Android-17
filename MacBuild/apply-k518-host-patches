@@ -53,3 +53,4 @@ apply_host_patch external/libopus opus-demo-linux-host
 apply_host_patch system/security security-hal-linux-host
 apply_host_patch packages/modules/Bluetooth bluetooth-avrcp-darwin-headers
 apply_host_patch external/libpalmrejection palmrejection-linux-host
+apply_host_patch system/zygote zygote-linux-host
