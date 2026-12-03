@@ -1,0 +1,42 @@
+--- a/build/soong/cmd/depfile_verifier/main.go
++++ b/build/soong/cmd/depfile_verifier/main.go
+@@ -71,7 +71,11 @@
+ 	fileListLines := strings.Split(strings.TrimSpace(string(fileListFile)), "\n")
+ 	expectedFiles := make(map[string]struct{})
+ 	for _, x := range fileListLines {
+-		expectedFiles[x] = struct{}{}
++		absolute, err := filepath.Abs(x)
++		if err != nil {
++			log.Fatal(err)
++		}
++		expectedFiles[absolute] = struct{}{}
+ 	}
+ 
+ 	var inputs []string
+@@ -88,6 +92,13 @@
+ 
+ 	hasFailures := false
+ 	for _, input := range inputs {
++		absolute, err := filepath.Abs(input)
++		if err != nil {
++			log.Fatal(err)
++		}
++		if _, ok := expectedFiles[absolute]; ok {
++			continue
++		}
+ 		if checkSuffixOnly != nil && *checkSuffixOnly {
+ 			found := false
+ 			for _, expectedFile := range fileListLines {
+@@ -101,10 +112,8 @@
+ 				hasFailures = true
+ 			}
+ 		} else {
+-			if _, ok := expectedFiles[input]; !ok {
+-				fmt.Fprintf(os.Stderr, "Command depended on %q, which was not listed as an input\n", input)
+-				hasFailures = true
+-			}
++			fmt.Fprintf(os.Stderr, "Command depended on %q, which was not listed as an input\n", input)
++			hasFailures = true
+ 		}
+ 	}
+ 

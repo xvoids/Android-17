@@ -46,3 +46,38 @@
          android: {
              shared_libs: [
                  "libartbased",
+--- a/art/libprofile/profile/profile_compilation_info.cc
++++ b/art/libprofile/profile/profile_compilation_info.cc
+@@ -67,6 +67,14 @@
+ #endif
+ 
+ namespace art {
++
++#if defined(__APPLE__)
++// Darwin's lseek already takes and returns a 64-bit offset.
++static_assert(sizeof(off_t) == 8);
++static constexpr auto SeekProfileFile = ::lseek;
++#else
++static constexpr auto SeekProfileFile = ::lseek64;
++#endif
+ 
+ const uint8_t ProfileCompilationInfo::kProfileMagic[] = { 'p', 'r', 'o', '\0' };
+ // Last profile version: New extensible profile format.
+@@ -1212,7 +1220,7 @@
+   }
+ 
+   // Write section infos.
+-  if (lseek64(fd, sizeof(FileHeader), SEEK_SET) != sizeof(FileHeader)) {
++  if (SeekProfileFile(fd, sizeof(FileHeader), SEEK_SET) != sizeof(FileHeader)) {
+     return false;
+   }
+   SafeBuffer section_infos_buffer(section_index * sizeof(FileSectionInfo));
+@@ -1595,7 +1603,7 @@
+     mem_map_cur_ = offset;
+     return true;
+   } else {
+-    if (lseek64(fd_, offset, SEEK_SET) != offset) {
++    if (SeekProfileFile(fd_, offset, SEEK_SET) != offset) {
+       return false;
+     }
+     return true;
