@@ -1,0 +1,55 @@
+#!/bin/bash
+# Linux root, erofs-utils 1.5. Input directory holds the raw base and three replacements.
+set -euo pipefail
+export LC_ALL=C
+test "$#" -eq 2
+io=$(realpath -e -- "$1")
+out=$(realpath -m -- "$2")
+test ! -e "$out" && test ! -L "$out" || exit 1
+work=$(mktemp -d)
+image=$(mktemp --tmpdir="$(dirname "$out")" .trial-r5.XXXXXXXX)
+cleanup() {
+    for dir in new base; do
+        if mountpoint -q "$work/$dir"; then umount "$work/$dir" || return; fi
+    done
+    rm -rf -- "$work"
+    rm -f -- "$image"
+}
+trap cleanup EXIT
+mkdir "$work"/{new,base,root}
+(cd "$io"; sha256sum -c - <<'SUMS'
+073698baa9b6268ea853039761a1430563972219ba1901da8971e2bb8a48ac23  r4.img
+39a63accd69dd087a35cb6c1db86c1417b9b61bad0baa3c5851717cf8a8f3d38  qw1-tablet-boot
+c9f113b30082e808a2b3a3a7fa68282003811c2b4f76b6f403b24ff5bbc03bcc  qw1-tablet-setup
+7b0f339bbfa54cc67903508231f561b3441e287c735d36d445aa35565471a081  services.jar
+SUMS
+)
+mount -t erofs -o loop,ro "$io/r4.img" "$work/base"
+cp -a "$work/base/." "$work/root/"
+files=(system/system_ext/bin/qw1-tablet-boot system/system_ext/bin/qw1-tablet-setup system/framework/services.jar)
+for f in "${files[@]}"; do
+    test -f "$work/root/$f"
+    test "$(stat -c %h "$work/root/$f")" = 1
+    cat "$io/${f##*/}" > "$work/root/$f"
+    touch -r "$work/base/$f" "$work/root/$f"
+done
+find "$work/base/system/framework" \( -name services.odex -o -name services.art -o -name services.vdex \) -print > "$work/precompiled"
+if test -s "$work/precompiled"; then cat "$work/precompiled" >&2; exit 1; fi
+uuid=$(dump.erofs -s "$io/r4.img" | awk '/Filesystem UUID/ {print $NF}')
+test -n "$uuid"
+SOURCE_DATE_EPOCH=1796336609 mkfs.erofs --quiet -zlz4hc --preserve-mtime -U "$uuid" "$work/new.img" "$work/root"
+size=$(stat -c %s "$io/r4.img")
+test "$(stat -c %s "$work/new.img")" -le "$size"
+truncate -s "$size" "$work/new.img"
+fsck.erofs --extract "$work/new.img"
+mount -t erofs -o loop,ro "$work/new.img" "$work/new"
+for f in "${files[@]}"; do
+    cmp "$io/${f##*/}" "$work/new/$f"
+    printf '%s\n' "$f"
+done | sort > "$work/expected"
+rsync -aHAXnic --modify-window=-1 --delete "$work/base/" "$work/new/" > "$work/diff"
+cat "$work/diff"
+awk '$1 != ">fcs......." && $1 != ">fc........" {exit 1} {print $2}' "$work/diff" | sort | cmp - "$work/expected"
+cp "$work/new.img" "$image"
+ln -T -- "$image" "$out"
+sha256sum "$out"
