@@ -49,7 +49,7 @@ final class K518ManagerGateway extends BroadcastReceiver {
     private static final int VENDING_OWNER_MAGIC = 0x4d4e4755;
     private static final String VENDING_PACKAGE = "com.tcn.vending";
     private static final Path VENDING_CERT = PROFILES.resolve("tcn-vending-owner.sha256");
-    private static final int STATUS = 1, INSTALL = 2, ROLLBACK = 3, REMOVE = 4;
+    private static final int STATUS = 1, INSTALL = 2, ROLLBACK = 3, REMOVE = 4, RESUME_TABLET = 7;
     private static final int CONFIGURE_CUBE = 9, ENROLL_CUBE = 10, CUBE_CREDENTIAL_SIZE = 129;
     private static final int LIMIT = 32 * 1024 * 1024;
     private static final int SIGNATURE_LIMIT = 4096;
@@ -187,7 +187,8 @@ final class K518ManagerGateway extends BroadcastReceiver {
         if (reply == null) return;
         int op = intent.getIntExtra("op", 0);
         boolean cube = Arrays.equals(installer.product, CUBE_PRODUCT);
-        if ((op < STATUS || op > REMOVE) && !(cube && (op == CONFIGURE_CUBE || op == ENROLL_CUBE))) {
+        if ((op < STATUS || op > REMOVE) && !(op == RESUME_TABLET && Arrays.equals(installer.product, TABLET_PRODUCT))
+                && !(cube && (op == CONFIGURE_CUBE || op == ENROLL_CUBE))) {
             reply.send(64, null);
             return;
         }
@@ -345,7 +346,7 @@ final class K518ManagerGateway extends BroadcastReceiver {
             }
             return;
         }
-        sendTablet(op == INSTALL ? 'B' : op == ROLLBACK ? 'R' : op == REMOVE ? 'U' : 'M',
+        sendTablet(op == INSTALL ? 'B' : op == ROLLBACK ? 'R' : op == REMOVE ? 'U' : op == RESUME_TABLET ? 'A' : 'M',
                 null, null, bundle, length, reply);
     }
 
@@ -386,12 +387,14 @@ final class K518ManagerGateway extends BroadcastReceiver {
                     if (status != 1) {
                         byte[] bytes = input.readNBytes(320);
                         String[] lines = new String(bytes, StandardCharsets.US_ASCII).split("\n", -1);
-                        if (lines.length != 4 || !lines[0].matches("[A-Za-z0-9_-]{1,48}") ||
+                        boolean extended = lines.length == 5;
+                        if ((!extended && lines.length != 4) || !lines[0].matches("[A-Za-z0-9_-]{1,48}") ||
                                 !lines[1].matches("[A-Za-z0-9.-]{1,253}") ||
-                                !lines[2].matches("[01]") || !lines[3].isEmpty())
+                                !lines[2].matches("[01]") || (extended && !lines[3].matches("[01]")) || !lines[lines.length-1].isEmpty())
                             throw new IOException("Invalid Tablet Client status");
                         result.putString("id", lines[0]);
                         result.putString("host", lines[1]);
+                        result.putBoolean("canResume", extended && "1".equals(lines[3]));
                         result.putBoolean("previous", "1".equals(lines[2]));
                     }
                 }
