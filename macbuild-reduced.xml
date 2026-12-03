@@ -665,4 +665,8 @@
   <project name="platform/system/software_defined_vehicle/vpm" path="system/software_defined_vehicle/vpm" revision="89af54955b1bc6f2b06f8a6438ebe60cf0cb24c0" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,swcar"/>
   <project name="platform/external/cn-cbor" path="external/cn-cbor" revision="5a89860ea70dab6d2c01c6c8bca6167e6763744f" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/hardware/google/interfaces" path="hardware/google/interfaces" revision="a36774a8665b72a64cb495501984e8fa0cbb0e53" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,sysui-studio"/>
+  <project name="platform/external/pffft" path="external/pffft" revision="9bc003aef1c0c120735aeeb1098ef830c265c98c" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/system/authgraph" path="system/authgraph" revision="ee8b48b5344dd3a50eae5a87cdc1f46b7afd4263" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="trusty/app/keymint" path="trusty/user/app/keymint" revision="48faccf3fd79ef3bc23171ed9373965e8c302b4c" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,trusty"/>
+  <project name="trusty/app/sample" path="trusty/user/app/sample" revision="78e3bcb17ec4a0fc56af8f95c8db8e3983b52d1c" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,trusty"/>
 </manifest>
