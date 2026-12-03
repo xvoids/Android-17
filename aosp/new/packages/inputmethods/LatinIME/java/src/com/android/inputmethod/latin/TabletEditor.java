@@ -90,6 +90,22 @@ final class TabletEditor implements AutoCloseable {
             }
             return;
         }
+        if (operation == 14) {
+            // Copy is an explicit one-shot read of the selection in this editor.
+            FutureTask<byte[]> query = new FutureTask<>(() ->
+                    !closed && target != 0 && target == editor && SystemClock.elapsedRealtime() < expires
+                            ? selectedText() : new byte[0]);
+            main.post(query);
+            byte[] selected;
+            try { selected = query.get(120, TimeUnit.MILLISECONDS); }
+            catch (Exception expired) { query.cancel(false); selected = new byte[0]; }
+            try {
+                out.writeByte(1);
+                out.writeShort(selected.length);
+                out.write(selected);
+            } finally { Arrays.fill(selected, (byte)0); }
+            return;
+        }
         int[] points = new int[length];
         try {
             for (int i = 0; i < length; ++i) {
@@ -115,6 +131,23 @@ final class TabletEditor implements AutoCloseable {
         }
     }
 
+    private byte[] selectedText() {
+        EditorInfo info = ime.getCurrentInputEditorInfo();
+        InputConnection connection = ime.getCurrentInputConnection();
+        if (info == null || connection == null) return new byte[0];
+        int kind = info.inputType & InputType.TYPE_MASK_CLASS;
+        int variation = info.inputType & InputType.TYPE_MASK_VARIATION;
+        if (kind == InputType.TYPE_NULL ||
+                (kind == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD) ||
+                (kind == InputType.TYPE_CLASS_TEXT && (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                 variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+                 variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD))) return new byte[0];
+        CharSequence value = connection.getSelectedText(0);
+        if (value == null || value.length() > 256 || Character.codePointCount(value,0,value.length()) > 128)
+            return new byte[0];
+        return value.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
     private int apply(int operation, String text) {
         // The viewer's keyboard toggle concerns its own focus; it can be used
         // before selecting an editor on the tablet.
@@ -136,6 +169,16 @@ final class TabletEditor implements AutoCloseable {
             case 8: ime.sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_UP); break;
             case 9: ime.sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_DOWN); break;
             case 10: ime.sendDownUpKeyEvents(KeyEvent.KEYCODE_FORWARD_DEL); break;
+            case 11:
+                return connection.performContextMenuAction(android.R.id.selectAll) ? 1 : 2;
+            case 12:
+            case 13:
+                int key = operation == 12 ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT;
+                long now = SystemClock.uptimeMillis();
+                KeyEvent down = new KeyEvent(now, now, KeyEvent.ACTION_DOWN, key, 0,
+                        KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_LEFT_ON);
+                boolean sent = connection.sendKeyEvent(down);
+                return connection.sendKeyEvent(KeyEvent.changeAction(down, KeyEvent.ACTION_UP)) && sent ? 1 : 3;
             default:
                 return 2;
         }
