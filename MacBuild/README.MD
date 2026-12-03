@@ -130,3 +130,23 @@ Soong разрешает зависимости всех найденных оп
 На SSD эти выгрузки заняли 305 МиБ и 26 МиБ соответственно. Linux-утилиты
 из выборки используются для разрешения имён в глобальном графе тестов.
 Полный прогон проверяет, не потребуются ли эти варианты целям K518.
+
+Для Soong на Darwin ARM64 подготовьте `mkfs.erofs` из исходников
+`external/erofs-utils` по методике в `experimental/README.md`. Скопируйте
+исполняемый Mach-O ARM64 в
+`$AOSP/external/erofs-utils/darwin-arm64/mkfs.erofs` и примените
+`erofs-darwin-host.patch` в проекте `external/erofs-utils`. Патч
+регистрирует только Darwin ARM64-вариант, созданный в этом дереве.
+В сокращённом прогоне примените `update-engine-without-erofs-fixtures.patch`
+в проекте `system/update_engine`. Этот патч убирает генератор тестовых
+образов, который требует Linux-версию `delta_generator`, и ссылки на
+эти образы в тестах.
+
+Для глобального графа LLVM-тестов в sparse checkout Linux Clang
+добавьте из закреплённого `clang-r584948b` файлы
+`bin/{llvm-cxxfilt,llvm-objcopy,llvm-strip,llvm-symbolizer}` и
+`lib/x86_64-unknown-linux-gnu/libc++.so`. Старые каталоги
+`clang-r547379` и `clang-r563880c` проверяются группой Trusty. В локальной
+выборке для обоих содержатся закреплённые `AndroidVersion.txt` и
+`NOTICE`. Сборка тестовых виртуальных машин Trusty потребует полных
+Linux-комплектов этих версий.

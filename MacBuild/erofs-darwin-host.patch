@@ -1,0 +1,25 @@
+diff --git a/Android.bp b/Android.bp
+index 7ca293f..0728ef9 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -233,3 +233,20 @@ cc_binary {
+     recovery: true,
+     stem: "fsck.erofs",
+ }
++
++cc_prebuilt_binary {
++    name: "mkfs.erofs",
++    host_supported: true,
++    device_supported: false,
++    enabled: false,
++    prefer: true,
++    strip: {
++        none: true,
++    },
++    target: {
++        darwin_arm64: {
++            enabled: true,
++            srcs: ["darwin-arm64/mkfs.erofs"],
++        },
++    },
++}

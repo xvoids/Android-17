@@ -1,0 +1,44 @@
+diff --git a/Android.bp b/Android.bp
+index 1a85511..e732129 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -1075,23 +1075,6 @@ genrule {
+     ],
+ }
+
+-genrule {
+-    name: "ue_unittest_erofs_imgs",
+-    cmd: "$(in) $(location mkfs.erofs) $(location gen/erofs_empty.img) && " +
+-        "$(in) $(location mkfs.erofs) $(location gen/erofs.img) $(location delta_generator) && " +
+-        "$(in) $(location mkfs.erofs) $(location gen/erofs_new.img) $(location delta_generator) lz4hc,7",
+-    srcs: ["sample_images/generate_test_erofs_images.sh"],
+-    out: [
+-        "gen/erofs.img",
+-        "gen/erofs_new.img",
+-        "gen/erofs_empty.img",
+-    ],
+-    tools: [
+-        "mkfs.erofs",
+-        "delta_generator",
+-    ],
+-}
+-
+ filegroup {
+     name: "update_engine_host_unittest_timeout_srcs",
+     srcs: [
+@@ -1164,7 +1147,6 @@ cc_test_host {
+     data: [
+         ":ue_unittest_delta_generator",
+         ":ue_unittest_disk_imgs",
+-        ":ue_unittest_erofs_imgs",
+         ":ue_unittest_keys",
+         "otacerts.zip",
+         "unittest_key.pem",
+@@ -1282,7 +1264,6 @@ cc_test {
+     data: [
+         ":ue_unittest_delta_generator",
+         ":ue_unittest_disk_imgs",
+-        ":ue_unittest_erofs_imgs",
+         ":ue_unittest_keys",
+         "otacerts.zip",
+         "unittest_key.pem",
