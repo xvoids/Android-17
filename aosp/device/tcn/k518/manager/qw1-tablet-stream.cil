@@ -56,3 +56,13 @@
 ; app_process loads the selected ART boot image during signed verification.
 (allow qw1_tablet apex_module_data_file (dir (search)))
 (allow qw1_tablet apex_art_data_file (dir (search)))
+
+; The installer passes a sealed data fd to the package verifier. It writes the
+; bounded payload, seals it and maps it read-only to verify the signature.
+(type qw1_tablet_tmpfs)
+(roletype object_r qw1_tablet_tmpfs)
+(typeattributeset file_type (qw1_tablet_tmpfs))
+(typetransition qw1_tablet tmpfs file qw1_tablet_tmpfs)
+(allow qw1_tablet_tmpfs tmpfs (filesystem (associate)))
+(allow qw1_tablet qw1_tablet_tmpfs (file (getattr read write map)))
+(neverallow qw1_tablet qw1_tablet_tmpfs (file (execute execute_no_trans entrypoint)))
