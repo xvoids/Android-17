@@ -324,3 +324,7 @@ Bluetooth AICS платформами, поддерживающими `bluetooth
 поддерживаемых хостах. `expresslog-statssocket-linux-host.patch`
 ограничивает хостовые библиотеки ExpressLog платформами с libstatssocket.
 Оба патча сохраняют целевые варианты Android.
+
+`attention-aidl-linux-host.patch` ограничивает вариант
+`libattention_native` хостами с нативными привязками Binder.
+Целевая библиотека Android сохраняется.
