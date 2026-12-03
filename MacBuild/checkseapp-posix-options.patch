@@ -1,0 +1,20 @@
+diff --git a/build/soong/selinux_contexts.go b/build/soong/selinux_contexts.go
+index ffaff09..655bd2a 100644
+--- a/build/soong/selinux_contexts.go
++++ b/build/soong/selinux_contexts.go
+@@ -507,13 +507,12 @@ func (m *selinuxContextsModule) buildSeappContexts(ctx android.ModuleContext, in
+ 	rule.Temporary(neverallowFile)
+ 	checkCmd := rule.Command().BuiltTool("checkseapp").
+ 		FlagWithInput("-p ", android.PathForModuleSrc(ctx, proptools.String(m.seappProperties.Sepolicy))).
+-		FlagWithOutput("-o ", ret).
+-		Input(builtCtx).
+-		Input(neverallowFile)
++		FlagWithOutput("-o ", ret)
+ 
+ 	if m.shouldCheckCoredomain(ctx) {
+ 		checkCmd.Flag("-c") // check coredomain for vendor contexts
+ 	}
++	checkCmd.Input(builtCtx).Input(neverallowFile)
+ 
+ 	rule.Build("seapp_contexts", "Building seapp_contexts: "+m.Name())
+ 	return ret
