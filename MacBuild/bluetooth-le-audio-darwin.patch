@@ -1,0 +1,43 @@
+diff --git a/system/rust/Android.bp b/system/rust/Android.bp
+index 4df615f..2f72b33 100644
+--- a/system/rust/Android.bp
++++ b/system/rust/Android.bp
+@@ -70,6 +70,9 @@ rust_test {
+         "general-tests",
+     ],
+     target: {
++        darwin: {
++            enabled: false,
++        },
+         android: {
+             test_suites: [
+                 "mts-bt",
+diff --git a/system/rust/src/le_audio/Android.bp b/system/rust/src/le_audio/Android.bp
+index 41ac665..75c762c 100644
+--- a/system/rust/src/le_audio/Android.bp
++++ b/system/rust/src/le_audio/Android.bp
+@@ -45,6 +45,12 @@ gensrcs {
+
+ cc_library_static {
+     name: "libbluetooth_le_audio_rs_bridge",
++    target: {
++        darwin: {
++            exclude_static_libs: ["libchrome"],
++            generated_headers: ["libchrome-include"],
++        },
++    },
+     defaults: ["bluetooth_cflags"],
+     host_supported: true,
+     cflags: [
+@@ -76,6 +82,11 @@ cc_library_static {
+
+ cc_library_static {
+     name: "libbluetooth_le_audio_rs_test_mocks",
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     host_supported: true,
+     include_dirs: [
+         "packages/modules/Bluetooth/system",

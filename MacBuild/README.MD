@@ -336,3 +336,7 @@ Bluetooth AICS платформами, поддерживающими `bluetooth
 платформами с Binder и libutilscallstack.
 `audioroute-alsa-linux-host.patch` оставляет хостовые варианты ALSA на
 поддерживаемых платформах. Звуковые модули для Android сохраняются.
+
+`bluetooth-le-audio-darwin.patch` предоставляет заголовки libchrome
+мосту C++/Rust на macOS. Набор хостовых заглушек и тесты с libchrome
+остаются доступны на Linux. Конфигурация Android сохранена.
