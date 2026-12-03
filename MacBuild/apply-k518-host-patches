@@ -109,3 +109,5 @@ apply_host_patch system/apex apex-ls-darwin
 apply_host_patch external/perfetto perfetto-protoc-darwin-framework
 apply_host_patch external/libchrome libchrome-include-python3
 apply_host_patch frameworks/proto_logging expresscatalog-prid64
+apply_host_patch frameworks/native keymap-parser-darwin
+apply_host_patch frameworks/base validatekeymaps-darwin

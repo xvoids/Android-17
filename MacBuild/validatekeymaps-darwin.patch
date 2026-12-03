@@ -1,0 +1,29 @@
+diff --git a/tools/validatekeymaps/Android.bp b/tools/validatekeymaps/Android.bp
+index d1da66659..6caae29b9 100644
+--- a/tools/validatekeymaps/Android.bp
++++ b/tools/validatekeymaps/Android.bp
+@@ -35,6 +35,11 @@ cc_binary_host {
+         "libvintf",
+     ],
+     target: {
++        darwin: {
++            cflags: ["-DINPUT_KEYMAP_PARSER_ONLY"],
++            exclude_static_libs: ["libinput"],
++            static_libs: ["libinput_keymap_host"],
++        },
+         host_linux: {
+             static_libs: [
+                 // libbinder is only available for linux
+diff --git a/tools/validatekeymaps/Main.cpp b/tools/validatekeymaps/Main.cpp
+index 70d875e39..4d0af212a 100644
+--- a/tools/validatekeymaps/Main.cpp
++++ b/tools/validatekeymaps/Main.cpp
+@@ -19,6 +19,8 @@
+ #include <input/PropertyMap.h>
+ #include <input/VirtualKeyMap.h>
+ 
++#include <algorithm>
++#include <cctype>
+ #include <stdarg.h>
+ #include <stdio.h>
+ #include <stdlib.h>
