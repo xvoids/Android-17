@@ -102,3 +102,5 @@ arch -arm64 "$profman" --dump-only --profile-file="$profile_dir/test.prof"
 Для следующего прогона последовательно применены `rust-host.patch`, `darwin-sdk.patch`, `depfile-paths.patch` и `profman-darwin.patch`, задан `MACBUILD_DARWIN_SYSROOT` на SDK 15.4. Тест `system/core/init/test_reboot_fs_integrity` требовал Tradefed и host-side compatibility utility. Его нет в списке установленных файлов образов K518; только для сокращённого прогона его каталог перемещён за пределы AOSP.
 
 Для сокращённого прогона выполните `MacBuild/prepare-k518-test-graph "$AOSP"` перед запуском Soong. Скрипт сохраняет вне дерева только конкретные тесты, для которых нужны отдельные хостовые стенды CMake, Tradefed или Cuttlefish. Все пять тестовых целей сверены со списками установленных файлов проверенных Linux-образов K518.
+
+В сокращённом прогоне дополнительно вынесены два хостовых теста Tradefed: `BootImageProfileTest` и `PreloadCheck`. Для этого же прогона примените `git -C "$AOSP/tools/apksig" apply "$PORT/MacBuild/apksig-local-signing.patch"`. Патч исключает три опциональные цели удалённой подписи AWS/GCP. Обычная цель `apksigner` и её локальная подпись APK сохранены.

@@ -10,7 +10,9 @@ for path in \
     system/core/init/test_reboot_fs_integrity \
     frameworks/native/libs/binder/tests/binder_sdk \
     platform_testing/tests/example/stubtest \
-    frameworks/native/services/gpuservice/vts; do
+    frameworks/native/services/gpuservice/vts \
+    frameworks/base/tests/BootImageProfileTest \
+    frameworks/base/tools/preload-check; do
     if test -d "$aosp/$path"; then
         mkdir -p "$archive/$(dirname "$path")"
         mv "$aosp/$path" "$archive/$path"
