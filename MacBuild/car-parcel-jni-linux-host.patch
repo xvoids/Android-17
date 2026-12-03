@@ -1,0 +1,26 @@
+diff --git a/car-lib/jni/large-parcelable/Android.bp b/car-lib/jni/large-parcelable/Android.bp
+index 67fba60..668d29a 100644
+--- a/car-lib/jni/large-parcelable/Android.bp
++++ b/car-lib/jni/large-parcelable/Android.bp
+@@ -41,6 +41,11 @@ cc_library {
+         "-Wthread-safety",
+     ],
+     host_supported: true,
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+ }
+
+ cc_test {
+@@ -63,4 +68,9 @@ cc_test {
+     ],
+     test_suites: ["device-tests"],
+     host_supported: true,
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+ }
