@@ -383,3 +383,9 @@ Binder и libmediautils. Тесты на устройстве остаются �
 `cc_prebuilt_binary`. `apex-erofs-prebuilt-darwin.patch` привязывает
 правила APEX на Apple Silicon непосредственно к установленным
 `mkfs.erofs` и `fsck.erofs`.
+
+Обход графа Ninja проследил хостовые файлы aconfig от libinput и
+libsensor до `system/etc/aconfig_flags.pb` устройства. Make объединял
+метаданные вариантов по имени модуля. `device-aconfig-android-only.patch`
+регистрирует флаги, предназначенные для разделов устройства, только из
+целевых модулей Android.
