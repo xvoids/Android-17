@@ -311,3 +311,7 @@ Android и Linux сохраняют исходную конфигурацию TL
 `aics-binder-linux-host.patch` ограничивает хостовой вариант реализации
 Bluetooth AICS платформами, поддерживающими `bluetooth_constants-cpp`.
 Заголовки AICS и реализация для Android по-прежнему доступны.
+
+`bluetooth-metrics-darwin.patch` исключает из конфигурации macOS
+неиспользуемую линковку libchrome в хостовом коде метрик Bluetooth и
+его тестовой библиотеке. Реализация для Android сохраняет свои зависимости.
