@@ -13,7 +13,6 @@ for path in \
     frameworks/native/services/gpuservice/vts \
     frameworks/base/tests/BootImageProfileTest \
     frameworks/base/tools/preload-check \
-    external/icu/tools/testing/test_harness \
     platform_testing/libraries/sts-common-util/host-side/rootcanal \
     platform_testing/tests/display/hcct/tests/hybrid_tests \
     test/vts/tests/firmware_dtbo_test; do
