@@ -67,3 +67,25 @@ Linux-эталона, медиана отношений длительности
 снятым показаниям. APFS может учитывать общие блоки контейнера в
 значениях файловой системы. Пик между минутными отсчётами
 не измеряется.
+
+Для длительной сборки с поминутным замером передайте скрипту
+`time-build.py` команду через ограничитель физического SSD.
+Он пишет вывод сборки в отдельный журнал, проверяет свободное
+место перед запуском и каждые пять секунд и шлёт SIGINT группе
+сборки при падении ниже порога. Код 75 означает остановку по месту.
+Команда может продолжить работу после освобождения SSD в том же
+`OUT_DIR` через режим `resume`.
+
+```bash
+set -o pipefail
+python3 "$PORT/MacBuild/benchmarks/time-build.py" \
+  --build-volume "$APFS_MOUNT" --host-volume /System/Volumes/Data resume \
+  "$NINJA_LOG" "$PORT/MacBuild/benchmarks/linux-armv7-ms.json" \
+  python3 "$PORT/MacBuild/benchmarks/run-with-space-floor.py" \
+  /System/Volumes/Data "$WORK/native-build.log" \
+  "$PORT/MacBuild/macbuild" build "$AOSP" \
+  | tee "$WORK/native-timing.jsonl"
+```
+
+По умолчанию порог составляет 5 ГиБ. Его можно задать
+`--minimum-bytes` перед путём к физическому тому.
