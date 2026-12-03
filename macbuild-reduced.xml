@@ -531,4 +531,7 @@
   <project name="platform/tools/test/desktop/mobly" path="tools/test/desktop/mobly" revision="b77d8987bdd1d44645a015042130c8b7cba05b4b" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/frameworks/opt/car/services" path="frameworks/opt/car/services" revision="2bb3349c1a84b9b15c5ef05ef9c2e3dc6dde427a" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk-cw-fs,pdk-fs"/>
   <project name="platform/hardware/st/nfc" path="hardware/st/nfc" revision="a42f89bd7eaeb054c3f773c93480a4dcf8213bb2" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/test/suite_harness" path="test/suite_harness" revision="37c7c43eeab409331d449e0c7899adf535894b0c" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="cts,pdk-cw-fs,pdk-fs"/>
+  <project name="platform/tools/tradefederation" path="tools/tradefederation/core" revision="2139853a80ff1058cb333efd5e9984d3e09a14ec" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,tradefed"/>
+  <project name="platform/tools/tradefederation/prebuilts" path="tools/tradefederation/prebuilts" revision="cff1e97158caa95de4919a38abf6f3ac10409f37" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,tradefed" clone-depth="1"/>
 </manifest>
