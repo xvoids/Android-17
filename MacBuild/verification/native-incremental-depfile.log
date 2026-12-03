@@ -1,0 +1,4 @@
+ninja explain: output <work>/build/aosp/out-macbuild/soong/.intermediates/build/make/tools/aconfig/aconfig_storage_file/libaconfig_storage_protos/darwin_arm64_source/aconfig_storage_metadata.d doesn't exist
+[1/1] //build/make/tools/aconfig/aconfig_storage_file:libaconfig_storage_protos protoc [darwin]
+retained depfile bytes=289
+ninja: no work to do.
