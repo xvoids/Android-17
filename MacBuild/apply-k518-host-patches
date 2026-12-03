@@ -56,3 +56,4 @@ apply_host_patch external/libpalmrejection palmrejection-linux-host
 apply_host_patch system/zygote zygote-linux-host
 apply_host_patch . bpftool-linux-host
 apply_host_patch . libbpf-linux-host
+apply_host_patch . aac-tests-linux-host

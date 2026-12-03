@@ -244,3 +244,7 @@ Zygote платформами с Linux capabilities. Процедурный ма
 Darwin ARM64-варианты Linux-инструментов, которым нужны `libelf` и
 Linux BPF API. Цели Android и их зависимости для BPF-загрузчика
 K518 сохранены.
+
+`aac-tests-linux-host.patch` оставляет тесты и бенчмарки AAC для
+вариантов с `libFraunhoferAAC`. Android-сборка кодека сохраняет
+исходные зависимости.
