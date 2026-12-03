@@ -1,0 +1,10 @@
+--- a/external/libbpf/Android.bp
++++ b/external/libbpf/Android.bp
+@@ -108,6 +108,7 @@
+     ],
+     min_sdk_version: "apex_inherit",
+     target: {
++        darwin_arm64: { enabled: false, },
+         android: {
+             static_libs: [
+                 "libelf",

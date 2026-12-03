@@ -239,3 +239,8 @@ InputFlinger устройства.
 Zygote платформами с Linux capabilities. Процедурный макрос сохраняет
 хостовую сборку на macOS. Он используется при компиляции целевого
 варианта Android.
+
+`libbpf-linux-host.patch` и `bpftool-linux-host.patch` отключают
+Darwin ARM64-варианты Linux-инструментов, которым нужны `libelf` и
+Linux BPF API. Цели Android и их зависимости для BPF-загрузчика
+K518 сохранены.
