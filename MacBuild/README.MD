@@ -481,3 +481,34 @@ Soong. `java-home-darwin-arm64.patch` выбирает закреплённый
 Conscrypt. Предыдущий запуск `vendorimage` использовал Rosetta для
 части Java-заданий. Замер 604 выходов относится к заданиям Clang и
 Rust, выполненным в выбранном прогоне.
+
+### Проверенный результат vendor
+
+На внутреннем SSD Ninja завершил `vendorimage` из диагностического
+графа. Проверка команд этой цели обнаружила 13 команд с JDK ARM64
+и ни одной с Intel JDK. Последний запуск с ранее подготовленными
+выходами занял 50,5 с. В этом запуске не было выходов из 604 путей
+Linux-эталона, поэтому отношение скоростей отсутствует. Замеры и
+свободное место на томах сохранены в
+`verification/native-vendor-final-pass-timing.jsonl`.
+
+AOSP `vendor.img` содержит 39 014 400 байт ext4. `pack-vendor`
+проверил ext4 и дополнил образ нулями до 234 881 024 байт. SHA-256
+`vendor1-prefix.img` составляет
+`8bd6a5ad56d2ce54ca9812fafe01e44247096c2e5b8ee2df3613b64733f8269e`.
+Исходная файловая система в начале образа совпала побайтно. Проверена
+метка `u:object_r:mediacodec_exec:s0` на службе OMX.
+
+Нативный `checkvintf` вернул `COMPATIBLE` для этого vendor, system
+из Linux-релиза и конфигурации ядра TEST 5.10.275. Журнал находится
+в `verification/native-vendor-linux-system-vintf.log`. Сверка дерева
+показала одинаковые имена, владельцев, права, типы и xattrs для 116
+общих путей. Содержимое различается у 64 общих файлов. Добавочные
+пути Linux относятся к `k518-display.odex`, `k518-display.vdex` и их
+каталогам. AOSP отключает dexpreopt на Darwin в
+`build/make/core/dex_preopt_config.mk`, так как dex2oat там не
+поддерживается. Перечень различий сохранён в
+`verification/native-vendor-linux-tree-diff.json`.
+
+Проверка установкой на TEST не выполнялась. Сборка `systemimage` на
+Mac пока останавливается на отсутствующих проверках init и APEX.
