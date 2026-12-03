@@ -14,7 +14,9 @@ for path in \
     frameworks/base/tests/BootImageProfileTest \
     frameworks/base/tools/preload-check \
     external/icu/tools/testing/test_harness \
-    platform_testing/libraries/sts-common-util/host-side/rootcanal; do
+    platform_testing/libraries/sts-common-util/host-side/rootcanal \
+    platform_testing/tests/display/hcct/tests/hybrid_tests \
+    cts/tools/cts-tradefed/tests; do
     if test -d "$aosp/$path"; then
         mkdir -p "$archive/$(dirname "$path")"
         mv "$aosp/$path" "$archive/$path"

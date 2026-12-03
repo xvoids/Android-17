@@ -571,4 +571,8 @@
   <project name="platform/external/tinyalsa_new" path="external/tinyalsa_new" revision="faac725f32811c68eb40e2d5956eadc51dbb8a60" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/external/jline" path="external/jline" revision="b5919080e114b31afbc1c9d51408371dc9d54a95" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,pdk-fs,tradefed"/>
   <project name="platform/external/emboss" path="external/emboss" revision="e06f586857f7f7a814a4621deba91a9f586d930c" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/external/caliper" path="external/caliper" revision="d7bb09dccd464969498584337b0e68a9347b4d40" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/test/vts" path="test/vts" revision="4cd6e4f3abdcb119999012cf38ea45f84726b2c4" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,vts"/>
+  <project name="platform/tools/deviceinfra/prebuilts" path="tools/deviceinfra/prebuilts" revision="bb2d5f519bd0bf57641d74f40c12bab281423781" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,tools" clone-depth="1"/>
+  <project name="platform/tools/trebuchet" path="tools/trebuchet" revision="fb475730e55c847362a51b1978b16a633267deb9" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="cts,pdk,pdk-cw-fs,pdk-fs,tools"/>
 </manifest>
