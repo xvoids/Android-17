@@ -1,0 +1,14 @@
+diff --git a/Android.bp b/Android.bp
+index c8b94f5..fe4c75a 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -48,6 +48,9 @@ rust_defaults {
+     lints: "android",
+     clippy_lints: "android",
+     target: {
++        darwin: {
++            enabled: false,
++        },
+         host: {
+             dylib: {
+                 enabled: false,
