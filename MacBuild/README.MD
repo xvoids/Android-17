@@ -434,3 +434,11 @@ TMPDIR="$LOCAL_BUILD_VOLUME" MacBuild/check-images \
 указывает версию FCM ядра. Этот результат проверяет, что ошибка
 совместимости доходит до вызывающего скрипта. Проверка VINTF
 дополняет проверки init и APEX при упаковке.
+
+При прямом запуске цели `vendorimage` из диагностического графа Ninja
+прошёл до компиляции `checkpolicy` и `e2fsdroid`. Для `checkpolicy`
+патч `checkpolicy-posix-network.patch` переводит работу с IPv4 и IPv6
+на POSIX API. Для Darwin `libcutils-fs-config-darwin.patch` включает
+исходные правила Android `fs_config` и описывает формат записи Linux
+`security.capability` v2 для упаковки ext4. Нативной пробой проверены все
+129 длин маски IPv6 и 20-байтовый формат записи capability.

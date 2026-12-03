@@ -1,0 +1,57 @@
+diff --git a/checkpolicy/policy_define.c b/checkpolicy/policy_define.c
+index 368263b..2c6bee7 100644
+--- a/checkpolicy/policy_define.c
++++ b/checkpolicy/policy_define.c
+@@ -5092,7 +5092,8 @@ int define_ibpkey_context(unsigned int low, unsigned int high)
+ 		goto out;
+ 	}
+ 
+-	if (subnet_prefix.s6_addr32[2] || subnet_prefix.s6_addr32[3]) {
++	static const uint8_t zero_host[8] = {0};
++	if (memcmp(subnet_prefix.s6_addr + 8, zero_host, sizeof(zero_host))) {
+ 		yyerror("subnet prefix should be 0's in the low order 64 bits.");
+ 		rc = -1;
+ 		goto out;
+@@ -5375,7 +5376,8 @@ int define_ipv4_node_context(void)
+ 
+ 	free(id);
+ 
+-	if (mask.s_addr != 0 && ((~be32toh(mask.s_addr) + 1) & ~be32toh(mask.s_addr)) != 0) {
++	uint32_t host_mask = ntohl(mask.s_addr);
++	if (host_mask != 0 && ((~host_mask + 1) & ~host_mask) != 0) {
+ 		yywarn("ipv4 mask is not contiguous");
+ 	}
+ 
+@@ -5457,7 +5459,7 @@ int define_ipv4_cidr_node_context(void)
+ 		mask = 0;
+ 	} else {
+ 		mask = ~((UINT32_C(1) << (32 - mask_bits)) - 1);
+-		mask = htobe32(mask);
++		mask = htonl(mask);
+ 	}
+ 
+ 	if ((~mask & addr.s_addr) != 0)
+@@ -5518,19 +5520,10 @@ static void ipv6_cidr_bits_to_mask(unsigned long cidr_bits, struct in6_addr *mas
+ {
+ 	unsigned i;
+ 
+-	for (i = 0; i < 4; i++) {
+-		if (cidr_bits == 0) {
+-			mask->s6_addr32[i] = 0;
+-		} else if (cidr_bits >= 32) {
+-			mask->s6_addr32[i] = ~UINT32_C(0);
+-		} else {
+-			mask->s6_addr32[i] = htobe32(~((UINT32_C(1) << (32 - cidr_bits)) - 1));
+-		}
+-
+-		if (cidr_bits >= 32)
+-			cidr_bits -= 32;
+-		else
+-			cidr_bits = 0;
++	for (i = 0; i < sizeof(mask->s6_addr); i++) {
++		unsigned bits = cidr_bits >= 8 ? 8 : cidr_bits;
++		mask->s6_addr[i] = (uint8_t)(UINT8_MAX << (8 - bits));
++		cidr_bits -= bits;
+ 	}
+ }
+ 

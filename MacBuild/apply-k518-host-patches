@@ -93,3 +93,5 @@ apply_host_patch build/soong apex-erofs-prebuilt-darwin
 apply_host_patch build/make device-aconfig-android-only
 apply_host_patch build/soong bindgen-clang-darwin
 apply_host_patch system/libvintf libvintf-darwin-mtime
+apply_host_patch external/selinux checkpolicy-posix-network
+apply_host_patch system/core libcutils-fs-config-darwin
