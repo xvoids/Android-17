@@ -594,4 +594,5 @@
   <project name="platform/external/python/portpicker" path="external/python/portpicker" revision="5a15790dbdcaa7c47f1b5dcdfab55ee63983df65" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/external/python/pyserial" path="external/python/pyserial" revision="96a96b5f0d96f196f16e099c04f0785f1556f683" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/external/python/timeout-decorator" path="external/python/timeout-decorator" revision="56d60bebfc3172ab4224c5a64136c9cf3ee2dc6f" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/dalvik" path="dalvik" revision="5013071e756f89aa2cea97b437af12aacb8d4485" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk-cw-fs,pdk-fs"/>
 </manifest>
