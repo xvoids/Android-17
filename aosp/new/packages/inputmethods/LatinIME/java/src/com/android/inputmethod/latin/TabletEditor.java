@@ -24,6 +24,10 @@ final class TabletEditor implements AutoCloseable {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final LocalServerSocket listener;
     private volatile long editor;
+    private long remoteUntil;
+
+    boolean remoteActive() { return SystemClock.elapsedRealtime() < remoteUntil; }
+
     private volatile boolean closed;
 
     static TabletEditor start(InputMethodService ime) {
@@ -65,6 +69,27 @@ final class TabletEditor implements AutoCloseable {
         int length = in.readUnsignedByte();
         long expires = in.readLong();
         if (length > 16 || (operation == 1) != (length != 0)) return;
+        if (operation == 5) {
+            // A cancelled or delayed heartbeat cannot suppress the keyboard beyond its lease.
+            long deadline = Math.min(expires, SystemClock.elapsedRealtime() + 500);
+            FutureTask<byte[]> query = new FutureTask<>(() -> {
+                if (closed) return TabletFields.EMPTY;
+                boolean starting = !remoteActive();
+                remoteUntil = deadline;
+                if (starting && remoteActive() && ime.isInputViewShown()) ime.requestHideSelf(0);
+                return TabletFields.snapshot(deadline);
+            });
+            main.post(query);
+            try {
+                byte[] fields = query.get(100, TimeUnit.MILLISECONDS);
+                out.writeByte(fields.length);
+                out.write(fields);
+            } catch (Exception unavailable) {
+                query.cancel(false);
+                out.writeByte(0);
+            }
+            return;
+        }
         int[] points = new int[length];
         try {
             for (int i = 0; i < length; ++i) {
@@ -113,6 +138,8 @@ final class TabletEditor implements AutoCloseable {
 
     @Override public void close() {
         closed = true;
+        remoteUntil = 0;
+        TabletFields.snapshot(0);
         editor = 0;
         try { listener.close(); } catch (IOException ignored) { }
     }
