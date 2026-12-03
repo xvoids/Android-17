@@ -677,4 +677,5 @@
   <project name="device/generic/goldfish" revision="296e55aa0244e8929e393e00e34471fef2a5d662" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/system/teeui" path="system/teeui" revision="e3011285b9883a300491d7bc45a12581e281287c" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/external/mesa3d" path="external/mesa3d" revision="875160ed32cc5bc32777fa04870a0a57ed38c987" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk-cw-fs,pdk-fs"/>
+  <project name="platform/external/swiftshader" path="external/swiftshader" revision="9a22bb9de00f5d8ddf4fc5ba5c2f425c2816e679" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
 </manifest>
