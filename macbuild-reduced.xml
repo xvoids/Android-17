@@ -609,4 +609,5 @@
   <project name="platform/external/sdv/vsomeip" path="external/sdv/vsomeip" revision="906331c2086438e2eadfc2a311fafca2367dedc9" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/system/secretkeeper" path="system/secretkeeper" revision="c074ff08c0a82e1fdc04178d5b7ffc15c791d3a7" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/system/software_defined_vehicle/automotive_services" path="system/software_defined_vehicle/automotive_services" revision="1d4dcb7f908a6df97b036a90a5802de8cedebd63" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,swcar"/>
+  <project name="platform/system/software_defined_vehicle/tools" path="system/software_defined_vehicle/tools" revision="723897ec993840fe4aff99b824ebdae618b52529" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,swcar"/>
 </manifest>
