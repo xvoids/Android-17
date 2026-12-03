@@ -13,7 +13,8 @@ for path in \
     frameworks/native/services/gpuservice/vts \
     frameworks/base/tests/BootImageProfileTest \
     frameworks/base/tools/preload-check \
-    external/icu/tools/testing/test_harness; do
+    external/icu/tools/testing/test_harness \
+    platform_testing/libraries/sts-common-util/host-side/rootcanal; do
     if test -d "$aosp/$path"; then
         mkdir -p "$archive/$(dirname "$path")"
         mv "$aosp/$path" "$archive/$path"
