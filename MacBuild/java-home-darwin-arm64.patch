@@ -19,21 +19,3 @@ index d2431f3..e78cbb4 100644
  	javaHome := func() string {
  		if override, ok := config.environ.Get("OVERRIDE_ANDROID_JAVA_HOME"); ok {
  			return override
-@@ -1424,7 +1430,7 @@ func (c *configImpl) PrebuiltOS() string {
- }
- 
- func (c *configImpl) HostToolDir() string {
--	return filepath.Join(c.OutDir(), "host", c.PrebuiltOS(), "bin")
-+	return filepath.Join(c.HostOut(), "bin")
- }
- 
- func (c *configImpl) UsedEnvFile(tag string) string {
-@@ -2016,7 +2022,7 @@ func (c *configImpl) hostOutRoot() string {
- }
- 
- func (c *configImpl) HostOut() string {
--	return filepath.Join(c.hostOutRoot(), c.HostPrebuiltTag())
-+	return filepath.Join(c.hostOutRoot(), shared.HostOutputTag(c.HostPrebuiltTag()))
- }
- 
- // This probably needs to be multi-valued, so not exporting it for now
