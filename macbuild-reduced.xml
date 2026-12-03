@@ -730,4 +730,8 @@
   <project name="trusty/external/trusty" path="external/trusty/bootloader" revision="1b0e72282564b2176b673de4f703566a71e9e093" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,trusty"/>
   <project name="kernel/prebuilts/common-modules/trusty/6.12/arm64" revision="36b655a113a38fe26146dac298262ea28878f9a2" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk" clone-depth="1"/>
   <project name="platform/external/kmod" path="external/kmod" revision="41034538d81a8ee44e98dfaf6bd9d46f1f45adac" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="kernel/prebuilts/6.12/arm64" revision="318576752b27af3d328e6deb5e6aa29b08f762c9" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk" clone-depth="1"/>
+  <project name="kernel/prebuilts/6.12/x86-64" path="kernel/prebuilts/6.12/x86_64" revision="cb8e8ee3babf4a27b742f59dcb92f59cf186299c" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk" clone-depth="1"/>
+  <project name="kernel/prebuilts/6.6/arm64" revision="350899556b7cae26d5981c7055759428aef7598d" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk" clone-depth="1"/>
+  <project name="kernel/prebuilts/6.6/x86-64" path="kernel/prebuilts/6.6/x86_64" revision="b87e9b115da5dd1ed94b423657279c766057d5b3" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk" clone-depth="1"/>
 </manifest>
