@@ -1,0 +1,72 @@
+--- a/java/src/com/android/inputmethod/latin/LatinIME.java
++++ b/java/src/com/android/inputmethod/latin/LatinIME.java
+@@ -606,6 +606,7 @@
+         mDisplayContext = getDisplayContext();
+         KeyboardSwitcher.init(this);
+         super.onCreate();
++        mTabletEditor = TabletEditor.start(this);
+ 
+         mHandler.onCreate();
+ 
+@@ -754,8 +755,11 @@
+                 this /* DictionaryInitializationListener */);
+     }
+ 
++    private TabletEditor mTabletEditor;
++
+     @Override
+     public void onDestroy() {
++        if (mTabletEditor != null) mTabletEditor.close();
+         mDictionaryFacilitator.closeDictionaries();
+         mSettings.onDestroy();
+         unregisterReceiver(mHideSoftInputReceiver);
+@@ -870,6 +874,7 @@
+ 
+     @Override
+     public void onStartInput(final EditorInfo editorInfo, final boolean restarting) {
++        if (mTabletEditor != null) mTabletEditor.focus(editorInfo);
+         mHandler.onStartInput(editorInfo, restarting);
+     }
+ 
+@@ -889,6 +894,7 @@
+ 
+     @Override
+     public void onFinishInput() {
++        if (mTabletEditor != null) mTabletEditor.focus(null);
+         mHandler.onFinishInput();
+     }
+ 
+@@ -1299,6 +1305,7 @@
+ 
+     @Override
+     public boolean onShowInputRequested(final int flags, final boolean configChange) {
++        if (mTabletEditor != null && mTabletEditor.remoteActive()) return false;
+         if (isImeSuppressedByHardwareKeyboard()) {
+             return true;
+         }
+@@ -1307,6 +1314,7 @@
+ 
+     @Override
+     public boolean onEvaluateInputViewShown() {
++        if (mTabletEditor != null && mTabletEditor.remoteActive()) return false;
+         if (mIsExecutingStartShowingInputView) {
+             return true;
+         }
+--- a/java/AndroidManifest.xml
++++ b/java/AndroidManifest.xml
+@@ -69,6 +69,15 @@
+          android:directBootAware="true">
+ 
+         <!-- Services -->
++        <service android:name=".TabletFields"
++             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
++             android:exported="true">
++            <intent-filter>
++                <action android:name="android.accessibilityservice.AccessibilityService"/>
++            </intent-filter>
++            <meta-data android:name="android.accessibilityservice"
++                 android:resource="@xml/tablet_fields"/>
++        </service>
+         <service android:name="LatinIME"
+              android:label="@string/english_ime_name"
+              android:permission="android.permission.BIND_INPUT_METHOD"

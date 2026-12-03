@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Linux build host. The input is the published tablet83 system.img.
+set -euo pipefail
+[[ $# == 4 && $EUID == 0 ]] || { echo "Usage (root): tools/assemble --tablet89-system BASE.img tabletSetup LatinIME.apk NEW.img" >&2; exit 2; }
+base=$(realpath "$1")
+setup=$(realpath "$2")
+ime=$(realpath "$3")
+output=$(realpath -m "$4")
+[[ ! -e $output && ! -L $output ]]
+check() { printf '%s  %s\n' "$1" "$2" | sha256sum --check --status; }
+check 8f6ec1cae626379db7758c43f90470becfe3083cdc87ae64976a0e9809055fef "$base"
+check e7adbc5a046bc8efaa1056a4f6e8920867e0429b3ca70bccdd61148ce86139a7 "$setup"
+check 4ee82df8a527b53c05a5848ea01e7f2edc184d520b1de02316b7114c53a8651c "$ime"
+
+work=$(mktemp -d)
+image=$(mktemp "$(dirname "$output")/.tablet89.XXXXXXXX")
+cleanup() {
+    for point in new tree base; do
+        if mountpoint -q "$work/$point"; then umount "$work/$point" || return 1; fi
+    done
+    rm -rf -- "$work"
+    rm -f -- "$image"
+}
+trap cleanup EXIT
+mkdir "$work"/{base,new,tree,upper,overlay-work}
+mount -o loop,ro "$base" "$work/base"
+rsync -aAX --exclude="/*" "$work/base/" "$work/upper/"
+mount -t overlay overlay -o "lowerdir=$work/base,upperdir=$work/upper,workdir=$work/overlay-work" "$work/tree"
+tool=system/system_ext/bin/qw1-tablet-setup
+app=system/product/app/LatinIME
+for file in "$tool" "$app/LatinIME.apk"; do
+    src=$setup; [[ $file != "$tool" ]] && src=$ime
+    cat "$src" > "$work/tree/$file"
+    touch -r "$work/base/$file" "$work/tree/$file"
+done
+# The previous odex/vdex are keyed to the old APK. ART will compile the new dex.
+rm -r "$work/tree/$app/oat"
+touch -r "$work/base/$app" "$work/tree/$app"
+uuid=$(dump.erofs -s "$base" | awk '/Filesystem UUID/ {print $NF}')
+[[ -n $uuid ]]
+SOURCE_DATE_EPOCH=1796266691 mkfs.erofs --quiet -zlz4hc --preserve-mtime -U "$uuid" "$image" "$work/tree"
+size=$(stat -c %s "$base")
+[[ $(stat -c %s "$image") -le $size ]]
+truncate -s "$size" "$image"
+fsck.erofs "$image"
+mount -o loop,ro "$image" "$work/new"
+cmp "$setup" "$work/new/$tool"
+cmp "$ime" "$work/new/$app/LatinIME.apk"
+[[ ! -e $work/new/$app/oat ]]
+# Verify metadata including SELinux labels on the changed files, then
+# compare the remaining filesystem (including symlinks, contents and xattrs).
+python3 - "$work/base" "$work/new" "$tool" "$app/LatinIME.apk" <<'PY'
+import os, sys
+def metadata(path):
+    s = os.stat(path)
+    return s.st_mode, s.st_uid, s.st_gid, s.st_mtime_ns, {k: os.getxattr(path, k) for k in os.listxattr(path)}
+for f in sys.argv[3:]:
+    assert metadata(os.path.join(sys.argv[1], f)) == metadata(os.path.join(sys.argv[2], f)), f
+PY
+rsync -aHAXnic --delete --exclude="/$tool" --exclude="/$app/LatinIME.apk" --exclude="/$app/oat" "$work/base/" "$work/new/" > "$work/diff"
+if [[ -s $work/diff ]]; then head -30 "$work/diff" >&2; exit 1; fi
+umount "$work/new"
+check b0db6e1e4b7f2005284e419cea2353858d686cbb8fa0041c53950b906cfbe044 "$image"
+mv -- "$image" "$output"
+sha256sum "$output"
