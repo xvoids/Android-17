@@ -570,4 +570,5 @@
   <project name="platform/external/opus-experimental" path="external/opus-experimental" revision="5822dc6ac2902f705cca5750a7250e463b197962" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/external/tinyalsa_new" path="external/tinyalsa_new" revision="faac725f32811c68eb40e2d5956eadc51dbb8a60" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/external/jline" path="external/jline" revision="b5919080e114b31afbc1c9d51408371dc9d54a95" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,pdk-fs,tradefed"/>
+  <project name="platform/external/emboss" path="external/emboss" revision="e06f586857f7f7a814a4621deba91a9f586d930c" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
 </manifest>
