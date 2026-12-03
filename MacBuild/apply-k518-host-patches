@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Apply the host changes used by the reduced K518 macOS build.
+set -euo pipefail
+
+if (( $# != 1 )); then
+    echo "usage: MacBuild/apply-k518-host-patches AOSP_DIR" >&2
+    exit 2
+fi
+aosp=$(cd "$1" && pwd -P)
+here=$(cd "$(dirname "$0")" && pwd -P)
+test -f "$aosp/device/tcn/k518/vendor.mk"
+test -x "$aosp/external/erofs-utils/darwin-arm64/mkfs.erofs"
+
+apply_host_patch() {
+    local dir="$aosp/$1"
+    local patch="$here/$2.patch"
+    if (cd "$dir" && git apply --reverse --check "$patch") 2>/dev/null; then
+        printf 'Already applied %s\n' "$(basename "$patch")"
+        return
+    fi
+    (cd "$dir" && git apply "$patch")
+    printf 'Applied %s\n' "$(basename "$patch")"
+}
+
+apply_host_patch . rust-host
+apply_host_patch . darwin-sdk
+apply_host_patch . depfile-paths
+apply_host_patch . profman-darwin
+apply_host_patch tools/apksig apksig-local-signing
+apply_host_patch prebuilts/sdk sdk-renderscript-host
+apply_host_patch cts cts-host-without-deqp
+apply_host_patch test/vts-testcase/vndk vts-without-abi-golden
+apply_host_patch tools/test/desktop/mobly mobly-igt-linux-host
+apply_host_patch external/erofs-utils erofs-darwin-host
+apply_host_patch system/update_engine update-engine-without-erofs-fixtures
+apply_host_patch prebuilts/jdk/jdk21 javap-darwin-arm64
+apply_host_patch system/librustutils libcap-linux-host
+apply_host_patch prebuilts/build-tools parser-tools-darwin-arm64
+apply_host_patch system/core statspull-darwin-headers
+apply_host_patch frameworks/native inputflinger-linux-host

@@ -1,0 +1,24 @@
+diff --git a/libstats/pull_rust/Android.bp b/libstats/pull_rust/Android.bp
+index bafc019..0120f0e 100644
+--- a/libstats/pull_rust/Android.bp
++++ b/libstats/pull_rust/Android.bp
+@@ -36,10 +36,15 @@ rust_bindgen {
+         "--allowlist-function=AStatsManager_.*",
+         "--allowlist-var=AStatsManager_.*",
+     ],
+-    shared_libs: [
+-        "libstatspull",
+-        "libstatssocket",
+-    ],
++    shared_libs: select(os(), {
++        "darwin": [],
++        default: ["libstatspull", "libstatssocket"],
++    }),
++    target: {
++        darwin: {
++            header_libs: ["libstatspull_headers", "libstatssocket_headers"],
++        },
++    },
+     min_sdk_version: "apex_inherit",
+     apex_available: [
+         "//apex_available:platform",

@@ -163,3 +163,11 @@ Soong. В `system/librustutils` примените `libcap-linux-host.patch`:
 Их запуск через `arch -arm64` проверен. Генератор мнемоник i386 в
 `external/elfutils/libcpu` создал на Mac и Linux ARM64 одинаковые 515
 строк с SHA-256 `eb393be9b17b75d1a8f5301cfb6f652462da3762811304fc75e671cff66c069b`.
+
+После `MacBuild/macbuild setup` и подготовки `mkfs.erofs` команды
+для хостовых правок можно выполнить одним вызовом
+`MacBuild/apply-k518-host-patches "$AOSP"`. Повторный запуск проверяет
+уже применённые патчи, включая native-варианты Java, парсеров и EROFS.
+Продолжение прогона использует заголовки StatsD для Darwin bindgen
+и отключает хостовый InputFlinger AIDL, которому нужны Linux Binder
+и WindowInfo. Целевые варианты Android сохранены.
