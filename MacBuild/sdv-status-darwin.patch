@@ -1,0 +1,87 @@
+diff --git a/status/Android.bp b/status/Android.bp
+index 549fcc6..3385129 100644
+--- a/status/Android.bp
++++ b/status/Android.bp
+@@ -97,8 +97,10 @@ rust_library {
+     ],
+     srcs: ["libsdv_status_rs/lib.rs"],
+     proc_macros: ["libnum_derive"],
+-    rustlibs: [
+-        "libbinder_rs",
++    rustlibs: select(os(), {
++        "darwin": [],
++        default: ["libbinder_rs"],
++    }) + [
+         "libnum_traits",
+         "libsdv_status_sys",
+         "libthiserror",
+@@ -155,8 +157,10 @@ rust_test {
+     test_options: {
+         unit_test: true,
+     },
+-    rustlibs: [
+-        "libbinder_rs",
++    rustlibs: select(os(), {
++        "darwin": [],
++        default: ["libbinder_rs"],
++    }) + [
+         "libnum_traits",
+         "libsdv_status_sys",
+         "libthiserror",
+diff --git a/status/libsdv_status_rs/status.rs b/status/libsdv_status_rs/status.rs
+index 2471b9b..c084b1a 100644
+--- a/status/libsdv_status_rs/status.rs
++++ b/status/libsdv_status_rs/status.rs
+@@ -14,6 +14,7 @@
+
+ //! SDV error Rust APIs
+
++#[cfg(not(target_os = "macos"))]
+ use binder::StatusCode as BinderStatusCode;
+ use sdv_status_sys as sys;
+ use std::error::Error;
+@@ -115,6 +116,7 @@ impl Display for SdvStatus {
+     }
+ }
+
++#[cfg(not(target_os = "macos"))]
+ impl From<BinderStatusCode> for SdvStatus {
+     #[inline]
+     fn from(binder_status_code: BinderStatusCode) -> SdvStatus {
+@@ -128,6 +130,7 @@ impl From<BinderStatusCode> for SdvStatus {
+     }
+ }
+
++#[cfg(not(target_os = "macos"))]
+ impl From<binder::Status> for SdvStatus {
+     #[inline]
+     fn from(binder_status: binder::Status) -> SdvStatus {
+@@ -242,11 +245,13 @@ mod tests {
+         );
+     }
+
++    #[cfg(not(target_os = "macos"))]
+     #[test]
+     fn convert_binder_status_code_to_status_ok() {
+         let status = SdvStatus::from(BinderStatusCode::OK);
+         assert_eq!(status.to_string(), "SdvStatusCode::Ok(0)");
+     }
++    #[cfg(not(target_os = "macos"))]
+     #[test]
+     fn convert_binder_status_code_to_status_error() {
+         let cases = vec![
+@@ -280,12 +285,14 @@ mod tests {
+         }
+     }
+
++    #[cfg(not(target_os = "macos"))]
+     #[test]
+     fn convert_binder_status_to_status_ok() {
+         let status = SdvStatus::from(::binder::Status::ok());
+         assert_eq!(status.to_string(), "SdvStatusCode::Ok(0)");
+     }
+
++    #[cfg(not(target_os = "macos"))]
+     #[test]
+     fn convert_binder_status_to_status_err() {
+         let binder_status = ::binder::Status::new_service_specific_error_str(-2, Some("foo bar"));

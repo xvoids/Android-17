@@ -14,3 +14,35 @@ index 73bac85..71ff66f 100644
      crate_name: "minijail_bindings",
      source_stem: "libminijail",
      wrapper_src: "libminijail.h",
+diff --git a/rust/minijail-sys/Android.bp b/rust/minijail-sys/Android.bp
+index c77ebff..084e5e7 100644
+--- a/rust/minijail-sys/Android.bp
++++ b/rust/minijail-sys/Android.bp
+@@ -12,6 +12,11 @@ package {
+
+ rust_library {
+     name: "libminijail_sys",
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     host_supported: true,
+     crate_name: "minijail_sys",
+     cargo_env_compat: true,
+diff --git a/rust/minijail/Android.bp b/rust/minijail/Android.bp
+index 65d55d8..9fa87cb 100644
+--- a/rust/minijail/Android.bp
++++ b/rust/minijail/Android.bp
+@@ -14,6 +14,11 @@ package {
+
+ rust_library {
+     name: "libminijail_rust",
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     host_supported: true,
+     crate_name: "minijail",
+     cargo_env_compat: true,

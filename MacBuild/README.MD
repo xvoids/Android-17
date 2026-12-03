@@ -186,8 +186,9 @@ Display Safety с Linux-зависимостями отключены для Dar
 скриптом `prepare-k518-test-graph`. Эти правки применяются только к
 сокращённому прогону.
 
-Rust-вариант статуса SDV и его тест для Darwin отключены
-`sdv-rust-linux-host.patch`, поскольку им нужен Linux Binder. Генератор VSIDL сохраняет Darwin-вариант.
+`sdv-status-darwin.patch` сохраняет библиотеку статусов SDV и убирает
+из Darwin-варианта только преобразования типов Android Binder.
+Генератор VSIDL сохраняет Darwin-вариант.
 В списках установленных файлов проверенных system и vendor K518
 компоненты платформы SDV отсутствуют. Android-варианты патч не меняет.
 
@@ -201,8 +202,8 @@ Binder NDK. Это задаёт `grpc-darwin-no-binder.patch` в
 изменение Soong ещё не применено. В том числе проверены библиотека из
 Homebrew LLVM 22.1.8 и повторное применение хостовых правок.
 
-Хостовый bindgen для Minijail использует Linux-библиотеку `libminijail`.
-`minijail-linux-host.patch` отключает эту цель на Darwin. Генерация
+Хостовые Rust-привязки и обёртки Minijail используют Linux-библиотеки
+`libminijail` и `libcap`. `minijail-linux-host.patch` отключает их на Darwin. Генерация
 Android-варианта сохраняется для файловой системы TEST.
 
 В сокращённом прогоне Linux-комплект Rust получает только закреплённые
@@ -213,3 +214,6 @@ Android-варианта сохраняется для файловой сист
 Патчи для тестовых вариантов Binder parcel, StatsD и fake service
 manager ограничивают их поддерживаемыми хостами. Целевые варианты K518
 продолжают использовать Android Binder и StatsD.
+
+`binder-host-darwin.patch` оставляет тестовые варианты Binder SDK
+single-threaded и Trusty mock только на поддерживаемых хостах.
