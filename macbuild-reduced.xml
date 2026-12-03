@@ -681,4 +681,5 @@
   <project name="platform/external/python/mako" path="external/python/mako" revision="b0e8e2239f9f6b4cee9cf42cab82391dc24f600e" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/hardware/google/gfxstream" path="hardware/google/gfxstream" revision="b46f0d4b4545def09bdf30651d4bf848b2ba0c34" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/external/oboe" path="external/oboe" revision="0f51312ecdf768579447d49b4d74483f88bb2871" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/external/libxaac" path="external/libxaac" revision="8d9809f480fb56c68ff6b76927aceb382d55045e" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
 </manifest>
