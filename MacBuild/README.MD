@@ -376,3 +376,10 @@ Binder и libmediautils. Тесты на устройстве остаются �
 `bluetooth-private-gatt-linux-host.patch` согласует хостовой вариант
 моста GATT с ограничением Rust-реализации этого же модуля.
 Обе части по-прежнему собираются для Android.
+
+После согласования каталога хостовых инструментов Ninja нашёл правило
+для `xsdc`. Следующая зависимость APEX ожидала правило
+`hostTool-mkfs.erofs-deps`, которого нет у нативного
+`cc_prebuilt_binary`. `apex-erofs-prebuilt-darwin.patch` привязывает
+правила APEX на Apple Silicon непосредственно к установленным
+`mkfs.erofs` и `fsck.erofs`.
