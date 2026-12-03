@@ -8,10 +8,13 @@ Usage: ./build.sh [--source | --release] [--output NEW_DIRECTORY]
   --source   Compile kernel, Wi-Fi, AOSP system and vendor on Linux x86-64.
   --release  Assemble the pinned release on Apple Silicon or Linux x86-64.
 Default: source on Linux, release on macOS. Default output: ./K518-result-<timestamp>-<pid>.
-K518_WORKDIR sets the parent of the private scratch directory (default: output parent).
+All scratch files and output stay under the current working directory.
 JOBS, SYNC_JOBS, DOWNLOAD_JOBS control parallel jobs. See README for prerequisites.
 HELP
 }
+launch=$(pwd -P)
+export TMPDIR="$launch" TMP="$launch" TEMP="$launch"
+export PYTHONDONTWRITEBYTECODE=1
 root=$(cd "$(dirname "$0")" && pwd -P)
 host=$(uname -s)/$(uname -m)
 mode=auto
@@ -29,6 +32,15 @@ if [[ $mode == auto ]]; then
     case "$host" in Darwin/*) mode=release ;; *) mode=source ;; esac
 fi
 output=${output:-"$PWD/K518-result-$(date +%Y%m%d-%H%M%S)-$$"}
+# Resolve symlinks before creating even the parent of a nested output path.
+output=$(python3 -IB -c '
+from pathlib import Path
+import sys
+base, dest = Path.cwd(), Path(sys.argv[1]).resolve()
+if base not in dest.parents:
+    sys.exit("--output должен находиться внутри каталога запуска")
+print(dest)
+' "$output")
 mkdir -p "$(dirname "$output")"
 mkdir -- "$output" || exit 1
 output=$(cd "$output" && pwd -P)
@@ -85,7 +97,7 @@ kit_inside() {
 raw_image() {
     local input=$1
     if [[ $(od -An -tx1 -N4 "$input" | tr -d ' \n') == 3aff26ed ]]; then
-        "$hostbin/simg2img" "$input" "$work/$2.raw"
+        "${guard[@]}" "$hostbin/simg2img" "$input" "$work/$2.raw"
         RAW=$work/$2.raw
     else
         RAW=$input
@@ -109,18 +121,32 @@ build() {
     fi
     local cmd
     for cmd in "${cmds[@]}"; do command -v "$cmd" || { echo "Требуется $cmd"; return 1; }; done
-    export GH_NO_UPDATE_NOTIFIER=1
-    gh auth status --hostname github.com >/dev/null 2>&1 || { echo 'Требуется gh auth login с доступом к xvoids/Android-17'; return 1; }
-    local parent=${K518_WORKDIR:-$(dirname "$output")}
-    work=$(mktemp -d "$(cd "$parent" && pwd -P)/k518-build.XXXXXXXX")
-    export TMPDIR=$work/tmp
-    export XDG_CACHE_HOME=$work/cache CLANG_MODULE_CACHE_PATH=$work/clang-cache
-    mkdir "$TMPDIR" "$XDG_CACHE_HOME"
+    work=$(mktemp -d "$launch/.k518-build.XXXXXXXX")
+    export TMPDIR=$work/tmp TMP=$work/tmp TEMP=$work/tmp
+    export XDG_CACHE_HOME=$work/cache XDG_STATE_HOME=$work/state
+    export CLANG_MODULE_CACHE_PATH=$work/clang-cache
+    export GH_NO_UPDATE_NOTIFIER=1 GOCACHE=$work/go-cache
+    mkdir "$TMPDIR" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
+    local guard privileged_guard
+    if [[ $host == Darwin/arm64 ]]; then
+        guard=(/usr/bin/sandbox-exec -D "WORK=$work" -p
+            '(version 1)(allow default)(deny file-write*)(allow file-write* (subpath (param "WORK")) (literal "/dev/null") (literal "/dev/tty"))')
+    else
+        command -v bwrap || { echo 'Требуется bwrap (bubblewrap)'; return 1; }
+        guard=(bwrap --ro-bind / / --dev /dev --proc /proc --bind "$work" "$work" --)
+        # Image verification and packing use kernel loop devices in a private mount namespace.
+        privileged_guard=(bwrap --cap-add ALL --ro-bind / / --dev-bind /dev /dev
+            --proc /proc --bind "$work" "$work" --)
+    fi
+    printf 'Папка запуска: %s\nРабочая папка: %s\n' "$launch" "$work"
+    "${guard[@]}" gh auth status --hostname github.com >/dev/null || { echo 'Проверьте gh auth login и доступ к xvoids/Android-17'; return 1; }
     if [[ $mode == source ]]; then
         # repo normally stores its downloaded signing keyring under ~/.repoconfig.
         export REPO_CONFIG_DIR=$work/repo-config
         mkdir "$REPO_CONFIG_DIR"
         [[ $work != *[[:space:]]* ]] || { echo 'Для AOSP нужен рабочий путь без пробелов'; return 1; }
+        export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:+$JAVA_TOOL_OPTIONS }-Djava.io.tmpdir=$TMPDIR -Djava.util.prefs.userRoot=$work/java-prefs"
+        export ANDROID_USER_HOME=$work/android-user CCACHE_DIR=$work/ccache
         touch "$work/CaseTest"
         [[ ! -e "$work/casetest" ]] || { echo 'Для AOSP нужна ФС с учётом регистра'; return 1; }
     fi
@@ -128,43 +154,43 @@ build() {
     revision=$(git -C "$root" rev-parse HEAD)
     echo "Порт Android-17: $revision"
     # Local clone also accepts fully committed, unpublished revisions for testing.
-    git clone --quiet --no-checkout --no-hardlinks "$root" "$work/port"
-    git -C "$work/port" checkout -q --detach "$revision"
+    "${guard[@]}" git clone --quiet --no-checkout --no-hardlinks "$root" "$work/port"
+    "${guard[@]}" git -C "$work/port" checkout -q --detach "$revision"
     cd "$work/port"
     local kit=$PWD/out hostbin product RAW
     local elevate=()
     if (( EUID )); then elevate=(sudo); fi
     next 'Загрузка и проверка закреплённых компонентов'
     if [[ $mode == release ]]; then
-        tools/fetch --progress --asset system.img.zst --asset vendor.img.zst --asset resource.img.zst --asset zImage.zst
+        "${guard[@]}" tools/fetch --progress --asset system.img.zst --asset vendor.img.zst --asset resource.img.zst --asset zImage.zst
     else
-        tools/fetch --progress --asset linux-source.tar.zst --asset resource.img.zst
+        "${guard[@]}" tools/fetch --progress --asset linux-source.tar.zst --asset resource.img.zst
     fi
     next 'Сборка ядра и модулей либо упаковка принятого релиза'
     if [[ $mode == source ]]; then
-        K518_BUILD_RADIO=1 kernel/rebuild.sh "$work"
+        K518_BUILD_RADIO=1 "${guard[@]}" kernel/rebuild.sh "$work"
     else
-        tools/assemble
+        "${guard[@]}" tools/assemble
     fi
     next 'Подготовка четырёх образов разделов'
     if [[ $mode == source ]]; then
         export NINJA_STATUS='[%f/%t %p] '
-        tools/aosp-build "$work/aosp"
+        "${guard[@]}" tools/aosp-build "$work/aosp"
         soong_diagnostics
         product=$work/aosp/out/target/product/generic
         hostbin=$work/aosp/out/host/linux-x86/bin
         mkdir -p "$kit/images"
         raw_image "$product/system.img" system
-        "${elevate[@]}" env TMPDIR="$TMPDIR" system/pack "$RAW" "$kit/radio" "$kit/images/system.img"
+        "${elevate[@]}" env TMPDIR="$TMPDIR" TMP="$TMP" TEMP="$TEMP" "${privileged_guard[@]}" system/pack "$RAW" "$kit/radio" "$kit/images/system.img"
         raw_image "$product/vendor.img" vendor
-        vendor/pack "$RAW" "$kit/images/vendor1-prefix.img"
-        zstd -d .cache/resource.img.zst -o "$kit/images/resource.img"
-        python3 tools/boot.py "$kit/zImage" "$kit/images/boot.img"
+        "${guard[@]}" vendor/pack "$RAW" "$kit/images/vendor1-prefix.img"
+        "${guard[@]}" zstd -d .cache/resource.img.zst -o "$kit/images/resource.img"
+        "${guard[@]}" python3 tools/boot.py "$kit/zImage" "$kit/images/boot.img"
     fi
     kit_inside
     next 'Проверка разметки, целостности и комплекта'
     if [[ $mode == source ]]; then
-        "${elevate[@]}" env TMPDIR="$TMPDIR" tools/check-k518-images "$kit/images/system.img" "$kit/images/vendor1-prefix.img" \
+        "${elevate[@]}" env TMPDIR="$TMPDIR" TMP="$TMP" TEMP="$TEMP" "${privileged_guard[@]}" tools/check-k518-images "$kit/images/system.img" "$kit/images/vendor1-prefix.img" \
             "$hostbin/checkvintf" --property ro.product.first_api_level=25 --kernel "5.10.275:$PWD/kernel/config"
         (cd "$kit" && grep -E 'images/(boot|resource)\.img$' ../images.sha256 | sha256sum -c - && sha256sum images/*.img > SHA256SUMS)
     fi
@@ -183,7 +209,7 @@ build() {
 }
 # The pipeline waits for tee to flush the complete stdout/stderr transcript.
 if [[ -t 1 && ${TERM:-} != dumb ]] && command -v python3 >/dev/null; then
-    build 2>&1 | tee "$log" | python3 "$root/tools/build-console.py"
+    build 2>&1 | tee "$log" | python3 -IB "$root/tools/build-console.py"
 else
     build 2>&1 | tee "$log"
 fi
