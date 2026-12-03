@@ -272,3 +272,9 @@ K518 сохранены.
 `jvmti-headers-darwin.patch` разрешает Darwin-вариант только модуля
 заголовков JVMTI для инструментов покрытия и диагностики, наследующих
 ограничение ART. Заголовок проверен нативным Clang на Apple ARM64.
+
+`setup-rust-keychain` загружает из crates.io четыре исходных пакета
+для Apple Security и Core Foundation и сверяет SHA-256 по
+`rustls-native-certs/Cargo.lock`. `rustls-native-certs-darwin.patch`
+включает штатный путь чтения доверенных сертификатов macOS.
+Android и Linux сохраняют исходную конфигурацию TLS.
