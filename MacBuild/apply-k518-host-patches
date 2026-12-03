@@ -69,3 +69,4 @@ apply_host_patch external/rust/android-crates-io rustls-native-certs-darwin
 apply_host_patch system/logging logd-linux-host
 apply_host_patch system/tools/aidl aidl-analyzer-linux-host
 apply_host_patch build/soong nsjail-test-linux-host
+apply_host_patch external/zucchini zucchini-linux-host
