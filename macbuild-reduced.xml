@@ -750,4 +750,5 @@
   <project name="platform/prebuilts/remoteexecution-client" path="prebuilts/remoteexecution-client" revision="9158169c8c48a3f16dae517b8a44318ce3e0890a" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk" clone-depth="1"/>
   <project name="platform/tools/content_addressed_storage/prebuilts" path="tools/content_addressed_storage/prebuilts" revision="973ab5876b89b0bf4b93a1620397b27183afaa6d" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,tools" clone-depth="1"/>
   <project name="platform/tools/doc_generation" path="tools/doc_generation" revision="08aac91132a0b7109130271c27717b07f80ff8c3" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,tools"/>
+  <project name="platform/external/squashfs-tools" path="external/squashfs-tools" revision="0f1afb009e699504301b3c670fe00a679c5192ad" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
 </manifest>
