@@ -601,4 +601,5 @@
   <project name="platform/system/software_defined_vehicle/telemetry" path="system/software_defined_vehicle/telemetry" revision="c8cacbdbb584e28ad48f5c15416f5853e2fc33f4" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,swcar"/>
   <project name="platform/system/software_defined_vehicle/platform" path="system/software_defined_vehicle/platform" revision="1950882d8769fdd54bf567de711a3a45f75c6150" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,swcar"/>
   <project name="platform/system/software_defined_vehicle/common" path="system/software_defined_vehicle/common" revision="2b582a74e9b55b3aba268a626f977c279acaea94" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,swcar"/>
+  <project name="platform/system/software_defined_vehicle/vsidl" path="system/software_defined_vehicle/vsidl" revision="9d6bfa55d7448844c36af7c5aeadb3e981b6c995" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,swcar"/>
 </manifest>
