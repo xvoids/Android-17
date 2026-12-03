@@ -1,0 +1,71 @@
+#!/bin/bash
+# Mac / Apple Silicon. Only a disposable Linux guest sees a writable /data.
+set -euo pipefail
+if [[ $# != 2 ]]; then echo "usage: $0 TABLET_CLIENT_SOURCE SCRATCH_DIRECTORY" >&2; exit 2; fi
+src=$(cd "$1" && pwd -P)
+out=$(mktemp -d "$(cd "$2" && pwd -P)/k518-cold.XXXXXXXX")
+echo "Verification directory: $out"
+: "${ANDROID_NDK_HOME:?Set ANDROID_NDK_HOME to the local NDK}"
+nm="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-nm"
+kernel=${K518_TEST_KERNEL:-/Applications/Docker.app/Contents/Resources/linuxkit/kernel}
+[[ -f "$kernel" && -x "$nm" && -f "$src/tests/updates/k518ColdInstall.c" ]]
+mkdir -p "$out"/{classes,include/sys,root/{proc,dev,data,system/bin,system_ext/bin}}
+cd "$src"
+javac --release 8 -d "$out/classes" tools/java/io/qw1/tablet/SetupVerifier.java android/java/io/qw1/tablet/BundleVerifier.java
+for v in 88 89; do
+  rel="$out/$v"; mkdir "$rel"
+  gh release download "tabletSetup$v-api37-test" -R xvoids/Tablet_client -D "$rel"
+  (cd "$rel" && shasum -c SHA256SUMS)
+  "$nm" "$rel/tabletSetup" > "$rel/symbols"
+  ruby - "$rel" "$v" <<'RUBY'
+dir, version = ARGV
+elf = File.binread(dir + '/tabletSetup')
+abort 'expected ELF32 little endian' unless elf.start_with?("\x7fELF\x01\x01")
+symbols = File.read(dir + '/symbols')
+phoff = elf[28, 4].unpack1('V')
+entsize, count = elf[42, 4].unpack('vv')
+{'setupBundle'=>'bundle.bin', 'setupAnchor'=>'embedded.der', 'setupVerifier'=>'setupVerifier.jar'}.each do |name, output|
+  first, last = [name, name+'End'].map { |n| Integer(symbols[/^([a-fA-F0-9]+)\s+\w\s+#{n}$/, 1], 16) }
+  abort 'empty ELF range' unless last > first
+  segments = count.times.map { |i| elf[phoff + i*entsize, 20].unpack('V5') }.select do |t, off, addr, _, size|
+    t == 1 && first >= addr && last <= addr + size && off + size <= elf.bytesize
+  end
+  abort 'ambiguous ELF range' unless segments.size == 1
+  _, off, addr = segments.first
+  File.binwrite(dir+'/'+output, elf[off + first - addr, last - first])
+end
+bundle = File.binread(dir+'/bundle.bin')
+key = File.binread(dir+'/anchor.der')
+abort 'release asset mismatch' unless bundle[0,200] == File.binread(dir+'/manifest.bin') &&
+  bundle[200,384] == File.binread(dir+'/manifest.sig') && key == File.binread(dir+'/embedded.der') &&
+  bundle[8,8].unpack1('Q>') == Integer(version)
+File.binwrite(dir+'/stream', [key.bytesize].pack('N') + key + bundle)
+RUBY
+  java -cp "$out/classes" io.qw1.tablet.SetupVerifier < "$rel/stream" > "$rel/hash"
+  openssl dgst -sha256 -binary "$rel/manifest.bin" | cmp - "$rel/hash"
+done
+cmp "$out/88/anchor.der" "$out/89/anchor.der"
+cp "$out/88/bundle.bin" "$out/root/old.bundle"
+cp "$out/88/hash" "$out/root/old.hash"
+cp "$out/89/hash" "$out/root/digest"
+ruby -e 'STDOUT.write(File.read(ARGV[0]).gsub("@TABLET_SETUP_PAYLOAD_DIR@"){ARGV[1]})' tools/native/setupPayload.S.in "$out/89" > "$out/payload.S"
+cat > "$out/include/sys/system_properties.h" <<'HEADER'
+#define PROP_VALUE_MAX 92
+int __system_property_get(const char *,char *);
+int __system_property_set(const char *,const char *);
+HEADER
+export ZIG_GLOBAL_CACHE_DIR="${ZIG_GLOBAL_CACHE_DIR:-$out/zig-cache}"
+zig cc -target aarch64-linux-musl -static -O2 -ffunction-sections -fdata-sections -Wl,--gc-sections \
+  -D_GNU_SOURCE -DTABLET_API37_RUNTIME -I"$out/include" -I. -Isrc tests/updates/k518ColdInstall.c \
+  "$out/payload.S" tools/recovery/installedRecovery.c \
+  src/{supervisor,bootstrap,bootHook,bundleStaging,bundleReceiver,processQuiescence,captureMemory,supervisorAdmin,supervisorUpdate,controllerHandoff,supervisorDelivery,updateHandoff}.c \
+  -o "$out/root/init"
+ln "$out/root/init" "$out/root/system/bin/app_process32"
+touch "$out/root/k518-cold-update-guest" "$out/root/system_ext/bin/qw1-tablet-boot"
+chmod 0755 "$out/root/system_ext/bin/qw1-tablet-boot"
+mksquashfs "$out/root" "$out/fixture.squash" -all-root -no-xattrs -noappend -comp gzip >"$out/pack.log"
+qemu-system-aarch64 -nodefaults -machine virt,accel=hvf -cpu host -smp 1 -m 256M -nographic \
+  -serial stdio -monitor none -no-reboot -kernel "$kernel" \
+  -drive "file=$out/fixture.squash,format=raw,if=virtio,readonly=on" \
+  -append 'console=ttyAMA0 root=/dev/vda rootfstype=squashfs ro init=/init panic=1 quiet' >"$out/boot.log" 2>&1
+grep '^PASS cold update 88 to 89' "$out/boot.log"

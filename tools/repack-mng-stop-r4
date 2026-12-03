@@ -1,0 +1,49 @@
+#!/bin/bash
+# Linux, as root. $1 is the verified r3 partition image. $2 is the r4 ELF.
+# $3 is a new image path on a filesystem with room for the partition.
+set -euo pipefail
+export LC_ALL=C
+test "$#" -eq 3
+base=$(realpath -e -- "$1")
+launcher=$(realpath -e -- "$2")
+output=$(realpath -m -- "$3")
+test ! -e "$output" && test ! -L "$output" || exit 1
+work=$(mktemp -d)
+cleanup() {
+    if mountpoint -q "$work/verify"; then umount "$work/verify" || return 1; fi
+    if mountpoint -q "$work/base"; then umount "$work/base" || return 1; fi
+    rm -rf -- "$work"
+}
+trap cleanup EXIT
+mkdir "$work"/{base,root,verify}
+printf '%s  %s\n' 636e7cc0905daab8d301764f8e0e9fc62b42cb8d5e4d1ac09074ed1103c76579 "$base" \
+    7a24bb1cffbd129ce48f86963ec1d1a8f70c70baaea04e4ac0ed63f874f1ba2f "$launcher" | sha256sum -c -
+mount -t erofs -o loop,ro "$base" "$work/base"
+file=system/system_ext/bin/qw1-tablet-boot
+cp -a "$work/base/." "$work/root/"
+test "$(stat -c '%u:%g:%a:%h' "$work/root/$file")" = 0:2000:755:1
+cat "$launcher" > "$work/root/$file"
+touch -r "$work/base/$file" "$work/root/$file"
+uuid=$(dump.erofs -s "$base" | awk '/Filesystem UUID/ {print $NF}')
+test -n "$uuid"
+# The source commit time exceeds the newest r3 inode timestamp.
+SOURCE_DATE_EPOCH=1796336609 mkfs.erofs --quiet -zlz4hc --preserve-mtime \
+    -U "$uuid" "$work/system.img" "$work/root"
+size=$(stat -c %s "$base")
+test "$(stat -c %s "$work/system.img")" -le "$size"
+truncate -s "$size" "$work/system.img"
+fsck.erofs --extract "$work/system.img"
+mount -t erofs -o loop,ro "$work/system.img" "$work/verify"
+cmp "$launcher" "$work/verify/$file"
+test "$(ls -Zd "$work/verify/$file" | awk '{print $1}')" = u:object_r:qw1_tablet_exec:s0
+rsync -aHAXnic --modify-window=-1 --delete "$work/base/" "$work/verify/" > "$work/tree.diff"
+if ! grep -Fxq ">fcs....... $file" "$work/tree.diff" || test "$(wc -l < "$work/tree.diff")" -ne 1; then
+    head -10 "$work/tree.diff" >&2
+    exit 1
+fi
+# Publish only the fully verified bytes. A concurrent caller keeps its output.
+tmp=$(mktemp --tmpdir="$(dirname "$output")" .mng-r4.XXXXXXXX)
+trap 'rm -f -- "$tmp"; cleanup' EXIT
+cp "$work/system.img" "$tmp"
+ln -T -- "$tmp" "$output"
+sha256sum "$output"
