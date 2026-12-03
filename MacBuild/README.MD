@@ -66,3 +66,16 @@ test -r "$MACBUILD_DARWIN_SYSROOT/usr/lib/libSystem.tbd"
 ```
 
 Переменная задаёт sysroot хостового компилятора C/C++ и линкера. Для инструментов Xcode Soong использует выбранный в системе комплект разработчика.
+
+При абсолютном `OUT_DIR` примените также `depfile-paths.patch` из корня AOSP. Он позволяет проверке входов Rust сопоставить абсолютное и относительное имя одного сгенерированного файла. На Mac отдельно проверены разрешённый вход и отклонение незаявленного входа с тем же именем в другом каталоге.
+
+Для проверки собранного `profman` создайте небольшой профиль и прочитайте его той же утилитой. На тестовой сборке с SDK 15.4 получен файл размером 3929 байт. При чтении утилита вывела `ProfileInfo [015]` и запись для `base.apk`.
+
+```bash
+profman="$AOSP/out-macbuild/host/darwin-arm64/bin/profman"
+profile_dir=$(mktemp -d)
+arch -arm64 "$profman" --generate-test-profile="$profile_dir/test.prof" \
+    --generate-test-profile-num-dex=1 --generate-test-profile-class-percentage=1 \
+    --generate-test-profile-method-percentage=1 --generate-test-profile-seed=42
+arch -arm64 "$profman" --dump-only --profile-file="$profile_dir/test.prof"
+```
