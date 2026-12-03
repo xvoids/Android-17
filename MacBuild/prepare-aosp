@@ -69,6 +69,7 @@ if [[ $manifest == macbuild-reduced.xml ]]; then
     sparse_source prebuilts/clang/host/linux-x86 "" /soong/ \
         /clang-r584948b/{AndroidVersion.txt,NOTICE,lib/clang/,android_libc++/,include/} \
         /clang-r584948b/bin/{llvm-cxxfilt,llvm-objcopy,llvm-strip,llvm-symbolizer} \
+        /clang-r584948b/prebuilt_include/llvm/lib/Fuzzer/ \
         /clang-r584948b/lib/x86_64-unknown-linux-gnu/libc++.so \
         /clang-stable/lib/{python3/site-packages/clang/,libclang.so} \
         /clang-3289846/lib64/libncurses.so.5 \
