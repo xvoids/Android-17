@@ -360,3 +360,11 @@ Android Stats. `inputflinger-service-linux-host.patch` ограничивает 
 `mediautils-tests-linux-host.patch` использует общую конфигурацию
 тестов mediautils для ограничения Darwin-вариантов, зависящих от
 Binder и libmediautils. Тесты на устройстве остаются доступны.
+
+В диагностическом режиме `ALLOW_MISSING_DEPENDENCIES=true` на Mac
+получены графы Soong и Kati для `systemimage vendorimage`. Ninja обнаружил
+разные пути к хостовому `xsdc`: генератор установил Java-обёртку в
+`host/darwin-x86`, а потребитель ожидал `host/darwin-arm64`.
+`darwin-common-install-path.patch` согласует установку общих хостовых
+модулей и путь запуска на Apple Silicon. Диагностический граф служит
+для поиска блокеров и не используется как эталон скорости.
