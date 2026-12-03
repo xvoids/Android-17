@@ -633,4 +633,7 @@
   <project name="platform/external/accessibility-test-framework" path="external/accessibility-test-framework" revision="c56129fcdf507265b54b7c0c9247aceb3a4c7478" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/external/apache-harmony" path="external/apache-harmony" revision="41f08cad2cddba0acfe40c9f5d9c63863f561c49" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/external/mockito-kotlin" path="external/mockito-kotlin" revision="709411a57d6b6d8aa7495d281e3f48b4f5f67796" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/external/setfilters" path="external/setfilters" revision="b5c75d11718a9b2617dd53bcb7cf5476041220e4" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/frameworks/opt/car/setupwizard" path="frameworks/opt/car/setupwizard" revision="1e1de04405291025244448dfddda320fb0b47b42" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/frameworks/opt/tv/tvsystem" path="frameworks/opt/tv/tvsystem" revision="cedcb3021237950b50a40b14ea4bfd2816c46508" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk-cw-fs,pdk-fs"/>
 </manifest>
