@@ -408,3 +408,29 @@ Kati. Для штатной упаковки остаются `host_init_verifie
 `libvintf-darwin-mtime.patch` использует `st_mtimespec` в macOS, чтобы
 `checkvintf` считывал время файлов с наносекундной точностью так же,
 как при использовании `st_mtim` на Linux.
+
+### Проверка образов на Apple Silicon
+
+`MacBuild/check-images` сверяет длины raw-образов с таблицей Loader,
+извлекает EROFS и ext4 во временный каталог, выполняет штатную
+активацию APEX через `apexd_host.py` из дерева AOSP и запускает нативный
+`checkvintf` с конфигурацией ядра TEST 5.10.275. При успехе скрипт печатает
+SHA-256 образов. Проверка не требует подключения TEST.
+
+В выходном каталоге Soong нужны нативные `aprotoc` и `checkvintf`.
+`fsck.erofs`, `debugfs` и `ext4tar` передаются явными путями.
+Заданный `TMPDIR` должен указывать на том с местом под извлечённые
+файлы. Указанные образы используются только как входы проверки.
+
+```bash
+TMPDIR="$LOCAL_BUILD_VOLUME" MacBuild/check-images \
+    "$AOSP" "$AOSP/out-macbuild" "$SYSTEM_IMG" "$VENDOR_IMG" kernel/config \
+    "$FSCK_EROFS" "$DEBUGFS" "$EXT4TAR"
+```
+
+Контрольный запуск с ранее принятым комплектом Build 14 Thermal HAL
+извлёк 44 APEX, прочитал `apex-info-list.xml` и вернул `INCOMPATIBLE`
+при проверке с полным конфигом ядра. Манифест этого комплекта не
+указывает версию FCM ядра. Этот результат проверяет, что ошибка
+совместимости доходит до вызывающего скрипта. Проверка VINTF
+дополняет проверки init и APEX при упаковке.

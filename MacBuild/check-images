@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# Check the K518 Loader image lengths and run AOSP VINTF on Apple Silicon.
+set -euo pipefail
+
+if (( $# < 8 )); then
+    echo "usage: $0 AOSP OUT SYSTEM_IMG VENDOR1_IMG KERNEL_CONFIG FSCK_EROFS DEBUGFS EXT4TAR [checkvintf options]" >&2
+    exit 2
+fi
+root=$(cd "$(dirname "$0")/.." && pwd)
+aosp=$(cd "$1" && pwd)
+out=$(cd "$2" && pwd)
+system=$(realpath "$3")
+vendor=$(realpath "$4")
+kernel=$(realpath "$5")
+fsckerofs=$(realpath "$6")
+debugfs=$(realpath "$7")
+ext4tar=$(realpath "$8")
+shift 8
+
+host_tools="$out/host/darwin-arm64/bin"
+for tool in "$host_tools/aprotoc" "$host_tools/checkvintf" "$fsckerofs" "$debugfs" "$ext4tar"; do
+    file -b "$tool" | grep -q '^Mach-O 64-bit executable arm64' || {
+        echo "Apple Silicon executable required: $tool" >&2
+        exit 1
+    }
+done
+
+for spec in "system.img:$system" "vendor1-prefix.img:$vendor"; do
+    name=${spec%%:*}
+    image=${spec#*:}
+    sectors=$(awk -v name="\"images/$name\"," '$1 == "{" name {sub(/},$/, "", $3); print $3}' "$root/loader/k518-restore.c")
+    test "$sectors" -gt 0
+    size=$(stat -f %z "$image")
+    limit=$((sectors * 512))
+    printf '%s %s / %s bytes\n' "$name" "$size" "$limit"
+    if (( size != limit )); then
+        echo "Image length differs from the K518 Loader write range" >&2
+        exit 1
+    fi
+done
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/k518-vintf.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+tools="$work/tools"
+mkdir -p "$work"/{system,vendor,apex,empty} "$tools"/{python,bin}
+
+# apexd_host and deapexer are AOSP Python tools. Generate their bindings
+# from the same protobuf source and native compiler as the platform build.
+protobuf="$aosp/external/protobuf"
+descriptor="$protobuf/src/google/protobuf/descriptor.proto"
+cp -R "$protobuf/python/google" "$tools/python/"
+"$host_tools/aprotoc" -I "$protobuf/src" --python_out="$tools/python" \
+    "$descriptor" "$protobuf/src/google/protobuf/any.proto"
+"$host_tools/aprotoc" -I "$protobuf/src" --edition_defaults_minimum PROTO2 \
+    --edition_defaults_maximum 2024 --edition_defaults_out "$tools/defaults.binpb" "$descriptor"
+"$host_tools/aprotoc" -I "$aosp/system/apex/proto" --python_out="$tools/python" \
+    "$aosp/system/apex/proto/apex_manifest.proto"
+python3 - "$tools" <<'PY'
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+internal = root / "python/google/protobuf/internal"
+template = (internal / "python_edition_defaults.py.template").read_text()
+escaped = "".join(f"\\{value:03o}" for value in (root / "defaults.binpb").read_bytes())
+(internal / "python_edition_defaults.py").write_text(
+    template.replace("DEFAULTS_VALUE", escaped)
+)
+PY
+
+ln -s "$(command -v python3)" "$tools/bin/python"
+ln -s "$debugfs" "$tools/bin/debugfs"
+ln -s "$fsckerofs" "$tools/bin/fsck.erofs"
+ln -s "$aosp/system/apex/tools/deapexer.py" "$tools/bin/deapexer"
+export PATH="$tools/bin:$PATH"
+export PYTHONPATH="$tools/python:$aosp/system/apex/apexer:$aosp/external/python/six"
+export TMPDIR="$work"
+
+"$fsckerofs" --extract="$work/system" --no-preserve "$system"
+"$ext4tar" "$vendor" | tar -xf - -C "$work/vendor" --no-same-owner
+platform="$work/system/system"
+product="$platform/product"
+test -d "$product" || product="$work/empty"
+test -d "$platform/etc/vintf"
+test -f "$work/vendor/etc/vintf/manifest.xml"
+python3 "$aosp/system/apex/tools/apexd_host.py" --tool_path "$tools" \
+    --apex_path "$work/apex" --system_path "$platform" --system_ext_path "$platform/system_ext" \
+    --product_path "$product" --vendor_path "$work/vendor"
+test -s "$work/apex/apex-info-list.xml"
+printf 'APEX activated: %s\n' "$(grep -c '<apex-info ' "$work/apex/apex-info-list.xml")"
+
+"$host_tools/checkvintf" --check-compat \
+    --dirmap "/system:$platform" --dirmap "/system_ext:$platform/system_ext" \
+    --dirmap "/product:$product" --dirmap "/apex:$work/apex" \
+    --dirmap "/odm:$work/empty" --dirmap "/vendor_dlkm:$work/empty" \
+    --dirmap "/vendor:$work/vendor" --property ro.product.first_api_level=25 \
+    --kernel "5.10.275:$kernel" "$@"
+
+shasum -a 256 "$system" "$vendor"
