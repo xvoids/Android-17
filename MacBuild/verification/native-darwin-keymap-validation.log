@@ -1,0 +1,9 @@
+validatekeymaps: Mach-O 64-bit executable arm64
+AOSP .kl, .kcm and .idc inputs: 209
+Stock inputs accepted
+Virtual-key fixture accepted
+malformed.kl:1: Expected keyword, got 'invalid'.
+Error Load KeyLayoutMap failed -22. parsing key layout file.
+
+Failed!
+Malformed layout exit status: 1
