@@ -454,3 +454,10 @@ TMPDIR="$LOCAL_BUILD_VOLUME" MacBuild/check-images \
 `f2fs-darwin-symlink-xattr.patch` использует macOS `setxattr` с
 `XATTR_NOFOLLOW` при извлечении символических ссылок. Сборка цели
 `vendorimage` подтвердила компиляцию исправленного `fsck/dump.c`.
+
+Третий запуск `vendorimage` остановился на варианте `libselinux` для
+Darwin. Он компилировал исходники, которым нужны Linux netlink и
+selinuxfs. `libselinux-offline-darwin.patch` оставляет на Darwin
+офлайн-разбор контекстов и убирает поиск живой точки монтирования
+selinuxfs. Нативный бинарник с этими исходниками успешно прочитал
+метку из `file_contexts` и вернул `ENOENT` для отсутствующего пути.
