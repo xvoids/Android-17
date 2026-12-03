@@ -260,3 +260,7 @@ K518 сохранены.
 `audio-utils-binder-linux-host.patch` ограничивает три теста audio_utils
 хостами с Binder. `update-engine-headers-darwin.patch` открывает
 `libsnapshot_cow` доступ к заголовкам update_engine при сборке на macOS.
+
+`sdv-dice-sample-darwin.patch` исключает из конфигурации macOS
+неиспользуемую Rust-зависимость Binder генератора тестовых данных DICE.
+Генератор остаётся доступен графу Soong.
