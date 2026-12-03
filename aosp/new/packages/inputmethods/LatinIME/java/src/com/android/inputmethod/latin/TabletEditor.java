@@ -106,6 +106,10 @@ final class TabletEditor implements AutoCloseable {
             } finally { Arrays.fill(selected, (byte)0); }
             return;
         }
+        if (operation == 15) {
+            length = in.readUnsignedShort();
+            if (length == 0 || length > MAX_SELECTION_CODE_POINTS) return;
+        }
         int[] points = new int[length];
         try {
             for (int i = 0; i < length; ++i) {
@@ -157,6 +161,7 @@ final class TabletEditor implements AutoCloseable {
         InputConnection connection = ime.getCurrentInputConnection();
         if (editor == 0 || connection == null) return 2;
         switch (operation) {
+            case 15:
             case 1:
                 connection.finishComposingText();
                 return connection.commitText(text, 1) ? 1 : 3;
