@@ -131,9 +131,15 @@ final class TabletEditor implements AutoCloseable {
             case 3:
                 if (!ime.sendDefaultEditorAction(true)) ime.sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER);
                 return 1;
+            case 6: ime.sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_LEFT); break;
+            case 7: ime.sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_RIGHT); break;
+            case 8: ime.sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_UP); break;
+            case 9: ime.sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_DOWN); break;
+            case 10: ime.sendDownUpKeyEvents(KeyEvent.KEYCODE_FORWARD_DEL); break;
             default:
                 return 2;
         }
+        return 1;
     }
 
     @Override public void close() {
