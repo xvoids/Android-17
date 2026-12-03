@@ -741,4 +741,5 @@
   <project name="platform/external/accompanist" path="external/accompanist" revision="948612768f72052191bd0f1b951b1f9ae5bbe28e" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/external/deqp-deps/glslang" path="external/deqp-deps/glslang" revision="14422bdc57fb93221192a0c542dde144980dfb69" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk-cw-tvc,pdk-fs"/>
   <project name="platform/external/python/cpplint" path="external/python/cpplint" revision="bf1a5fdfa7b53b8b85ccab25f03091ae9193ac92" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/external/deqp" path="external/deqp" revision="eae519aaa6980b2a34ec07141bb19de3f6ddf69e" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk-cw-tvc,pdk-fs"/>
 </manifest>
