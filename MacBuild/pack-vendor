@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Package the raw AOSP vendor filesystem for the K518 Loader on macOS.
+set -euo pipefail
+
+if (( $# != 2 )); then
+    echo "usage: MacBuild/pack-vendor AOSP_VENDOR_IMG OUTPUT_IMG" >&2
+    exit 2
+fi
+
+src=$(realpath "$1")
+out="$2"
+case "$out" in
+    /*) ;;
+    *) out="$PWD/$out" ;;
+esac
+test -f "$src"
+if [[ -L "$out" || -d "$out" || "$src" -ef "$out" ]]; then
+    echo "output must be a separate regular file" >&2
+    exit 2
+fi
+
+limit=234881024
+if (( $(stat -f %z "$src") > limit )); then
+    echo "vendor exceeds the 224 MiB K518 extent" >&2
+    exit 1
+fi
+
+header=$(LC_ALL=C dumpe2fs -h "$src" 2>/dev/null)
+if ! grep -Eq '^Filesystem features:.*[[:blank:]]extent([[:blank:]]|$)' <<< "$header"; then
+    echo "vendor must be an ext4 filesystem with extents" >&2
+    exit 1
+fi
+e2fsck -fn "$src"
+
+dir=$(dirname "$out")
+mkdir -p "$dir"
+tmp=$(mktemp "$dir/.k518-vendor.XXXXXXXX")
+trap 'rm -f -- "$tmp"' EXIT
+cp -c "$src" "$tmp"
+truncate -s "$limit" "$tmp"
+chmod 644 "$tmp"
+mv -fh "$tmp" "$out"
+shasum -a 256 "$out"

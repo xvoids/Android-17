@@ -1,0 +1,14 @@
+diff --git a/tests/display/video_tester/Android.bp b/tests/display/video_tester/Android.bp
+index 1e0e13b..bb29010 100644
+--- a/tests/display/video_tester/Android.bp
++++ b/tests/display/video_tester/Android.bp
+@@ -305,6 +305,9 @@ python_test_host {
+         "py-pasit-test",
+     ],
+     target: {
++        darwin: {
++            enabled: false,
++        },
+         linux: {
+             // Only build for 64 bit targets.
+             enabled: select(soong_config_variable("ANDROID", "TARGET_SUPPORTS_64_BIT_APPS"), {
