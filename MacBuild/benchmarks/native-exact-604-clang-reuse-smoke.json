@@ -1,0 +1,7 @@
+{
+  "sample": "libbinder_rs_compat/apex33 and apex36 binder_rust.o",
+  "fresh_native_compile_ms": 327.086,
+  "reuse_object_and_depfile_ms": 1.969,
+  "objects_byte_identical": true,
+  "depfiles_identical_after_target_normalization": true
+}
