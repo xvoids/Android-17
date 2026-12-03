@@ -1,0 +1,13 @@
+diff --git a/Android.bp b/Android.bp
+index decbd99cd..53046a1b4 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -742,8 +742,6 @@ test_package {
+         "DocumentsUIAppPerfTests",
+         "InputPerfTests",
+         "MtpServicePerfTests",
+-        "RsBlasBenchmark",
+-        "ImageProcessingJB",
+         "MediaProviderClientTests",
+         "MultiUserPerfDummyApp",
+         "MultiUserPerfTests",
