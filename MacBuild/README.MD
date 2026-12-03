@@ -791,3 +791,10 @@ CoreFoundation для локальной зоны времени macOS.
 `streaming-proto-darwin-framework.patch` добавляет эту зависимость
 в общие настройки генераторов. Целевой Ninja-прогон собрал
 `protoc-gen-cppstream` и `protoc-gen-javastream` как Mach-O ARM64.
+
+Запуск 192 прошёл генерацию streaming protobuf и выявил ту же
+зависимость в статически слинкованном генераторе Java для gRPC.
+`grpc-java-plugin-darwin-framework.patch` добавляет CoreFoundation
+в цель `protoc-gen-grpc-java-plugin`. В запуске 193 цель
+слинковалась и проверена как Mach-O ARM64.
+[Замеры запуска 192](verification/native-system-192-timing.jsonl)
