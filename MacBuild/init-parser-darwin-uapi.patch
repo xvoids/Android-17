@@ -1,0 +1,299 @@
+diff --git a/init/capabilities.cpp b/init/capabilities.cpp
+index eb6dadd..b449f60 100644
+--- a/init/capabilities.cpp
++++ b/init/capabilities.cpp
+@@ -14,64 +14,67 @@
+ 
+ #include "capabilities.h"
+ 
+-#include <sys/prctl.h>
++#include <algorithm>
++#include <array>
++#include <string_view>
+ 
+-#include <map>
+-#include <memory>
++#if !defined(__APPLE__)
++#include <sys/prctl.h>
+ 
+ #include <android-base/logging.h>
+ #include <android-base/macros.h>
+ 
+-#define CAP_MAP_ENTRY(cap) { #cap, CAP_##cap }
++#endif
+ 
+ namespace android {
+ namespace init {
+ 
+-[[clang::no_destroy]] static const std::map<std::string, int> cap_map = {
+-        CAP_MAP_ENTRY(CHOWN),
+-        CAP_MAP_ENTRY(DAC_OVERRIDE),
+-        CAP_MAP_ENTRY(DAC_READ_SEARCH),
+-        CAP_MAP_ENTRY(FOWNER),
+-        CAP_MAP_ENTRY(FSETID),
+-        CAP_MAP_ENTRY(KILL),
+-        CAP_MAP_ENTRY(SETGID),
+-        CAP_MAP_ENTRY(SETUID),
+-        CAP_MAP_ENTRY(SETPCAP),
+-        CAP_MAP_ENTRY(LINUX_IMMUTABLE),
+-        CAP_MAP_ENTRY(NET_BIND_SERVICE),
+-        CAP_MAP_ENTRY(NET_BROADCAST),
+-        CAP_MAP_ENTRY(NET_ADMIN),
+-        CAP_MAP_ENTRY(NET_RAW),
+-        CAP_MAP_ENTRY(IPC_LOCK),
+-        CAP_MAP_ENTRY(IPC_OWNER),
+-        CAP_MAP_ENTRY(SYS_MODULE),
+-        CAP_MAP_ENTRY(SYS_RAWIO),
+-        CAP_MAP_ENTRY(SYS_CHROOT),
+-        CAP_MAP_ENTRY(SYS_PTRACE),
+-        CAP_MAP_ENTRY(SYS_PACCT),
+-        CAP_MAP_ENTRY(SYS_ADMIN),
+-        CAP_MAP_ENTRY(SYS_BOOT),
+-        CAP_MAP_ENTRY(SYS_NICE),
+-        CAP_MAP_ENTRY(SYS_RESOURCE),
+-        CAP_MAP_ENTRY(SYS_TIME),
+-        CAP_MAP_ENTRY(SYS_TTY_CONFIG),
+-        CAP_MAP_ENTRY(MKNOD),
+-        CAP_MAP_ENTRY(LEASE),
+-        CAP_MAP_ENTRY(AUDIT_WRITE),
+-        CAP_MAP_ENTRY(AUDIT_CONTROL),
+-        CAP_MAP_ENTRY(SETFCAP),
+-        CAP_MAP_ENTRY(MAC_OVERRIDE),
+-        CAP_MAP_ENTRY(MAC_ADMIN),
+-        CAP_MAP_ENTRY(SYSLOG),
+-        CAP_MAP_ENTRY(WAKE_ALARM),
+-        CAP_MAP_ENTRY(BLOCK_SUSPEND),
+-        CAP_MAP_ENTRY(AUDIT_READ),
+-        CAP_MAP_ENTRY(PERFMON),
+-        CAP_MAP_ENTRY(BPF),
+-        CAP_MAP_ENTRY(CHECKPOINT_RESTORE),
++// The order matches the stable Android kernel capability numbers.
++static constexpr std::array kCapabilityNames = {
++        std::string_view("CHOWN"),
++        std::string_view("DAC_OVERRIDE"),
++        std::string_view("DAC_READ_SEARCH"),
++        std::string_view("FOWNER"),
++        std::string_view("FSETID"),
++        std::string_view("KILL"),
++        std::string_view("SETGID"),
++        std::string_view("SETUID"),
++        std::string_view("SETPCAP"),
++        std::string_view("LINUX_IMMUTABLE"),
++        std::string_view("NET_BIND_SERVICE"),
++        std::string_view("NET_BROADCAST"),
++        std::string_view("NET_ADMIN"),
++        std::string_view("NET_RAW"),
++        std::string_view("IPC_LOCK"),
++        std::string_view("IPC_OWNER"),
++        std::string_view("SYS_MODULE"),
++        std::string_view("SYS_RAWIO"),
++        std::string_view("SYS_CHROOT"),
++        std::string_view("SYS_PTRACE"),
++        std::string_view("SYS_PACCT"),
++        std::string_view("SYS_ADMIN"),
++        std::string_view("SYS_BOOT"),
++        std::string_view("SYS_NICE"),
++        std::string_view("SYS_RESOURCE"),
++        std::string_view("SYS_TIME"),
++        std::string_view("SYS_TTY_CONFIG"),
++        std::string_view("MKNOD"),
++        std::string_view("LEASE"),
++        std::string_view("AUDIT_WRITE"),
++        std::string_view("AUDIT_CONTROL"),
++        std::string_view("SETFCAP"),
++        std::string_view("MAC_OVERRIDE"),
++        std::string_view("MAC_ADMIN"),
++        std::string_view("SYSLOG"),
++        std::string_view("WAKE_ALARM"),
++        std::string_view("BLOCK_SUSPEND"),
++        std::string_view("AUDIT_READ"),
++        std::string_view("PERFMON"),
++        std::string_view("BPF"),
++        std::string_view("CHECKPOINT_RESTORE"),
+ };
+ 
+-static_assert(CAP_LAST_CAP == CAP_CHECKPOINT_RESTORE, "CAP_LAST_CAP is not CAP_CHECKPOINT_RESTORE");
++static_assert(kCapabilityNames.size() == kCapabilityCount);
+ 
+ static bool ComputeCapAmbientSupported() {
+ #if defined(__ANDROID__)
+@@ -91,10 +94,11 @@ static unsigned int ComputeLastValidCap() {
+     // |last_valid_cap| will be the first failing value.
+     return last_valid_cap - 1;
+ #else
+-    return CAP_LAST_CAP;
++    return kCapabilityCount - 1;
+ #endif
+ }
+ 
++#if !defined(__APPLE__)
+ static bool DropBoundingSet(const CapSet& to_keep) {
+     unsigned int last_valid_cap = GetLastValidCap();
+     // When dropping the bounding set, attempt to drop capabilities reported at
+@@ -162,13 +166,11 @@ static bool SetAmbientCaps(const CapSet& to_raise) {
+     return true;
+ }
+ 
++#endif
++
+ int LookupCap(const std::string& cap_name) {
+-    auto e = cap_map.find(cap_name);
+-    if (e != cap_map.end()) {
+-        return e->second;
+-    } else {
+-        return -1;
+-    }
++    auto entry = std::find(kCapabilityNames.begin(), kCapabilityNames.end(), cap_name);
++    return entry == kCapabilityNames.end() ? -1 : entry - kCapabilityNames.begin();
+ }
+ 
+ bool CapAmbientSupported() {
+@@ -181,6 +183,7 @@ unsigned int GetLastValidCap() {
+     return last_valid_cap;
+ }
+ 
++#if !defined(__APPLE__)
+ bool SetCapsForExec(const CapSet& to_keep) {
+     // Need to keep SETPCAP to drop bounding set below.
+     bool add_setpcap = true;
+@@ -219,5 +222,7 @@ bool DropInheritableCaps() {
+     return true;
+ }
+ 
++#endif
++
+ }  // namespace init
+ }  // namespace android
+diff --git a/init/capabilities.h b/init/capabilities.h
+index b71d2cb..7dd5dfa 100644
+--- a/init/capabilities.h
++++ b/init/capabilities.h
+@@ -15,7 +15,9 @@
+ #ifndef _INIT_CAPABILITIES_H
+ #define _INIT_CAPABILITIES_H
+ 
++#if !defined(__APPLE__)
+ #include <sys/capability.h>
++#endif
+ 
+ #include <bitset>
+ #include <memory>
+@@ -25,18 +27,28 @@
+ namespace android {
+ namespace init {
+ 
++#if defined(__APPLE__)
++// Linux capability ABI used by the Android init script parser.
++inline constexpr size_t kCapabilityCount = 41;
++#else
++inline constexpr size_t kCapabilityCount = CAP_LAST_CAP + 1;
++
+ struct CapDeleter {
+     void operator()(cap_t caps) const { cap_free(caps); }
+ };
+ 
+-using CapSet = std::bitset<CAP_LAST_CAP + 1>;
+ using ScopedCaps = std::unique_ptr<std::remove_pointer<cap_t>::type, CapDeleter>;
++#endif
++
++using CapSet = std::bitset<kCapabilityCount>;
+ 
+ int LookupCap(const std::string& cap_name);
+ bool CapAmbientSupported();
+ unsigned int GetLastValidCap();
++#if !defined(__APPLE__)
+ bool SetCapsForExec(const CapSet& to_keep);
+ bool DropInheritableCaps();
++#endif
+ 
+ }  // namespace init
+ }  // namespace android
+diff --git a/init/rlimit_parser.cpp b/init/rlimit_parser.cpp
+index 046111f..9f23b73 100644
+--- a/init/rlimit_parser.cpp
++++ b/init/rlimit_parser.cpp
+@@ -16,6 +16,10 @@
+ 
+ #include "rlimit_parser.h"
+ 
++#include <algorithm>
++#include <array>
++#include <limits>
++
+ #include <android-base/parseint.h>
+ #include <android-base/strings.h>
+ 
+@@ -29,24 +33,26 @@ namespace init {
+ 
+ // Builtins and service definitions both have their arguments start at 1 and finish at 3.
+ Result<std::pair<int, rlimit>> ParseRlimit(const std::vector<std::string>& args) {
+-    [[clang::no_destroy]] static const std::vector<std::pair<const char*, int>> text_to_resources =
+-            {
+-                    {"cpu", RLIMIT_CPU},           {"fsize", RLIMIT_FSIZE},
+-                    {"data", RLIMIT_DATA},         {"stack", RLIMIT_STACK},
+-                    {"core", RLIMIT_CORE},         {"rss", RLIMIT_RSS},
+-                    {"nproc", RLIMIT_NPROC},       {"nofile", RLIMIT_NOFILE},
+-                    {"memlock", RLIMIT_MEMLOCK},   {"as", RLIMIT_AS},
+-                    {"locks", RLIMIT_LOCKS},       {"sigpending", RLIMIT_SIGPENDING},
+-                    {"msgqueue", RLIMIT_MSGQUEUE}, {"nice", RLIMIT_NICE},
+-                    {"rtprio", RLIMIT_RTPRIO},     {"rttime", RLIMIT_RTTIME},
+-            };
++    // Resource numbers in an init script are Android's Linux UAPI values
++    // (asm-generic/resource.h), including during offline verification.
++    static constexpr std::array kResourceNames = {
++            "cpu", "fsize", "data", "stack", "core", "rss", "nproc", "nofile",
++            "memlock", "as", "locks", "sigpending", "msgqueue", "nice", "rtprio", "rttime",
++    };
++    constexpr int kAndroidResourceCount = kResourceNames.size();
++#if defined(__APPLE__)
++    constexpr rlim_t kUnlimited = std::numeric_limits<rlim_t>::max();
++#else
++    static_assert(kAndroidResourceCount == RLIM_NLIMITS);
++    constexpr rlim_t kUnlimited = RLIM_INFINITY;
++#endif
+ 
+     int resource;
+ 
+     if (ParseInt(args[1], &resource)) {
+-        if (resource >= RLIM_NLIMITS) {
++        if (resource >= kAndroidResourceCount) {
+             return Error() << "Resource '" << args[1] << "' over the maximum resource value '"
+-                           << RLIM_NLIMITS << "'";
++                           << kAndroidResourceCount << "'";
+         } else if (resource < 0) {
+             return Error() << "Resource '" << args[1] << "' below the minimum resource value '0'";
+         }
+@@ -60,26 +66,26 @@ Result<std::pair<int, rlimit>> ParseRlimit(const std::vector<std::string>& args)
+             resource_string = args[1];
+         }
+ 
+-        auto it = std::find_if(text_to_resources.begin(), text_to_resources.end(),
+-                               [&resource_string](const auto& entry) {
+-                                   return EqualsIgnoreCase(resource_string, entry.first);
++        auto it = std::find_if(kResourceNames.begin(), kResourceNames.end(),
++                               [&resource_string](const char* name) {
++                                   return EqualsIgnoreCase(resource_string, name);
+                                });
+-        if (it == text_to_resources.end()) {
++        if (it == kResourceNames.end()) {
+             return Error() << "Could not parse resource '" << args[1] << "'";
+         }
+ 
+-        resource = it->second;
++        resource = static_cast<int>(it - kResourceNames.begin());
+     }
+ 
+     rlimit limit;
+     if (args[2] == "-1" || args[2] == "unlimited") {
+-        limit.rlim_cur = RLIM_INFINITY;
++        limit.rlim_cur = kUnlimited;
+     } else if (!ParseUint(args[2], &limit.rlim_cur)) {
+         return Error() << "Could not parse soft limit '" << args[2] << "'";
+     }
+ 
+     if (args[3] == "-1" || args[3] == "unlimited") {
+-        limit.rlim_max = RLIM_INFINITY;
++        limit.rlim_max = kUnlimited;
+     } else if (!ParseUint(args[3], &limit.rlim_max)) {
+         return Error() << "Could not parse hard limit '" << args[3] << "'";
+     }

@@ -100,3 +100,5 @@ apply_host_patch external/selinux libselinux-offline-darwin
 apply_host_patch system/core mkbootfs-darwin-devnum
 apply_host_patch system/sepolicy checkseapp-posix-options
 apply_host_patch build/soong java-home-darwin-arm64
+apply_host_patch system/apex libapex-darwin
+apply_host_patch system/core init-parser-darwin-uapi

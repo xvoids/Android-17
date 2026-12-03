@@ -1,0 +1,50 @@
+diff --git a/apexd/Android.bp b/apexd/Android.bp
+index 17f2311f..3fbcb697 100644
+--- a/apexd/Android.bp
++++ b/apexd/Android.bp
+@@ -301,11 +301,6 @@ cc_library_static {
+         "apex_shim.cpp",
+     ],
+     host_supported: true,
+-    target: {
+-        darwin: {
+-            enabled: false,
+-        },
+-    },
+     header_libs: [
+         "libutils_headers",
+     ],
+diff --git a/apexd/apex_file.cpp b/apexd/apex_file.cpp
+index c891df34..bfdd2f94 100644
+--- a/apexd/apex_file.cpp
++++ b/apexd/apex_file.cpp
+@@ -28,12 +28,14 @@
+ #include <unistd.h>
+ #include <ziparchive/zip_archive.h>
+ 
+-#include <filesystem>
+-#include <fstream>
++#include <array>
++#include <cstring>
++#include <functional>
++#include <iomanip>
+ #include <span>
++#include <sstream>
+ 
+ #include "apex_constants.h"
+-#include "apexd_utils.h"
+ 
+ using android::base::borrowed_fd;
+ using android::base::ErrnoError;
+diff --git a/apexd/apex_file.h b/apexd/apex_file.h
+index 4f78554c..671285ba 100644
+--- a/apexd/apex_file.h
++++ b/apexd/apex_file.h
+@@ -21,6 +21,7 @@
+ #include <libavb/libavb.h>
+ 
+ #include <memory>
++#include <optional>
+ #include <string>
+ #include <vector>
+ 
