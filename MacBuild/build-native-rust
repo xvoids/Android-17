@@ -1,0 +1,69 @@
+#!/bin/bash
+set -euo pipefail
+
+if [[ $# != 1 || $(uname -sm) != 'Darwin arm64' ]]; then
+    echo 'Usage on an Apple Silicon Mac: build-native-rust WORK_DIRECTORY' >&2
+    exit 2
+fi
+mkdir -p "$1"
+cd "$1"
+work=$(pwd -P)
+case "$work" in *\"*|*\\*) echo 'Unsupported character in work directory' >&2; exit 2 ;; esac
+version=1.93.1
+host=aarch64-apple-darwin
+base=https://static.rust-lang.org/dist/2026-02-12
+mkdir -p downloads bootstrap tmp cargo-home
+export TMPDIR="$work/tmp" CARGO_HOME="$work/cargo-home"
+export PATH="$work/bootstrap/bin:$PATH"
+
+unpack() {
+    local package=$1 digest=$2 archive="downloads/$1.tar.xz"
+    if [[ ! -f $archive ]]; then
+        curl -fL --retry 3 "$base/$package.tar.xz" -o "$archive.part"
+        mv "$archive.part" "$archive"
+    fi
+    printf '%s  %s\n' "$digest" "$archive" | shasum -a 256 -c -
+    if [[ ! -e $package/.macbuild-unpacked ]]; then
+        tar -xf "$archive"
+        touch "$package/.macbuild-unpacked"
+    fi
+}
+for spec in \
+    "rustc-$version-$host d103a0ee04c121b30cf061c7ad1456daaebd7ff0a7ea5fdb64acf92d86cb25fd" \
+    "cargo-$version-$host ecd50b093656061366c5af1184af10d883f21bddb482a9c2142fe860c0f671b2" \
+    "rust-std-$version-$host dd278e6eb993ddffb190442ca11ed1e118c1edaf04114910e3c8c652f6423f65"
+do
+    read -r name digest <<< "$spec"
+    unpack "$name" "$digest"
+    if [[ ! -e bootstrap/.$name-installed ]]; then
+        bash "$name/install.sh" --disable-ldconfig --prefix="$work/bootstrap"
+        touch "bootstrap/.$name-installed"
+    fi
+done
+unpack "rustc-$version-src" 848c9171212c998c069e6979a205a1a44fa3235a463696d62e24701c83596ce0
+arch -arm64 "$work/bootstrap/bin/rustc" -vV
+cat > "$work/macbuild-rust.toml" <<EOF
+change-id = "ignore"
+[build]
+build = "$host"
+host = ["$host"]
+rustc = "$work/bootstrap/bin/rustc"
+cargo = "$work/bootstrap/bin/cargo"
+vendor = true
+extended = false
+docs = false
+optimized-compiler-builtins = false
+[llvm]
+download-ci-llvm = false
+targets = "ARM;AArch64"
+experimental-targets = ""
+[rust]
+channel = "dev"
+download-rustc = false
+debuginfo-level = 0
+incremental = false
+EOF
+cd "rustc-$version-src"
+python3 x.py build --config "$work/macbuild-rust.toml" --stage 1 -j "${MACBUILD_JOBS:-6}" compiler/rustc library/std library/proc_macro src/tools/clippy
+arch -arm64 "build/$host/stage1/bin/rustc" -vV
+arch -arm64 "build/$host/stage1/bin/clippy-driver" --version
