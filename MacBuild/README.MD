@@ -110,3 +110,5 @@ arch -arm64 "$profman" --dump-only --profile-file="$profile_dir/test.prof"
 Данные часовых поясов 2026f проверены с нативным JDK 21 и ICU 78.3 на Darwin ARM64. Генератор `system/timezone/build` поддерживает macOS: `zic` строится без gettext, а JDK выбирается по хосту. `tzdata`, `tzlookup.xml` и четыре ресурса ICU побайтно совпали с проверенной Linux-сборкой.
 
 Патч локальной подписи для сокращённого графа сохраняет обычные тесты `apksig-test`. Из этой цели исключены тесты удалённых AWS/GCP KMS, которым не хватает SDK в сокращённом дереве.
+
+Хостовые цели CTS/VTS в сокращённом прогоне сохраняют общий `suite-loading-tests`. Примените `git -C "$AOSP/cts" apply "$PORT/MacBuild/cts-host-without-deqp.patch"`, чтобы пакет тестов CTS не требовал dEQP. Отдельная проверка DTBO firmware требует Linux-препроцессор mkdtboimg и вынесена скриптом подготовки графа. Она отсутствует среди установленных файлов образов K518.

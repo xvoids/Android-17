@@ -575,4 +575,5 @@
   <project name="platform/test/vts" path="test/vts" revision="4cd6e4f3abdcb119999012cf38ea45f84726b2c4" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,vts"/>
   <project name="platform/tools/deviceinfra/prebuilts" path="tools/deviceinfra/prebuilts" revision="bb2d5f519bd0bf57641d74f40c12bab281423781" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,tools" clone-depth="1"/>
   <project name="platform/tools/trebuchet" path="tools/trebuchet" revision="fb475730e55c847362a51b1978b16a633267deb9" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="cts,pdk,pdk-cw-fs,pdk-fs,tools"/>
+  <project name="platform/external/easymock" path="external/easymock" revision="06a9728c3609f856e87db38a6602196cec3ab727" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
 </manifest>
