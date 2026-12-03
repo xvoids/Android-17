@@ -1,0 +1,53 @@
+{
+ "system/libbase/libbase/android_arm_armv7-a-neon_static/obj/system/libbase/chrono_utils.o": [
+  862
+ ],
+ "system/libbase/libbase/android_arm_armv7-a-neon_static/obj/system/libbase/cmsg.o": [
+  982
+ ],
+ "system/libbase/libbase/android_arm_armv7-a-neon_static/obj/system/libbase/errors_unix.o": [
+  595
+ ],
+ "system/libbase/libbase/android_arm_armv7-a-neon_static/obj/system/libbase/file.o": [
+  1009
+ ],
+ "system/libbase/libbase/android_arm_armv7-a-neon_static/obj/system/libbase/hex.o": [
+  930
+ ],
+ "system/libbase/libbase/android_arm_armv7-a-neon_static/obj/system/libbase/logging.o": [
+  1133
+ ],
+ "system/libbase/libbase/android_arm_armv7-a-neon_static/obj/system/libbase/mapped_file.o": [
+  610
+ ],
+ "system/libbase/libbase/android_arm_armv7-a-neon_static/obj/system/libbase/parsebool.o": [
+  535
+ ],
+ "system/libbase/libbase/android_arm_armv7-a-neon_static/obj/system/libbase/parsenetaddress.o": [
+  969
+ ],
+ "system/libbase/libbase/android_arm_armv7-a-neon_static/obj/system/libbase/posix_strerror_r.o": [
+  441
+ ],
+ "system/libbase/libbase/android_arm_armv7-a-neon_static/obj/system/libbase/process.o": [
+  714
+ ],
+ "system/libbase/libbase/android_arm_armv7-a-neon_static/obj/system/libbase/properties.o": [
+  1076
+ ],
+ "system/libbase/libbase/android_arm_armv7-a-neon_static/obj/system/libbase/result.o": [
+  1188
+ ],
+ "system/libbase/libbase/android_arm_armv7-a-neon_static/obj/system/libbase/stringprintf.o": [
+  615
+ ],
+ "system/libbase/libbase/android_arm_armv7-a-neon_static/obj/system/libbase/strings.o": [
+  1017
+ ],
+ "system/libbase/libbase/android_arm_armv7-a-neon_static/obj/system/libbase/test_utils.o": [
+  940
+ ],
+ "system/libbase/libbase/android_arm_armv7-a-neon_static/obj/system/libbase/threads.o": [
+  437
+ ]
+}
