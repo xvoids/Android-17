@@ -103,3 +103,4 @@ apply_host_patch build/soong java-home-darwin-arm64
 apply_host_patch system/apex libapex-darwin
 apply_host_patch system/core init-parser-darwin-uapi
 apply_host_patch system/core init-verifiers-darwin
+apply_host_patch build/soong system-prop-python3
