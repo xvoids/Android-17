@@ -372,3 +372,7 @@ Binder и libmediautils. Тесты на устройстве остаются �
 `snapuserd-linux-host.patch` ограничивает хостовые snapuserd, тест и
 извлечение образов платформами с Linux device mapper. Код snapuserd для
 раннего запуска Android сохраняется.
+
+`bluetooth-private-gatt-linux-host.patch` согласует хостовой вариант
+моста GATT с ограничением Rust-реализации этого же модуля.
+Обе части по-прежнему собираются для Android.
