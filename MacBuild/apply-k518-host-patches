@@ -59,3 +59,5 @@ apply_host_patch . libbpf-linux-host
 apply_host_patch . aac-tests-linux-host
 apply_host_patch packages/modules/Connectivity remoteauth-jni-linux-host
 apply_host_patch packages/services/Car car-parcel-jni-linux-host
+apply_host_patch . audio-utils-binder-linux-host
+apply_host_patch system/update_engine update-engine-headers-darwin

@@ -256,3 +256,7 @@ K518 сохранены.
 `car-parcel-jni-linux-host.patch` ограничивает хостовые варианты
 `liblargeparcelablejni` и её теста платформами с Binder и Binder NDK.
 Цели Android и Linux сохраняют исходные зависимости.
+
+`audio-utils-binder-linux-host.patch` ограничивает три теста audio_utils
+хостами с Binder. `update-engine-headers-darwin.patch` открывает
+`libsnapshot_cow` доступ к заголовкам update_engine при сборке на macOS.
