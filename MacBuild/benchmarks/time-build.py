@@ -40,8 +40,10 @@ def main():
         with args.reference.open("x") as out:
             json.dump(collect(args.ninja_log), out, sort_keys=True, indent=1)
         return 0
-    if args.ninja_log.exists() or not args.command:
-        parser.error("run requires a fresh OUT_DIR and a build command")
+    if not args.command:
+        parser.error("run requires a build command")
+    if collect(args.ninja_log):
+        parser.error("run requires an OUT_DIR without prior measured ARMv7 outputs")
     reference = json.loads(args.reference.read_text())
     start = time.monotonic()
     child = subprocess.Popen(args.command)
