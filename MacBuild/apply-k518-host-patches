@@ -84,3 +84,4 @@ apply_host_patch frameworks/native gpu-stats-linux-host
 apply_host_patch frameworks/av mediautils-linux-host
 apply_host_patch system/media audioroute-alsa-linux-host
 apply_host_patch packages/modules/Bluetooth bluetooth-le-audio-darwin
+apply_host_patch frameworks/native inputflinger-service-linux-host

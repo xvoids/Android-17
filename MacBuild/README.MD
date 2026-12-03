@@ -350,3 +350,9 @@ Bluetooth AICS платформами, поддерживающими `bluetooth
 `llvm-objdump`, `llvm-dwarfdump`, `llvm-objcopy`, `llvm-readobj`,
 `llvm-strings` и `llvm-symbolizer` из того же закреплённого Clang.
 `objdump` и `dwarfdump` проверены на ARMv7 ELF, созданном на Mac.
+
+Диагностический обход Soong показал, что хостовые библиотеки службы
+InputFlinger, диспетчера, статистики и их тестов используют Binder или
+Android Stats. `inputflinger-service-linux-host.patch` ограничивает эти
+варианты поддерживаемыми хостами. Целевые модули ввода Android остаются
+в графе.
