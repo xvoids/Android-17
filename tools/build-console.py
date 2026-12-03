@@ -12,7 +12,7 @@ for raw in sys.stdin.buffer:
     progress = line.startswith("Загрузка [")
     if progress:
         # Keep the counter on one row even if the asset name is very long.
-        width = os.get_terminal_size(sys.stdout.fileno()).columns
+        width = os.get_terminal_size(sys.stdout.fileno()).columns or 80
         line = line[:max(1, width - 1)]
     if progress_visible:
         sys.stdout.write("\r\033[2K" if progress else "\n")
