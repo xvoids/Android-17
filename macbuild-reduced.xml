@@ -544,4 +544,8 @@
   <project name="platform/external/robolectric" path="external/robolectric" revision="87aa52b08f0a6bc65f373e0f542a33d8cfb3cfc1" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk-cw-fs,pdk-fs,sysui-studio"/>
   <project name="platform/test/robolectric-extensions" path="test/robolectric-extensions" revision="94254a13a5969eec7a4742320cc3f91e141d5593" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk-cw-fs,pdk-fs,sysui-studio"/>
   <project name="platform/external/grpc-grpc" path="external/grpc-grpc" revision="a7112f326a9df61597d1bfdbdad7ad9ef3f764b7" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk,tradefed"/>
+  <project name="platform/external/antlr" path="external/antlr" revision="16467b971bd3e2009fad32dd79016f2c7e421deb" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/external/doclava" path="external/doclava" revision="8ba62cbc49f438f38c5d108f0e80953096b43e25" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/external/javassist" path="external/javassist" revision="93591c6475187cb709e85228c0dcb0d007fead13" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/frameworks/layoutlib" path="frameworks/layoutlib" revision="0e32f7696581815e283c3ea277692a638cdce628" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk-cw-fs,pdk-fs"/>
 </manifest>
