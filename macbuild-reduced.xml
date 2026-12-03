@@ -630,4 +630,7 @@
   <project name="platform/external/dexmaker" path="external/dexmaker" revision="e476b06efb29b9a8e70a63ec23a3bb7f6208cfaa" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/external/mobly-snippet-lib" path="external/mobly-snippet-lib" revision="fcbe611cef61ea47d55107c6d70ac1b4706a6217" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/external/moshi" path="external/moshi" revision="c5142d8e6c754b8512938cc57818dd9bc22f7dfb" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/external/accessibility-test-framework" path="external/accessibility-test-framework" revision="c56129fcdf507265b54b7c0c9247aceb3a4c7478" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/external/apache-harmony" path="external/apache-harmony" revision="41f08cad2cddba0acfe40c9f5d9c63863f561c49" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/external/mockito-kotlin" path="external/mockito-kotlin" revision="709411a57d6b6d8aa7495d281e3f48b4f5f67796" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
 </manifest>
