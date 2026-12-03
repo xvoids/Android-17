@@ -111,3 +111,4 @@ apply_host_patch external/libchrome libchrome-include-python3
 apply_host_patch frameworks/proto_logging expresscatalog-prid64
 apply_host_patch frameworks/native keymap-parser-darwin
 apply_host_patch frameworks/base validatekeymaps-darwin
+apply_host_patch external/libchrome libchrome-jni-darwin-python
