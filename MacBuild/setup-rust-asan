@@ -27,8 +27,14 @@ python3 - "$work/check" <<'PY'
 import subprocess, sys
 subprocess.run(["arch", "-arm64", sys.argv[1]], check=True, timeout=15)
 PY
-if ! git apply --reverse --check "$here/asan-darwin.patch" 2>/dev/null; then
-    git apply --check "$here/asan-darwin.patch"
-    git apply "$here/asan-darwin.patch"
-fi
+for path in build/soong/rust/sanitize.go prebuilts/rust-toolchain/darwin/Android.bp; do
+    if ! git apply --include="$path" --reverse --check "$here/asan-darwin.patch" 2>/dev/null; then
+        git apply --include="$path" --check "$here/asan-darwin.patch"
+    fi
+done
+for path in build/soong/rust/sanitize.go prebuilts/rust-toolchain/darwin/Android.bp; do
+    if ! git apply --include="$path" --reverse --check "$here/asan-darwin.patch" 2>/dev/null; then
+        git apply --include="$path" "$here/asan-darwin.patch"
+    fi
+done
 mv "$work/libmacbuild_asan.dylib" "$host/macbuild/libclang_rt.asan_osx_dynamic.dylib"

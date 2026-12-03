@@ -186,7 +186,17 @@ Display Safety с Linux-зависимостями отключены для Dar
 скриптом `prepare-k518-test-graph`. Эти правки применяются только к
 сокращённому прогону.
 
-Общие Rust-варианты платформы SDV для Darwin отключены
-`sdv-rust-linux-host.patch`, поскольку они используют Linux Binder.
+Rust-вариант статуса SDV и его тест для Darwin отключены
+`sdv-rust-linux-host.patch`, поскольку им нужен Linux Binder. Генератор VSIDL сохраняет Darwin-вариант.
 В списках установленных файлов проверенных system и vendor K518
 компоненты платформы SDV отсутствуют. Android-варианты патч не меняет.
+
+В Darwin-вариантах gRPC используется сетевой транспорт без Android
+Binder NDK. Это задаёт `grpc-darwin-no-binder.patch` в
+`external/grpc-grpc`. Android-вариант сохраняет зависимость от Binder.
+
+Перед полным прогоном выполните `MacBuild/setup-rust-asan "$AOSP"`.
+Скрипт проверяет AddressSanitizer на нативном ARM64 Rust и принимает
+дерево, где уже зарегистрирована библиотека `libmacbuild_asan`, а
+изменение Soong ещё не применено. В том числе проверены библиотека из
+Homebrew LLVM 22.1.8 и повторное применение хостовых правок.

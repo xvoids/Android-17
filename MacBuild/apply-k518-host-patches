@@ -43,3 +43,4 @@ apply_host_patch frameworks/native binder-compat-linux-host
 apply_host_patch system/extras simpleperf-binutils-linux-host
 apply_host_patch platform_testing platform-tests-without-renderscript
 apply_host_patch system/software_defined_vehicle/platform sdv-rust-linux-host
+apply_host_patch external/grpc-grpc grpc-darwin-no-binder
