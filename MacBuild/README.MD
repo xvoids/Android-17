@@ -450,3 +450,7 @@ TMPDIR="$LOCAL_BUILD_VOLUME" MacBuild/check-images \
 `verification/native-vintf-linux-release.log`. Отдельная проба с
 четырёхбайтовым файлом показала, что скрипт останавливается на расхождении
 длины до распаковки.
+
+`f2fs-darwin-symlink-xattr.patch` использует macOS `setxattr` с
+`XATTR_NOFOLLOW` при извлечении символических ссылок. Сборка цели
+`vendorimage` подтвердила компиляцию исправленного `fsck/dump.c`.
