@@ -3,6 +3,7 @@ import argparse
 import collections
 import json
 from pathlib import Path
+import shutil
 import statistics
 import subprocess
 import time
@@ -31,6 +32,8 @@ def collect(log):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--build-volume", type=Path, help="sample the build filesystem")
+    parser.add_argument("--host-volume", type=Path, help="sample the physical host filesystem")
     parser.add_argument("mode", choices=["snapshot", "run", "resume"])
     parser.add_argument("ninja_log", type=Path)
     parser.add_argument("reference", type=Path)
@@ -46,6 +49,11 @@ def main():
     if args.mode == "run" and existing:
         parser.error("run requires an OUT_DIR without prior measured ARMv7 outputs")
     reference = json.loads(args.reference.read_text())
+    volumes = {name: path for name, path in (("build", args.build_volume), ("host", args.host_volume))
+               if path is not None}
+    initial_usage = {name: shutil.disk_usage(path) for name, path in volumes.items()}
+    peak_usage = {name: usage.used for name, usage in initial_usage.items()}
+    min_free = {name: usage.free for name, usage in initial_usage.items()}
     start = time.monotonic()
     child = subprocess.Popen(args.command)
     while True:
@@ -63,6 +71,19 @@ def main():
         if args.mode == "resume":
             sample["existing_sample_outputs"] = len(existing)
             sample["new_sample_outputs"] = len(current.keys() - existing)
+        if volumes:
+            sample["disk"] = {}
+            for name, path in volumes.items():
+                usage = shutil.disk_usage(path)
+                peak_usage[name] = max(peak_usage[name], usage.used)
+                min_free[name] = min(min_free[name], usage.free)
+                sample["disk"][name] = {
+                    "initial_free_bytes": initial_usage[name].free,
+                    "free_bytes": usage.free,
+                    "min_sampled_free_bytes": min_free[name],
+                    "used_bytes": usage.used,
+                    "peak_sampled_used_bytes": peak_usage[name],
+                }
         print(json.dumps(sample), flush=True)
         if status is not None:
             return status
