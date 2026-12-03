@@ -45,6 +45,18 @@ next() {
     stage_start=$SECONDS
     printf '\n[%d/%d] %s\n' "$stage" "$total" "$1"
 }
+soong_diagnostics() {
+    local dir=$work/aosp/out
+    if [[ -s $dir/error.log ]]; then
+        printf '\n--- Soong error.log ---\n'
+        cat "$dir/error.log"
+    fi
+    if [[ -s $dir/verbose.log.gz ]]; then
+        printf '\n--- Дополнительная диагностика Soong ---\n'
+        gzip -dc "$dir/verbose.log.gz" |
+            awk 'tolower($0) ~ /(^|[ :])(warning|error|fatal error):/ {print}'
+    fi
+}
 cleanup() {
     if [[ -n $work ]]; then rm -rf -- "$work"; fi
 }
@@ -53,6 +65,9 @@ finish() {
     trap - EXIT
     if (( rc )); then
         printf 'Остановка на этапе %d/%d через %d с, код %d. Журнал: %s\n' "$stage" "$total" "$((SECONDS-stage_start))" "$rc" "$log" >&2
+        if [[ $mode == source && -n $work ]]; then
+            soong_diagnostics || echo 'Журнал Soong доступен частично' >&2
+        fi
         rm -rf -- "$output/.kit.partial"
         cleanup || printf 'Не удалось очистить %s\n' "$work" >&2
     fi
@@ -130,6 +145,7 @@ build() {
     if [[ $mode == source ]]; then
         export NINJA_STATUS='[%f/%t %p] '
         tools/aosp-build "$work/aosp"
+        soong_diagnostics
         product=$work/aosp/out/target/product/generic
         hostbin=$work/aosp/out/host/linux-x86/bin
         mkdir -p "$kit/images"
