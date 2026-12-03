@@ -559,4 +559,6 @@
   <project name="platform/external/junit-params" path="external/junit-params" revision="1a5f3f8b0c829e257386c56cfda5e5a442377282" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/external/dtc" path="external/dtc" revision="38031c62ca17368fa8a2358ce562782f63402d15" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/external/nanopb-c" path="external/nanopb-c" revision="11c0a81eb894486d883f0543b23d0cdab9f9d5ec" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/external/TestParameterInjector" path="external/TestParameterInjector" revision="39be45d7f8988b7b051e14644bc6c51fe856b8f2" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/external/jimfs" path="external/jimfs" revision="cd18acbf0036a7c6a3443e7e58b5091cacf327cf" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
 </manifest>
