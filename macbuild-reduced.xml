@@ -555,4 +555,5 @@
   <project name="platform/external/open-dice" path="external/open-dice" revision="ffb1ac65de9b449e31fa8e13fa7f679982f020bd" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/system/keymint" path="system/keymint" revision="cfeefc94bf8c4f19d19dca193d376a1fc05e8e3e" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/external/jsoup" path="external/jsoup" revision="35efb01f783ee767de7554aa663e7a47d1970faa" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
+  <project name="platform/prebuilts/cmdline-tools" path="prebuilts/cmdline-tools" revision="744a1b7a5649dfb8f51760f4c348c3f77fe5dbcd" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk-cw-fs,pdk-fs,sysui-studio" clone-depth="1"/>
 </manifest>
