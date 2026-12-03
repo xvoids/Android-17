@@ -181,7 +181,7 @@ Soong. В `system/librustutils` примените `libcap-linux-host.patch`:
 
 Хостовая упаковка Linux binutils для Simpleperf исключена из целевых
 вариантов Android. Хостовые вспомогательные модули Binder NDK и аудио
-Display Safety с Linux-зависимостями отключены для Darwin. Генератор
-тестов RenderScript CPP использует Linux-компилятор из SDK и вынесен
+Display Safety с Linux-зависимостями отключены для Darwin. Генераторы
+тестов и примеров RenderScript используют Linux-компилятор из SDK и вынесены
 скриптом `prepare-k518-test-graph`. Эти правки применяются только к
 сокращённому прогону.
