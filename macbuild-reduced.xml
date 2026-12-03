@@ -530,4 +530,5 @@
   <project name="platform/tools/lint_checks" path="tools/lint_checks" revision="d260e8254709bb2884c072dd595f63c9c8d22527" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/tools/test/desktop/mobly" path="tools/test/desktop/mobly" revision="b77d8987bdd1d44645a015042130c8b7cba05b4b" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
   <project name="platform/frameworks/opt/car/services" path="frameworks/opt/car/services" revision="2bb3349c1a84b9b15c5ef05ef9c2e3dc6dde427a" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk-cw-fs,pdk-fs"/>
+  <project name="platform/hardware/st/nfc" path="hardware/st/nfc" revision="a42f89bd7eaeb054c3f773c93480a4dcf8213bb2" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
 </manifest>
