@@ -131,6 +131,8 @@ final class TabletEditor implements AutoCloseable {
         }
     }
 
+    private static final int MAX_SELECTION_CODE_POINTS = 999;
+
     private byte[] selectedText() {
         EditorInfo info = ime.getCurrentInputEditorInfo();
         InputConnection connection = ime.getCurrentInputConnection();
@@ -143,7 +145,7 @@ final class TabletEditor implements AutoCloseable {
                  variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
                  variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD))) return new byte[0];
         CharSequence value = connection.getSelectedText(0);
-        if (value == null || value.length() > 256 || Character.codePointCount(value,0,value.length()) > 128)
+        if (value == null || value.length() > 2 * MAX_SELECTION_CODE_POINTS || Character.codePointCount(value,0,value.length()) > MAX_SELECTION_CODE_POINTS)
             return new byte[0];
         return value.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
     }
