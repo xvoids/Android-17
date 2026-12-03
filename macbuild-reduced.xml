@@ -526,4 +526,5 @@
   </project>
   
   <contactinfo bugurl="go/repo-bug" />
+  <project name="platform/external/starlark-go" path="external/starlark-go" revision="4947cdc739c985f6d86941e22894f5cefe7c9e9a" upstream="refs/tags/android-security-17.0.0_r3" dest-branch="refs/tags/android-security-17.0.0_r3" groups="pdk"/>
 </manifest>
