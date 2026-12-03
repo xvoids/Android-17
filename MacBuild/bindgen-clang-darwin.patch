@@ -1,0 +1,23 @@
+diff --git a/rust/bindgen.go b/rust/bindgen.go
+index dca0791..86f74ef 100644
+--- a/rust/bindgen.go
++++ b/rust/bindgen.go
+@@ -39,6 +39,9 @@ var (
+ 		if override := ctx.Config().Getenv("LLVM_BINDGEN_PREBUILTS_VERSION"); override != "" {
+ 			return override
+ 		}
++		if ctx.Config().BuildOS == android.Darwin {
++			return ctx.Config().GetenvWithDefault("LLVM_PREBUILTS_VERSION", cc_config.ClangVersion(ctx))
++		}
+ 		return bindgenClangVersion
+ 	})
+
+@@ -49,7 +52,7 @@ var (
+ 			// This is a hack to use the glibc bindgen binary until we have a musl version checked in.
+ 			return "linux-x86"
+ 		} else {
+-			return "${config.HostPrebuiltTag}"
++			return ctx.Config().PrebuiltOS()
+ 		}
+ 	})
+ 	_ = pctx.VariableFunc("bindgenClangLibdir", func(ctx android.PackageVarContext) string {
