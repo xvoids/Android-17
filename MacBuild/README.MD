@@ -307,3 +307,7 @@ Android и Linux сохраняют исходную конфигурацию TL
 `CreateSelectOsToBool` передаёт Blueprint. Blueprint выбирает первое
 совпадение. Ветка по умолчанию оказывалась перед явной веткой Darwin,
 поэтому Soong пытался собрать нативные привязки AIDL без Binder.
+
+`aics-binder-linux-host.patch` ограничивает хостовой вариант реализации
+Bluetooth AICS платформами, поддерживающими `bluetooth_constants-cpp`.
+Заголовки AICS и реализация для Android по-прежнему доступны.
