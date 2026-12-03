@@ -2,12 +2,12 @@
 set -euo pipefail
 
 usage() {
-    echo 'Usage: MacBuild/macbuild {setup|graph|dry-run|build} /absolute/path/to/AOSP' >&2
+    echo 'Usage: MacBuild/macbuild {setup|graph|dry-run|build|benchmark} /absolute/path/to/AOSP' >&2
 }
 
 if [[ $# -ne 2 ]]; then usage; exit 2; fi
 action=$1
-case "$action" in setup|graph|dry-run|build) ;; *) usage; exit 2 ;; esac
+case "$action" in setup|graph|dry-run|build|benchmark) ;; *) usage; exit 2 ;; esac
 [[ $(uname -s)/$(uname -m) == Darwin/arm64 ]] || {
     echo 'Run from native Apple Silicon macOS.' >&2; exit 1;
 }
@@ -106,5 +106,11 @@ case "$action" in
         ;;
     build)
         "$out/soong_ui" --make-mode ${args[@]+"${args[@]}"} -j"${MACBUILD_JOBS:-2}" systemimage vendorimage
+        ;;
+    benchmark)
+        if [[ ! -s "$out/combined-aosp_arm.ninja" ]]; then
+            "$out/soong_ui" --make-mode ${args[@]+"${args[@]}"} --skip-ninja libbase libutils libbinder libmemchr
+        fi
+        exec bash "$here/benchmarks/run-604" "$ninja"
         ;;
 esac

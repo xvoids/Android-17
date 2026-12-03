@@ -31,13 +31,19 @@ def main():
     (scratch / "graph.ninja").write_text("".join(graph_lines))
     (scratch / "targets.txt").write_text("\n".join(targets) + "\n")
 
-    subprocess.run(["/bin/cp", "-c", out / ".ninja_deps", scratch / ".ninja_deps"], check=True)
-    target_set = {target.encode() for target in targets}
-    with (out / ".ninja_log").open("rb") as source, (scratch / ".ninja_log").open("xb") as dest:
-        for line in source:
-            fields = line.rstrip(b"\n").split(b"\t")
-            if len(fields) != 5 or fields[3] not in target_set:
-                dest.write(line)
+    ninja_deps = out / ".ninja_deps"
+    if ninja_deps.is_file():
+        subprocess.run(["/bin/cp", "-c", ninja_deps, scratch / ".ninja_deps"], check=True)
+
+    ninja_log = out / ".ninja_log"
+    if ninja_log.is_file():
+        target_set = {target.encode() for target in targets}
+        with ninja_log.open("rb") as source, (scratch / ".ninja_log").open("xb") as dest:
+            for line in source:
+                fields = line.rstrip(b"\n").split(b"\t")
+                if len(fields) != 5 or fields[3] not in target_set:
+                    dest.write(line)
+
 
 
 if __name__ == "__main__":
