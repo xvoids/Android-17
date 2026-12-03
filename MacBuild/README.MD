@@ -79,3 +79,16 @@ arch -arm64 "$profman" --generate-test-profile="$profile_dir/test.prof" \
     --generate-test-profile-method-percentage=1 --generate-test-profile-seed=42
 arch -arm64 "$profman" --dump-only --profile-file="$profile_dir/test.prof"
 ```
+
+## Прогон K518 на внутреннем SSD
+
+За основу взят Linux-кандидат K518 из коммита b9f514cb27f3462ef521afb388395b764ad61f28. Для локального прогона используется `macbuild-reduced.xml`. В нём сохраняются SHA из полного манифеста. В сокращённый перечень добавлены зависимости Go-workspace (`external/starlark-go`) и плагин `test/app_compat/csuite`, регистрирующий тип `csuite_test`, который используют ART и WindowManager. Soong анализирует эти модули при построении графа даже при сборке system и vendor.
+
+Проверенные инструменты и входы:
+
+- Go 1.25.4, Soong, Ninja и Kati выполняются на macOS ARM64. Kati и Ninja прошли проверку на маленькой программе, собранной и запущенной в ARM64.
+- Clang для Darwin — из тега `android-security-17.0.0_r3` проекта `platform/prebuilts/clang/host/darwin-x86`, объект тега `a9d8ea9e160547136d1de95a53a5f9665863384d`, commit `e0a69f3e0420b66f2acb8ad1197af636f0bd2dee`. Цель `cp2a` выбирает `clang-r584948b` (Clang 22.0.1). Частичная выгрузка корневых файлов и этой папки в `prebuilts/clang/host/darwin-x86` проверена запуском компилятора ARM64.
+- WebView — commit `04e0e02c9aac0d05b99d2c20c19b74b5b3577728`. Для ARMv7 цель `cp2a` использует `145.0.7632.218/arm/webview.apk` с Git blob `35c7ea359566544997dffe1daf58afcccf8ecb1f`. Частичная выгрузка корневых файлов, `prebuilt/METADATA` и этого APK заняла 140 МиБ. Полный Git-пакет, полученный в эталонной Linux-сборке, занимал около 40 ГиБ.
+- Из Linux Clang сохранены файлы той же ревизии `7f0f6b2368ece64291856c2b9dcb909f3c87a8d5`. Частичная выгрузка содержит корневые файлы, `soong/`, `clang-r584948b/{AndroidVersion.txt,NOTICE,lib/clang/,android_libc++/,include/}`, `clang-stable/lib/python3/site-packages/clang/`, `clang-stable/lib/libclang.so` и `clang-3289846/lib64/libncurses.so.5`. Сверены ревизия, плагин Soong и ARM Android runtime. Полноту этой выборки проверяет граф AOSP.
+
+Частичные выгрузки получены новым Git-клоном с `fetch --depth=1 --no-tags --filter=blob:none` по конкретному SHA и `git sparse-checkout set --no-cone` до checkout. Соответствующие проекты исключаются из обычного вызова `repo sync`, чтобы Git не загружал полные наборы хостовых бинарников. Обычная синхронизация заполнила исходный том 64 ГиБ. Том расширен до 84 ГиБ, незавершённые пакеты остановленных загрузок удалены. Для сравнения с Linux используются только общие выходы Ninja, а синхронизация измеряется отдельно от компиляции.
