@@ -340,3 +340,8 @@ Bluetooth AICS платформами, поддерживающими `bluetooth
 `bluetooth-le-audio-darwin.patch` предоставляет заголовки libchrome
 мосту C++/Rust на macOS. Набор хостовых заглушек и тесты с libchrome
 остаются доступны на Linux. Конфигурация Android сохранена.
+
+Подготовьте `darwin-arm64/fsck.erofs` тем же `make` из исходников
+`external/erofs-utils`, что и `mkfs.erofs`. Оба бинарника подключаются
+через `erofs-darwin-host.patch`. На Mac проверено создание EROFS и
+извлечение контрольного файла с побайтной сверкой.

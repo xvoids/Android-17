@@ -10,6 +10,7 @@ aosp=$(cd "$1" && pwd -P)
 here=$(cd "$(dirname "$0")" && pwd -P)
 test -f "$aosp/device/tcn/k518/vendor.mk"
 test -x "$aosp/external/erofs-utils/darwin-arm64/mkfs.erofs"
+test -x "$aosp/external/erofs-utils/darwin-arm64/fsck.erofs"
 
 apply_host_patch() {
     local dir="$aosp/$1"
