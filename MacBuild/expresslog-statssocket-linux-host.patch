@@ -1,0 +1,28 @@
+diff --git a/libstats/expresslog/Android.bp b/libstats/expresslog/Android.bp
+index ad86d87..e985f73 100644
+--- a/libstats/expresslog/Android.bp
++++ b/libstats/expresslog/Android.bp
+@@ -29,6 +29,11 @@ cc_defaults {
+ cc_library {
+     name: "libexpresslog",
+     host_supported: true,
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     defaults: ["expresslog_defaults"],
+     cflags: [
+         "-DNAMESPACE_FOR_HASH_FUNCTIONS=farmhash",
+@@ -76,6 +81,11 @@ genrule {
+ cc_library_static {
+     name: "libstatslog_express",
+     host_supported: true,
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     generated_sources: ["statslog_express.cpp"],
+     generated_headers: ["statslog_express.h"],
+     export_generated_headers: ["statslog_express.h"],

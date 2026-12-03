@@ -1,0 +1,10 @@
+--- a/system/core/libutils/Android.bp
++++ b/system/core/libutils/Android.bp
+@@ -325,6 +325,7 @@
+     ],
+
+     target: {
++        darwin_arm64: { enabled: false, },
+         android: {
+             srcs: [
+                 "SystemClock_test.cpp",

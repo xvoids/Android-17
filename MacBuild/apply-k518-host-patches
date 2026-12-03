@@ -76,3 +76,5 @@ apply_host_patch build/soong soong-select-os-default
 apply_host_patch packages/modules/Bluetooth aics-binder-linux-host
 apply_host_patch packages/modules/Bluetooth bluetooth-metrics-darwin
 apply_host_patch . audioflinger-timing-tests-linux-host
+apply_host_patch . libutils-tests-linux-host
+apply_host_patch system/core expresslog-statssocket-linux-host

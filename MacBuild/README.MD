@@ -319,3 +319,8 @@ Bluetooth AICS платформами, поддерживающими `bluetooth
 `audioflinger-timing-tests-linux-host.patch` оставляет два теста
 синхронизации AudioFlinger на хостах, где есть `libaudioclient_headers`.
 Целевые модули Android сохраняют штатную конфигурацию.
+
+`libutils-tests-linux-host.patch` оставляет тесты с libunwindstack на
+поддерживаемых хостах. `expresslog-statssocket-linux-host.patch`
+ограничивает хостовые библиотеки ExpressLog платформами с libstatssocket.
+Оба патча сохраняют целевые варианты Android.
