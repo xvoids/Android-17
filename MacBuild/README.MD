@@ -302,3 +302,8 @@ Android и Linux сохраняют исходную конфигурацию TL
 `bluetooth-avrcp-packets-darwin.patch` предоставляет хостовой библиотеке
 пакетов AVRCP заголовок с inline-функцией `base::ByteSwap` из libchrome.
 Сборка библиотеки для Android сохраняет штатную линковку.
+
+`soong-select-os-default.patch` исправляет порядок веток, которые
+`CreateSelectOsToBool` передаёт Blueprint. Blueprint выбирает первое
+совпадение. Ветка по умолчанию оказывалась перед явной веткой Darwin,
+поэтому Soong пытался собрать нативные привязки AIDL без Binder.

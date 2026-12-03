@@ -1,0 +1,35 @@
+diff --git a/android/configurable_properties.go b/android/configurable_properties.go
+index bde33e9..e2db4fd 100644
+--- a/android/configurable_properties.go
++++ b/android/configurable_properties.go
+@@ -8,18 +8,20 @@ import "github.com/google/blueprint/proptools"
+ func CreateSelectOsToBool(cases map[string]*bool) proptools.Configurable[bool] {
+ 	var resultCases []proptools.ConfigurableCase[bool]
+ 	for _, pattern := range SortedKeys(cases) {
+-		value := cases[pattern]
+ 		if pattern == "" {
+-			resultCases = append(resultCases, proptools.NewConfigurableCase(
+-				[]proptools.ConfigurablePattern{proptools.NewDefaultConfigurablePattern()},
+-				value,
+-			))
+-		} else {
+-			resultCases = append(resultCases, proptools.NewConfigurableCase(
+-				[]proptools.ConfigurablePattern{proptools.NewStringConfigurablePattern(pattern)},
+-				value,
+-			))
++			continue
+ 		}
++		resultCases = append(resultCases, proptools.NewConfigurableCase(
++			[]proptools.ConfigurablePattern{proptools.NewStringConfigurablePattern(pattern)},
++			cases[pattern],
++		))
++	}
++	// Blueprint selects the first matching case, so default must come last.
++	if value, ok := cases[""]; ok {
++		resultCases = append(resultCases, proptools.NewConfigurableCase(
++			[]proptools.ConfigurablePattern{proptools.NewDefaultConfigurablePattern()},
++			value,
++		))
+ 	}
+
+ 	return proptools.NewConfigurable(
