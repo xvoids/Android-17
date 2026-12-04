@@ -1,0 +1,65 @@
+#!/bin/bash
+# Fetch only source inputs for the explicitly diagnostic libui probe.
+set -euo pipefail
+if [[ $# != 2 ]]; then
+    echo "Usage: $0 NDK_ROOT NEW_OUTPUT_DIR" >&2
+    exit 2
+fi
+ndk=$(cd "$1" && pwd -P)
+output=$2
+[[ ! -e $output && ! -L $output ]] || { echo 'Output already exists' >&2; exit 1; }
+mkdir "$output"
+output=$(cd "$output" && pwd -P)
+export TMPDIR="$output" TMP="$output" TEMP="$output"
+clang="$ndk/toolchains/llvm/prebuilt/darwin-x86_64/bin/clang"
+[[ $(uname -m) == arm64 ]] || { echo 'Apple Silicon required' >&2; exit 1; }
+lipo -archs "$clang" | tr ' ' '\n' | grep -Fxq arm64 || { echo 'Native ARM64 clang required' >&2; exit 1; }
+version=$("$clang" --version | head -1)
+[[ $version =~ ([0-9a-f]{40}) ]] || { echo 'Cannot determine LLVM source revision from clang' >&2; exit 1; }
+llvm=${BASH_REMATCH[1]}
+printf '%s\n' 'TEST ONLY: fetches source for a diagnostic probe, not a complete firmware build.' > "$output/TEST-ONLY.txt"
+printf 'llvm-project\t%s\n' "$llvm" > "$output/source-revisions.tsv"
+get_rev() {
+    local repo=$1 result
+    result=$(git ls-remote --heads "https://android.googlesource.com/$repo" refs/heads/android10-gsi)
+    result=${result%%$'\t'*}
+    [[ $result =~ ^[0-9a-f]{40}$ ]] || { echo "Missing android10-gsi revision for $repo" >&2; return 1; }
+    printf '%s\t%s\n' "$repo" "$result" >> "$output/source-revisions.tsv"
+    printf '%s' "$result"
+}
+native=$(get_rev platform/frameworks/native)
+core=$(get_rev platform/system/core)
+hardware=$(get_rev platform/hardware/libhardware)
+hidl=$(get_rev platform/system/libhidl)
+fmq=$(get_rev platform/system/libfmq)
+hwbinder=$(get_rev platform/system/libhwbinder)
+fetch_dir() {
+    local repo=$1 rev=$2 path=$3 dest=$4 archive="$output/.source-archive.tar.gz"
+    mkdir "$output/$dest"
+    echo "Fetching $repo/$path at $rev"
+    curl --fail --location --retry 3 --show-error --silent "https://android.googlesource.com/$repo/+archive/$rev/$path.tar.gz" -o "$archive"
+    printf '%s\t%s\t' "$repo/$path" "$rev" >> "$output/archive-sha256.tsv"
+    shasum -a 256 "$archive" | awk '{print $1}' >> "$output/archive-sha256.tsv"
+    tar -xzf "$archive" -C "$output/$dest"
+    rm "$archive"
+}
+fetch_dir platform/frameworks/native "$native" libs/ui android10-ui
+fetch_dir platform/frameworks/native "$native" include android10-native-include
+fetch_dir platform/frameworks/native "$native" libs/math/include android10-math-include
+fetch_dir platform/frameworks/native "$native" libs/nativebase/include android10-nativebase
+fetch_dir platform/system/core "$core" libutils/include android10-utils
+fetch_dir platform/system/core "$core" libcutils/include android10-cutils-include
+fetch_dir platform/system/core "$core" base/include android10-base-include
+fetch_dir platform/system/core "$core" liblog/include android10-liblog-include
+fetch_dir platform/system/core "$core" libsync/include android10-sync
+fetch_dir platform/system/core "$core" libgrallocusage/include android10-grallocusage
+fetch_dir platform/hardware/libhardware "$hardware" include android10-hardware-include
+fetch_dir platform/system/libhidl "$hidl" base/include old-libhidl
+fetch_dir platform/system/libhidl "$hidl" transport/include android10-hidltransport
+fetch_dir platform/system/libfmq "$fmq" include old-libfmq
+fetch_dir platform/system/libhwbinder "$hwbinder" include android10-hwbinder
+fetch_dir toolchain/llvm-project "$llvm" compiler-rt/lib/builtins compiler-rt-source
+mkdir "$output/android10-ui/probes"
+curl --fail --location --retry 3 --show-error --silent "https://android.googlesource.com/platform/system/core/+/$core/libgrallocusage/GrallocUsageConversion.cpp?format=TEXT" | base64 -D > "$output/android10-ui/probes/GrallocUsageConversion.cpp"
+shasum -a 256 "$output/android10-ui/probes/GrallocUsageConversion.cpp" > "$output/gralloc-source-sha256.txt"
+echo 'Source inputs prepared. Diagnostic reference binaries and generated AOSP headers are still required.'

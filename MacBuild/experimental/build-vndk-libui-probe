@@ -29,6 +29,7 @@ reference="$inputs/vndk-libui.so"
 printf '%s\n' 'TEST ONLY: uses prebuilt libraries and an existing AOSP tree; do not install.' > "$output/TEST-ONLY.txt"
 "$clang" --version > "$output/clang-version.txt"
 inc=(-I"$aosp/external/libcxx/include" -I"$ui/include_vndk" -I"$ui/include" -I"$inputs/android10-cutils-include" -I"$inputs/android10-utils" -I"$inputs/android10-base-include" -I"$inputs/android10-liblog-include" -I"$inputs/android10-native-include" -I"$inputs/android10-hardware-include" -I"$inputs/android10-math-include" -I"$inputs/android10-nativebase" -I"$inputs/android10-hidltransport" -I"$inputs/android10-grallocusage" -I"$inputs/android10-sync" -I"$inputs/android10-hwbinder" -I"$inputs/old-libhidl" -I"$inputs/old-libfmq" -I"$aosp/system/core/libsystem/include" -I"$h/base/1.0/android.hidl.base@1.0_genc++_headers/gen")
+prefix_maps=(-ffile-prefix-map="$inputs"=/k518/v29-source -ffile-prefix-map="$aosp"=/k518/aosp)
 for p in common/1.0 common/1.1 common/1.2 allocator/2.0 allocator/3.0 mapper/2.0 mapper/2.1 mapper/3.0; do
     n=${p%/*}; v=${p#*/}
     inc+=(-I"$g/$p/android.hardware.graphics.$n@$v"_genc++_headers/gen)
@@ -44,11 +45,11 @@ awk '/^__aeabi_mem(clr|cpy|move|set)/ || /^__aeabi_uidiv/ || /^__udiv(si3|modsi4
 mkdir "$output/objects" "$output/runtime"
 for src in ColorSpace.cpp DebugUtils.cpp Fence.cpp FenceTime.cpp FrameStats.cpp Gralloc.cpp Gralloc2.cpp Gralloc3.cpp GraphicBuffer.cpp GraphicBufferAllocator.cpp GraphicBufferMapper.cpp HdrCapabilities.cpp PixelFormat.cpp PublicFormat.cpp Rect.cpp Region.cpp Size.cpp Transform.cpp UiConfig.cpp; do
     echo "Compiling $src"
-    "$clang" --target=armv7a-linux-androideabi29 -fPIC -fno-rtti -fno-exceptions -std=c++17 -nostdinc++ -DLIBUI_IN_VNDK "${inc[@]}" -c "$ui/$src" -o "$output/objects/$src.o" >> "$output/build.log" 2>&1
+    "$clang" --target=armv7a-linux-androideabi29 -fPIC -fno-rtti -fno-exceptions -std=c++17 -nostdinc++ -DLIBUI_IN_VNDK "${prefix_maps[@]}" "${inc[@]}" -c "$ui/$src" -o "$output/objects/$src.o" >> "$output/build.log" 2>&1
 done
-"$clang" --target=armv7a-linux-androideabi29 -fPIC -std=c++17 -nostdinc++ "${inc[@]}" -c "$ui/probes/GrallocUsageConversion.cpp" -o "$output/objects/GrallocUsageConversion.o" >> "$output/build.log" 2>&1
+"$clang" --target=armv7a-linux-androideabi29 -fPIC -std=c++17 -nostdinc++ "${prefix_maps[@]}" "${inc[@]}" -c "$ui/probes/GrallocUsageConversion.cpp" -o "$output/objects/GrallocUsageConversion.o" >> "$output/build.log" 2>&1
 for f in aeabi_memcpy.S aeabi_memmove.S aeabi_memset.S aeabi_uidivmod.S udivmodsi4.S udivsi3.S divsi3.S aeabi_div0.c; do
-    "$bin/clang" --target=armv7a-linux-androideabi29 -fPIC -c "$runtime/arm/$f" -o "$output/runtime/$f.o" >> "$output/build.log" 2>&1
+    "$bin/clang" --target=armv7a-linux-androideabi29 -fPIC "${prefix_maps[@]}" -c "$runtime/arm/$f" -o "$output/runtime/$f.o" >> "$output/build.log" 2>&1
     "$bin/llvm-objcopy" --set-symbols-visibility="$output/runtime-exports.txt"=default "$output/runtime/$f.o"
 done
 args=()
