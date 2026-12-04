@@ -66,3 +66,6 @@
 (allow qw1_tablet_tmpfs tmpfs (filesystem (associate)))
 (allow qw1_tablet qw1_tablet_tmpfs (file (getattr read write map)))
 (neverallow qw1_tablet qw1_tablet_tmpfs (file (execute execute_no_trans entrypoint)))
+
+; API 37 resolves InputManager before accepting remote touches.
+(allow qw1_tablet input_service (service_manager (find)))
