@@ -1,0 +1,10 @@
+--- a/packages/modules/Bluetooth/system/stack/Android.bp
++++ b/packages/modules/Bluetooth/system/stack/Android.bp
+@@ -2379,4 +2379,7 @@
+ cc_library_static {
+     name: "libbt-stack-mock",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: ["fluoride_defaults"],
+     apex_available: ["com.android.bt"],

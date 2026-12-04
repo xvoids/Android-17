@@ -125,3 +125,4 @@ apply_host_patch external/libchrome libchrome-jni-darwin-python
 
 apply_host_patch . wmediumd-linux-host
 apply_host_patch . binder-common-host
+apply_host_patch . bluetooth-stack-mock-host
