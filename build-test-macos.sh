@@ -1,7 +1,7 @@
 #!/bin/bash
 # Standalone bootstrap for the source build of the installed TEST profile.
 set -euo pipefail
-ref=f2136e0b73b6275fc6d17448ae174d2b554052fa
+ref=c707f84725e1ad56691df2ba84bf7f3639b24868
 color=0
 [[ -t 1 && -z ${NO_COLOR:-} ]] && color=1
 case ${1:-} in
