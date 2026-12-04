@@ -51,6 +51,7 @@ final class K518ManagerGateway extends BroadcastReceiver {
     private static final Path VENDING_CERT = PROFILES.resolve("tcn-vending-owner.sha256");
     private static final int STATUS = 1, INSTALL = 2, ROLLBACK = 3, REMOVE = 4, RESUME_TABLET = 7;
     private static final int CONFIGURE_CUBE = 9, ENROLL_CUBE = 10, CUBE_CREDENTIAL_SIZE = 129;
+    private static final int STAGE_REGISTRATION = 11, READ_REGISTRATION = 12, CLEAR_REGISTRATION = 13;
     private static final int LIMIT = 32 * 1024 * 1024;
     private static final int SIGNATURE_LIMIT = 4096;
 
@@ -187,7 +188,9 @@ final class K518ManagerGateway extends BroadcastReceiver {
         if (reply == null) return;
         int op = intent.getIntExtra("op", 0);
         boolean cube = Arrays.equals(installer.product, CUBE_PRODUCT);
-        if ((op < STATUS || op > REMOVE) && !(op == RESUME_TABLET && Arrays.equals(installer.product, TABLET_PRODUCT))
+        boolean draft = op >= STAGE_REGISTRATION && op <= CLEAR_REGISTRATION
+                && Arrays.equals(installer.product, TABLET_PRODUCT);
+        if (!draft && (op < STATUS || op > REMOVE) && !(op == RESUME_TABLET && Arrays.equals(installer.product, TABLET_PRODUCT))
                 && !(cube && (op == CONFIGURE_CUBE || op == ENROLL_CUBE))) {
             reply.send(64, null);
             return;
@@ -214,7 +217,8 @@ final class K518ManagerGateway extends BroadcastReceiver {
                 // установка выполняется без удержания BroadcastReceiver.
                 received = true;
                 pending.finish();
-                if (tablet) relayTablet(op, pkg, intent, reply);
+                if (draft) registrationDraft(op, intent, reply);
+                else if (tablet) relayTablet(op, pkg, intent, reply);
                 else {
                     boolean serviceWindow = op != STATUS && Arrays.equals(installer.product, BRIDGE_PRODUCT)
                             && intent.getBooleanExtra("serviceWindow", false);
@@ -227,6 +231,49 @@ final class K518ManagerGateway extends BroadcastReceiver {
                 if (!received) pending.finish();
             }
         }, "K518ManagerGateway").start();
+    }
+
+    // The verified installer can be removed between the server commit and its reply.
+    // The system user owns this credential-encrypted directory independently of the APK.
+    private static final android.util.AtomicFile DRAFT_FILE = new android.util.AtomicFile(
+            new java.io.File("/data/system_ce/0/k518-tablet-registration"));
+
+    private static void clearRegistrationDraft() throws IOException {
+        DRAFT_FILE.delete();
+        if (DRAFT_FILE.getBaseFile().exists()) throw new IOException("Cannot clear pending registration");
+    }
+
+    private static void registrationDraft(int op, Intent intent, ResultReceiver reply) throws IOException {
+        byte[] saved = DRAFT_FILE.getBaseFile().exists() ? DRAFT_FILE.readFully() : null;
+        if (op == READ_REGISTRATION) {
+            Bundle result = new Bundle();
+            result.putByteArray("draftBytes", saved);
+            reply.send(0, result);
+            return;
+        }
+        byte[] bytes = intent.getByteArrayExtra("draftBytes");
+        if (bytes == null || bytes.length == 0 || bytes.length > 4096) {
+            reply.send(65, null);
+            return;
+        }
+        if (saved != null && !Arrays.equals(saved, bytes)) {
+            reply.send(75, null);
+            return;
+        }
+        if (op == CLEAR_REGISTRATION) clearRegistrationDraft();
+        else if (saved == null) {
+            java.io.FileOutputStream out = DRAFT_FILE.startWrite();
+            try {
+                android.system.Os.fchmod(out.getFD(), 0600);
+                out.write(bytes);
+                DRAFT_FILE.finishWrite(out);
+            } catch (android.system.ErrnoException | IOException error) {
+                DRAFT_FILE.failWrite(out);
+                throw new IOException("Cannot store pending registration", error);
+            }
+            if (!Arrays.equals(bytes, DRAFT_FILE.readFully())) throw new IOException("Incomplete pending registration");
+        }
+        reply.send(0, null);
     }
 
     private static ParcelFileDescriptor open(Context context, String packageName, int uid, int op, String part)
@@ -397,6 +444,9 @@ final class K518ManagerGateway extends BroadcastReceiver {
                         result.putBoolean("canResume", extended && "1".equals(lines[3]));
                         result.putBoolean("previous", "1".equals(lines[2]));
                     }
+                }
+                if ((command == 'P' || command == 'U') && status == 0) {
+                    clearRegistrationDraft();
                 }
                 reply.send(status, result);
                 return;
