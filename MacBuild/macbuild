@@ -16,6 +16,8 @@ src=$(cd "$2" && pwd -P)
 case "$src" in *[[:space:]]*) echo 'AOSP path must not contain whitespace.' >&2; exit 1 ;; esac
 cd "$src"
 out="$src/out-macbuild"
+# Do not inherit a host-specific override that could select an Intel JDK.
+unset OVERRIDE_ANDROID_JAVA_HOME
 goroot="$src/prebuilts/go/darwin-x86"
 go="$goroot/bin/go"
 ninja="$src/prebuilts/build-tools/darwin-x86/bin/ninja"
@@ -69,6 +71,17 @@ if [[ $action == setup ]]; then
             git apply "$patchfile"
         fi
     done
+
+    # soong_ui reads this setting from its compiled Go code. Applying it
+    # after building soong_ui silently leaves the Intel JDK in use.
+    java_patch="$here/java-home-darwin-arm64.patch"
+    if git -C build/soong apply --reverse --check "$java_patch" 2>/dev/null; then
+        echo "Already applied: ${java_patch##*/}"
+    else
+        git -C build/soong apply --check "$java_patch"
+        git -C build/soong apply "$java_patch"
+    fi
+    lipo -verify_arch arm64 "$src/prebuilts/jdk/jdk21/darwin-arm64/bin/java"
 
     export GOCACHE="$out/go-cache" GOTOOLCHAIN=local GOPROXY=off
     cd build/soong
