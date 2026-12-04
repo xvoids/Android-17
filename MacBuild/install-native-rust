@@ -1,0 +1,24 @@
+#!/bin/bash
+# Publish the compiled sysroot without bootstrap's links back into its build tree.
+set -euo pipefail
+[[ $# == 2 ]] || { echo 'usage: install-native-rust RUST_WORK AOSP' >&2; exit 2; }
+src=$(cd "$1/rustc-1.93.1-src" && pwd -P)
+stage="$src/build/aarch64-apple-darwin/stage1"
+host=$(cd "$2/prebuilts/rust-toolchain/darwin" && pwd -P)
+dest="$host/1.93.1"
+[[ ! -e $dest && ! -L $dest ]]
+work=$(mktemp -d "$host/.sysroot.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+cp -cRP "$stage" "$work/toolchain"
+for path in lib/rustlib/{src,rustc-src}/rust; do
+    link="$work/toolchain/$path"
+    [[ -L $link && $(readlink "$link") == "$src" ]]
+    unlink "$link"
+done
+tool="$work/toolchain/bin/rustc"
+arch -arm64 "$tool" -vV
+for target in aarch64-apple-darwin armv7-linux-androideabi; do
+    ls "$("$tool" --target "$target" --print target-libdir)"/libstd-*.rlib >/dev/null
+done
+arch -arm64 "$work/toolchain/bin/clippy-driver" --version
+mv "$work/toolchain" "$dest"
