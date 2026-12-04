@@ -41,6 +41,9 @@ build() {
     done
     hdiutil create -type SPARSEBUNDLE -size 450g -fs "Case-sensitive APFS" -volname K518Build "$work/build.sparsebundle"
     hdiutil attach -nobrowse -owners on -mountpoint "$mnt" "$work/build.sparsebundle"
+    # Keep nested tool scratch on APFS when the image is hosted on SMB.
+    mkdir "$mnt/tmp"
+    export TMPDIR="$mnt/tmp" TMP="$mnt/tmp" TEMP="$mnt/tmp"
     local guard=(/usr/bin/sandbox-exec -D "WORK=$work" -p '(version 1)(allow default)(deny file-write*)(allow file-write* (subpath (param "WORK")) (literal "/dev/null") (literal "/dev/tty"))')
     next 'Скачивание исходников Android и конфигурации TEST'
     "${guard[@]}" git init -q "$port"
@@ -49,11 +52,9 @@ build() {
     test "$(git -C "$port" rev-parse HEAD)" = "$ref"
     mkdir "$aosp" "$mnt/kernel" "$mnt/image-tools"
     # Repo reports per-project download progress when stderr is a terminal.
-    python3 -IB - "${guard[@]}" "$port/MacBuild/prepare-aosp" "$port" "$aosp" --reduced --test-r6 <<'PY'
-import os, pty, sys
+    python3 -IB -c 'import os, pty, sys
 status = pty.spawn(sys.argv[1:])
-sys.exit(os.waitstatus_to_exitcode(status))
-PY
+sys.exit(os.waitstatus_to_exitcode(status))' "${guard[@]}" "$port/MacBuild/prepare-aosp" "$port" "$aosp" --reduced --test-r6
     next 'Компиляция ядра, модулей Wi-Fi и упаковка boot'
     "${guard[@]}" "$port/MacBuild/build-test-boot" "$mnt/kernel" "$mnt/boot" "$aosp"
     # The verified boot output and the config are the only kernel-stage inputs to packaging.
@@ -76,8 +77,7 @@ PY
     "${guard[@]}" "$port/MacBuild/setup-rust-asan" "$aosp"
     # Stage 5 installed a private copy of the compiler and both target libraries.
     # Release its bulky bootstrap and LLVM objects before compiling the platform.
-    "${guard[@]}" python3 -IB - "$mnt" <<'PY_CLEAN'
-from pathlib import Path
+    "${guard[@]}" python3 -IB -c 'from pathlib import Path
 import shutil
 import sys
 
@@ -85,13 +85,11 @@ volume = Path(sys.argv[1])
 scratch = volume / "rust"
 if not volume.is_mount() or scratch.is_symlink() or not (scratch / "rustc-1.93.1-src").is_dir():
     sys.exit("Ошибка проверки временного каталога Rust")
-shutil.rmtree(scratch)
-PY_CLEAN
+shutil.rmtree(scratch)' "$mnt"
     next 'Компиляция платформы Android, system и vendor'
     "${guard[@]}" "$port/system/timezone/build" "$aosp"
     "${guard[@]}" env K518_MACBUILD_WORKSPACE_GUARDED=1 "$port/MacBuild/macbuild" test-images "$aosp"
-    python3 -IB - "$aosp/out-macbuild/soong/.intermediates" <<'PY_ARCHIVES'
-import os
+    python3 -IB -c 'import os
 import sys
 from pathlib import Path
 
@@ -110,8 +108,7 @@ for directory, _, files in os.walk(sys.argv[1]):
                 counts[target] += 1
 print("Проверены тонкие архивы:", counts)
 if not all(counts.values()):
-    sys.exit("Отсутствуют тонкие архивы хоста или Android")
-PY_ARCHIVES
+    sys.exit("Отсутствуют тонкие архивы хоста или Android")' "$aosp/out-macbuild/soong/.intermediates"
     next 'Упаковка четырёх разделов, проверка VINTF и контрольных сумм'
     "${guard[@]}" "$port/MacBuild/pack-test-kit" "$aosp" "$aosp/out-macbuild/target/product/generic" "$mnt/boot" \
         "$mnt/boot/kernel.config" "$mnt/image-tools/bin" "$mnt/kit"
