@@ -106,7 +106,8 @@ excludes+=(--exclude="/$ime/LatinIME.apk" --exclude="/$ime/oat/")
 # System owns the 0775 cgroup2 mount. Only the boot supervisor needs the
 # supplementary group to create its capture budget. Transport drops to INET.
 tablet_rc=system/system_ext/etc/init/qw1-tablet.rc
-sed '/^service qw1_tablet /,/^$/s/^    group root$/    group root system/' \
+sed -e 's/^    socket qw1_tablet_setup stream 0660 root system u:object_r:qw1_tablet_setup_socket:s0$/    socket qw1_tablet_setup stream 0660 root system/' \
+    -e '/^service qw1_tablet /,/^$/s/^    group root$/    group root system/' \
     "$work/base/$tablet_rc" > "$work/root/$tablet_rc"
 test "$(grep -Fxc '    group root system' "$work/root/$tablet_rc")" = 1
 excludes+=(--exclude="/$tablet_rc")
