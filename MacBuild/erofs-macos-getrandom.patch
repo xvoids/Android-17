@@ -1,0 +1,15 @@
+--- a/lib/uuid.c
++++ b/lib/uuid.c
+@@ -38,7 +38,11 @@ static int s_getrandom(void *out, unsigned size, bool insecure)
+ 		ssize_t r;
+ 		int err;
+ 
+-#ifdef HAVE_SYS_RANDOM_H
++#ifdef __APPLE__
++		arc4random_buf(out, size);
++		r = size;
++		(void)flags;
++#elif defined(HAVE_SYS_RANDOM_H)
+ 		r = getrandom(out, size, flags);
+ #elif defined(__NR_getrandom)
+ 		r = (ssize_t)syscall(__NR_getrandom, out, size, flags);

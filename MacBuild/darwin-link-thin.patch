@@ -61,3 +61,40 @@
  		return ph
  	}
  
+--- a/build/soong/cc/cc_test.go
++++ b/build/soong/cc/cc_test.go
+@@ -1709,7 +1709,15 @@ func TestStaticDepsOrderWithStubs(t *testing.T) {
+ 
+ 	mybin := ctx.ModuleForTests(t, "mybin", "android_arm64_armv8-a").Rule("ld")
+ 	actual := mybin.Implicits[:2]
+-	expected := GetOutputPaths(t, ctx, "android_arm64_armv8-a_static", []string{"libfooB", "libfooC"})
++	expected := android.Paths{}
++	for _, name := range []string{"libfooB", "libfooC"} {
++		module := ctx.ModuleForTests(t, name, "android_arm64_armv8-a_static").Module().(*Module)
++		info, ok := android.OtherModuleProvider(ctx, module, StaticLibraryInfoProvider)
++		if !ok {
++			t.Fatalf("missing static library provider for %s", name)
++		}
++		expected = append(expected, info.StaticLibrary.RelativeToTop())
++	}
+ 
+ 	if !reflect.DeepEqual(actual, expected) {
+ 		t.Errorf("staticDeps orderings were not propagated correctly"+
+diff --git a/build/soong/apex/apex_test.go b/build/soong/apex/apex_test.go
+index c40af8e..9fea901 100644
+--- a/build/soong/apex/apex_test.go
++++ b/build/soong/apex/apex_test.go
+@@ -3536,7 +3536,12 @@ func TestStaticLinking(t *testing.T) {
+ 	ldFlags := ctx.ModuleForTests(t, "not_in_apex", "android_arm64_armv8-a").Rule("ld").Args["libFlags"]
+ 
+ 	// Ensure that not_in_apex is linking with the static variant of mylib
+-	ensureContains(t, ldFlags, "mylib/android_arm64_armv8-a_static/mylib.a")
++	staticModule := ctx.ModuleForTests(t, "mylib", "android_arm64_armv8-a_static").Module()
++	staticInfo, ok := android.OtherModuleProvider(ctx, staticModule, cc.StaticLibraryInfoProvider)
++	if !ok {
++		t.Fatal("missing static library provider for mylib")
++	}
++	ensureContains(t, ldFlags, staticInfo.StaticLibrary.RelativeToTop().String())
+ 	ensureContains(t, ldFlags, "generated_rust_staticlib/librustlibs.a")
+ }
+ 

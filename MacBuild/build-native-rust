@@ -1,69 +1,59 @@
 #!/bin/bash
 set -euo pipefail
 
-if [[ $# != 1 || $(uname -sm) != 'Darwin arm64' ]]; then
-    echo 'Usage on an Apple Silicon Mac: build-native-rust WORK_DIRECTORY' >&2
+if [[ $# != 2 || $(uname -sm) != 'Darwin arm64' ]]; then
+    echo 'Usage on an Apple Silicon Mac: build-native-rust WORK_DIRECTORY AOSP_DIRECTORY' >&2
     exit 2
 fi
+aosp=$(cd "$2" && pwd -P)
+here=$(cd "$(dirname "$0")" && pwd -P)
 mkdir -p "$1"
 cd "$1"
 work=$(pwd -P)
 case "$work" in *\"*|*\\*) echo 'Unsupported character in work directory' >&2; exit 2 ;; esac
-version=1.93.1
+version=$("$here/aosp-rust-version" "$aosp")
 host=aarch64-apple-darwin
-release=k518-rust-1.93.1-darwin-arm64-inputs
 mkdir -p downloads bootstrap tmp cargo-home
 export TMPDIR="$work/tmp" CARGO_HOME="$work/cargo-home"
 export PATH="$work/bootstrap/bin:$PATH"
 
+release=$(gh api 'repos/xvoids/Android-17/releases?per_page=100' --paginate --jq ".[] | select(.draft == false and (.tag_name | startswith(\"k518-rust-$version-darwin-arm64-inputs\")) and ([.assets[] | select(.state == \"uploaded\") | .name] as \$a | all([\"rustc-$version-$host.tar.xz\",\"cargo-$version-$host.tar.xz\",\"rust-std-$version-$host.tar.xz\",\"rustc-$version-src.tar.xz\"][]; . as \$n | \$a | index(\$n)))) | [.published_at,.tag_name] | @tsv" | LC_ALL=C sort -r | awk 'NR==1 {print $2}')
+[[ $release =~ ^k518-rust-[A-Za-z0-9._-]+$ ]] || { echo "No compatible published Rust input release for $version" >&2; exit 1; }
+gh api "repos/xvoids/Android-17/releases/tags/$release" --jq '.assets[] | select(.state == "uploaded") | [.name,.digest] | @tsv' > "$work/downloads/rust-assets.tsv"
+echo "AOSP Rust $version; входы $release"
+
 unpack() {
-    local package=$1 digest=$2 archive="downloads/$1.tar.xz"
+    local package=$1 digest archive="downloads/$1.tar.xz"
+    digest=$(awk -F '\t' -v n="$package.tar.xz" '$1==n {print $2; count++} END {if(count!=1) exit 1}' "$work/downloads/rust-assets.tsv") || exit 1
+    [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "Missing SHA-256 for $package" >&2; exit 1; }
     if [[ ! -f $archive ]]; then
         gh release download "$release" --repo xvoids/Android-17 \
             --pattern "$package.tar.xz" --output "$archive.part" --clobber
         mv "$archive.part" "$archive"
     fi
-    printf '%s  %s\n' "$digest" "$archive" | shasum -a 256 -c -
+    printf '%s  %s\n' "${digest#sha256:}" "$archive" | shasum -a 256 -c -
     if [[ ! -e $package/.macbuild-unpacked ]]; then
         tar -xf "$archive"
         touch "$package/.macbuild-unpacked"
     fi
 }
-for spec in \
-    "rustc-$version-$host d103a0ee04c121b30cf061c7ad1456daaebd7ff0a7ea5fdb64acf92d86cb25fd" \
-    "cargo-$version-$host ecd50b093656061366c5af1184af10d883f21bddb482a9c2142fe860c0f671b2" \
-    "rust-std-$version-$host dd278e6eb993ddffb190442ca11ed1e118c1edaf04114910e3c8c652f6423f65"
+for name in "rustc-$version-$host" "cargo-$version-$host" "rust-std-$version-$host"
 do
-    read -r name digest <<< "$spec"
-    unpack "$name" "$digest"
+    unpack "$name"
     if [[ ! -e bootstrap/.$name-installed ]]; then
         bash "$name/install.sh" --disable-ldconfig --prefix="$work/bootstrap"
         touch "bootstrap/.$name-installed"
     fi
 done
-unpack "rustc-$version-src" 848c9171212c998c069e6979a205a1a44fa3235a463696d62e24701c83596ce0
+unpack "rustc-$version-src"
 arch -arm64 "$work/bootstrap/bin/rustc" -vV
-cat > "$work/macbuild-rust.toml" <<EOF
-change-id = "ignore"
-[build]
-build = "$host"
-host = ["$host"]
-rustc = "$work/bootstrap/bin/rustc"
-cargo = "$work/bootstrap/bin/cargo"
-vendor = true
-extended = false
-docs = false
-optimized-compiler-builtins = false
-[llvm]
-download-ci-llvm = false
-targets = "ARM;AArch64"
-experimental-targets = ""
-[rust]
-channel = "dev"
-download-rustc = false
-debuginfo-level = 0
-incremental = false
-EOF
+printf '%s\n' 'change-id = "ignore"' '[build]' \
+    "build = \"$host\"" "host = [\"$host\"]" \
+    "rustc = \"$work/bootstrap/bin/rustc\"" "cargo = \"$work/bootstrap/bin/cargo\"" \
+    'vendor = true' 'extended = false' 'docs = false' 'optimized-compiler-builtins = false' \
+    '[llvm]' 'download-ci-llvm = false' 'targets = "ARM;AArch64"' 'experimental-targets = ""' \
+    '[rust]' 'channel = "dev"' 'download-rustc = false' 'debuginfo-level = 0' \
+    'incremental = false' > "$work/macbuild-rust.toml"
 cd "rustc-$version-src"
 python3 x.py build --config "$work/macbuild-rust.toml" --stage 1 -j "${MACBUILD_JOBS:-6}" compiler/rustc library/std library/proc_macro src/tools/clippy
 arch -arm64 "build/$host/stage1/bin/rustc" -vV

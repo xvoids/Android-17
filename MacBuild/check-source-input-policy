@@ -1,0 +1,27 @@
+#!/bin/bash
+# Reject known non-source system inputs outside the user's binary exceptions.
+set -euo pipefail
+[[ $# == 1 || ( $# == 2 && $2 == --diagnostic ) ]] || {
+    echo 'Usage: check-source-input-policy AOSP [--diagnostic]' >&2; exit 2;
+}
+board="$1/device/tcn/k518"
+tablet="$board/test-tablet/Android.bp"
+[[ -f $board/vendor.mk && -f $tablet ]] || { echo 'Нет конфигурации TEST для проверки исходников' >&2; exit 1; }
+issues=0
+if [[ -s $board/com.android.vndk.v29.apex ]]; then
+    echo 'Ограничение: готовый VNDK v29 APEX не собран из исходников' >&2
+    issues=$((issues+1))
+fi
+if grep -Eq '^[[:space:]]*cc_prebuilt_binary[[:space:]]*\{' "$tablet"; then
+    echo 'Ограничение: подписанный установщик Tablet Client включён готовым бинарным файлом' >&2
+    issues=$((issues+1))
+fi
+if ((issues)); then
+    if [[ ${2:-} == --diagnostic ]]; then
+        echo "SOURCE_INPUT_POLICY_DIAGNOSTIC unresolved=$issues"
+        exit 0
+    fi
+    echo 'Полный исходный выпуск не готов: устраните неподтверждённые исключения' >&2
+    exit 1
+fi
+echo 'SOURCE_INPUT_POLICY_KNOWN_EXCEPTIONS_CLEAR'

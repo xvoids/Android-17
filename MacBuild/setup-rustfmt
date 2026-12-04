@@ -1,47 +1,34 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-aosp=${1:?Usage: setup-rustfmt AOSP [ARCHIVE_CACHE]}
-toolchain="$aosp/prebuilts/rust-toolchain/darwin/1.93.1"
+aosp=$(cd "${1:?Usage: setup-rustfmt AOSP [ARCHIVE_CACHE]}" && pwd -P)
+here=$(cd "$(dirname "$0")" && pwd -P)
+version=$("$here/aosp-rust-version" "$aosp")
+toolchain="$aosp/prebuilts/rust-toolchain/darwin/$version"
 test "$(uname -s)/$(uname -m)" = Darwin/arm64
 test -x "$toolchain/bin/rustc"
-
-driver=librustc_driver-c6732562af0a3f04.dylib
-suffix=1.93.1-aarch64-apple-darwin
-verify_installation() {
-    (
-        cd "$toolchain"
-        shasum -a 256 -c <<SUMS
-c62df63e460313be5b330d02ee95735fb170f5e57f7211606bc145ce3c09f9a5  bin/rustfmt
-69b298d4d17f4c1dcb2d1543461d93841011053b41cebf65506f98669e81b4ea  lib/$driver
-SUMS
-        bin/rustfmt --version
-    )
-}
-
-if [[ -x $toolchain/bin/rustfmt && -f $toolchain/lib/$driver ]]; then
-    verify_installation
-    exit 0
-fi
-
+suffix="$version-aarch64-apple-darwin"
 stage=$(mktemp -d "$toolchain/.rustfmt.XXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
-cache=${2:-$stage}
+cache=$(cd "${2:-$stage}" && pwd -P)
 (
     cd "$cache"
     for component in rustfmt rustc; do
         archive="$component-$suffix.tar.xz"
+        url="https://static.rust-lang.org/dist/$archive"
+        checksum=$(curl -fsSL --retry 3 "$url.sha256" | awk 'NR==1 {print $1}')
+        [[ $checksum =~ ^[0-9a-f]{64}$ ]] || { echo "Missing SHA-256 for $archive" >&2; exit 1; }
         if [[ ! -f $archive ]]; then
-            curl -fsSL --retry 3 "https://static.rust-lang.org/dist/$archive" -o "$archive"
+            curl -fsSL --retry 3 "$url" -o "$archive.part"
+            mv "$archive.part" "$archive"
         fi
+        printf '%s  %s\n' "$checksum" "$archive" | shasum -a 256 -c -
     done
-    shasum -a 256 -c <<SUMS
-66c7b9cbbe54526729545866591e829f81c920feceba11c5b6670800ef8fd1e4  rustfmt-$suffix.tar.xz
-d103a0ee04c121b30cf061c7ad1456daaebd7ff0a7ea5fdb64acf92d86cb25fd  rustc-$suffix.tar.xz
-SUMS
     tar -xJf "rustfmt-$suffix.tar.xz" -C "$stage" "rustfmt-$suffix/rustfmt-preview/bin/rustfmt"
-    tar -xJf "rustc-$suffix.tar.xz" -C "$stage" "rustc-$suffix/rustc/lib/$driver"
+    drivers=$(tar -tJf "rustc-$suffix.tar.xz" | grep -E "^rustc-$suffix/rustc/lib/librustc_driver-[0-9a-f]+\\.dylib$")
+    [[ $(printf '%s\n' "$drivers" | wc -l | tr -d ' ') == 1 ]] || { echo 'Expected one rustc driver' >&2; exit 1; }
+    tar -xJf "rustc-$suffix.tar.xz" -C "$stage" "$drivers"
+    install -m 755 "$stage/$drivers" "$toolchain/lib/${drivers##*/}"
+    install -m 755 "$stage/rustfmt-$suffix/rustfmt-preview/bin/rustfmt" "$toolchain/bin/rustfmt"
 )
-install -m 755 "$stage/rustc-$suffix/rustc/lib/$driver" "$toolchain/lib/$driver"
-install -m 755 "$stage/rustfmt-$suffix/rustfmt-preview/bin/rustfmt" "$toolchain/bin/rustfmt"
-verify_installation
+"$toolchain/bin/rustfmt" --version

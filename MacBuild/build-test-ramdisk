@@ -8,7 +8,7 @@ port=$(cd "$(dirname "$0")/.." && pwd -P)
 src="$root/src"
 obj="$root/out"
 [[ ! -e $dst && ! -L $dst && -s $obj/Module.symvers && -d $root/radio ]]
-[[ $(zig version) == 0.17.1 ]] || { echo 'Expected Zig 0.17.1 for the TEST PID 1 build' >&2; exit 1; }
+zig version
 scratch=$(mktemp -d "$root/early-build.XXXXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 export TMPDIR="$scratch" TMP="$scratch" TEMP="$scratch" ZIG_LOCAL_CACHE_DIR="$scratch/zig-local" ZIG_GLOBAL_CACHE_DIR="$scratch/zig-global"

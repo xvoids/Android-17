@@ -7,14 +7,15 @@ here=$(cd "$(dirname "$0")" && pwd -P)
 cd "$1"
 src=$(pwd -P)
 host=prebuilts/rust-toolchain/darwin
-rustc="$src/$host/1.93.1/bin/rustc"
+version=$("$here/aosp-rust-version" "$src")
+rustc="$src/$host/$version/bin/rustc"
 arch -arm64 "$rustc" -vV | grep -Fx 'host: aarch64-apple-darwin'
-clang=/opt/homebrew/opt/llvm@22/bin/clang
-lib=$(arch -arm64 "$clang" -print-resource-dir)/lib/darwin/libclang_rt.asan_osx_dynamic.dylib
-test -r "$lib"
 mkdir -p "$host/macbuild"
 work=$(mktemp -d "$host/macbuild/.asan.XXXXXX")
 trap 'rm -rf "$work"' EXIT
+"$here/fetch-macos-asan" "$work"
+lib="$work/asan-runtime.dylib"
+test -r "$lib"
 lipo "$lib" -thin arm64 -output "$work/libmacbuild_asan.dylib"
 install_name_tool -id '@rpath/libmacbuild_asan.dylib' "$work/libmacbuild_asan.dylib"
 codesign --force --sign - "$work/libmacbuild_asan.dylib"

@@ -12,35 +12,64 @@ test "$(git -C "$ext" rev-parse HEAD)" = 3eb17241db7cd4408cc1bce9d25b602465ace8f
 test "$(git -C "$erofs" rev-parse HEAD)" = abbde14092ad3abd8908b864fa9b04685820577b
 mkdir -p "$work"/{e2,erofs,bin,tmp}
 export TMPDIR="$work/tmp" TMP="$work/tmp" TEMP="$work/tmp" CLANG_MODULE_CACHE_PATH="$work/clang-cache"
-export SDKROOT="${MACBUILD_DARWIN_SYSROOT:-$(xcrun --show-sdk-path)}" CC=/usr/bin/clang
+tool_root=$(cd "$(dirname "$(command -v autoreconf)")/.." && pwd -P)
+export ACLOCAL_PATH="$tool_root/opt/pkgconf/share/aclocal:$tool_root/opt/libtool/share/aclocal"
+export CONFIG_SHELL="$(command -v bash)"
+export SHELL="$CONFIG_SHELL"
+developer=$(/usr/bin/xcode-select -p)
+if [[ -x "$developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang" ]]; then
+    cc="$developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang"
+    default_sdk="$developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
+else
+    cc="$developer/usr/bin/clang"
+    default_sdk="$developer/SDKs/MacOSX.sdk"
+fi
+test -x "$cc"
+export SDKROOT="${MACBUILD_DARWIN_SYSROOT:-$default_sdk}" CC="$cc"
+test -d "$SDKROOT"
 # macOS ships libarchive but omits its public headers from the SDK.
 archive="$work/archive-headers"
 mkdir "$archive"
-curl -fL --retry 3 https://github.com/libarchive/libarchive/releases/download/v3.8.2/libarchive-3.8.2.tar.xz -o "$work/archive.tar.xz"
-(cd "$work" && echo 'db0dee91561cbd957689036a3a71281efefd131d35d1d98ebbc32720e4da58e2  archive.tar.xz' | shasum -a 256 -c -)
-tar -xf "$work/archive.tar.xz" -C "$archive" --strip-components=2 libarchive-3.8.2/libarchive/{archive.h,archive_entry.h}
+release=$(gh api repos/libarchive/libarchive/releases/latest | python3 -c '
+import json, re, sys
+r=json.load(sys.stdin)
+tag=r["tag_name"]
+if not re.fullmatch(r"v[0-9]+(?:\.[0-9]+)+",tag): sys.exit("Некорректная версия libarchive")
+name="libarchive-"+tag[1:]+".tar.xz"
+assets=[a for a in r["assets"] if a["name"]==name and a["state"]=="uploaded"]
+if len(assets)!=1 or not re.fullmatch(r"sha256:[0-9a-f]{64}",assets[0].get("digest") or ""):
+    sys.exit("Не найден проверяемый архив libarchive")
+print(tag, name, assets[0]["digest"][7:])')
+read -r tag name digest <<< "$release"
+echo "Заголовки libarchive: $tag"
+gh release download "$tag" --repo libarchive/libarchive --pattern "$name" --output "$work/archive.tar.xz"
+printf '%s  %s\n' "$digest" "$work/archive.tar.xz" | shasum -a 256 -c -
+tar -xf "$work/archive.tar.xz" -C "$archive" --strip-components=2 "libarchive-${tag#v}/libarchive/archive.h" "libarchive-${tag#v}/libarchive/archive_entry.h"
 rm -f -- "$work/archive.tar.xz"
 lz4="$work/lz4"
 mkdir "$work/lz4-src"
 git -C "$aosp/external/lz4" archive 734e07032602e9a72fcc9701028b0aee45147fcd Makefile.inc lib | tar -xf - -C "$work/lz4-src"
-make -C "$work/lz4-src/lib" -j"$jobs" BUILD_SHARED=no PREFIX="$lz4" install
+make -C "$work/lz4-src/lib" -j"$jobs" SHELL="$SHELL" BUILD_SHARED=no PREFIX="$lz4" install
 export PKG_CONFIG_PATH="$lz4/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 cd "$work/e2"
-"$ext/configure" --disable-nls --disable-uuidd --disable-fuse2fs --disable-defrag
-make -j"$jobs" libs
-make -j"$jobs" -C e2fsck e2fsck
-make -j"$jobs" -C misc dumpe2fs mke2fs
-make -j"$jobs" -C debugfs debugfs
+"$CONFIG_SHELL" "$ext/configure" --disable-nls --disable-uuidd --disable-fuse2fs --disable-defrag
+make -j"$jobs" SHELL="$SHELL" libs
+make -j"$jobs" SHELL="$SHELL" -C e2fsck e2fsck
+make -j"$jobs" SHELL="$SHELL" -C misc dumpe2fs mke2fs
+make -j"$jobs" SHELL="$SHELL" -C debugfs debugfs
 cp e2fsck/e2fsck misc/{dumpe2fs,mke2fs} debugfs/debugfs "$work/bin/"
 "$CC" -O2 -I"$ext/lib" -I"$work/e2/lib" -I"$archive" \
     "$port/experimental/pack/ext4tar.c" lib/libext2fs.a lib/libcom_err.a \
     -larchive -o "$work/bin/ext4tar"
 "$CC" -O2 -I"$archive" "$port/experimental/pack/overlay-tar.c" \
     -larchive -o "$work/bin/overlay-tar"
+if ! (cd "$erofs" && git apply --reverse --check "$port/erofs-macos-getrandom.patch") 2>/dev/null; then
+    (cd "$erofs" && git apply "$port/erofs-macos-getrandom.patch")
+fi
 (cd "$erofs" && autoreconf -fi)
 cd "$work/erofs"
-"$erofs/configure" --enable-lz4
-make -j"$jobs"
+"$CONFIG_SHELL" "$erofs/configure" --enable-lz4 --without-uuid
+make -j"$jobs" SHELL="$SHELL"
 cp mkfs/mkfs.erofs fsck/fsck.erofs dump/dump.erofs "$work/bin/"
 for tool in "$work"/bin/*; do lipo -verify_arch arm64 "$tool"; done
 mkdir -p "$erofs/darwin-arm64"
