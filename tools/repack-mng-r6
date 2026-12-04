@@ -1,0 +1,52 @@
+#!/bin/bash
+# Linux root, erofs-utils 1.5. Input directory holds the raw base and two replacements.
+set -euo pipefail
+export LC_ALL=C
+test "$#" -eq 2
+io=$(realpath -e -- "$1")
+out=$(realpath -m -- "$2")
+test ! -e "$out" && test ! -L "$out" || exit 1
+work=$(mktemp -d)
+image=$(mktemp --tmpdir="$(dirname "$out")" .trial-r6.XXXXXXXX)
+cleanup() {
+    for dir in new base; do
+        if mountpoint -q "$work/$dir"; then umount "$work/$dir" || return; fi
+    done
+    rm -rf -- "$work"
+    rm -f -- "$image"
+}
+trap cleanup EXIT
+mkdir "$work"/{new,base,root}
+(cd "$io"; sha256sum -c - <<'SUMS'
+21bcb3b0507bedd3448dc509c1d5205a86b7551b4cfe3546c61fcfb458077d2d  r5.img
+472e1c9bfcccebbb5dce1009578d4b763f5346a28d69e51ed2a2a9b6e534bd8c  qw1-tablet-setup
+6d78751e581d979919f653fa19db7d33fe15ba5c3d758398b212efb9fec8dfcf  io.qw1.tablet.client.installer
+SUMS
+)
+mount -t erofs -o loop,ro "$io/r5.img" "$work/base"
+cp -a "$work/base/." "$work/root/"
+files=(system/system_ext/bin/qw1-tablet-setup system/system_ext/etc/android17-mng/io.qw1.tablet.client.installer)
+for f in "${files[@]}"; do
+    test -f "$work/root/$f"
+    test "$(stat -c %h "$work/root/$f")" = 1
+    cat "$io/${f##*/}" > "$work/root/$f"
+    touch -r "$work/base/$f" "$work/root/$f"
+done
+uuid=$(dump.erofs -s "$io/r5.img" | awk '/Filesystem UUID/ {print $NF}')
+test -n "$uuid"
+SOURCE_DATE_EPOCH=1796341651 mkfs.erofs --quiet -zlz4hc --preserve-mtime -U "$uuid" "$work/new.img" "$work/root"
+size=$(stat -c %s "$io/r5.img")
+test "$(stat -c %s "$work/new.img")" -le "$size"
+truncate -s "$size" "$work/new.img"
+fsck.erofs --extract "$work/new.img"
+mount -t erofs -o loop,ro "$work/new.img" "$work/new"
+for f in "${files[@]}"; do
+    cmp "$io/${f##*/}" "$work/new/$f"
+    printf '%s\n' "$f"
+done | sort > "$work/expected"
+rsync -aHAXnic --modify-window=-1 --delete "$work/base/" "$work/new/" > "$work/diff"
+cat "$work/diff"
+awk '$1 != ">fcs......." && $1 != ">fc........" {exit 1} {print $2}' "$work/diff" | sort | cmp - "$work/expected"
+cp "$work/new.img" "$image"
+ln -T -- "$image" "$out"
+sha256sum "$out"
