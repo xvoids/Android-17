@@ -1,7 +1,7 @@
 #!/bin/bash
 # Standalone bootstrap for the source build of the installed TEST profile.
 set -euo pipefail
-ref=0ba6b9b1185f7abfd8022c76ba44cc1b721d149c
+ref=3eba7dbccc18de27eb3b1cffc3ec1d7e306e885f
 color=0
 [[ -t 1 && -z ${NO_COLOR:-} ]] && color=1
 case ${1:-} in
@@ -72,7 +72,7 @@ PY
     "${guard[@]}" "$port/MacBuild/setup-rust-asan" "$aosp"
     next 'Компиляция платформы Android, system и vendor'
     "${guard[@]}" "$port/system/timezone/build" "$aosp"
-    "${guard[@]}" "$port/MacBuild/macbuild" test-images "$aosp"
+    "${guard[@]}" env K518_MACBUILD_WORKSPACE_GUARDED=1 "$port/MacBuild/macbuild" test-images "$aosp"
     next 'Упаковка четырёх разделов, проверка VINTF и контрольных сумм'
     "${guard[@]}" "$port/MacBuild/pack-test-kit" "$aosp" "$aosp/out-macbuild/target/product/generic" "$mnt/boot" \
         "$mnt/kernel/out/.config" "$mnt/image-tools/bin" "$mnt/kit"
