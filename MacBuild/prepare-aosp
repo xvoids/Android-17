@@ -44,6 +44,24 @@ curl -fsSL --retry 3 "https://gerrit.googlesource.com/git-repo/+/$repo_commit/re
 (cd "$bootstrap" && echo '6cba294d6218bbd4a1500598207b3979c752c7a122aef9429e4d7fef688833b5  repo' | shasum -a 256 -c -)
 chmod +x "$repo"
 export REPO_CONFIG_DIR="$bootstrap" PYTHONDONTWRITEBYTECODE=1
+# Importing public keys via a gpg-agent exceeds Darwin's UNIX socket path
+# limit in deep workspaces. Supply the same public keyring to Repo; its
+# own signed-tag verification stays enabled.
+key_home="$bootstrap/.repoconfig/gnupg"
+mkdir -p "$key_home"
+chmod 700 "$key_home"
+echo no-autostart > "$key_home/gpg.conf"
+python3 -IB - "$repo" "$key_home" <<'KEYS'
+from pathlib import Path
+import runpy, subprocess, sys
+launcher, key_home = sys.argv[1], Path(sys.argv[2])
+definitions = runpy.run_path(launcher)
+subprocess.run(["gpg", "--homedir", str(key_home), "--batch", "--dearmor",
+                "--output", str(key_home / "pubring.gpg")],
+               input=definitions["MAINTAINER_KEYS"].encode(), check=True)
+(key_home.parent / "keyring-version").write_text(
+    ".".join(map(str, definitions["KEYRING_VERSION"])) + "\n")
+KEYS
 "$repo" init --repo-rev=v2.58 --depth=1 --no-clone-bundle -u "$root" -b "$(git -C "$root" rev-parse HEAD)" -m "$manifest"
 test "$(git -C .repo/repo rev-parse HEAD)" = "$repo_commit"
 if [[ $manifest == macbuild-reduced.xml ]]; then
