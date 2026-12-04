@@ -1,0 +1,67 @@
+#!/bin/bash
+# Build Tablet Client payloads and require exact equality to verified inputs.
+# The caller MUST authenticate the manifest and all four input payloads first;
+# this helper does not establish their authenticity or select tool versions.
+set -euo pipefail
+if [[ $# != 7 ]]; then
+    echo 'Usage: build-tablet-payloads CLIENT_SRC MONGOOSE SDK JDK NDK VERIFIED_PAYLOADS EMPTY_OUT' >&2
+    exit 2
+fi
+src=$(cd "$1" && pwd -P)
+mongoose=$(cd "$2" && pwd -P)
+sdk=$(cd "$3" && pwd -P)
+jdk=$(cd "$4" && pwd -P)
+ndk=$(cd "$5" && pwd -P)
+expected=$(cd "$6" && pwd -P)
+out=$(cd "$7" && pwd -P)
+[[ -z $(ls -A "$out") && ! -L $7 ]] || { echo 'Output directory must be empty and not a symlink' >&2; exit 2; }
+[[ $(uname -sm) == 'Darwin arm64' ]] || { echo 'Native macOS ARM64 required' >&2; exit 2; }
+revision=$(git -C "$src" rev-parse HEAD)
+[[ $revision =~ ^[0-9a-f]{40}$ && -z $(git -C "$src" status --porcelain) ]] || { echo 'Client checkout must be clean' >&2; exit 2; }
+[[ -n ${K518_BUILD_TOOLS_VERSION:-} && $K518_BUILD_TOOLS_VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Set K518_BUILD_TOOLS_VERSION' >&2; exit 2; }
+for i in 1 2 3 4; do [[ -s $expected/payload-$i && ! -L $expected/payload-$i ]] || exit 2; done
+[[ -f $sdk/platforms/android-37.0/android.jar && -x $sdk/build-tools/$K518_BUILD_TOOLS_VERSION/d8 && -f $mongoose/mongoose.c ]] || exit 2
+tools="$ndk/toolchains/llvm/prebuilt/darwin-x86_64/bin"
+for binary in "$jdk/bin/java" "$jdk/bin/javac" "$tools/clang" "$tools/llvm-strip" "$tools/llvm-readelf"; do
+    [[ -x $binary ]] && lipo -verify_arch arm64 "$binary" || { echo "Missing native ARM64 tool: $binary" >&2; exit 2; }
+done
+command -v cmake >/dev/null
+mkdir "$out/tmp" "$out/native" "$out/adapter" "$out/payloads"
+export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp"
+export JAVA_HOME="$jdk" PATH="$jdk/bin:$PATH" JAVA_TOOL_OPTIONS="-XX:-UsePerfData -Djava.io.tmpdir=$out/tmp"
+build_id() {
+    local value
+    value=$("$tools/llvm-readelf" -n "$expected/payload-$1" | awk '/Build ID:/ {print $3}')
+    [[ $value =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid ELF build ID for payload $1" >&2; return 1; }
+    printf '%s' "$value"
+}
+id_client=$(build_id 1)
+id_input=$(build_id 3)
+id_supervisor=$(build_id 4)
+echo 'Compiling Tablet Client ARM32 payloads from source.'
+cmake -G Ninja -S "$src" -B "$out/native" \
+    -DFETCHCONTENT_SOURCE_DIR_MONGOOSE="$mongoose" -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
+    -DANDROID_ABI=armeabi-v7a -DANDROID_PLATFORM=android-29 -DCMAKE_BUILD_TYPE=Release \
+    -DBUILD_TESTING=OFF -DTABLET_BUILD_TOOLS=OFF -DTABLET_SETUP_PAYLOAD_DIR= \
+    -DTABLET_SOURCE_REVISION="$revision" -DTABLET_BUILD_API37_CAPTURE=ON \
+    -DCMAKE_EXE_LINKER_FLAGS="-Wl,--build-id=0x$id_client"
+cmake --build "$out/native" --parallel "${MACBUILD_JOBS:-2}" --target tablet-client
+"$tools/llvm-strip" --strip-unneeded "$out/native/tablet-client"
+cmp "$out/native/tablet-client" "$expected/payload-1"
+cmake -S "$src" -B "$out/native" \
+    -DCMAKE_EXE_LINKER_FLAGS="-Wl,--build-id=0x$id_supervisor" \
+    -DCMAKE_SHARED_LINKER_FLAGS="-Wl,--build-id=0x$id_input"
+cmake --build "$out/native" --parallel "${MACBUILD_JOBS:-2}" --target tablet-supervisor tablet-input
+"$tools/llvm-strip" --strip-unneeded "$out/native/tablet-supervisor" "$out/native/libtablet-input.so"
+cmp "$out/native/libtablet-input.so" "$expected/payload-3"
+cmp "$out/native/tablet-supervisor" "$expected/payload-4"
+ANDROID_SDK_ROOT="$sdk" ANDROID_BUILD_TOOLS="$K518_BUILD_TOOLS_VERSION" \
+    TABLET_ADAPTER_BUILD_DIR="$out/adapter" bash "$src/buildTools/buildAdapter.sh"
+cmp "$out/adapter/tablet-adapter.jar" "$expected/payload-2"
+cp "$out/native/tablet-client" "$out/payloads/payload-1"
+cp "$out/adapter/tablet-adapter.jar" "$out/payloads/payload-2"
+cp "$out/native/libtablet-input.so" "$out/payloads/payload-3"
+cp "$out/native/tablet-supervisor" "$out/payloads/payload-4"
+[[ $(git -C "$src" rev-parse HEAD) == "$revision" && -z $(git -C "$src" status --porcelain) ]] || exit 1
+shasum -a 256 "$out"/payloads/payload-{1,2,3,4}
+echo 'All four source-built payloads match the previously verified inputs.'
