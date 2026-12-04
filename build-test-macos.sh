@@ -67,6 +67,19 @@ PY
     "${guard[@]}" "$port/MacBuild/install-native-rust" "$mnt/rust" "$aosp"
     "${guard[@]}" "$port/MacBuild/setup-rustfmt" "$aosp" "$mnt/rust/downloads"
     "${guard[@]}" "$port/MacBuild/setup-rust-asan" "$aosp"
+    # Stage 5 installed a private copy of the compiler and both target libraries.
+    # Release its bulky bootstrap and LLVM objects before compiling the platform.
+    "${guard[@]}" python3 -IB - "$mnt" <<'PY_CLEAN'
+from pathlib import Path
+import shutil
+import sys
+
+volume = Path(sys.argv[1])
+scratch = volume / "rust"
+if not volume.is_mount() or scratch.is_symlink() or not (scratch / "rustc-1.93.1-src").is_dir():
+    sys.exit("Ошибка проверки временного каталога Rust")
+shutil.rmtree(scratch)
+PY_CLEAN
     next 'Компиляция платформы Android, system и vendor'
     "${guard[@]}" "$port/system/timezone/build" "$aosp"
     "${guard[@]}" env K518_MACBUILD_WORKSPACE_GUARDED=1 "$port/MacBuild/macbuild" test-images "$aosp"
