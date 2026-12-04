@@ -1,0 +1,34 @@
+#!/bin/bash
+# Rebuild the transient signature verifier embedded in the r90 installer.
+set -euo pipefail
+aosp=$(cd "${1:?expected AOSP root}" && pwd -P)
+src=$(cd "${2:?expected pinned Tablet_client source}" && pwd -P)
+dest=${3:?expected output JAR}
+[[ $(uname -sm) == 'Darwin arm64' && ! -e $dest && ! -L $dest ]]
+api="$aosp/prebuilts/sdk/current/public/android.jar"
+[[ $(git hash-object "$api") == d27528a19e1fa5c3f021a97fd99923b5fa1277f8 ]]
+work=$(mktemp -d "$(dirname "$dest")/.setup-verifier.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+work=$(cd "$work" && pwd -P)
+export TMPDIR="$work" TMP="$work" TEMP="$work"
+export JAVA_TOOL_OPTIONS="-XX:-UsePerfData -Djava.io.tmpdir=$work"
+(
+    cd "$work"
+    curl -fL --retry 3 'https://github.com/adoptium/temurin19-binaries/releases/download/jdk-19.0.2%2B7/OpenJDK19U-jdk_aarch64_mac_hotspot_19.0.2_7.tar.gz' -o jdk.tar.gz
+    echo 'c419330cc8d6b9974d3bf1937f8f0e747c34c469afd5c546831d35aa19e03d49  jdk.tar.gz' | shasum -a 256 -c -
+    mkdir jdk classes dex
+    tar -xf jdk.tar.gz -C jdk --strip-components=1
+    curl -fL --retry 3 https://dl.google.com/android/repository/build-tools_r35_macosx.zip -o tools.zip
+    echo '530cdbd1ec315e1477624d7ed2f0f2962108d69f36eddba5894cef9ea2cedb48  tools.zip' | shasum -a 256 -c -
+    unzip -p tools.zip android-15/lib/d8.jar > d8.jar
+    echo '305622ad00535684534eb8f742cbf5e628a9abc09d8ea4d39d1babb95bf0cee5  d8.jar' | shasum -a 256 -c -
+    jdk="$work/jdk/Contents/Home/bin"
+    arch -arm64 "$jdk/javac" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -proc:none \
+        -bootclasspath "$api" -d classes "$src/android/java/io/qw1/tablet/BundleVerifier.java" \
+        "$src/tools/java/io/qw1/tablet/SetupVerifier.java"
+    arch -arm64 "$jdk/jar" --create --file classes.jar --no-manifest --date=2020-01-01T00:00:00Z -C classes .
+    arch -arm64 "$jdk/java" -cp d8.jar com.android.tools.r8.D8 --min-api 25 --lib "$api" --output dex classes.jar
+    arch -arm64 "$jdk/jar" --create --file verifier.jar --no-manifest --date=2020-01-01T00:00:00Z -C dex classes.dex
+    echo 'f0a661fee7045b7301507c2a827fe54fc343fa58d9fa7411b56fe3fb5318224d  verifier.jar' | shasum -a 256 -c -
+)
+mv "$work/verifier.jar" "$dest"

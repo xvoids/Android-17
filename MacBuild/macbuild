@@ -60,7 +60,7 @@ if [[ $action == setup ]]; then
         echo 'Expected Go 1.25.4 darwin/arm64.' >&2
         exit 1
     fi
-    for patchfile in "$here/darwin-arm64.patch" "$here/darwin-workspace-guard.patch" "$here/darwin-test-tmp.patch"; do
+    for patchfile in "$here/darwin-arm64.patch" "$here/darwin-workspace-guard.patch" "$here/darwin-test-tmp.patch" "$here/darwin-ninja-jvm.patch"; do
         if git apply --reverse --check "$patchfile" 2>/dev/null; then
             echo "Already applied: ${patchfile##*/}"
         else

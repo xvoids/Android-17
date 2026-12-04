@@ -25,6 +25,7 @@ apply_host_patch() {
 
 apply_host_patch . rust-host
 apply_host_patch . darwin-sdk
+apply_host_patch . darwin-jar-tmp
 apply_host_patch . depfile-paths
 apply_host_patch . profman-darwin
 apply_host_patch tools/apksig apksig-local-signing
