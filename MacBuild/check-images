@@ -125,6 +125,7 @@ if [[ ${K518_VERIFY_TEST_R6:-0} == 1 ]]; then
                 system_ext/etc/init/{android17-mng.rc,mng-k518-boot-trace.rc,qw1-tablet.rc}; do
         [[ -s "$platform/$path" ]] || { echo "Missing TEST component: $path" >&2; exit 1; }
     done
+    "$root/MacBuild/check-test-installer" "$platform/system_ext/bin/qw1-tablet-setup"
     [[ $(grep -Ec '^[[:space:]]*capabilities .* BPF$' "$platform/etc/init/netd.rc") == 2 ]] || {
         echo 'Expected both TEST netd services to have BPF capability' >&2; exit 1;
     }
