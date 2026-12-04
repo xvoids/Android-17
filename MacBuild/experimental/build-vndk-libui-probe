@@ -33,7 +33,7 @@ for pkg in android.hardware.graphics.common@1.0 android.hardware.graphics.common
     echo "Generating $pkg headers"
     TMPDIR="$output/tmp" "$hidlgen" -p "$aosp" -o "$output/hidl" -L c++-headers -r android.hardware:hardware/interfaces -r android.hidl:system/libhidl/transport "$pkg" >> "$output/build.log" 2>&1
 done
-inc=(-I"$aosp/external/libcxx/include" -I"$ui/include_vndk" -I"$ui/include" -I"$inputs/android10-cutils-include" -I"$inputs/android10-utils" -I"$inputs/android10-base-include" -I"$inputs/android10-liblog-include" -I"$inputs/android10-native-include" -I"$inputs/android10-hardware-include" -I"$inputs/android10-math-include" -I"$inputs/android10-nativebase" -I"$inputs/android10-hidltransport" -I"$inputs/android10-grallocusage" -I"$inputs/android10-sync" -I"$inputs/android10-hwbinder" -I"$inputs/old-libhidl" -I"$inputs/old-libfmq" -I"$aosp/system/core/libsystem/include" -I"$output/hidl")
+inc=(-I"$aosp/external/libcxx/include" -I"$ui/include_vndk" -I"$ui/include" -I"$inputs/android10-cutils-include" -I"$inputs/android10-utils" -I"$inputs/android10-base-include" -I"$inputs/android10-liblog-include" -I"$inputs/android10-native-include" -I"$inputs/android10-hardware-include" -I"$inputs/android10-math-include" -I"$inputs/android10-nativebase" -I"$inputs/android10-hidltransport" -I"$inputs/android10-grallocusage" -I"$inputs/android10-libsync-source/include" -I"$inputs/android10-hwbinder" -I"$inputs/old-libhidl" -I"$inputs/old-libfmq" -I"$aosp/system/core/libsystem/include" -I"$output/hidl")
 prefix_maps=(-ffile-prefix-map="$inputs"=/k518/v29-source -ffile-prefix-map="$aosp"=/k518/aosp)
 prefix_maps+=(-ffile-prefix-map="$output/hidl"=/k518/hidl)
 "$bin/llvm-nm" -D --defined-only "$reference" | awk '{sub(/@.*/,"",$3); print $3}' | LC_ALL=C sort -u > "$output/reference-exports.txt"
@@ -44,6 +44,12 @@ awk '/^__aeabi_mem(clr|cpy|move|set)/ || /^__aeabi_uidiv/ || /^__udiv(si3|modsi4
     printf '  local: *;\n};\n'
 } > "$output/exports.map"
 mkdir "$output/objects" "$output/runtime"
+mkdir -p "$output/sync/include/android"
+cp "$inputs/android10-libsync-source/include/ndk/sync.h" "$output/sync/include/android/sync.h"
+"$bin/clang" --target=armv7a-linux-androideabi29 -std=c11 -fPIC -shared -fuse-ld=lld -Wl,--no-undefined -Wl,-soname,libsync.so -Wl,--version-script,"$inputs/android10-libsync-source/libsync.map.txt" "${prefix_maps[@]}" -I"$output/sync/include" "$inputs/android10-libsync-source/sync.c" -o "$output/sync/libsync.so" >> "$output/build.log" 2>&1
+"$bin/llvm-nm" -D --defined-only "$intermediates/system/core/libsync/libsync/android_vendor_arm_armv7-a-neon_shared/before_final_validations/libsync.so" | awk '{print $3}' | LC_ALL=C sort -u > "$output/sync/reference-exports.txt"
+"$bin/llvm-nm" -D --defined-only "$output/sync/libsync.so" | awk '{print $3}' | LC_ALL=C sort -u > "$output/sync/actual-exports.txt"
+diff -u "$output/sync/reference-exports.txt" "$output/sync/actual-exports.txt" > "$output/sync/exports.diff"
 for src in ColorSpace.cpp DebugUtils.cpp Fence.cpp FenceTime.cpp FrameStats.cpp Gralloc.cpp Gralloc2.cpp Gralloc3.cpp GraphicBuffer.cpp GraphicBufferAllocator.cpp GraphicBufferMapper.cpp HdrCapabilities.cpp PixelFormat.cpp PublicFormat.cpp Rect.cpp Region.cpp Size.cpp Transform.cpp UiConfig.cpp; do
     echo "Compiling $src"
     "$clang" --target=armv7a-linux-androideabi29 -fPIC -fno-rtti -fno-exceptions -std=c++17 -nostdinc++ -DLIBUI_IN_VNDK "${prefix_maps[@]}" "${inc[@]}" -c "$ui/$src" -o "$output/objects/$src.o" >> "$output/build.log" 2>&1
@@ -55,7 +61,7 @@ for f in aeabi_memcpy.S aeabi_memmove.S aeabi_memset.S aeabi_uidivmod.S udivmods
 done
 args=()
 for name in 'android.hardware.graphics.allocator@2.0.so' 'android.hardware.graphics.allocator@3.0.so' 'android.hardware.graphics.common@1.2.so' 'android.hardware.graphics.mapper@2.0.so' 'android.hardware.graphics.mapper@2.1.so' 'android.hardware.graphics.mapper@3.0.so' libbase.so libcutils.so libhardware.so libhidlbase.so libhidltransport.so libhwbinder.so libutils.so 'libc++.so'; do args+=("$lib/$name"); done
-"$clang" --target=armv7a-linux-androideabi29 -nostdlib -shared -fuse-ld=lld -Wl,--no-undefined -Wl,-soname,libui.so -Wl,--version-script,"$output/exports.map" "$output/objects/"*.o "$output/runtime/"*.o "${args[@]}" "$intermediates/system/core/libsync/libsync/android_vendor_arm_armv7-a-neon_shared/before_final_validations/libsync.so" "$intermediates/system/logging/liblog/liblog/android_vendor_arm_armv7-a-neon_shared/liblog.so" "$sys/libc.so" "$sys/libm.so" "$sys/libdl.so" -o "$output/libui-probe.so" >> "$output/build.log" 2>&1
+"$clang" --target=armv7a-linux-androideabi29 -nostdlib -shared -fuse-ld=lld -Wl,--no-undefined -Wl,-soname,libui.so -Wl,--version-script,"$output/exports.map" "$output/objects/"*.o "$output/runtime/"*.o "${args[@]}" "$output/sync/libsync.so" "$intermediates/system/logging/liblog/liblog/android_vendor_arm_armv7-a-neon_shared/liblog.so" "$sys/libc.so" "$sys/libm.so" "$sys/libdl.so" -o "$output/libui-probe.so" >> "$output/build.log" 2>&1
 "$bin/llvm-nm" -D --defined-only "$output/libui-probe.so" | awk '{sub(/@.*/,"",$3);print $3}' | LC_ALL=C sort -u > "$output/actual-exports.txt"
 diff -u "$output/reference-exports.txt" "$output/actual-exports.txt" > "$output/exports.diff"
 shasum -a 256 "$output/libui-probe.so" > "$output/SHA256.txt"

@@ -51,7 +51,7 @@ fetch_dir platform/system/core "$core" libutils/include android10-utils
 fetch_dir platform/system/core "$core" libcutils/include android10-cutils-include
 fetch_dir platform/system/core "$core" base/include android10-base-include
 fetch_dir platform/system/core "$core" liblog/include android10-liblog-include
-fetch_dir platform/system/core "$core" libsync/include android10-sync
+fetch_dir platform/system/core "$core" libsync android10-libsync-source
 fetch_dir platform/system/core "$core" libgrallocusage/include android10-grallocusage
 fetch_dir platform/hardware/libhardware "$hardware" include android10-hardware-include
 fetch_dir platform/system/libhidl "$hidl" base/include old-libhidl
