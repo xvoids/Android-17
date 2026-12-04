@@ -1,0 +1,26 @@
+--- a/frameworks/native/libs/binder/rust/rpcbinder/Android.bp
++++ b/frameworks/native/libs/binder/rust/rpcbinder/Android.bp
+@@ -10,4 +10,7 @@
+ rust_library {
+     name: "librpcbinder_rs",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     crate_name: "rpcbinder",
+     srcs: ["src/lib.rs"],
+@@ -49,4 +52,7 @@
+ rust_library {
+     name: "libbinder_rpc_unstable_bindgen_sys",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     crate_name: "binder_rpc_unstable_bindgen",
+     srcs: [
+@@ -77,4 +83,7 @@
+ rust_bindgen {
+     name: "libbinder_rpc_unstable_bindgen",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     wrapper_src: "BinderBindings.hpp",
+     crate_name: "binder_rpc_unstable_bindgen",

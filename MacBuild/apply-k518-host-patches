@@ -130,3 +130,4 @@ apply_host_patch . usb-auth-binder-host
 apply_host_patch . binder-tools-host
 apply_host_patch . k518-trusty-vm-host
 apply_host_patch . binder-stats-host
+apply_host_patch . rpcbinder-rust-host
