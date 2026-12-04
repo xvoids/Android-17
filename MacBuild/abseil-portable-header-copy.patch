@@ -1,0 +1,2768 @@
+diff --git a/Android.bp b/Android.bp
+index 5be4fd8..d4c3a0f 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -93,12 +93,8 @@ genrule {
+         "my_include_dir/absl/synchronization/notification.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -238,12 +234,8 @@ genrule {
+         "my_include_dir/absl/time/internal/get_current_time_posix.inc",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -337,12 +329,8 @@ genrule {
+         "my_include_dir/absl/types/optional.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -396,12 +384,8 @@ genrule {
+         "my_include_dir/absl/utility/utility.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -455,12 +439,8 @@ genrule {
+         "my_include_dir/absl/meta/type_traits.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -524,12 +504,8 @@ genrule {
+         "my_include_dir/absl/base/thread_annotations.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -583,12 +559,8 @@ genrule {
+         "my_include_dir/absl/base/policy_checks.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -656,12 +628,8 @@ genrule {
+         "my_include_dir/absl/time/internal/cctz/src/time_zone_name_win.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -735,12 +703,8 @@ genrule {
+         "my_include_dir/absl/time/internal/cctz/include/cctz/civil_time_detail.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -790,12 +754,8 @@ genrule {
+         "my_include_dir/absl/strings/string_view.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -853,12 +813,8 @@ genrule {
+         "my_include_dir/absl/base/nullability.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -950,12 +906,8 @@ genrule {
+         "my_include_dir/absl/strings/internal/stringify_sink.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -1099,12 +1051,8 @@ genrule {
+         "my_include_dir/absl/numeric/int128_no_intrinsic.inc",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -1166,12 +1114,8 @@ genrule {
+         "my_include_dir/absl/types/compare.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -1231,12 +1175,8 @@ genrule {
+         "my_include_dir/absl/numeric/internal/bits.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -1296,12 +1236,8 @@ genrule {
+         "my_include_dir/absl/base/internal/unaligned_access.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -1381,12 +1317,8 @@ genrule {
+         "my_include_dir/absl/base/internal/unscaledcycleclock.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -1486,12 +1418,8 @@ genrule {
+         "my_include_dir/absl/base/internal/spinlock_win32.inc",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -1549,12 +1477,8 @@ genrule {
+         "my_include_dir/absl/base/internal/errno_saver.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -1606,12 +1530,8 @@ genrule {
+         "my_include_dir/absl/base/internal/scheduling_mode.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -1665,12 +1585,8 @@ genrule {
+         "my_include_dir/absl/base/internal/raw_logging.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -1736,12 +1652,8 @@ genrule {
+         "my_include_dir/absl/base/log_severity.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -1795,12 +1707,8 @@ genrule {
+         "my_include_dir/absl/base/internal/atomic_hook.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -1856,12 +1764,8 @@ genrule {
+         "my_include_dir/absl/base/internal/unscaledcycleclock_config.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -1915,12 +1819,8 @@ genrule {
+         "my_include_dir/absl/memory/memory.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -1974,12 +1874,8 @@ genrule {
+         "my_include_dir/absl/base/internal/throw_delegate.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -2033,12 +1929,8 @@ genrule {
+         "my_include_dir/absl/base/internal/iterator_traits.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -2092,12 +1984,8 @@ genrule {
+         "my_include_dir/absl/strings/resize_and_overwrite.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -2161,12 +2049,8 @@ genrule {
+         "my_include_dir/absl/base/internal/dynamic_annotations.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -2226,12 +2110,8 @@ genrule {
+         "my_include_dir/absl/strings/internal/utf8.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -2305,12 +2185,8 @@ genrule {
+         "my_include_dir/absl/strings/charset.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -2364,12 +2240,8 @@ genrule {
+         "my_include_dir/absl/strings/internal/append_and_overwrite.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -2443,12 +2315,8 @@ genrule {
+         "my_include_dir/absl/debugging/symbolize_win32.inc",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -2532,12 +2400,8 @@ genrule {
+         "my_include_dir/absl/base/internal/low_level_alloc.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -2607,12 +2471,8 @@ genrule {
+         "my_include_dir/absl/debugging/internal/demangle.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -2682,12 +2542,8 @@ genrule {
+         "my_include_dir/absl/debugging/internal/demangle_rust.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -2745,12 +2601,8 @@ genrule {
+         "my_include_dir/absl/debugging/internal/decode_rust_punycode.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -2812,12 +2664,8 @@ genrule {
+         "my_include_dir/absl/debugging/internal/utf8_for_code_point.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -2867,12 +2715,8 @@ genrule {
+         "my_include_dir/absl/debugging/internal/bounded_utf8_length_sequence.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -2932,12 +2776,8 @@ genrule {
+         "my_include_dir/absl/debugging/internal/vdso_support.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -3027,12 +2867,8 @@ genrule {
+         "my_include_dir/absl/debugging/internal/stacktrace_x86-inl.inc",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -3106,12 +2942,8 @@ genrule {
+         "my_include_dir/absl/debugging/internal/borrowed_fixup_buffer.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -3175,12 +3007,8 @@ genrule {
+         "my_include_dir/absl/hash/internal/hash.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -3286,12 +3114,8 @@ genrule {
+         "my_include_dir/absl/types/variant.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -3347,12 +3171,8 @@ genrule {
+         "my_include_dir/absl/functional/internal/function_ref.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -3420,12 +3240,8 @@ genrule {
+         "my_include_dir/absl/functional/internal/any_invocable.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -3491,12 +3307,8 @@ genrule {
+         "my_include_dir/absl/container/fixed_array.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -3578,12 +3390,8 @@ genrule {
+         "my_include_dir/absl/hash/internal/weakly_mixed_integer.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -3633,12 +3441,8 @@ genrule {
+         "my_include_dir/absl/algorithm/algorithm.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -3688,12 +3492,8 @@ genrule {
+         "my_include_dir/absl/container/internal/compressed_tuple.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -3743,12 +3543,8 @@ genrule {
+         "my_include_dir/absl/base/prefetch.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -3802,12 +3598,8 @@ genrule {
+         "my_include_dir/absl/hash/internal/city.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -3865,12 +3657,8 @@ genrule {
+         "my_include_dir/absl/base/internal/tracing.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -3924,12 +3712,8 @@ genrule {
+         "my_include_dir/absl/synchronization/internal/kernel_timeout.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -3995,12 +3779,8 @@ genrule {
+         "my_include_dir/absl/synchronization/internal/graphcycles.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -4072,12 +3852,8 @@ genrule {
+         "my_include_dir/absl/status/internal/status_matchers.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_test_library {
+@@ -4124,12 +3900,8 @@ genrule {
+         "my_include_dir/absl/status/internal/statusor_internal.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -4223,12 +3995,8 @@ genrule {
+         "my_include_dir/absl/strings/str_format.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -4300,12 +4068,8 @@ genrule {
+         "my_include_dir/absl/types/internal/span.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -4393,12 +4157,8 @@ genrule {
+         "my_include_dir/absl/strings/internal/str_format/parser.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -4510,12 +4270,8 @@ genrule {
+         "my_include_dir/absl/numeric/internal/representation.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -4565,12 +4321,8 @@ genrule {
+         "my_include_dir/absl/container/inlined_vector.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -4648,12 +4400,8 @@ genrule {
+         "my_include_dir/absl/container/internal/inlined_vector.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -4727,12 +4475,8 @@ genrule {
+         "my_include_dir/absl/strings/has_ostream_operator.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -4786,12 +4530,8 @@ genrule {
+         "my_include_dir/absl/status/internal/status_internal.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -4917,12 +4657,8 @@ genrule {
+         "my_include_dir/absl/strings/cord_analysis.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -5062,12 +4798,8 @@ genrule {
+         "my_include_dir/absl/crc/internal/crc_cord_state.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -5129,12 +4861,8 @@ genrule {
+         "my_include_dir/absl/base/no_destructor.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -5194,12 +4922,8 @@ genrule {
+         "my_include_dir/absl/crc/internal/crc32c_inline.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -5287,12 +5011,8 @@ genrule {
+         "my_include_dir/absl/crc/internal/non_temporal_memcpy.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -5350,12 +5070,8 @@ genrule {
+         "my_include_dir/absl/crc/internal/non_temporal_arm_intrinsics.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -5409,12 +5125,8 @@ genrule {
+         "my_include_dir/absl/crc/internal/crc_internal.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -5494,12 +5206,8 @@ genrule {
+         "my_include_dir/absl/crc/internal/cpu_detect.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -5557,12 +5265,8 @@ genrule {
+         "my_include_dir/absl/strings/internal/cordz_update_tracker.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -5612,12 +5316,8 @@ genrule {
+         "my_include_dir/absl/strings/internal/cordz_update_scope.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -5683,12 +5383,8 @@ genrule {
+         "my_include_dir/absl/strings/internal/cordz_info.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -5794,12 +5490,8 @@ genrule {
+         "my_include_dir/absl/strings/internal/cordz_statistics.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -5853,12 +5545,8 @@ genrule {
+         "my_include_dir/absl/strings/internal/cordz_handle.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -5920,12 +5608,8 @@ genrule {
+         "my_include_dir/absl/strings/internal/cordz_functions.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -5987,12 +5671,8 @@ genrule {
+         "my_include_dir/absl/profiling/internal/exponential_biased.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -6060,12 +5740,8 @@ genrule {
+         "my_include_dir/absl/strings/internal/cord_rep_flat.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -6169,12 +5845,8 @@ genrule {
+         "my_include_dir/absl/container/internal/container_memory.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -6240,12 +5912,8 @@ genrule {
+         "my_include_dir/absl/debugging/leak_check.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -6299,12 +5967,8 @@ genrule {
+         "my_include_dir/absl/base/internal/strerror.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -6362,12 +6026,8 @@ genrule {
+         "my_include_dir/absl/random/random.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -6437,12 +6097,8 @@ genrule {
+         "my_include_dir/absl/random/internal/randen_engine.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -6504,12 +6160,8 @@ genrule {
+         "my_include_dir/absl/random/internal/randen.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -6571,12 +6223,8 @@ genrule {
+         "my_include_dir/absl/random/internal/randen_slow.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -6644,12 +6292,8 @@ genrule {
+         "my_include_dir/absl/random/internal/randen_traits.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -6701,12 +6345,8 @@ genrule {
+         "my_include_dir/absl/random/internal/randen_hwaes.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -6768,12 +6408,8 @@ genrule {
+         "my_include_dir/absl/random/internal/randen_hwaes.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -6835,12 +6471,8 @@ genrule {
+         "my_include_dir/absl/random/internal/iostream_state_saver.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -6898,12 +6530,8 @@ genrule {
+         "my_include_dir/absl/random/internal/pcg_engine.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -6973,12 +6601,8 @@ genrule {
+         "my_include_dir/absl/random/internal/fastmath.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -7028,12 +6652,8 @@ genrule {
+         "my_include_dir/absl/random/internal/nonsecure_base.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -7103,12 +6723,8 @@ genrule {
+         "my_include_dir/absl/random/internal/seed_material.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -7182,12 +6798,8 @@ genrule {
+         "my_include_dir/absl/random/internal/fast_uniform_bits.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -7245,12 +6857,8 @@ genrule {
+         "my_include_dir/absl/random/internal/traits.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -7308,12 +6916,8 @@ genrule {
+         "my_include_dir/absl/random/internal/salted_seed_seq.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -7379,12 +6983,8 @@ genrule {
+         "my_include_dir/absl/random/internal/entropy_pool.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -7462,12 +7062,8 @@ genrule {
+         "my_include_dir/absl/random/seed_gen_exception.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -7521,12 +7117,8 @@ genrule {
+         "my_include_dir/absl/random/seed_sequences.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -7624,12 +7216,8 @@ genrule {
+         "my_include_dir/absl/random/zipf_distribution.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -7729,12 +7317,8 @@ genrule {
+         "my_include_dir/absl/random/internal/wide_multiply.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -7796,12 +7380,8 @@ genrule {
+         "my_include_dir/absl/random/internal/uniform_helper.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -7859,12 +7439,8 @@ genrule {
+         "my_include_dir/absl/random/internal/generate_real.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -7926,12 +7502,8 @@ genrule {
+         "my_include_dir/absl/random/internal/distribution_caller.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -7993,12 +7565,8 @@ genrule {
+         "my_include_dir/absl/base/fast_type_id.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -8048,12 +7616,8 @@ genrule {
+         "my_include_dir/absl/random/bit_gen_ref.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -8127,12 +7691,8 @@ genrule {
+         "my_include_dir/absl/log/scoped_mock_log.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_test_library {
+@@ -8183,12 +7743,8 @@ genrule {
+         "my_include_dir/absl/log/log_sink_registry.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -8250,12 +7806,8 @@ genrule {
+         "my_include_dir/absl/log/internal/log_sink_set.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -8373,12 +7925,8 @@ genrule {
+         "my_include_dir/absl/log/log_sink.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -8432,12 +7980,8 @@ genrule {
+         "my_include_dir/absl/log/log_entry.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -8515,12 +8059,8 @@ genrule {
+         "my_include_dir/absl/log/internal/proto.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -8586,12 +8126,8 @@ genrule {
+         "my_include_dir/absl/log/internal/config.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -8645,12 +8181,8 @@ genrule {
+         "my_include_dir/absl/log/globals.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -8728,12 +8260,8 @@ genrule {
+         "my_include_dir/absl/log/internal/vlog_config.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -8819,12 +8347,8 @@ genrule {
+         "my_include_dir/absl/log/internal/fnmatch.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -8878,12 +8402,8 @@ genrule {
+         "my_include_dir/absl/cleanup/cleanup.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -8941,12 +8461,8 @@ genrule {
+         "my_include_dir/absl/cleanup/internal/cleanup.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -9000,12 +8516,8 @@ genrule {
+         "my_include_dir/absl/log/internal/globals.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -9075,12 +8587,8 @@ genrule {
+         "my_include_dir/absl/log/log_streamer.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -9154,12 +8662,8 @@ genrule {
+         "my_include_dir/absl/log/absl_log.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -9209,12 +8713,8 @@ genrule {
+         "my_include_dir/absl/log/internal/log_impl.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -9276,12 +8776,8 @@ genrule {
+         "my_include_dir/absl/log/absl_vlog_is_on.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -9343,12 +8839,8 @@ genrule {
+         "my_include_dir/absl/log/internal/strip.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -9410,12 +8902,8 @@ genrule {
+         "my_include_dir/absl/log/internal/nullstream.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -9477,12 +8965,8 @@ genrule {
+         "my_include_dir/absl/log/internal/log_message.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -9632,12 +9116,8 @@ genrule {
+         "my_include_dir/absl/debugging/internal/examine_stack.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -9703,12 +9183,8 @@ genrule {
+         "my_include_dir/absl/log/internal/structured_proto.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -9774,12 +9250,8 @@ genrule {
+         "my_include_dir/absl/log/internal/nullguard.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -9833,12 +9305,8 @@ genrule {
+         "my_include_dir/absl/log/internal/log_format.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -9924,12 +9392,8 @@ genrule {
+         "my_include_dir/absl/log/internal/append_truncated.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -9991,12 +9455,8 @@ genrule {
+         "my_include_dir/absl/log/internal/conditions.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -10058,12 +9518,8 @@ genrule {
+         "my_include_dir/absl/log/internal/voidify.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -10117,12 +9573,8 @@ genrule {
+         "my_include_dir/absl/log/log.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -10176,12 +9628,8 @@ genrule {
+         "my_include_dir/absl/log/vlog_is_on.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -10231,12 +9679,8 @@ genrule {
+         "my_include_dir/absl/log/initialize.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -10298,12 +9742,8 @@ genrule {
+         "my_include_dir/absl/log/die_if_null.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -10373,12 +9813,8 @@ genrule {
+         "my_include_dir/absl/base/internal/nullability_traits.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -10432,12 +9868,8 @@ genrule {
+         "my_include_dir/absl/log/check.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -10503,12 +9935,8 @@ genrule {
+         "my_include_dir/absl/log/internal/check_op.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -10594,12 +10022,8 @@ genrule {
+         "my_include_dir/absl/log/internal/check_impl.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -10661,12 +10085,8 @@ genrule {
+         "my_include_dir/absl/log/absl_check.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -10716,12 +10136,8 @@ genrule {
+         "my_include_dir/absl/hash/hash_testing.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_test_library {
+@@ -10766,12 +10182,8 @@ genrule {
+         "my_include_dir/absl/hash/internal/spy_hash_state.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_test_library {
+@@ -10816,12 +10228,8 @@ genrule {
+         "my_include_dir/absl/functional/overload.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -10877,12 +10285,8 @@ genrule {
+         "my_include_dir/absl/functional/internal/front_binder.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -10942,12 +10346,8 @@ genrule {
+         "my_include_dir/absl/flags/parse.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -11057,12 +10457,8 @@ genrule {
+         "my_include_dir/absl/algorithm/container.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -11124,12 +10520,8 @@ genrule {
+         "my_include_dir/absl/flags/internal/usage.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -11229,12 +10621,8 @@ genrule {
+         "my_include_dir/absl/flags/reflection.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -11324,12 +10712,8 @@ genrule {
+         "my_include_dir/absl/container/flat_hash_map.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -11399,12 +10783,8 @@ genrule {
+         "my_include_dir/absl/container/internal/raw_hash_map.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -11478,12 +10858,8 @@ genrule {
+         "my_include_dir/absl/container/internal/raw_hash_set.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -11629,12 +11005,8 @@ genrule {
+         "my_include_dir/absl/container/internal/raw_hash_set_resize_impl.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -11684,12 +11056,8 @@ genrule {
+         "my_include_dir/absl/container/internal/hashtablez_sampler.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -11785,12 +11153,8 @@ genrule {
+         "my_include_dir/absl/profiling/internal/sample_recorder.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -11852,12 +11216,8 @@ genrule {
+         "my_include_dir/absl/container/internal/hashtable_debug_hooks.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -11907,12 +11267,8 @@ genrule {
+         "my_include_dir/absl/container/internal/hashtable_control_bytes.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -11974,12 +11330,8 @@ genrule {
+         "my_include_dir/absl/container/internal/hash_policy_traits.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -12037,12 +11389,8 @@ genrule {
+         "my_include_dir/absl/container/internal/common_policy_traits.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -12092,12 +11440,8 @@ genrule {
+         "my_include_dir/absl/container/internal/hash_function_defaults.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -12167,12 +11511,8 @@ genrule {
+         "my_include_dir/absl/container/internal/common.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -12226,12 +11566,8 @@ genrule {
+         "my_include_dir/absl/container/hash_container_defaults.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -12285,12 +11621,8 @@ genrule {
+         "my_include_dir/absl/flags/internal/private_handle_accessor.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -12352,12 +11684,8 @@ genrule {
+         "my_include_dir/absl/flags/internal/commandlineflag.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -12411,12 +11739,8 @@ genrule {
+         "my_include_dir/absl/flags/commandlineflag.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -12484,12 +11808,8 @@ genrule {
+         "my_include_dir/absl/flags/usage_config.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -12563,12 +11883,8 @@ genrule {
+         "my_include_dir/absl/flags/internal/program_name.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -12638,12 +11954,8 @@ genrule {
+         "my_include_dir/absl/flags/internal/path_util.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -12699,12 +12011,8 @@ genrule {
+         "my_include_dir/absl/flags/internal/sequence_lock.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -12814,12 +12122,8 @@ genrule {
+         "my_include_dir/absl/flags/marshalling.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -12895,12 +12199,8 @@ genrule {
+         "my_include_dir/absl/flags/flag.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -12978,12 +12278,8 @@ genrule {
+         "my_include_dir/absl/flags/usage.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -13053,12 +12349,8 @@ genrule {
+         "my_include_dir/absl/debugging/failure_signal_handler.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -13128,12 +12420,8 @@ genrule {
+         "my_include_dir/absl/container/node_hash_set.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -13211,12 +12499,8 @@ genrule {
+         "my_include_dir/absl/container/internal/node_slot_policy.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -13266,12 +12550,8 @@ genrule {
+         "my_include_dir/absl/container/node_hash_map.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -13349,12 +12629,8 @@ genrule {
+         "my_include_dir/absl/container/flat_hash_set.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -13434,12 +12710,8 @@ genrule {
+         "my_include_dir/absl/container/internal/btree_container.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+@@ -13545,12 +12817,8 @@ genrule {
+         "my_include_dir/absl/container/internal/layout.h",
+     ],
+     export_include_dirs: ["my_include_dir"],
+-    cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-        "cp --parents $(in) $(genDir)/temp && " +
+-        // delete empty folders automatically created by soong
+-        "rm -rf $(genDir)/my_include_dir/* && " +
+-        "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-        "rm -rf $(genDir)/temp",
++    cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/",
+ }
+ 
+ cc_library_static {
+diff --git a/generate_bp.py b/generate_bp.py
+index 6922550..bc4b576 100755
+--- a/generate_bp.py
++++ b/generate_bp.py
+@@ -206,12 +206,8 @@ def main():
+                   {',\n'.join(header_files_for_out)}
+                 ],
+                 export_include_dirs: ["my_include_dir"],
+-                cmd: "mkdir -p $(genDir)/my_include_dir $(genDir)/temp && " +
+-                  "cp --parents $(in) $(genDir)/temp && " +
+-                  // delete empty folders automatically created by soong
+-                  "rm -rf $(genDir)/my_include_dir/* && " +
+-                  "mv $(genDir)/temp/external/abseil-cpp/absl $(genDir)/my_include_dir/ && " +
+-                  "rm -rf $(genDir)/temp"
++                cmd: "mkdir -p $(genDir)/my_include_dir && " +
++        "cp -R external/abseil-cpp/absl $(genDir)/my_include_dir/"
+             }}
+             '''
+             generated_hdrs_attr = f'generated_headers: ["{bp_mod_name}_hdrs"],\n'
