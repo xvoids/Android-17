@@ -225,7 +225,11 @@ finish() {
         hdiutil detach "$mnt" || { echo "Не удалось отключить $mnt"; exit 1; }
     fi
     if ((rc == 0)); then
-        python3 -IB -c 'import shutil,sys;shutil.rmtree(sys.argv[1])' "$work" || exit 1
+        # The private Python may have lived on the now-detached volume.
+        # Restrict deletion to the mktemp directory created in the launch folder.
+        case "$work" in "$launch"/.w.????????) ;; *) echo 'Недопустимый рабочий каталог' >&2; exit 1 ;; esac
+        [[ -d $work && ! -L $work ]] || { echo 'Рабочий каталог недоступен или является ссылкой' >&2; exit 1; }
+        /bin/rm -rf -- "$work" || exit 1
         [[ ! -e $work ]] || exit 1
         echo "Временные исходники, загрузки и объекты этой сборки удалены."
     else
