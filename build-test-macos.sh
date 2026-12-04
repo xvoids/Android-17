@@ -108,7 +108,15 @@ build() {
     port_pid=$!
     mkdir "$work/download" "$source_mount" "$mnt/kernel" "$mnt/image-tools"
     "${guard[@]}" gh api -H 'Accept: application/vnd.github.raw+json' "repos/xvoids/Android-17/contents/MacBuild/fetch-verified-source-kit?ref=$ref" > "$work/fetch-source-kit"
-    "${guard[@]}" bash "$work/fetch-source-kit" "$work/download" "$ref"
+    case ${K518_SOURCE_KIT_CANDIDATE:-0} in
+        0) "${guard[@]}" bash "$work/fetch-source-kit" "$work/download" "$ref" ;;
+        1)
+            echo 'ДИАГНОСТИКА: сборка из неподтверждённого кандидата; установка не проверена.' >&2
+            echo 'Диагностическая сборка из неподтверждённого комплекта исходников. Не считать установочным выпуском.' > "$result/TEST-ONLY.txt"
+            "${guard[@]}" bash "$work/fetch-source-kit" "$work/download" "$ref" --candidate
+            ;;
+        *) echo 'Недопустимое значение K518_SOURCE_KIT_CANDIDATE' >&2; exit 1 ;;
+    esac
     wait "$port_pid"
     port_pid=
     hdiutil attach -nobrowse -owners on -shadow "$work/source.shadow" -mountpoint "$source_mount" "$work/download/platform.dmg"
