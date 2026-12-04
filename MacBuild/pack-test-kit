@@ -47,6 +47,7 @@ cp "$boot/boot.img" "$kit/images/boot.img"
 "$port/MacBuild/build-test-resource" "$kit/images/resource.img"
 K518_VERIFY_TEST_R6=1 "$port/MacBuild/check-images" "$src" "$out" "$kit/images/system.img" "$kit/images/vendor1-prefix.img" \
     "$config" "$tools/fsck.erofs" "$tools/debugfs" "$tools/ext4tar" 2>&1 | tee "$kit/reports/vintf.log"
+cp "$src/device/tcn/k518/test-tablet/tablet-package.json" "$kit/reports/"
 cc -arch arm64 -O2 -Wno-deprecated-declarations "$port/loader/k518-restore.c" -o "$kit/tools/k518-restore"
 cp "$port"/loader/{rkdeveloptool,libusb-1.0.0.dylib,LICENSE-libusb,LICENSE-rkdeveloptool.txt} "$kit/tools/"
 cp "$port/loader/RESTORE-TEST.md" "$kit/"

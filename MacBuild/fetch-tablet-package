@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Resolve the newest published API37 setup release once per firmware build."""
+import hashlib
+import json
+from pathlib import Path
+import re
+import struct
+import subprocess
+import sys
+
+REPO = "xvoids/Tablet_client"
+API = f"repos/{REPO}"
+TAG = re.compile(r"tabletSetup[0-9]+-api37(?:-test)?\Z")
+
+
+def gh(*args):
+    return subprocess.check_output(["gh", "api", *args])
+
+
+def latest(pages):
+    candidates = [r for page in pages for r in page
+                  if not r["draft"] and r["published_at"] and TAG.fullmatch(r["tag_name"])]
+    if not candidates:
+        raise ValueError("No published Tablet Client API37 setup release")
+    return max(candidates, key=lambda r: (r["published_at"], r["id"]))
+
+
+def fetch(dest, trust):
+    release = latest(json.loads(gh("--paginate", "--slurp", API + "/releases?per_page=100")))
+    tag = release["tag_name"]
+    print(f"Tablet Client: {tag} ({release['published_at']})", flush=True)
+    commit = json.loads(gh(f"{API}/commits/{tag}"))["sha"]
+    assets = {asset["name"]: asset for asset in release["assets"]}
+    for name in ("tabletSetup", "manifest.bin", "manifest.sig", "anchor.der"):
+        asset = assets[name]
+        data = gh("-H", "Accept: application/octet-stream", f"{API}/releases/assets/{asset['id']}")
+        digest = hashlib.sha256(data).hexdigest()
+        if len(data) != asset["size"] or asset["digest"] != f"sha256:{digest}":
+            raise ValueError(f"{tag}: invalid {name} download")
+        (dest / name).write_bytes(data)
+    if (dest / "anchor.der").read_bytes() != trust.read_bytes():
+        raise ValueError(f"{tag}: signer differs from the K518 manager trust anchor")
+    pub = dest / "public.pem"
+    subprocess.run(["openssl", "pkey", "-pubin", "-inform", "DER", "-in", trust, "-out", pub], check=True)
+    subprocess.run(["openssl", "dgst", "-sha256", "-verify", pub, "-signature",
+                    dest / "manifest.sig", dest / "manifest.bin"], check=True)
+    installer = (dest / "tabletSetup").read_bytes()
+    if installer[:7] != b"\x7fELF\x01\x01\x01" or struct.unpack_from("<HH", installer, 16) != (3, 40):
+        raise ValueError("Expected an ARM32 PIE installer")
+    manifest = (dest / "manifest.bin").read_bytes()
+    signed = manifest + (dest / "manifest.sig").read_bytes()
+    offset = installer.find(signed)
+    if len(manifest) != 200 or not manifest.startswith(b"TBLBND1\n") or offset < 0:
+        raise ValueError("Unknown signed bundle format or missing manifest in installer")
+    offset += len(signed)
+    for i in range(4):
+        kind, size, expected = struct.unpack_from(">II32s", manifest, 40 + i * 40)
+        body = installer[offset:offset + size]
+        if kind != i + 1 or not size or len(body) != size or hashlib.sha256(body).digest() != expected:
+            raise ValueError(f"Invalid signed payload {i + 1}")
+        offset += size
+    report = dict(repository=REPO, tag=tag, published_at=release["published_at"],
+                  source_commit=commit, asset_id=assets["tabletSetup"]["id"],
+                  sha256=hashlib.sha256(installer).hexdigest())
+    (dest / "tablet-package.json").write_text(json.dumps(report, indent=2) + "\n")
+    print(f"Tablet Client source {commit}, installer SHA-256 {report['sha256']}")
+
+
+if __name__ == "__main__":
+    fetch(Path(sys.argv[1]), Path(sys.argv[2]))

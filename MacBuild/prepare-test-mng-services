@@ -20,13 +20,15 @@ import_files() {
 import_files UART-PTY-Bridge acced4385c7afc5f0ccde7b19c53c0211e893346 "$work/uart" \
     src/{guardian,cutover,device,keeper_control,local_peer}.c \
     include/{bridge_protocol,client_capture,device,door_change,keeper_control,local_peer,runtime_version}.h
-import_files Tablet_client e0e9d70dc5dda93f301f0e7197978069b8ee6e4d "$work/tablet" \
-    android17/native/{tabletBoot.c,tabletProvision.c,trialRequest.h} \
-    android/java/io/qw1/tablet/BundleVerifier.java tools/java/io/qw1/tablet/SetupVerifier.java
-"$here/build-test-setup-verifier" "$board/../../.." "$work/tablet" "$work/tablet/android17/native/setupVerifier.jar"
+mkdir "$work/package"
+"$here/fetch-tablet-package" "$work/package" "$here/test-mng-trust/tablet-client"
+revision=$(python3 -IB -c 'import json,sys; print(json.load(open(sys.argv[1]))["source_commit"])' "$work/package/tablet-package.json")
+import_files Tablet_client "$revision" "$work/tablet" android17/native/{tabletBoot.c,tabletProvision.c,trialRequest.h}
+install -m 755 "$work/package/tabletSetup" "$work/tablet/android17/native/tabletSetup"
+install -m 644 "$work/package/tablet-package.json" "$work/tablet/android17/native/tablet-package.json"
 install -m 644 "$here/test-uart.bp" "$work/uart/Android.bp"
 install -m 644 "$here/test-tablet.bp" "$work/tablet/android17/native/Android.bp"
 install -m 644 "$here/test-tablet.rc" "$work/tablet/android17/native/qw1-tablet.rc"
 mv "$work/uart" "$board/test-uart"
 mv "$work/tablet/android17/native" "$board/test-tablet"
-printf '\nPRODUCT_PACKAGES += qw1-uart-guardian qw1-uart-cutover qw1-tablet-boot\n' >> "$board/vendor.mk"
+printf '\nPRODUCT_PACKAGES += qw1-uart-guardian qw1-uart-cutover qw1-tablet-boot qw1-tablet-setup\n' >> "$board/vendor.mk"
