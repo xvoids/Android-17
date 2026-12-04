@@ -41,7 +41,13 @@ build() {
         command -v "$tool" || { echo "Требуется $tool" >&2; exit 1; }
     done
     python3 -c 'import tarfile; assert hasattr(tarfile, "data_filter"), "Требуется Python 3.12 или новее"'
-    ref=$(gh api 'repos/xvoids/Android-17/commits/source%2Fk518-native-ssd' --jq .sha)
+    # An explicit branch is useful for validating a proposed build without
+    # changing the default source branch. Both resolve to the current commit.
+    local source_branch=${K518_SOURCE_BRANCH:-source/k518-native-ssd}
+    [[ $source_branch =~ ^[A-Za-z0-9._/-]+$ && $source_branch != *..* && $source_branch != -* ]] || {
+        echo 'Недопустимое имя ветки исходников' >&2; exit 1;
+    }
+    ref=$(gh api "repos/xvoids/Android-17/commits/${source_branch//\//%2F}" --jq .sha)
     [[ $ref =~ ^[0-9a-f]{40}$ ]] || { echo 'Не удалось определить текущую ревизию исходников' >&2; exit 1; }
     echo "Ревизия порта K518: $ref"
     hdiutil create -type SPARSEBUNDLE -size 450g -fs "Case-sensitive APFS" -volname K518Build "$work/build.sparsebundle"
