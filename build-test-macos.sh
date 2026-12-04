@@ -34,11 +34,45 @@ next() {
     start=$SECONDS
     echo "[$stage/7] $1"
 }
+bootstrap_gh() {
+    local metadata="$work/gh-release.json" archive="$work/gh.zip"
+    local tag count i name size digest url expected found=0
+    local guard=(/usr/bin/sandbox-exec -D "WORK=$work" -p '(version 1)(allow default)(deny file-write*)(allow file-write* (subpath (param "WORK")) (literal "/dev/null") (literal "/dev/tty"))')
+    "${guard[@]}" /usr/bin/curl -fsSL --retry 3 https://api.github.com/repos/cli/cli/releases/latest -o "$metadata"
+    tag=$(/usr/bin/plutil -extract tag_name raw -o - "$metadata")
+    count=$(/usr/bin/plutil -extract assets raw -o - "$metadata")
+    [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && $count =~ ^[0-9]+$ ]] || return 1
+    expected="gh_${tag#v}_macOS_arm64.zip"
+    for ((i=0; i<count; i++)); do
+        name=$(/usr/bin/plutil -extract "assets.$i.name" raw -o - "$metadata")
+        [[ $name == "$expected" ]] || continue
+        found=$((found+1))
+        size=$(/usr/bin/plutil -extract "assets.$i.size" raw -o - "$metadata")
+        digest=$(/usr/bin/plutil -extract "assets.$i.digest" raw -o - "$metadata")
+        url=$(/usr/bin/plutil -extract "assets.$i.browser_download_url" raw -o - "$metadata")
+    done
+    [[ $found == 1 && $size =~ ^[0-9]+$ && $digest =~ ^sha256:[0-9a-f]{64}$ && $url == "https://github.com/cli/cli/releases/download/$tag/$expected" ]] || {
+        echo 'Не найден проверяемый пакет GitHub CLI для macOS ARM64' >&2; return 1;
+    }
+    echo "Загрузка GitHub CLI: $tag ($size байт)"
+    "${guard[@]}" /usr/bin/curl -fL --retry 3 --progress-bar "$url" -o "$archive"
+    [[ $(wc -c < "$archive" | tr -d ' ') == "$size" && $(shasum -a 256 "$archive" | cut -d ' ' -f 1) == "${digest#sha256:}" ]] || {
+        echo 'Ошибка проверки пакета GitHub CLI' >&2; return 1;
+    }
+    mkdir "$work/bootstrap-bin"
+    "${guard[@]}" /usr/bin/unzip -p "$archive" "gh_${tag#v}_macOS_arm64/bin/gh" > "$work/bootstrap-bin/gh"
+    chmod 755 "$work/bootstrap-bin/gh"
+    lipo -verify_arch arm64 "$work/bootstrap-bin/gh"
+    export PATH="$work/bootstrap-bin:$PATH"
+    rm "$metadata" "$archive"
+    echo 'GitHub CLI подготовлен в рабочей папке.'
+}
 build() {
     trap finish EXIT
     trap 'exit 130' INT
     trap 'exit 143' TERM
     next 'Подготовка локального тома и проверка инструментов'
+    if ! command -v gh >/dev/null; then bootstrap_gh; fi
     for tool in gh git xcrun; do
         command -v "$tool" || { echo "Требуется $tool" >&2; exit 1; }
     done
