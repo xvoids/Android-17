@@ -83,16 +83,22 @@ def relocate(path, packages):
     changed = False
     for line in lines:
         dependency = line.strip().split(" (", 1)[0]
-        name = dependency.replace("@@HOMEBREW_PREFIX@@", "/opt/homebrew")
+        name = dependency.replace("@@HOMEBREW_PREFIX@@", "/opt/homebrew").replace("@@HOMEBREW_CELLAR@@", "/opt/homebrew/Cellar")
         parts = name.split("/")
-        if len(parts) < 6 or parts[:4] != ["", "opt", "homebrew", "opt"]:
+        if len(parts) >= 7 and parts[:4] == ["", "opt", "homebrew", "Cellar"]:
+            package = parts[4]
+            if package not in packages or packages[package].name != parts[5]:
+                raise RuntimeError(f"Missing package {package} for {path}")
+            target = packages[package].joinpath(*parts[6:])
+        elif len(parts) >= 6 and parts[:4] == ["", "opt", "homebrew", "opt"]:
+            package = parts[4]
+            if package not in packages:
+                raise RuntimeError(f"Missing package {package} for {path}")
+            target = packages[package].joinpath(*parts[5:])
+        else:
             if name.startswith("/opt/homebrew/"):
                 raise RuntimeError(f"Unsupported dependency {dependency} in {path}")
             continue
-        package = parts[4]
-        if package not in packages:
-            raise RuntimeError(f"Missing package {package} for {path}")
-        target = packages[package].joinpath(*parts[5:])
         if not target.exists():
             raise RuntimeError(f"Missing dependency {dependency}")
         new = "@loader_path/" + os.path.relpath(target, path.parent)
@@ -104,8 +110,9 @@ def relocate(path, packages):
 
 
 def main():
-    if len(sys.argv) != 2 or platform.machine() != "arm64" or not hasattr(tarfile, "data_filter"):
+    if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] != "--host-tools-only") or platform.machine() != "arm64" or not hasattr(tarfile, "data_filter"):
         sys.exit("Requires macOS ARM64, Python 3.12+, and an empty work directory")
+    host_tools_only = len(sys.argv) == 3
     work = Path(sys.argv[1]).resolve(strict=True)
     major = int(subprocess.check_output(["/usr/bin/sw_vers", "-productVersion"], text=True).split(".")[0])
     tag = "arm64_golden_gate" if major >= 27 else "arm64_tahoe" if major >= 26 else "arm64_sequoia" if major >= 15 else None
@@ -128,8 +135,11 @@ def main():
         for dependency in formula["dependencies"]:
             collect(dependency)
 
-    collect("arm-none-eabi-gcc")
-    collect("zig")
+    if not host_tools_only:
+        collect("arm-none-eabi-gcc")
+        collect("zig")
+    for name in ("dtc", "cmake", "ninja", "pkgconf"):
+        collect(name)
     packages = {}
     for name, formula in formulas.items():
         files = formula["bottle"]["stable"]["files"]
@@ -156,22 +166,32 @@ def main():
         for path in root.rglob("*"):
             if path.is_file() and not path.is_symlink() and macho(path):
                 relocate(path, packages)
-    gcc = packages["arm-none-eabi-gcc"]
-    binutils = packages["arm-none-eabi-binutils"]
     bin_dir = work / "bin"
     bin_dir.mkdir()
-    for tool in (binutils / "bin").glob("arm-none-eabi-*"):
-        (bin_dir / tool.name).symlink_to(tool)
-    (bin_dir / "zig").symlink_to(packages["zig"] / "bin/zig")
-    assembler = binutils / "bin/arm-none-eabi-as"
-    (binutils / "bin/as").symlink_to(assembler.name)
-    wrapper = bin_dir / "arm-none-eabi-gcc"
-    wrapper.write_text("#!/bin/sh\nexport GCC_EXEC_PREFIX=" + shlex.quote(str(gcc / "lib/gcc") + "/") +
-                       "\nexec " + shlex.quote(str(gcc / "bin/arm-none-eabi-gcc")) +
-                       " -B " + shlex.quote(str(binutils / "bin") + "/") + ' "$@"\n')
-    wrapper.chmod(0o755)
-    print(f"ARM GCC подготовлен: {formula_version(formulas['arm-none-eabi-gcc'])}", flush=True)
-    print(f"Zig подготовлен: {formula_version(formulas['zig'])}", flush=True)
+    for name in ("dtc", "cmake", "ninja", "pkgconf"):
+        for tool in (packages[name] / "bin").iterdir():
+            if tool.is_file() and os.access(tool, os.X_OK):
+                target = bin_dir / tool.name
+                if target.exists() or target.is_symlink():
+                    raise RuntimeError(f"Duplicate tool: {tool.name}")
+                target.symlink_to(tool)
+    if not host_tools_only:
+        gcc = packages["arm-none-eabi-gcc"]
+        binutils = packages["arm-none-eabi-binutils"]
+        for tool in (binutils / "bin").glob("arm-none-eabi-*"):
+            (bin_dir / tool.name).symlink_to(tool)
+        (bin_dir / "zig").symlink_to(packages["zig"] / "bin/zig")
+        assembler = binutils / "bin/arm-none-eabi-as"
+        (binutils / "bin/as").symlink_to(assembler.name)
+        wrapper = bin_dir / "arm-none-eabi-gcc"
+        wrapper.write_text("#!/bin/sh\nexport GCC_EXEC_PREFIX=" + shlex.quote(str(gcc / "lib/gcc") + "/") +
+                           "\nexec " + shlex.quote(str(gcc / "bin/arm-none-eabi-gcc")) +
+                           " -B " + shlex.quote(str(binutils / "bin") + "/") + ' "$@"\n')
+        wrapper.chmod(0o755)
+        print(f"ARM GCC подготовлен: {formula_version(formulas['arm-none-eabi-gcc'])}", flush=True)
+        print(f"Zig подготовлен: {formula_version(formulas['zig'])}", flush=True)
+    for name in ("dtc", "cmake", "ninja", "pkgconf"):
+        print(f"{name} подготовлен: {formula_version(formulas[name])}", flush=True)
 
 
 def formula_version(formula):

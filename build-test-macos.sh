@@ -37,7 +37,7 @@ build() {
     trap 'exit 130' INT
     trap 'exit 143' TERM
     next 'Подготовка локального тома и проверка инструментов'
-    for tool in gh git xcrun python3 dtc gpg cmake ninja; do
+    for tool in gh git xcrun python3 gpg; do
         command -v "$tool" || { echo "Требуется $tool" >&2; exit 1; }
     done
     python3 -c 'import tarfile; assert hasattr(tarfile, "data_filter"), "Требуется Python 3.12 или новее"'
