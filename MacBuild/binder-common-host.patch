@@ -1,0 +1,10 @@
+--- a/frameworks/native/libs/binder/Android.bp
++++ b/frameworks/native/libs/binder/Android.bp
+@@ -266,4 +266,7 @@
+     name: "libbinder_common_defaults",
+     host_supported: true,
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+ 
+     defaults: [
