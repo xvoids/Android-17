@@ -24,10 +24,8 @@ SDKROOT=$(xcrun --show-sdk-path)
 RUSTC_BOOTSTRAP=1 arch -arm64 "$rustc" -Zsanitizer=address -Zexternal-clangrt \
     -Clinker=/usr/bin/clang -Clink-arg="$src/$work/libmacbuild_asan.dylib" \
     -Clink-arg=-Wl,-rpath,@loader_path "$here/asan-redzone.rs" -o "$work/check"
-python3 - "$work/check" <<'PY'
-import subprocess, sys
-subprocess.run(["arch", "-arm64", sys.argv[1]], check=True, timeout=15)
-PY
+/usr/bin/xcrun clang -std=c11 -O2 -Wall -Wextra -Werror "$here/run-with-timeout.c" -o "$work/run-with-timeout"
+"$work/run-with-timeout" 15 /usr/bin/arch -arm64 "$work/check"
 for path in build/soong/rust/sanitize.go prebuilts/rust-toolchain/darwin/Android.bp; do
     if ! git apply --include="$path" --reverse --check "$here/asan-darwin.patch" 2>/dev/null; then
         git apply --include="$path" --check "$here/asan-darwin.patch"
