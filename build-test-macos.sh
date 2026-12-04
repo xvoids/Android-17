@@ -17,7 +17,9 @@ result=$(mktemp -d "$launch/K518-source-result.XXXXXXXX")
 work=$(mktemp -d "$launch/.w.XXXXXXXX")
 mnt="$work/mnt"
 port="$mnt/port"
-aosp="$mnt/platform"
+source_mount="$work/source"
+aosp="$source_mount/platform"
+port_pid=
 mkdir "$mnt" "$work/tmp"
 export TMPDIR="$work/tmp" TMP="$work/tmp" TEMP="$work/tmp"
 export XDG_CACHE_HOME="$work/cache" CLANG_MODULE_CACHE_PATH="$work/clang-cache" PYTHONDONTWRITEBYTECODE=1
@@ -37,7 +39,7 @@ build() {
     trap 'exit 130' INT
     trap 'exit 143' TERM
     next 'Подготовка локального тома и проверка инструментов'
-    for tool in gh git xcrun python3 gpg; do
+    for tool in gh git xcrun python3; do
         command -v "$tool" || { echo "Требуется $tool" >&2; exit 1; }
     done
     python3 -c 'import tarfile; assert hasattr(tarfile, "data_filter"), "Требуется Python 3.12 или новее"'
@@ -57,15 +59,24 @@ build() {
     export TMPDIR="$mnt/tmp" TMP="$mnt/tmp" TEMP="$mnt/tmp"
     local guard=(/usr/bin/sandbox-exec -D "WORK=$work" -p '(version 1)(allow default)(deny file-write*)(allow file-write* (subpath (param "WORK")) (literal "/dev/null") (literal "/dev/tty"))')
     next 'Скачивание исходников Android и конфигурации TEST'
-    "${guard[@]}" git init -q "$port"
-    "${guard[@]}" git -C "$port" -c credential.helper= -c 'credential.https://github.com.helper=!gh auth git-credential' fetch --progress --no-tags --depth=1 https://github.com/xvoids/Android-17.git "$ref"
-    "${guard[@]}" git -C "$port" checkout -q --detach FETCH_HEAD
-    test "$(git -C "$port" rev-parse HEAD)" = "$ref"
-    mkdir "$aosp" "$mnt/kernel" "$mnt/image-tools"
-    # Repo reports per-project download progress when stderr is a terminal.
-    python3 -IB -c 'import os, pty, sys
-status = pty.spawn(sys.argv[1:])
-sys.exit(os.waitstatus_to_exitcode(status))' "${guard[@]}" "$port/MacBuild/prepare-aosp" "$port" "$aosp" --reduced --test-r6
+    (
+        "${guard[@]}" git init -q "$port"
+        "${guard[@]}" git -C "$port" -c credential.helper= -c 'credential.https://github.com.helper=!gh auth git-credential' fetch --progress --no-tags --depth=1 https://github.com/xvoids/Android-17.git "$ref"
+        "${guard[@]}" git -C "$port" checkout -q --detach FETCH_HEAD
+        test "$(git -C "$port" rev-parse HEAD)" = "$ref"
+    ) &
+    port_pid=$!
+    mkdir "$work/download" "$source_mount" "$mnt/kernel" "$mnt/image-tools"
+    "${guard[@]}" gh api -H 'Accept: application/vnd.github.raw+json' "repos/xvoids/Android-17/contents/MacBuild/fetch-verified-source-kit?ref=$ref" > "$work/fetch-source-kit"
+    "${guard[@]}" bash "$work/fetch-source-kit" "$work/download" "$ref"
+    wait "$port_pid"
+    port_pid=
+    hdiutil attach -nobrowse -owners on -shadow "$work/source.shadow" -mountpoint "$source_mount" "$work/download/platform.dmg"
+    "${guard[@]}" bash "$source_mount/apply-platform-overlays" "$port" "$aosp" true
+    for required in device/tcn/k518/test-tablet/tabletSetup device/tcn/k518/thermal/thermal.cpp device/tcn/k518/test-uart/Android.bp build/soong/soong_ui.bash; do
+        test -s "$aosp/$required"
+    done
+    echo "K518_SOURCES_READY elapsed_stage2_seconds=$((SECONDS-start))"
     next 'Компиляция ядра, модулей Wi-Fi и упаковка boot'
     mkdir "$mnt/cross-gcc"
     "${guard[@]}" "$port/MacBuild/fetch-macos-toolchains" "$mnt/cross-gcc"
@@ -153,6 +164,10 @@ finish() {
         fi
     done
     cd "$launch"
+    if [[ -n $port_pid ]]; then wait "$port_pid" || :; fi
+    if [[ -d $source_mount && $(stat -f %d "$source_mount") != "$(stat -f %d "$work")" ]]; then
+        hdiutil detach "$source_mount" || { echo "Не удалось отключить $source_mount"; exit 1; }
+    fi
     if [[ $(stat -f %d "$mnt") != "$(stat -f %d "$work")" ]]; then
         hdiutil detach "$mnt" || { echo "Не удалось отключить $mnt"; exit 1; }
     fi

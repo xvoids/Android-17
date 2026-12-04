@@ -1,0 +1,88 @@
+#!/bin/bash
+# Fetch the newest fully verified K518 source kit for a specific port commit.
+set -euo pipefail
+[[ $# == 2 ]] || { echo 'Usage: fetch-verified-source-kit EMPTY_DIRECTORY PORT_SHA' >&2; exit 2; }
+dest=$1
+ref=$2
+[[ $ref =~ ^[0-9a-f]{40}$ && -d $dest && ! -L $dest && -z $(ls -A "$dest") ]] || {
+    echo 'Invalid port SHA or nonempty source-kit directory' >&2; exit 1;
+}
+repo='repos/xvoids/Android-17'
+# This marker is separate from candidate-02's historical preparation-only
+# marker. It may be published only after boot, system, vendor and VINTF pass.
+marker="k518-build-verified-$ref.sha256"
+releases="$dest/releases.tsv"
+assets="$dest/assets.tsv"
+gh api "$repo/releases?per_page=100" --paginate --jq ".[] | select(.draft == false and (.tag_name | startswith(\"k518-source-kit-\")) and any(.assets[]; .name == \"$marker\")) | [.published_at,.id,.tag_name] | @tsv" > "$releases"
+IFS=$'\t' read -r published release tag < <(LC_ALL=C sort -r "$releases" | awk 'NR==1') || :
+[[ ${release:-} =~ ^[0-9]+$ && ${tag:-} =~ ^k518-source-kit-[A-Za-z0-9._-]+$ ]] || {
+    echo "Нет полного проверенного комплекта исходников для ревизии $ref" >&2; exit 1;
+}
+echo "Комплект исходников: $tag ($published)"
+gh api "$repo/releases/$release" --jq '.assets[] | select(.state == "uploaded") | [.name,.size,.digest,.id] | @tsv' > "$assets"
+meta=$(awk -F '\t' -v n="$marker" '$1==n {print $2 " " $3 " " $4; count++} END {if(count!=1) exit 1}' "$assets") || { echo 'Неверные метаданные списка SHA-256' >&2; exit 1; }
+read -r size digest asset <<< "$meta"
+[[ $size =~ ^[0-9]+$ && $digest =~ ^sha256:[0-9a-f]{64}$ && $asset =~ ^[0-9]+$ ]] || exit 1
+manifest="$dest/$marker"
+gh api -H 'Accept: application/octet-stream' "$repo/releases/assets/$asset" > "$manifest"
+[[ $(wc -c < "$manifest" | tr -d ' ') == "$size" && $(shasum -a 256 "$manifest" | cut -d ' ' -f 1) == "${digest#sha256:}" ]] || {
+    echo 'Контрольная сумма списка SHA-256 не совпадает' >&2; exit 1;
+}
+count=0
+base=0
+total=0
+queue="$dest/queue.tsv"
+: > "$queue"
+while read -r sha name extra; do
+    [[ $sha =~ ^[0-9a-f]{64}$ && -z ${extra:-} && ( $name == platform.dmg || $name =~ ^platform\.[0-9]+\.dmgpart$ ) ]] || {
+        echo 'Недопустимая строка списка источников' >&2; exit 1;
+    }
+    [[ $name == platform.dmg ]] && base=$((base+1))
+    meta=$(awk -F '\t' -v n="$name" '$1==n {print $2 " " $3 " " $4; count++} END {if(count!=1) exit 1}' "$assets") || exit 1
+    read -r size digest asset <<< "$meta"
+    [[ $size =~ ^[0-9]+$ && $digest == "sha256:$sha" && $asset =~ ^[0-9]+$ && ! -e $dest/$name ]] || exit 1
+    if awk -F '\t' -v n="$name" '$1==n {found=1} END {exit !found}' "$queue"; then
+        echo "Повторная часть $name" >&2; exit 1
+    fi
+    printf '%s\t%s\t%s\t%s\n' "$name" "$size" "$sha" "$asset" >> "$queue"
+    count=$((count+1)); total=$((total+size))
+done < "$manifest"
+[[ $base == 1 && $count -gt 1 && $total -gt 0 ]] || { echo 'Неполный комплект исходников' >&2; exit 1; }
+fetch() {
+    local name=$1 size=$2 sha=$3 asset=$4 attempt
+    for attempt in 1 2 3; do
+        if gh api -H 'Accept: application/octet-stream' "$repo/releases/assets/$asset" > "$dest/$name.part" &&
+            [[ $(wc -c < "$dest/$name.part" | tr -d ' ') == "$size" && $(shasum -a 256 "$dest/$name.part" | cut -d ' ' -f 1) == "$sha" ]]; then
+            mv "$dest/$name.part" "$dest/$name"
+            return 0
+        fi
+        rm -f "$dest/$name.part"
+        echo "Повторная загрузка $name ($attempt/3)" >&2
+    done
+    echo "Ошибка загрузки или проверки $name" >&2
+    return 1
+}
+done_bytes=0
+pids=()
+sizes=()
+wait_batch() {
+    local i failed=0
+    for ((i=0; i<${#pids[@]}; i++)); do
+        if wait "${pids[i]}"; then
+            done_bytes=$((done_bytes+sizes[i]))
+            echo "$((100*done_bytes/total))% — получено и проверено $done_bytes/$total байт"
+        else
+            failed=1
+        fi
+    done
+    pids=(); sizes=()
+    ((failed == 0))
+}
+while IFS=$'\t' read -r name size sha asset; do
+    fetch "$name" "$size" "$sha" "$asset" &
+    pids+=("$!"); sizes+=("$size")
+    if ((${#pids[@]} == 6)); then wait_batch || exit 1; fi
+done < "$queue"
+if ((${#pids[@]})); then wait_batch || exit 1; fi
+rm "$releases" "$assets" "$manifest" "$queue"
+echo "SOURCE_KIT_VERIFIED parts=$count bytes=$total"
