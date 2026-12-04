@@ -62,7 +62,7 @@ subprocess.run(["gpg", "--homedir", str(key_home), "--batch", "--dearmor",
 (key_home.parent / "keyring-version").write_text(
     ".".join(map(str, definitions["KEYRING_VERSION"])) + "\n")
 KEYS
-"$repo" init --repo-rev=v2.58 --depth=1 --no-clone-bundle -u "$root" -b "$(git -C "$root" rev-parse HEAD)" -m "$manifest"
+"$repo" init --repo-rev=v2.58 --depth=1 --no-clone-bundle -u "$root" -b "$(git -C "$root" rev-parse HEAD)" -m "$manifest" </dev/null
 test "$(git -C .repo/repo rev-parse HEAD)" = "$repo_commit"
 if [[ $manifest == macbuild-reduced.xml ]]; then
     mkdir -p .repo/local_manifests
