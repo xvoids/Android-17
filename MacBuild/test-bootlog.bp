@@ -1,0 +1,15 @@
+cc_binary {
+    name: "mng-bootlog",
+    srcs: ["bootlog.c"],
+    shared_libs: ["libsqlite"],
+    c_std: "c11",
+    cflags: ["-D_GNU_SOURCE", "-Wall", "-Wextra", "-Werror"],
+}
+
+prebuilt_etc {
+    name: "mng-k518-boot-trace.rc",
+    system_ext_specific: true,
+    src: "mng-k518-boot-trace.rc",
+    sub_dir: "init",
+    filename_from_src: true,
+}

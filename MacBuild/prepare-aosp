@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -lt 2 || $# -gt 3 || ( $# -eq 3 && $3 != --reduced ) ]]; then
-    echo 'Usage: MacBuild/prepare-aosp SOURCE_PORT EMPTY_AOSP [--reduced]' >&2
+if (( $# < 2 )); then
+    echo 'Usage: MacBuild/prepare-aosp SOURCE_PORT EMPTY_AOSP [--reduced] [--test-r6]' >&2
     exit 2
 fi
 manifest=default.xml
-if [[ ${3:-} == --reduced ]]; then
-    manifest=macbuild-reduced.xml
-fi
+test_profile=false
+for option in "${@:3}"; do
+    case "$option" in
+        --reduced) manifest=macbuild-reduced.xml ;;
+        --test-r6) test_profile=true ;;
+        *) echo "Unknown option: $option" >&2; exit 2 ;;
+    esac
+done
 
 root=$(cd "$1" && pwd -P)
 dst=$(cd "$2" && pwd -P)
@@ -28,7 +33,19 @@ with tempfile.TemporaryDirectory(dir=".") as d:
     exit 1
 fi
 
-repo init --depth=1 --no-clone-bundle -u "$root" -b "$(git -C "$root" rev-parse HEAD)" -m "$manifest"
+# Bootstrap the signed Android Repo release inside this checkout.
+# Keep the clone root empty until Repo creates .repo itself.
+bootstrap=$(mktemp -d "$(dirname "$dst")/.k518-repo.XXXXXXXX")
+trap 'rm -rf -- "$bootstrap"' EXIT
+repo="$bootstrap/repo"
+repo_commit=38d2fe11b9df521727fcca23c9dac086ce8378d3
+curl -fsSL --retry 3 "https://gerrit.googlesource.com/git-repo/+/$repo_commit/repo?format=TEXT" |
+    base64 -D > "$repo"
+(cd "$bootstrap" && echo '6cba294d6218bbd4a1500598207b3979c752c7a122aef9429e4d7fef688833b5  repo' | shasum -a 256 -c -)
+chmod +x "$repo"
+export REPO_CONFIG_DIR="$bootstrap" PYTHONDONTWRITEBYTECODE=1
+"$repo" init --repo-rev=v2.58 --depth=1 --no-clone-bundle -u "$root" -b "$(git -C "$root" rev-parse HEAD)" -m "$manifest"
+test "$(git -C .repo/repo rev-parse HEAD)" = "$repo_commit"
 if [[ $manifest == macbuild-reduced.xml ]]; then
     mkdir -p .repo/local_manifests
     cat > .repo/local_manifests/macbuild-sparse.xml <<'XML'
@@ -41,7 +58,7 @@ if [[ $manifest == macbuild-reduced.xml ]]; then
 </manifest>
 XML
 fi
-repo sync -c -j"${MACBUILD_SYNC_JOBS:-2}" --no-tags --no-clone-bundle --retry-fetches=3
+"$repo" sync -c -j"${MACBUILD_SYNC_JOBS:-2}" --no-tags --no-clone-bundle --retry-fetches=3
 
 sparse_source() {
     local path="$1"
@@ -74,16 +91,20 @@ if [[ $manifest == macbuild-reduced.xml ]]; then
         /clang-stable/lib/{python3/site-packages/clang/,libclang.so} \
         /clang-3289846/lib64/libncurses.so.5 \
         /clang-r547379/{AndroidVersion.txt,NOTICE} /clang-r563880c/{AndroidVersion.txt,NOTICE}
-    sparse_source prebuilts/clang/host/darwin-x86 e0a69f3e0420b66f2acb8ad1197af636f0bd2dee /clang-r584948b/
     sparse_source external/chromium-webview "" /145.0.7632.218/arm/webview.apk /prebuilt/METADATA
     sparse_source prebuilts/android-emulator "" /trusty-x86_64/
     sparse_source prebuilts/remoteexecution-client "" /live/rewrapper
     sparse_source prebuilts/rust-toolchain/linux-x86 "" /1.93.1/ /stable/
 fi
 
+sparse_source prebuilts/clang/host/darwin-x86 e0a69f3e0420b66f2acb8ad1197af636f0bd2dee /clang-r584948b/
+
 python3 "$root/tools/overlay.py" "$dst" "$root/aosp"
 mkdir -p device/tcn
 cp -R "$root/aosp/device/tcn/." device/tcn/
 mkdir -p device/tcn/k518/thermal
 cp "$root"/thermal/{Android.bp,thermal.cpp,k518-thermal.rc,k518-thermal.xml} device/tcn/k518/thermal/
+if [[ $test_profile == true ]]; then
+    "$root/MacBuild/apply-test-r6-sources" "$dst"
+fi
 echo 'AOSP sources prepared. See README.MD for the remaining release inputs.'

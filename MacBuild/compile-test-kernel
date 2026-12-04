@@ -45,7 +45,7 @@ if ! git -C "$radio" apply --reverse --check "$port/radio/kernel-5.10.patch" 2>/
 fi
 objects='obj-m := rtw_core.o rtw_8723d.o rtw_8723x.o rtw_sdio.o rtw_8723ds.o'
 grep -qxF "$objects" "$radio/Makefile" || echo "$objects" >> "$radio/Makefile"
-kbuild -j"${JOBS:-$(sysctl -n hw.ncpu)}" M="$radio" modules
+kbuild -j"${JOBS:-$(sysctl -n hw.ncpu)}" M="$radio" KCFLAGS="-ffile-prefix-map=$radio=rtw88" modules
 dest="$root/radio"
 mkdir -p "$dest/rtw88"
 for module in rtw_core rtw_8723d rtw_8723x rtw_sdio rtw_8723ds; do
