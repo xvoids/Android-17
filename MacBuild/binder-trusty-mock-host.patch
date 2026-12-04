@@ -1,0 +1,10 @@
+--- a/frameworks/native/libs/binder/Android.bp
++++ b/frameworks/native/libs/binder/Android.bp
+@@ -486,4 +486,7 @@
+     name: "trusty_mock_defaults",
+     host_supported: true,
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     vendor_available: true,
+ 
