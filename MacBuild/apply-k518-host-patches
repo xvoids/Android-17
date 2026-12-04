@@ -138,3 +138,4 @@ apply_host_patch . k518-platform-tests-host
 apply_host_patch . vehicle-interface-host
 apply_host_patch . nn-runtime-host
 apply_host_patch . binder-device-hal-host
+apply_host_patch . device-stack-host
