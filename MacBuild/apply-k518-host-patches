@@ -50,6 +50,7 @@ apply_host_patch frameworks/native binder-parcel-linux-host
 apply_host_patch frameworks/proto_logging statslog-test-linux-host
 apply_host_patch frameworks/native fake-service-manager-linux-host
 apply_host_patch . binder-host-darwin
+apply_host_patch . binder-ndk-consumers-linux-host
 apply_host_patch external/libopus opus-demo-linux-host
 apply_host_patch system/security security-hal-linux-host
 apply_host_patch packages/modules/Bluetooth bluetooth-avrcp-darwin-headers
