@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Experimental: stage native arm-none-eabi GCC in a private directory."""
+"""Stage native ARM GCC and Zig in a private directory."""
 
 import hashlib
 import json
@@ -33,12 +33,13 @@ def download(name, bottle, path):
     digest = bottle["sha256"]
     if not re.fullmatch(r"[0-9a-f]{64}", digest):
         raise ValueError(f"Invalid digest for {name}")
-    url = f"https://ghcr.io/v2/homebrew/core/{name}/blobs/sha256:{digest}"
+    registry = name.replace("@", "/")
+    url = f"https://ghcr.io/v2/homebrew/core/{registry}/blobs/sha256:{digest}"
     if bottle["url"] != url:
         raise ValueError(f"Unexpected bottle URL for {name}")
     if path.exists() and checksum(path) == digest:
         return
-    token = get_json(f"https://ghcr.io/token?scope=repository:homebrew/core/{name}:pull")["token"]
+    token = get_json(f"https://ghcr.io/token?scope=repository:homebrew/core/{registry}:pull")["token"]
     for attempt in range(5):
         offset = path.stat().st_size if path.exists() else 0
         headers = {"Authorization": "Bearer " + token}
@@ -74,7 +75,7 @@ def download(name, bottle, path):
 
 def macho(path):
     with path.open("rb") as source:
-        return source.read(4) in (b"\xcf\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca")
+        return source.read(4) in (b"\xcf\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca", b"\xca\xfe\xba\xbf", b"\xbf\xba\xfe\xca")
 
 
 def relocate(path, packages):
@@ -128,6 +129,7 @@ def main():
             collect(dependency)
 
     collect("arm-none-eabi-gcc")
+    collect("zig")
     packages = {}
     for name, formula in formulas.items():
         files = formula["bottle"]["stable"]["files"]
@@ -141,6 +143,11 @@ def main():
             roots = {tuple(Path(member.name).parts[:2]) for member in members if len(Path(member.name).parts) >= 2}
             if len(roots) != 1 or next(iter(roots))[0] != name:
                 raise RuntimeError(f"Unexpected archive layout: {name}")
+            # LLVM's Homebrew configuration points outside the private Cellar;
+            # it is optional and must not reference the system prefix.
+            members = [member for member in members if not (
+                name.startswith("llvm@") and member.issym() and
+                member.name.endswith("/etc/clang") and member.linkname == "../../../../etc/clang")]
             tar.extractall(cellar, members=members, filter="data")
         root = cellar.joinpath(*next(iter(roots)))
         packages[name] = root
@@ -155,6 +162,7 @@ def main():
     bin_dir.mkdir()
     for tool in (binutils / "bin").glob("arm-none-eabi-*"):
         (bin_dir / tool.name).symlink_to(tool)
+    (bin_dir / "zig").symlink_to(packages["zig"] / "bin/zig")
     assembler = binutils / "bin/arm-none-eabi-as"
     (binutils / "bin/as").symlink_to(assembler.name)
     wrapper = bin_dir / "arm-none-eabi-gcc"
@@ -163,6 +171,7 @@ def main():
                        " -B " + shlex.quote(str(binutils / "bin") + "/") + ' "$@"\n')
     wrapper.chmod(0o755)
     print(f"ARM GCC подготовлен: {formula_version(formulas['arm-none-eabi-gcc'])}", flush=True)
+    print(f"Zig подготовлен: {formula_version(formulas['zig'])}", flush=True)
 
 
 def formula_version(formula):

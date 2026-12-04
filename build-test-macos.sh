@@ -37,7 +37,7 @@ build() {
     trap 'exit 130' INT
     trap 'exit 143' TERM
     next 'Подготовка локального тома и проверка инструментов'
-    for tool in gh git xcrun python3 dtc zig gpg cmake ninja; do
+    for tool in gh git xcrun python3 dtc gpg cmake ninja; do
         command -v "$tool" || { echo "Требуется $tool" >&2; exit 1; }
     done
     python3 -c 'import tarfile; assert hasattr(tarfile, "data_filter"), "Требуется Python 3.12 или новее"'
@@ -62,7 +62,7 @@ status = pty.spawn(sys.argv[1:])
 sys.exit(os.waitstatus_to_exitcode(status))' "${guard[@]}" "$port/MacBuild/prepare-aosp" "$port" "$aosp" --reduced --test-r6
     next 'Компиляция ядра, модулей Wi-Fi и упаковка boot'
     mkdir "$mnt/cross-gcc"
-    "${guard[@]}" "$port/MacBuild/fetch-macos-arm-gcc" "$mnt/cross-gcc"
+    "${guard[@]}" "$port/MacBuild/fetch-macos-toolchains" "$mnt/cross-gcc"
     export PATH="$mnt/cross-gcc/bin:$PATH"
     "${guard[@]}" "$port/MacBuild/build-test-boot" "$mnt/kernel" "$mnt/boot" "$aosp"
     # The verified boot output and the config are the only kernel-stage inputs to packaging.
