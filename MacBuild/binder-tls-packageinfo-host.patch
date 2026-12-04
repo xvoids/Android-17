@@ -1,0 +1,20 @@
+--- a/frameworks/native/libs/binder/Android.bp
++++ b/frameworks/native/libs/binder/Android.bp
+@@ -865,4 +865,7 @@
+ cc_defaults {
+     name: "libbinder_tls_shared_deps",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     shared_libs: [
+         "libbinder",
+--- a/packages/modules/NeuralNetworks/runtime/packageinfo/Android.bp
++++ b/packages/modules/NeuralNetworks/runtime/packageinfo/Android.bp
+@@ -9,4 +9,7 @@
+ cc_library_shared {
+     name: "libneuralnetworks_packageinfo",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: ["neuralnetworks_defaults"],
+     host_supported: true,
