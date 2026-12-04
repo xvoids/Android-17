@@ -1,0 +1,31 @@
+#!/bin/bash
+# Fetch a current standalone Apple Silicon Python into the build workspace.
+set -euo pipefail
+[[ $# == 1 && -d $1 && ! -L $1 && -z $(ls -A "$1") ]] || {
+    echo 'Usage: fetch-macos-python EMPTY_DIRECTORY' >&2; exit 2;
+}
+dest=$(cd "$1" && pwd -P)
+repo='repos/astral-sh/python-build-standalone'
+info=$(gh api "$repo/releases/latest" --jq '.assets[] | select(.state == "uploaded" and (.name | test("^cpython-3\\.[0-9]+\\.[0-9]+\\+[0-9]+-aarch64-apple-darwin-install_only\\.tar\\.gz$"))) | [.name,.size,.digest,.id] | @tsv' | LC_ALL=C sort -t. -k2,2nr -k3,3nr | awk 'NR==1')
+old_ifs=$IFS
+IFS=$'\t'; set -- $info; IFS=$old_ifs
+[[ $# == 4 ]] || { echo 'Не найдены метаданные Python' >&2; exit 1; }
+name=$1; size=$2; digest=$3; asset=$4
+[[ $name =~ ^cpython-3\.[0-9]+\.[0-9]+\+[0-9]+-aarch64-apple-darwin-install_only\.tar\.gz$ && $size =~ ^[0-9]+$ && $digest =~ ^sha256:[0-9a-f]{64}$ && $asset =~ ^[0-9]+$ ]] || {
+    echo 'Не найден проверяемый пакет Python для macOS ARM64' >&2; exit 1;
+}
+archive="$dest/python.tar.gz"
+echo "Загрузка Python: $name ($size байт)"
+gh api -H 'Accept: application/octet-stream' "$repo/releases/assets/$asset" > "$archive"
+[[ $(wc -c < "$archive" | tr -d ' ') == "$size" && $(shasum -a 256 "$archive" | cut -d ' ' -f 1) == "${digest#sha256:}" ]] || {
+    echo 'Ошибка проверки пакета Python' >&2; exit 1;
+}
+tar -tzf "$archive" | awk '($0 !~ /^python\// || $0 ~ /(^|\/)\.\.\// || $0 ~ /(^|\/)\.\.$/) {bad=1} END {exit bad}' || {
+    echo 'Недопустимый путь в пакете Python' >&2; exit 1;
+}
+tar -xzf "$archive" -C "$dest"
+rm "$archive"
+test -x "$dest/python/bin/python3"
+"$dest/python/bin/python3" -c 'import tarfile; assert hasattr(tarfile, "data_filter")'
+lipo -verify_arch arm64 "$dest/python/bin/python3"
+echo "Подготовлен Python в $dest/python"

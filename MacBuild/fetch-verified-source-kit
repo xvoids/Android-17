@@ -21,7 +21,9 @@ IFS=$'\t' read -r published release tag < <(LC_ALL=C sort -r "$releases" | awk '
 echo "Комплект исходников: $tag ($published)"
 gh api "$repo/releases/$release" --jq '.assets[] | select(.state == "uploaded") | [.name,.size,.digest,.id] | @tsv' > "$assets"
 meta=$(awk -F '\t' -v n="$marker" '$1==n {print $2 " " $3 " " $4; count++} END {if(count!=1) exit 1}' "$assets") || { echo 'Неверные метаданные списка SHA-256' >&2; exit 1; }
-read -r size digest asset <<< "$meta"
+set -- $meta
+[[ $# == 3 ]] || exit 1
+size=$1; digest=$2; asset=$3
 [[ $size =~ ^[0-9]+$ && $digest =~ ^sha256:[0-9a-f]{64}$ && $asset =~ ^[0-9]+$ ]] || exit 1
 manifest="$dest/$marker"
 gh api -H 'Accept: application/octet-stream' "$repo/releases/assets/$asset" > "$manifest"
@@ -39,7 +41,9 @@ while read -r sha name extra; do
     }
     [[ $name == platform.dmg ]] && base=$((base+1))
     meta=$(awk -F '\t' -v n="$name" '$1==n {print $2 " " $3 " " $4; count++} END {if(count!=1) exit 1}' "$assets") || exit 1
-    read -r size digest asset <<< "$meta"
+    set -- $meta
+    [[ $# == 3 ]] || exit 1
+    size=$1; digest=$2; asset=$3
     [[ $size =~ ^[0-9]+$ && $digest == "sha256:$sha" && $asset =~ ^[0-9]+$ && ! -e $dest/$name ]] || exit 1
     if awk -F '\t' -v n="$name" '$1==n {found=1} END {exit !found}' "$queue"; then
         echo "Повторная часть $name" >&2; exit 1

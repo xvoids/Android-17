@@ -39,10 +39,9 @@ build() {
     trap 'exit 130' INT
     trap 'exit 143' TERM
     next 'Подготовка локального тома и проверка инструментов'
-    for tool in gh git xcrun python3; do
+    for tool in gh git xcrun; do
         command -v "$tool" || { echo "Требуется $tool" >&2; exit 1; }
     done
-    python3 -c 'import tarfile; assert hasattr(tarfile, "data_filter"), "Требуется Python 3.12 или новее"'
     # An explicit branch is useful for validating a proposed build without
     # changing the default source branch. Both resolve to the current commit.
     local source_branch=${K518_SOURCE_BRANCH:-source/k518-native-ssd}
@@ -58,6 +57,13 @@ build() {
     mkdir "$mnt/tmp"
     export TMPDIR="$mnt/tmp" TMP="$mnt/tmp" TEMP="$mnt/tmp"
     local guard=(/usr/bin/sandbox-exec -D "WORK=$work" -p '(version 1)(allow default)(deny file-write*)(allow file-write* (subpath (param "WORK")) (literal "/dev/null") (literal "/dev/tty"))')
+    if ! command -v python3 >/dev/null || ! python3 -IB -c 'import tarfile; assert hasattr(tarfile, "data_filter")' 2>/dev/null; then
+        mkdir "$mnt/bootstrap-python"
+        "${guard[@]}" gh api -H 'Accept: application/vnd.github.raw+json' "repos/xvoids/Android-17/contents/MacBuild/fetch-macos-python?ref=$ref" > "$mnt/fetch-macos-python"
+        "${guard[@]}" bash "$mnt/fetch-macos-python" "$mnt/bootstrap-python"
+        export PATH="$mnt/bootstrap-python/python/bin:$PATH"
+    fi
+    python3 -IB -c 'import tarfile; assert hasattr(tarfile, "data_filter")'
     next 'Скачивание исходников Android и конфигурации TEST'
     (
         "${guard[@]}" git init -q "$port"
@@ -182,9 +188,7 @@ finish() {
     if ((rc == 0)); then echo "Готово: $result/kit"; fi
     exit "$rc"
 }
-build 2>&1 | python3 -IB -u -c 'import os, sys
-while chunk := os.read(0, 65536):
-    sys.stdout.buffer.write(chunk.replace(b"\r", b"\n"))' | tee "$result/build.log" | awk -v color="$color" '
+build 2>&1 | tr '\r' '\n' | tee "$result/build.log" | awk -v color="$color" '
 { if ($0 ~ /^\[2\/7\]/) downloading=1; else if ($0 ~ /^Этап 2\/7 /) downloading=0;
   if (downloading && match($0, /[0-9]+%/)) {
     n=substr($0,RSTART,RLENGTH-1)+0; bar=""; for(i=0;i<20;i++) bar=bar (i<int(n/5)?"#":"-");
