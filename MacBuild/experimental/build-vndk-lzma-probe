@@ -1,0 +1,44 @@
+#!/bin/bash
+# Diagnostic source compilation and export comparison, not a release artifact.
+set -euo pipefail
+if [[ $# != 5 ]]; then
+    echo "Usage: $0 LZMA_SOURCE COMPILER_RT_SOURCE NDK_ROOT REFERENCE_LIBLZMA NEW_OUTPUT_DIR" >&2
+    exit 2
+fi
+source_dir=$(cd "$1" && pwd -P)
+runtime=$(cd "$2" && pwd -P)
+ndk=$(cd "$3" && pwd -P)
+reference=$4
+output=$5
+[[ -f $reference && ! -e $output && ! -L $output ]] || { echo 'Missing reference or output already exists' >&2; exit 1; }
+mkdir "$output"
+output=$(cd "$output" && pwd -P)
+bin="$ndk/toolchains/llvm/prebuilt/darwin-x86_64/bin"
+sys="$ndk/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/lib/arm-linux-androideabi/29"
+[[ $(uname -m) == arm64 ]] || { echo 'Apple Silicon required' >&2; exit 1; }
+lipo -archs "$bin/clang" | tr ' ' '\n' | grep -Fxq arm64 || { echo 'Native ARM64 clang required' >&2; exit 1; }
+printf '%s\n' 'TEST ONLY: diagnostic library, not an installation artifact.' > "$output/TEST-ONLY.txt"
+src="$source_dir/C"
+awk '/^    srcs: \[/ {inlist=1; next} inlist && /^    \],/ {exit} inlist {gsub(/[", ]/,""); if(length) print}' "$src/Android.bp" > "$output/sources.txt"
+[[ -s $output/sources.txt ]] || { echo 'No liblzma sources found' >&2; exit 1; }
+mkdir "$output/objects" "$output/runtime"
+"$bin/llvm-nm" -D --defined-only "$reference" | awk '$3 ~ /^__aeabi_/ || $3 ~ /^__udiv/ {sub(/@.*/,"",$3);print $3}' | LC_ALL=C sort -u > "$output/runtime-exports.txt"
+while IFS= read -r f; do
+    [[ $f =~ ^[A-Za-z0-9_]+\.c$ ]] || { echo "Unexpected source path: $f" >&2; exit 1; }
+    echo "Compiling $f"
+    "$bin/clang" --target=armv7a-linux-androideabi29 -fPIC -O2 -D_7ZIP_ST -ffile-prefix-map="$source_dir"=/k518/lzma -I"$src" -c "$src/$f" -o "$output/objects/$f.o" >> "$output/build.log" 2>&1
+done < "$output/sources.txt"
+for f in aeabi_memcpy.S aeabi_memmove.S aeabi_memset.S aeabi_uidivmod.S udivmodsi4.S udivsi3.S divsi3.S aeabi_div0.c aeabi_uldivmod.S; do
+    "$bin/clang" --target=armv7a-linux-androideabi29 -fPIC -ffile-prefix-map="$runtime"=/k518/compiler-rt -c "$runtime/arm/$f" -o "$output/runtime/$f.o" >> "$output/build.log" 2>&1
+    "$bin/llvm-objcopy" --set-symbols-visibility="$output/runtime-exports.txt"=default "$output/runtime/$f.o"
+done
+"$bin/clang" --target=armv7a-linux-androideabi29 -std=c11 -fPIC -ffile-prefix-map="$runtime"=/k518/compiler-rt -c "$runtime/udivmoddi4.c" -o "$output/runtime/udivmoddi4.o" >> "$output/build.log" 2>&1
+"$bin/llvm-objcopy" --set-symbols-visibility="$output/runtime-exports.txt"=default "$output/runtime/udivmoddi4.o"
+"$bin/clang" --target=armv7a-linux-androideabi29 -nostdlib -shared -fuse-ld=lld -Wl,--no-undefined -Wl,-soname,liblzma.so "$output/objects/"*.o "$output/runtime/"*.o "$sys/libc.so" "$sys/libm.so" "$sys/libdl.so" -o "$output/liblzma-probe.so" >> "$output/build.log" 2>&1
+for pair in reference:"$reference" actual:"$output/liblzma-probe.so"; do
+    label=${pair%%:*}; file=${pair#*:}
+    "$bin/llvm-nm" -D --defined-only "$file" | awk '{sub(/@.*/,"",$3);print $3}' | LC_ALL=C sort -u > "$output/$label-exports.txt"
+done
+diff -u "$output/reference-exports.txt" "$output/actual-exports.txt" > "$output/exports.diff"
+shasum -a 256 "$output/liblzma-probe.so" > "$output/SHA256.txt"
+echo 'Diagnostic export-name comparison passed; target ABI and behavior remain unverified.'
