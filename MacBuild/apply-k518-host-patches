@@ -141,3 +141,5 @@ apply_host_patch . binder-device-hal-host
 apply_host_patch . device-stack-host
 apply_host_patch . art-linux-test-archive
 apply_host_patch . device-framework-host
+apply_host_patch . k518-host-test-packages
+apply_host_patch . k518-java-host-test-runners

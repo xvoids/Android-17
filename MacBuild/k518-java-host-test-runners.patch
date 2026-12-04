@@ -1,0 +1,48 @@
+--- a/build/soong/java/ravenwood.go
++++ b/build/soong/java/ravenwood.go
+@@ -37,6 +37,16 @@
+ 	ctx.RegisterModuleType("android_ravenwood_libgroup", ravenwoodLibgroupFactory)
+ }
+ 
++// These test targets package JNI libraries for a Linux host even though their
++// Java bytecode uses the Android variant.
++func disableK518LinuxHostTestRuntime(module android.Module) {
++	android.AddLoadHook(module, func(ctx android.LoadHookContext) {
++		if ctx.Config().VendorConfig("k518_macbuild").Bool("native_host") {
++			module.Disable()
++		}
++	})
++}
++
+ var ravenwoodLibContentTag = dependencyTag{name: "ravenwoodlibcontent"}
+ var ravenwoodLibSubruntimeTag = dependencyTag{name: "ravenwoodlibsubruntime"}
+ var ravenwoodUtilsTag = dependencyTag{name: "ravenwoodutils"}
+@@ -116,6 +126,8 @@
+ 
+ 	InitJavaModule(module, android.DeviceSupported)
+ 	android.InitDefaultableModule(module)
++
++	disableK518LinuxHostTestRuntime(module)
+ 
+ 	return module
+ }
+@@ -432,6 +444,8 @@
+ 	module.AddProperties(&module.ravenwoodLibgroupProperties)
+ 
+ 	android.InitAndroidArchModule(module, android.DeviceSupported, android.MultilibCommon)
++	disableK518LinuxHostTestRuntime(module)
++
+ 	return module
+ }
+ 
+--- a/build/soong/java/robolectric.go
++++ b/build/soong/java/robolectric.go
+@@ -352,6 +352,8 @@
+ 	module.testProperties.Test_suites = []string{"robolectric-tests"}
+ 
+ 	InitJavaModule(module, android.DeviceSupported)
++	disableK518LinuxHostTestRuntime(module)
++
+ 	return module
+ }
+ 
