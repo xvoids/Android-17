@@ -15,3 +15,9 @@ adb logcat -d -s TabletSetup:W
 ```sh
 bash tools/repack-mng-r9 INPUT_DIRECTORY /absolute/path/system-mng-k518-r9.img
 ```
+
+## Испытание на TEST
+
+Перед прошивкой прочитан весь system и подтверждено совпадение с r8. Записан только system; обратное чтение всех 973078528 байт совпало с r9. После перезагрузки sys.boot_completed=1, SELinux Enforcing, netd и android17_mng_control в состоянии running.
+
+В APK 17.19-api37-mng-test сохранились TCN-0001 и https://qw1.io. Обновление через кнопку установщика вернуло код 78. Журнал TabletSetup указал точку отказа: `phase=check stopped supervisor markers exit=78`. В исходниках это проверка отсутствия supervisor.active и supervisor.control в каталоге state. Какой именно путь не удалось подтвердить отсутствующим, одна эта строка не различает. Проверка оставшихся процессов выполняется позже. На TEST наблюдался отдельный tablet-client с PPID 1. Установку выпуска 90 и автопоказ после обновления подтвердить не удалось.
