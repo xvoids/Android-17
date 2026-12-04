@@ -22,6 +22,7 @@ if [[ ! -f $archive ]]; then
 fi
 printf '%s  %s\n' 090e8083a715fdb1a3e402d0763c388abb03fb4e "$archive" | shasum -c -
 unzip -qo "$archive" '*/sysroot/usr/include/*' '*/sysroot/usr/lib/arm-linux-androideabi/*' '*/NOTICE'
+if [[ ${K518_DISCARD_DOWNLOADS:-0} == 1 ]]; then rm -f -- "$archive"; fi
 for driver in clang clang++; do
     wrapper="$work/$target-$driver"
     printf '#!/bin/bash\nexec /usr/bin/arch -arm64 %q --target=armv7a-linux-androideabi35 --sysroot=%q -resource-dir %q -fuse-ld=lld "$@"\n' \

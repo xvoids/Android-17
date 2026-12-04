@@ -25,7 +25,11 @@ apply_host_patch() {
 
 apply_host_patch . rust-host
 apply_host_patch . darwin-sdk
-apply_host_patch . darwin-stats-thin
+# Upgrade trees that previously enabled thin archives for just the stats generator.
+if (cd "$aosp" && git apply --reverse --check "$here/darwin-stats-thin.patch") 2>/dev/null; then
+    (cd "$aosp" && git apply --reverse "$here/darwin-stats-thin.patch")
+fi
+apply_host_patch . darwin-link-thin
 apply_host_patch . darwin-jar-tmp
 apply_host_patch . depfile-paths
 apply_host_patch . profman-darwin

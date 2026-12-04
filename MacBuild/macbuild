@@ -55,6 +55,7 @@ if [[ $action == setup ]]; then
         printf '%s  %s\n' c1b04e74251fe1dfbc5382e73d0c6d96f49642d8aebb7ee10a7ecd4cae36ebd2 "$archive" | shasum -a 256 -c
         mkdir -p "$goroot"
         tar -xzf "$archive" --strip-components=1 -C "$goroot"
+        rm -f -- "$archive"
     fi
     if [[ $("$go" version) != 'go version go1.25.4 darwin/arm64' ]]; then
         echo 'Expected Go 1.25.4 darwin/arm64.' >&2

@@ -19,6 +19,7 @@ mkdir "$archive"
 curl -fL --retry 3 https://github.com/libarchive/libarchive/releases/download/v3.8.2/libarchive-3.8.2.tar.xz -o "$work/archive.tar.xz"
 (cd "$work" && echo 'db0dee91561cbd957689036a3a71281efefd131d35d1d98ebbc32720e4da58e2  archive.tar.xz' | shasum -a 256 -c -)
 tar -xf "$work/archive.tar.xz" -C "$archive" --strip-components=2 libarchive-3.8.2/libarchive/{archive.h,archive_entry.h}
+rm -f -- "$work/archive.tar.xz"
 lz4="$work/lz4"
 mkdir "$work/lz4-src"
 git -C "$aosp/external/lz4" archive 734e07032602e9a72fcc9701028b0aee45147fcd Makefile.inc lib | tar -xf - -C "$work/lz4-src"
