@@ -144,3 +144,4 @@ apply_host_patch . device-framework-host
 apply_host_patch . k518-host-test-packages
 apply_host_patch . k518-java-host-test-runners
 apply_host_patch . test-package-product-root
+apply_host_patch . robolectric-host-jar

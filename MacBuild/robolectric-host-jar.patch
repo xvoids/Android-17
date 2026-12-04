@@ -1,0 +1,17 @@
+--- a/external/robolectric/Android.bp
++++ b/external/robolectric/Android.bp
+@@ -133,9 +133,12 @@
+         "robolectric_tzdata",
+         "robolectric_framework_res",
+         "robolectric_props_jar",
+-        "libandroid_runtime_jar",
+         "icu-data_host_robolectric",
+-    ],
++    ] + select(soong_config_variable("k518_macbuild", "native_host"), {
++        // libandroid_runtime_jar packages a Linux x86_64 JNI runtime.
++        true: [],
++        default: ["libandroid_runtime_jar"],
++    }),
+     // WARNING: DO NOT ADD NEW DEPENDENCIES ON THIS MODULE OR ITS DIST JAR
+     // This dist jar is an internal implementation detail. For external Gradle builds (outside
+     // the platform), consumers should access robolectric via the maven repository. For
