@@ -1,7 +1,7 @@
 #!/bin/bash
 # Standalone bootstrap for the source build of the installed TEST profile.
 set -euo pipefail
-ref=c707f84725e1ad56691df2ba84bf7f3639b24868
+ref=644822fc503e57749f1e533a2371abdf4c9331cf
 color=0
 [[ -t 1 && -z ${NO_COLOR:-} ]] && color=1
 case ${1:-} in
@@ -56,16 +56,21 @@ sys.exit(os.waitstatus_to_exitcode(status))
 PY
     next 'Компиляция ядра, модулей Wi-Fi и упаковка boot'
     "${guard[@]}" "$port/MacBuild/build-test-boot" "$mnt/kernel" "$mnt/boot" "$aosp"
+    # The verified boot output and the config are the only kernel-stage inputs to packaging.
+    cp "$mnt/kernel/out/.config" "$mnt/boot/kernel.config"
+    cmp "$mnt/kernel/out/.config" "$mnt/boot/kernel.config"
+    rm -rf -- "$mnt/kernel"
+    echo 'Освобождено рабочее дерево сборки ядра.'
     next 'Подготовка файловых систем и сборочных инструментов Darwin ARM64'
     "${guard[@]}" "$port/MacBuild/build-image-tools" "$aosp" "$mnt/image-tools"
     "${guard[@]}" "$port/MacBuild/macbuild" setup "$aosp"
     "${guard[@]}" "$port/MacBuild/apply-k518-host-patches" "$aosp"
-    "${guard[@]}" git -C "$aosp" apply --reverse --check "$port/MacBuild/darwin-stats-thin.patch"
-    echo 'Для libstats_proto_host на Mac включён тонкий архив LLVM.'
+    "${guard[@]}" git -C "$aosp" apply --reverse --check "$port/MacBuild/darwin-link-thin.patch"
+    echo 'Включены тонкие архивы LLVM для локальной линковки библиотек C/C++ хоста и Android.'
     "${guard[@]}" "$port/MacBuild/prepare-k518-test-graph" "$aosp"
     next 'Компиляция Rust для ARM64 и Android ARMv7'
     "${guard[@]}" "$port/MacBuild/build-native-rust" "$mnt/rust"
-    "${guard[@]}" "$port/MacBuild/build-armv7-rust" "$mnt/rust" "$aosp"
+    "${guard[@]}" env K518_DISCARD_DOWNLOADS=1 "$port/MacBuild/build-armv7-rust" "$mnt/rust" "$aosp"
     "${guard[@]}" "$port/MacBuild/install-native-rust" "$mnt/rust" "$aosp"
     "${guard[@]}" "$port/MacBuild/setup-rustfmt" "$aosp" "$mnt/rust/downloads"
     "${guard[@]}" "$port/MacBuild/setup-rust-asan" "$aosp"
@@ -85,15 +90,31 @@ PY_CLEAN
     next 'Компиляция платформы Android, system и vendor'
     "${guard[@]}" "$port/system/timezone/build" "$aosp"
     "${guard[@]}" env K518_MACBUILD_WORKSPACE_GUARDED=1 "$port/MacBuild/macbuild" test-images "$aosp"
-    local stats_archive="$aosp/out-macbuild/soong/.intermediates/frameworks/proto_logging/stats/libstats_proto_host/darwin_arm64_static/libstats_proto_host.a"
-    if ! cmp -s <(printf '!<thin>\n') <(head -c 8 "$stats_archive"); then
-        echo 'Ошибка: ожидался тонкий архив Darwin libstats_proto_host.a' >&2
-        exit 1
-    fi
-    echo "Проверен тонкий архив libstats_proto_host.a, размер $(stat -f %z "$stats_archive") байт."
+    python3 -IB - "$aosp/out-macbuild/soong/.intermediates" <<'PY_ARCHIVES'
+import os
+import sys
+from pathlib import Path
+
+counts = {"darwin": 0, "android": 0}
+for directory, _, files in os.walk(sys.argv[1]):
+    path = Path(directory)
+    if path.name != "thin-link":
+        continue
+    for name in files:
+        if name.endswith(".a"):
+            with (path / name).open("rb") as archive:
+                if archive.read(8) != b"!<thin>\n":
+                    sys.exit(f"Ошибка формата архива {path / name}")
+            target = path.parent.name.split("_", 1)[0]
+            if target in counts:
+                counts[target] += 1
+print("Проверены тонкие архивы:", counts)
+if not all(counts.values()):
+    sys.exit("Отсутствуют тонкие архивы хоста или Android")
+PY_ARCHIVES
     next 'Упаковка четырёх разделов, проверка VINTF и контрольных сумм'
     "${guard[@]}" "$port/MacBuild/pack-test-kit" "$aosp" "$aosp/out-macbuild/target/product/generic" "$mnt/boot" \
-        "$mnt/kernel/out/.config" "$mnt/image-tools/bin" "$mnt/kit"
+        "$mnt/boot/kernel.config" "$mnt/image-tools/bin" "$mnt/kit"
     cp -R "$mnt/kit" "$work/publish"
     (cd "$work/publish" && ./tools/k518-restore --check)
     mv "$work/publish" "$result/kit"
@@ -124,6 +145,8 @@ finish() {
         hdiutil detach "$mnt" || { echo "Не удалось отключить $mnt"; exit 1; }
     fi
     python3 -IB -c 'import shutil,sys;shutil.rmtree(sys.argv[1])' "$work" || exit 1
+    [[ ! -e $work ]] || exit 1
+    echo "Временные исходники, загрузки и объекты этой сборки удалены."
     echo "Журнал: $result/build.log"
     if ((rc == 0)); then echo "Готово: $result/kit"; fi
     exit "$rc"

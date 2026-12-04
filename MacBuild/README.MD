@@ -1029,3 +1029,22 @@ MacBuild/build-image-tools собирает на Apple Silicon ext4tar, overlay-
 При сравнении с модулями принятой прошивки совпали vermagic и все 110 импортируемых версий символов трёх драйверов (50 Goodix, 47 ES8323, 13 аудиоплаты). На Mac проверено извлечение нового ramdisk из 32-МиБ boot. Новый статический PID 1 использует musl. Его запуск на физическом TEST ещё не проверен.
 
 Профиль TEST r6 собирает `qw1-uart-guardian` и `qw1-uart-cutover` из ревизии UART-PTY-Bridge `acced4385c7afc5f0ccde7b19c53c0211e893346`, а `qw1-tablet-boot` — из Tablet_client `e0e9d70dc5dda93f301f0e7197978069b8ee6e4d`. Подготовка извлекает только исходники и заголовки этих исполняемых файлов. Файл init для планшетной службы сверен с TEST, SHA-256 `d66b439c9bd8b558ce8fc268c07c33cea2aa03f89b3e978ded0c55dd21965b6a`. На Mac с NDK r30 скомпонованы оба UART ELF для API 37 ARMv7, проверена компиляция обеих единиц C планшетной службы. Сборка всего system_ext и проверка его политики входят в полный прогон.
+
+### Static links and scratch lifetime in a full TEST build
+
+On a Darwin host, Soong gives C/C++ linkers a GNU thin archive for source-built
+static libraries containing object inputs. This applies to Android target and
+Darwin host variants. The separate public output remains self-contained when an
+SDK, distribution or other consumer requests it. Prebuilt archives, libraries
+with embedded prebuilt members, version-injected libraries, Rust rlibs and the
+firmware kit retain their native portable formats. Keep object inputs until the
+last link. The standalone script checks thin archive headers for both host and
+device before packaging.
+
+After boot and radio verification the standalone script preserves their outputs
+and a checked copy of the kernel configuration, then releases the kernel tree.
+The Go and libarchive downloads are released after extraction and the private
+NDK ZIP after sysroot extraction. The Rust workspace is released after compiler
+installation and tool checks. At exit the script preserves diagnostics, detaches
+its private APFS volume and removes its sparsebundle and caches. A successful
+run leaves the verified installation kit and build.log in its result directory.
