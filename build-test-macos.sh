@@ -1,7 +1,7 @@
 #!/bin/bash
 # Standalone bootstrap for the source build of the installed TEST profile.
 set -euo pipefail
-ref=73dd0038cfceca32d3e253739e36c606f00e8fc2
+ref=6f1dd864e156e4e84b90be5d4eea334c9c38a220
 color=0
 [[ -t 1 && -z ${NO_COLOR:-} ]] && color=1
 case ${1:-} in
@@ -55,7 +55,7 @@ status = pty.spawn(sys.argv[1:])
 sys.exit(os.waitstatus_to_exitcode(status))
 PY
     next 'Компиляция ядра, модулей Wi-Fi и упаковка boot'
-    "${guard[@]}" "$port/MacBuild/build-test-boot" "$mnt/kernel" "$mnt/boot"
+    "${guard[@]}" "$port/MacBuild/build-test-boot" "$mnt/kernel" "$mnt/boot" "$aosp"
     next 'Подготовка файловых систем и сборочных инструментов Darwin ARM64'
     "${guard[@]}" "$port/MacBuild/build-image-tools" "$aosp" "$mnt/image-tools"
     "${guard[@]}" "$port/MacBuild/macbuild" setup "$aosp"
