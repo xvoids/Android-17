@@ -32,6 +32,24 @@ SHA-256 декодированного файла —
 старой `libgui` и отсутствующие в проверенной более новой `libui`.
 Это кандидат для дальнейшей сборки и проверки ABI, а не подтверждение
 идентичности исходников внутреннему билду 9076754 и не проверка работы TEST.
+Публичный манифест имеет SHA-256
+`2532c2c1709b291f59053ef3592850978a92c9baaa8f45fadca45d0dc7f0829e`.
+Все 38 отсутствующих в текущем дереве каталогов найдены через Gitiles в
+семи проектах `android10-gsi`, проверенных по неизменяемым ревизиям:
+
+| Проект AOSP | Commit |
+| --- | --- |
+| `platform/external/libyuv` | `19febfb3afcae8c54b7e8e6e95f256e569f293d0` |
+| `platform/frameworks/av` | `ecd6835912d475f8cb86714fdb7501bdabf2a55b` |
+| `platform/frameworks/hardware/interfaces` | `6b8a8702eb9b5e101d59621b902d0ba94f3ea799` |
+| `platform/hardware/interfaces` | `470113bfa88d4f10ed724318ebdbb2db6034aee6` |
+| `platform/system/core` | `3221700bc24f9bd3f54127319bb83b69d0a608a7` |
+| `platform/system/hardware/interfaces` | `2be9681de6e722a25ea1a281486ee9960379dc5e` |
+| `platform/system/libhidl` | `8fa0e5e452a0e59150074eee0275dcac4c91a715` |
+
+Проверены только существование каталогов и ревизии, а не полнота зависимостей,
+ABI или сборка; существующие в Android 17 каталоги также могут требовать старых
+версий исходников. Выбор этих ревизий для выпуска не утверждён.
 
 1. `aosp/device/tcn/k518/com.android.vndk.v29.apex` — готовый APEX размером
    44 244 992 байта, SHA-256
