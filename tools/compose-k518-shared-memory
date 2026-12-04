@@ -11,6 +11,7 @@ if policy.count(original) != 1 or policy.count(group) != 1:
 policy = policy.replace(original, original.replace("base_typeattr_507", "k518_restricted_ashmem_open"))
 sys.stdout.write(policy)
 print("(typeattribute k518_restricted_ashmem_open)")
-print("(typeattributeset k518_restricted_ashmem_open (and (base_typeattr_507) (not (system_server surfaceflinger))))")
+print("(typeattributeset k518_restricted_ashmem_open (and (base_typeattr_507) (not (system_server surfaceflinger hal_allocator_default))))")
 print("(allow system_server ashmem_libcutils_device (chr_file (open)))")
 print("(allow surfaceflinger ashmem_libcutils_device (chr_file (open)))")
+print("(allow hal_allocator_default ashmem_libcutils_device (chr_file (open)))")

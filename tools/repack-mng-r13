@@ -1,0 +1,55 @@
+#!/bin/bash
+# Linux root, erofs-utils 1.5. Input directory is adjacent to the verified r12 image.
+set -euo pipefail
+export LC_ALL=C
+test "$#" -eq 2
+io=$(realpath -e -- "$1")
+out=$(realpath -m -- "$2")
+test ! -e "$out" && test ! -L "$out" || exit 1
+work=$(mktemp -d)
+image=$(mktemp --tmpdir="$(dirname "$out")" .trial-r13.XXXXXXXX)
+cleanup() {
+    for dir in new base; do
+        if mountpoint -q "$work/$dir"; then umount "$work/$dir" || return; fi
+    done
+    rm -rf -- "$work"
+    rm -f -- "$image"
+}
+trap cleanup EXIT
+mkdir "$work"/{new,base,root}
+(cd "$io"; sha256sum -c - <<'SUMS'
+9dcb25e4704dfb2130d672ee1836ec21d85a0c4bd2a34acbf0c9bf1f899ac751  ../r12/system-mng-k518-r12.img
+SUMS
+)
+mount -t erofs -o loop,ro "$io/../r12/system-mng-k518-r12.img" "$work/base"
+cp -a "$work/base/." "$work/root/"
+etc=system/etc/selinux
+files=("$etc/plat_sepolicy.cil" "$etc/plat_sepolicy_and_mapping.sha256")
+policy="$work/root/${files[0]}"
+group='(typeattributeset k518_restricted_ashmem_open (and (base_typeattr_507) (not (system_server surfaceflinger))))'
+test "$(grep -Fxc "$group" "$policy")" = 1
+sed '/^(typeattributeset k518_restricted_ashmem_open /s/system_server surfaceflinger/system_server surfaceflinger hal_allocator_default/' "$policy" > "$work/changed.cil"
+cat "$work/changed.cil" > "$policy"
+rule='(allow hal_allocator_default ashmem_libcutils_device (chr_file (open)))'
+if grep -Fxq "$rule" "$policy"; then exit 1; fi
+printf '%s\n' "$rule" >> "$policy"
+cat "$policy" "$work/root/$etc/mapping/202604.cil" | sha256sum | cut -d' ' -f1 > "$work/root/${files[1]}"
+for f in "${files[@]}"; do touch -r "$work/base/$f" "$work/root/$f"; done
+uuid=$(dump.erofs -s "$io/../r12/system-mng-k518-r12.img" | awk '/Filesystem UUID/ {print $NF}')
+test -n "$uuid"
+SOURCE_DATE_EPOCH=1796341651 mkfs.erofs --quiet -zlz4hc --preserve-mtime -U "$uuid" "$work/new.img" "$work/root"
+size=$(stat -c %s "$io/../r12/system-mng-k518-r12.img")
+test "$(stat -c %s "$work/new.img")" -le "$size"
+truncate -s "$size" "$work/new.img"
+fsck.erofs --extract "$work/new.img"
+mount -t erofs -o loop,ro "$work/new.img" "$work/new"
+for f in "${files[@]}"; do
+    cmp "$work/root/$f" "$work/new/$f"
+    printf '%s\n' "$f"
+done | sort > "$work/expected"
+rsync -aHAXnic --modify-window=-1 --delete "$work/base/" "$work/new/" > "$work/diff"
+cat "$work/diff"
+awk '$1 != ">fcs......." && $1 != ">fc........" {exit 1} {print $2}' "$work/diff" | sort | cmp - "$work/expected"
+cp "$work/new.img" "$image"
+ln -T -- "$image" "$out"
+sha256sum "$out"

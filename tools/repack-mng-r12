@@ -1,0 +1,53 @@
+#!/bin/bash
+# Linux root, erofs-utils 1.5. Input directory is adjacent to the verified r11 image.
+set -euo pipefail
+export LC_ALL=C
+test "$#" -eq 2
+io=$(realpath -e -- "$1")
+out=$(realpath -m -- "$2")
+test ! -e "$out" && test ! -L "$out" || exit 1
+work=$(mktemp -d)
+image=$(mktemp --tmpdir="$(dirname "$out")" .trial-r12.XXXXXXXX)
+cleanup() {
+    for dir in new base; do
+        if mountpoint -q "$work/$dir"; then umount "$work/$dir" || return; fi
+    done
+    rm -rf -- "$work"
+    rm -f -- "$image"
+}
+trap cleanup EXIT
+mkdir "$work"/{new,base,root}
+(cd "$io"; sha256sum -c - <<'SUMS'
+666d1d8dae207d465961fb462193cbc4bc8a6878fb0bf6deef6d63632e302e2f  ../r11/system-mng-k518-r11.img
+SUMS
+)
+mount -t erofs -o loop,ro "$io/../r11/system-mng-k518-r11.img" "$work/base"
+cp -a "$work/base/." "$work/root/"
+etc=system/etc/selinux
+files=("$etc/plat_sepolicy.cil" "$etc/plat_sepolicy_and_mapping.sha256")
+policy="$work/root/${files[0]}"
+rule='(allow qw1_tablet input_device (dir (search)))
+(allow qw1_tablet input_device (chr_file (getattr open read ioctl)))
+(allowx qw1_tablet input_device (ioctl chr_file (0x4506 0x4509 0x4518 0x4521 0x4523)))'
+if grep -Fxq "(allow qw1_tablet input_device (dir (search)))" "$policy"; then exit 1; fi
+printf '%s\n' "$rule" >> "$policy"
+cat "$policy" "$work/root/$etc/mapping/202604.cil" | sha256sum | cut -d' ' -f1 > "$work/root/${files[1]}"
+for f in "${files[@]}"; do touch -r "$work/base/$f" "$work/root/$f"; done
+uuid=$(dump.erofs -s "$io/../r11/system-mng-k518-r11.img" | awk '/Filesystem UUID/ {print $NF}')
+test -n "$uuid"
+SOURCE_DATE_EPOCH=1796341651 mkfs.erofs --quiet -zlz4hc --preserve-mtime -U "$uuid" "$work/new.img" "$work/root"
+size=$(stat -c %s "$io/../r11/system-mng-k518-r11.img")
+test "$(stat -c %s "$work/new.img")" -le "$size"
+truncate -s "$size" "$work/new.img"
+fsck.erofs --extract "$work/new.img"
+mount -t erofs -o loop,ro "$work/new.img" "$work/new"
+for f in "${files[@]}"; do
+    cmp "$work/root/$f" "$work/new/$f"
+    printf '%s\n' "$f"
+done | sort > "$work/expected"
+rsync -aHAXnic --modify-window=-1 --delete "$work/base/" "$work/new/" > "$work/diff"
+cat "$work/diff"
+awk '$1 != ">fcs......." && $1 != ">fc........" {exit 1} {print $2}' "$work/diff" | sort | cmp - "$work/expected"
+cp "$work/new.img" "$image"
+ln -T -- "$image" "$out"
+sha256sum "$out"

@@ -11,7 +11,7 @@
 (allow qw1_tablet fwmarkd_socket (sock_file (write)))
 (allow qw1_tablet netd (unix_stream_socket (connectto)))
 (allow netd qw1_tablet (fd (use)))
-(allow netd qw1_tablet (tcp_socket (getattr getopt setopt)))
+(allow netd qw1_tablet (tcp_socket (getattr getopt setopt read write)))
 (neverallow qw1_tablet self (tcp_socket (listen accept)))
 
 ; K518 native mirror + EGL and the OMX.rk.video_encoder.avc input Surface.
@@ -66,3 +66,11 @@
 (allow qw1_tablet_tmpfs tmpfs (filesystem (associate)))
 (allow qw1_tablet qw1_tablet_tmpfs (file (getattr read write map)))
 (neverallow qw1_tablet qw1_tablet_tmpfs (file (execute execute_no_trans entrypoint)))
+
+; API 37 resolves InputManager before accepting remote touches.
+(allow qw1_tablet input_service (service_manager (find)))
+
+; Read physical touch state on K518. Only query name, properties, pressed keys and capabilities.
+(allow qw1_tablet input_device (dir (search)))
+(allow qw1_tablet input_device (chr_file (getattr open read ioctl)))
+(allowx qw1_tablet input_device (ioctl chr_file (0x4506 0x4509 0x4518 0x4521 0x4523)))
