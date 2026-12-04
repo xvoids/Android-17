@@ -1,0 +1,9 @@
+--- a/trusty/vendor/google/aosp/scripts/Android.bp
++++ b/trusty/vendor/google/aosp/scripts/Android.bp
+@@ -179,4 +179,6 @@
+ genrule_defaults {
+     name: "trusty_aosp.gen.defaults",
++    // K518 is ARMv7. These 64-bit guest images require a Linux nsjail host.
++    enabled: false,
+     use_nsjail: true,
+     uses_order_only_build_date_file: true,
