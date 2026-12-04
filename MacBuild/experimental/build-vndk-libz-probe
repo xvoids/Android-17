@@ -1,0 +1,37 @@
+#!/bin/bash
+# Diagnostic source compilation and export comparison, not a release artifact.
+set -euo pipefail
+if [[ $# != 5 ]]; then
+    echo "Usage: $0 ZLIB_SOURCE COMPILER_RT_SOURCE NDK_ROOT REFERENCE_LIBZ NEW_OUTPUT_DIR" >&2
+    exit 2
+fi
+source_dir=$(cd "$1" && pwd -P)
+runtime=$(cd "$2" && pwd -P)
+ndk=$(cd "$3" && pwd -P)
+reference=$4
+output=$5
+[[ -f $reference && ! -e $output && ! -L $output ]] || { echo 'Missing reference or output already exists' >&2; exit 1; }
+mkdir "$output"
+output=$(cd "$output" && pwd -P)
+bin="$ndk/toolchains/llvm/prebuilt/darwin-x86_64/bin"
+sys="$ndk/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/lib/arm-linux-androideabi/29"
+[[ $(uname -m) == arm64 ]] || { echo 'Apple Silicon required' >&2; exit 1; }
+lipo -archs "$bin/clang" | tr ' ' '\n' | grep -Fxq arm64 || { echo 'Native ARM64 clang required' >&2; exit 1; }
+printf '%s\n' 'TEST ONLY: diagnostic library, not an installation artifact.' > "$output/TEST-ONLY.txt"
+"$bin/llvm-nm" -D --defined-only "$reference" | awk '{sub(/@.*/,"",$3);print $3}' | LC_ALL=C sort -u > "$output/reference-exports.txt"
+awk '/^__aeabi_mem(clr|cpy|move|set)/ || /^__aeabi_uidiv/ || /^__udiv(si3|modsi4)$/ {print}' "$output/reference-exports.txt" > "$output/runtime-exports.txt"
+{ printf '{\n  global:\n'; sed 's/^/    /;s/$/;/' "$output/reference-exports.txt"; printf '  local: *;\n};\n'; } > "$output/exports.map"
+mkdir "$output/objects" "$output/runtime"
+for f in adler32 compress crc32 deflate gzclose gzlib gzread gzwrite infback inflate inftrees inffast trees uncompr zutil; do
+    echo "Compiling $f.c"
+    "$bin/clang" --target=armv7a-linux-androideabi29 -marm -fPIC -O3 -DUSE_MMAP -DZLIB_CONST -ffile-prefix-map="$source_dir"=/k518/zlib -I"$source_dir" -I"$source_dir/src" -c "$source_dir/src/$f.c" -o "$output/objects/$f.o" >> "$output/build.log" 2>&1
+done
+for f in aeabi_memcpy.S aeabi_memmove.S aeabi_memset.S aeabi_uidivmod.S udivmodsi4.S udivsi3.S divsi3.S aeabi_div0.c; do
+    "$bin/clang" --target=armv7a-linux-androideabi29 -fPIC -ffile-prefix-map="$runtime"=/k518/compiler-rt -c "$runtime/arm/$f" -o "$output/runtime/$f.o" >> "$output/build.log" 2>&1
+    "$bin/llvm-objcopy" --set-symbols-visibility="$output/runtime-exports.txt"=default "$output/runtime/$f.o"
+done
+"$bin/clang" --target=armv7a-linux-androideabi29 -nostdlib -shared -fuse-ld=lld -Wl,--no-undefined -Wl,-soname,libz.so -Wl,--hash-style=both -Wl,--version-script,"$output/exports.map" "$output/objects/"*.o "$output/runtime/"*.o "$sys/libc.so" "$sys/libm.so" "$sys/libdl.so" -o "$output/libz-probe.so" >> "$output/build.log" 2>&1
+"$bin/llvm-nm" -D --defined-only "$output/libz-probe.so" | awk '{sub(/@.*/,"",$3);print $3}' | LC_ALL=C sort -u > "$output/actual-exports.txt"
+diff -u "$output/reference-exports.txt" "$output/actual-exports.txt" > "$output/exports.diff"
+shasum -a 256 "$output/libz-probe.so" > "$output/SHA256.txt"
+echo 'Diagnostic export-name comparison passed; target ABI and behavior remain unverified.'
