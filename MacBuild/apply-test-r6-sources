@@ -24,6 +24,7 @@ git -C "$repo" archive "$ref" aosp/new aosp/device/tcn/k518/{manager,bootlog} \
     tar -xf - -C "$scratch/inputs"
 inputs="$scratch/inputs/aosp"
 platform_patches() {
+    git -C "$aosp/system/netd" apply "$@" "$port/MacBuild/test-netd-bpf.patch"
     git -C "$aosp/frameworks/base" apply "$@" --include='services/java/com/android/server/SystemServer.java' "$inputs/patches/frameworks/base.patch"
     git -C "$aosp/system/core" apply "$@" --include='init/Android.bp' "$inputs/patches/system/core.patch"
     git -C "$aosp/packages/inputmethods/LatinIME" apply "$@" "$inputs/patches/packages/inputmethods/LatinIME.patch"
@@ -47,3 +48,11 @@ for file in "$board"/test-vendor/*; do
         "$name" "$name" >> "$board/vendor.mk"
 done
 grep -Fq 'K518ManagerGateway.registerOnBoot(context);' "$aosp/frameworks/base/services/java/com/android/server/SystemServer.java"
+trust="$port/MacBuild/test-mng-trust"
+(cd "$trust" && shasum -a 256 -c SHA256SUMS)
+mkdir "$board/test-mng-trust"
+while read -r digest name; do
+    install -m 644 "$trust/$name" "$board/test-mng-trust/$name"
+    printf 'PRODUCT_COPY_FILES += device/tcn/k518/test-mng-trust/%s:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/android17-mng/%s\n' \
+        "$name" "$name" >> "$board/vendor.mk"
+done < "$trust/SHA256SUMS"

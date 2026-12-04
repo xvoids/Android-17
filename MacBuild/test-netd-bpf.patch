@@ -1,0 +1,20 @@
+--- a/server/netd.rc
++++ b/server/netd.rc
+@@ -3,7 +3,7 @@
+ service netd1shot /system/bin/netd oneshot
+     disabled # only started once bpf programs are loaded
+     class main
+-    capabilities CHOWN DAC_OVERRIDE DAC_READ_SEARCH FOWNER IPC_LOCK KILL NET_ADMIN NET_BIND_SERVICE NET_RAW SETUID SETGID
++    capabilities CHOWN DAC_OVERRIDE DAC_READ_SEARCH FOWNER IPC_LOCK KILL NET_ADMIN NET_BIND_SERVICE NET_RAW SETUID SETGID BPF
+     user root
+     group root net_admin
+     rlimit memlock 1073741824 1073741824
+@@ -16,7 +16,7 @@
+ service netd /system/bin/netd
+     disabled # only started once bpf programs are loaded
+     class main
+-    capabilities CHOWN DAC_OVERRIDE DAC_READ_SEARCH FOWNER IPC_LOCK KILL NET_ADMIN NET_BIND_SERVICE NET_RAW SETUID SETGID
++    capabilities CHOWN DAC_OVERRIDE DAC_READ_SEARCH FOWNER IPC_LOCK KILL NET_ADMIN NET_BIND_SERVICE NET_RAW SETUID SETGID BPF
+     user root
+     group root net_admin
+     # apparently some older kernels do not honour CAP_IPC_LOCK for eBPF map allocation

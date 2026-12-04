@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Package the native build outputs and validate their on-device ranges offline.
+set -euo pipefail
+if (( $# != 6 )); then
+    echo "usage: $0 AOSP PRODUCT_OUT BOOT_OUTPUT KERNEL_CONFIG IMAGE_TOOLS_BIN NEW_KIT" >&2
+    exit 2
+fi
+port=$(cd "$(dirname "$0")/.." && pwd -P)
+src=$(cd "$1" && pwd -P)
+product=$(cd "$2" && pwd -P)
+boot=$(cd "$3" && pwd -P)
+config=$(realpath "$4")
+tools=$(cd "$5" && pwd -P)
+parent=$(cd "$(dirname "$6")" && pwd -P)
+dest="$parent/$(basename "$6")"
+[[ ! -e $dest && ! -L $dest ]] || { echo "Output already exists: $dest" >&2; exit 1; }
+for input in "$product"/{system,vendor}.img "$boot/boot.img" "$config"; do
+    [[ -s $input ]] || { echo "Missing build output: $input" >&2; exit 1; }
+done
+[[ $(uname -sm) == 'Darwin arm64' && -d $boot/radio ]]
+work=$(mktemp -d "$parent/.k518-pack.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+kit="$work/kit"
+mkdir -p "$kit"/{images,tools,reports} "$work/tmp"
+export TMPDIR="$work/tmp" TMP="$work/tmp" TEMP="$work/tmp"
+out="$src/out-macbuild"
+export PATH="$tools:$PATH"
+raw_image() {
+    local input=$1
+    if [[ $(od -An -tx1 -N4 "$input" | tr -d '[:space:]') == 3aff26ed ]]; then
+        local converter="$out/host/darwin-arm64/bin/simg2img"
+        file -b "$converter" | grep -q '^Mach-O 64-bit executable arm64' || return 1
+        "$converter" "$input" "$work/raw.img"
+        raw="$work/raw.img"
+    else
+        raw="$input"
+    fi
+}
+raw_image "$product/system.img"
+"$port/MacBuild/pack-system" "$raw" "$boot/radio" "$kit/images/system.img"
+if [[ $raw == "$work/raw.img" ]]; then unlink "$raw"; fi
+raw_image "$product/vendor.img"
+"$port/MacBuild/pack-vendor" "$raw" "$kit/images/vendor1-prefix.img"
+if [[ $raw == "$work/raw.img" ]]; then unlink "$raw"; fi
+[[ $(stat -f %z "$boot/boot.img") == 33554432 ]]
+cp "$boot/boot.img" "$kit/images/boot.img"
+"$port/MacBuild/build-test-resource" "$kit/images/resource.img"
+K518_VERIFY_TEST_R6=1 "$port/MacBuild/check-images" "$src" "$out" "$kit/images/system.img" "$kit/images/vendor1-prefix.img" \
+    "$config" "$tools/fsck.erofs" "$tools/debugfs" "$tools/ext4tar" 2>&1 | tee "$kit/reports/vintf.log"
+cc -arch arm64 -O2 -Wno-deprecated-declarations "$port/loader/k518-restore.c" -o "$kit/tools/k518-restore"
+cp "$port"/loader/{rkdeveloptool,libusb-1.0.0.dylib,LICENSE-libusb,LICENSE-rkdeveloptool.txt} "$kit/tools/"
+(cd "$kit" && shasum -a 256 images/* tools/* reports/* > SHA256SUMS && ./tools/k518-restore --check)
+# Darwin's exclusive rename prevents replacing a concurrent build at the same path.
+python3 - "$kit" "$dest" <<'PY'
+import ctypes
+import os
+import sys
+lib = ctypes.CDLL(None, use_errno=True)
+if lib.renamex_np(os.fsencode(sys.argv[1]), os.fsencode(sys.argv[2]), 4):
+    raise OSError(ctypes.get_errno(), os.strerror(ctypes.get_errno()), sys.argv[2])
+PY

@@ -119,6 +119,16 @@ export TMPDIR="$work"
 "$fsckerofs" --extract="$work/system" --no-preserve "$system"
 "$ext4tar" "$vendor" | tar -xf - -C "$work/vendor" --no-same-owner
 platform="$work/system/system"
+if [[ ${K518_VERIFY_TEST_R6:-0} == 1 ]]; then
+    (cd "$platform/system_ext/etc/android17-mng" && shasum -a 256 -c "$root/MacBuild/test-mng-trust/SHA256SUMS")
+    for path in bin/mng-bootlog system_ext/bin/{android17-mng,qw1-tablet-boot,qw1-tablet-setup,qw1-uart-guardian,qw1-uart-cutover} \
+                system_ext/etc/init/{android17-mng.rc,mng-k518-boot-trace.rc,qw1-tablet.rc}; do
+        [[ -s "$platform/$path" ]] || { echo "Missing TEST component: $path" >&2; exit 1; }
+    done
+    [[ $(grep -Ec '^[[:space:]]*capabilities .* BPF$' "$platform/etc/init/netd.rc") == 2 ]] || {
+        echo 'Expected both TEST netd services to have BPF capability' >&2; exit 1;
+    }
+fi
 product="$platform/product"
 test -d "$product" || product="$work/empty"
 test -d "$platform/etc/vintf"
