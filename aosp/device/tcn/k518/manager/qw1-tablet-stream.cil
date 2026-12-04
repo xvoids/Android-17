@@ -11,7 +11,7 @@
 (allow qw1_tablet fwmarkd_socket (sock_file (write)))
 (allow qw1_tablet netd (unix_stream_socket (connectto)))
 (allow netd qw1_tablet (fd (use)))
-(allow netd qw1_tablet (tcp_socket (getattr getopt setopt)))
+(allow netd qw1_tablet (tcp_socket (getattr getopt setopt read write)))
 (neverallow qw1_tablet self (tcp_socket (listen accept)))
 
 ; K518 native mirror + EGL and the OMX.rk.video_encoder.avc input Surface.
