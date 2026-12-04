@@ -1,0 +1,18 @@
+--- a/frameworks/native/libs/binder/Android.bp
++++ b/frameworks/native/libs/binder/Android.bp
+@@ -1091,4 +1091,7 @@
+     name: "libbatterystats_aidl",
+     host_supported: true,
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     srcs: [
+         "IBatteryStats.cpp",
+@@ -1104,4 +1107,7 @@
+     name: "libprocessinfoservice_aidl",
+     host_supported: true,
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     srcs: [
+         "ProcessInfoService.cpp",
