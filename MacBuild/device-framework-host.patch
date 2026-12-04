@@ -1,0 +1,174 @@
+--- a/development/cmds/monkey/libmonkey_jni/Android.bp
++++ b/development/cmds/monkey/libmonkey_jni/Android.bp
+@@ -20,6 +20,9 @@
+ 
+ cc_library_shared {
+     name: "libmonkey_jni",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     host_supported: true,
+     srcs: [
+         "libmonkey_jni.cpp",
+--- a/device/google/cuttlefish/host/commands/run_cvd/Android.bp
++++ b/device/google/cuttlefish/host/commands/run_cvd/Android.bp
+@@ -94,6 +94,7 @@
+         "tcp_connector",
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         darwin: {
+             enabled: true,
+         },
+--- a/external/robolectric/Android.bp
++++ b/external/robolectric/Android.bp
+@@ -65,6 +65,9 @@
+ 
+ java_genrule {
+     name: "libandroid_runtime_jar",
++    target: {
++        darwin: { enabled: false },
++    },
+     host_supported: true,
+     device_supported: false,
+     tools: ["soong_zip"],
+--- a/frameworks/base/core/jni/Android.bp
++++ b/frameworks/base/core/jni/Android.bp
+@@ -519,6 +519,7 @@
+     name: "libandroid_runtime",
+     defaults: ["libandroid_runtime_defaults"],
+     target: {
++        darwin_arm64: { enabled: false },
+         host: {
+             static_libs: [
+                 "aconfig_text_flags_c_lib",
+@@ -595,6 +596,9 @@
+ 
+ cc_library_host_shared {
+     name: "libandroid_runtime_ravenwood",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     stem: "libandroid_runtime",
+     defaults: ["libandroid_runtime_defaults"],
+     installable: false,
+--- a/frameworks/base/ravenwood/Android.bp
++++ b/frameworks/base/ravenwood/Android.bp
+@@ -255,6 +255,9 @@
+ 
+ cc_library_host_shared {
+     name: "libravenwood_runtime",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: ["ravenwood_jni_defaults"],
+     header_libs: ["libicuuc_headers"],
+     cflags: [
+--- a/frameworks/base/ravenwood/tests/bivalenttest/Android.bp
++++ b/frameworks/base/ravenwood/tests/bivalenttest/Android.bp
+@@ -9,6 +9,9 @@
+ 
+ cc_library_shared {
+     name: "libravenwoodbivalenttest_jni",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     host_supported: true,
+ 
+     cflags: [
+--- a/frameworks/base/tests/Input/inputtests_jni/Android.bp
++++ b/frameworks/base/tests/Input/inputtests_jni/Android.bp
+@@ -38,6 +38,7 @@
+         "libutils",
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         host: {
+             sanitize: {
+                 // The host JVMs are not built with address sanitizer (ASan) enabled;
+--- a/frameworks/layoutlib/Android.bp
++++ b/frameworks/layoutlib/Android.bp
+@@ -90,6 +90,7 @@
+     ],
+     stl: "libc++_static",
+     target: {
++        darwin_arm64: { enabled: false },
+         linux: {
+             version_script: "jni/linux/layoutlib_jni_export.txt",
+         },
+--- a/frameworks/native/libs/input/Android.bp
++++ b/frameworks/native/libs/input/Android.bp
+@@ -87,6 +87,9 @@
+ 
+ rust_bindgen {
+     name: "libinput_bindgen",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     host_supported: true,
+     crate_name: "input_bindgen",
+     visibility: ["//frameworks/native/services/inputflinger"],
+@@ -359,6 +362,7 @@
+     ],
+ 
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             required: [
+                 "motion_predictor_model_config",
+--- a/frameworks/native/libs/input/rust/Android.bp
++++ b/frameworks/native/libs/input/rust/Android.bp
+@@ -38,11 +38,17 @@
+ 
+ rust_library {
+     name: "libinput_rust",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: ["libinput_rust_defaults"],
+ }
+ 
+ rust_ffi_static {
+     name: "libinput_rust_ffi",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: ["libinput_rust_defaults"],
+ }
+ 
+--- a/frameworks/native/libs/input/tests/Android.bp
++++ b/frameworks/native/libs/input/tests/Android.bp
+@@ -109,6 +109,9 @@
+ // buildtime if something's wrong.
+ cc_library_static {
+     name: "StructLayout_test",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     host_supported: true,
+     srcs: ["StructLayout_test.cpp"],
+     compile_multilib: "both",
+--- a/frameworks/native/services/sensorservice/aidl/Android.bp
++++ b/frameworks/native/services/sensorservice/aidl/Android.bp
+@@ -9,6 +9,9 @@
+ 
+ cc_library {
+     name: "libsensorserviceaidl",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     srcs: [
+         "EventQueue.cpp",
+         "DirectReportChannel.cpp",
+--- a/system/software_defined_vehicle/middleware/sdv_comms/dt/libsdv_comms_dt/Android.bp
++++ b/system/software_defined_vehicle/middleware/sdv_comms/dt/libsdv_comms_dt/Android.bp
+@@ -48,6 +48,9 @@
+ 
+ cc_library {
+     name: "libfmq_wrapper",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     shared_libs: [
+         "libbase",
+         "liblog",

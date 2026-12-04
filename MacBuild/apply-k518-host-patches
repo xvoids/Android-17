@@ -140,3 +140,4 @@ apply_host_patch . nn-runtime-host
 apply_host_patch . binder-device-hal-host
 apply_host_patch . device-stack-host
 apply_host_patch . art-linux-test-archive
+apply_host_patch . device-framework-host
