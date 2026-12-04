@@ -60,6 +60,8 @@ PY
     "${guard[@]}" "$port/MacBuild/build-image-tools" "$aosp" "$mnt/image-tools"
     "${guard[@]}" "$port/MacBuild/macbuild" setup "$aosp"
     "${guard[@]}" "$port/MacBuild/apply-k518-host-patches" "$aosp"
+    "${guard[@]}" git -C "$aosp" apply --reverse --check "$port/MacBuild/darwin-stats-thin.patch"
+    echo 'Для libstats_proto_host на Mac включён тонкий архив LLVM.'
     "${guard[@]}" "$port/MacBuild/prepare-k518-test-graph" "$aosp"
     next 'Компиляция Rust для ARM64 и Android ARMv7'
     "${guard[@]}" "$port/MacBuild/build-native-rust" "$mnt/rust"
@@ -83,6 +85,12 @@ PY_CLEAN
     next 'Компиляция платформы Android, system и vendor'
     "${guard[@]}" "$port/system/timezone/build" "$aosp"
     "${guard[@]}" env K518_MACBUILD_WORKSPACE_GUARDED=1 "$port/MacBuild/macbuild" test-images "$aosp"
+    local stats_archive="$aosp/out-macbuild/soong/.intermediates/frameworks/proto_logging/stats/libstats_proto_host/darwin_arm64_static/libstats_proto_host.a"
+    if ! cmp -s <(printf '!<thin>\n') <(head -c 8 "$stats_archive"); then
+        echo 'Ошибка: ожидался тонкий архив Darwin libstats_proto_host.a' >&2
+        exit 1
+    fi
+    echo "Проверен тонкий архив libstats_proto_host.a, размер $(stat -f %z "$stats_archive") байт."
     next 'Упаковка четырёх разделов, проверка VINTF и контрольных сумм'
     "${guard[@]}" "$port/MacBuild/pack-test-kit" "$aosp" "$aosp/out-macbuild/target/product/generic" "$mnt/boot" \
         "$mnt/kernel/out/.config" "$mnt/image-tools/bin" "$mnt/kit"
