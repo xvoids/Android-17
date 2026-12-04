@@ -1,0 +1,11 @@
+#!/bin/bash
+# Read the compiler version selected by this AOSP tree, not the host machine.
+set -euo pipefail
+[[ $# == 1 ]] || { echo 'Usage: aosp-rust-version AOSP' >&2; exit 2; }
+config="$1/build/soong/rust/config/global.go"
+[[ -f $config ]] || { echo "Missing AOSP Rust configuration: $config" >&2; exit 1; }
+version=$(awk '$1 == "RustDefaultVersion" && $2 == "=" {gsub(/\"/, "", $3); print $3; count++} END {if(count!=1) exit 1}' "$config") || {
+    echo 'Cannot identify a unique AOSP Rust version' >&2; exit 1;
+}
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Invalid AOSP Rust version' >&2; exit 1; }
+printf '%s\n' "$version"

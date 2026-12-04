@@ -2,10 +2,12 @@
 # Publish the compiled sysroot without bootstrap's links back into its build tree.
 set -euo pipefail
 [[ $# == 2 ]] || { echo 'usage: install-native-rust RUST_WORK AOSP' >&2; exit 2; }
-src=$(cd "$1/rustc-1.93.1-src" && pwd -P)
+here=$(cd "$(dirname "$0")" && pwd -P)
+version=$("$here/aosp-rust-version" "$2")
+src=$(cd "$1/rustc-$version-src" && pwd -P)
 stage="$src/build/aarch64-apple-darwin/stage1"
 host=$(cd "$2/prebuilts/rust-toolchain/darwin" && pwd -P)
-dest="$host/1.93.1"
+dest="$host/$version"
 [[ ! -e $dest && ! -L $dest ]]
 work=$(mktemp -d "$host/.sysroot.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT

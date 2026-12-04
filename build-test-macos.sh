@@ -144,7 +144,7 @@ build() {
     echo 'Включены тонкие архивы LLVM для локальной линковки библиотек C/C++ хоста и Android.'
     "${guard[@]}" "$port/MacBuild/prepare-k518-test-graph" "$aosp"
     next 'Компиляция Rust для ARM64 и Android ARMv7'
-    "${guard[@]}" "$port/MacBuild/build-native-rust" "$mnt/rust"
+    "${guard[@]}" "$port/MacBuild/build-native-rust" "$mnt/rust" "$aosp"
     "${guard[@]}" env K518_DISCARD_DOWNLOADS=1 "$port/MacBuild/build-armv7-rust" "$mnt/rust" "$aosp"
     "${guard[@]}" "$port/MacBuild/install-native-rust" "$mnt/rust" "$aosp"
     "${guard[@]}" "$port/MacBuild/setup-rustfmt" "$aosp" "$mnt/rust/downloads"
@@ -157,9 +157,9 @@ import sys
 
 volume = Path(sys.argv[1])
 scratch = volume / "rust"
-if not volume.is_mount() or scratch.is_symlink() or not (scratch / "rustc-1.93.1-src").is_dir():
+if not volume.is_mount() or scratch.is_symlink() or not (scratch / ("rustc-" + sys.argv[2] + "-src")).is_dir():
     sys.exit("Ошибка проверки временного каталога Rust")
-shutil.rmtree(scratch)' "$mnt"
+shutil.rmtree(scratch)' "$mnt" "$("$port/MacBuild/aosp-rust-version" "$aosp")"
     next 'Компиляция платформы Android, system и vendor'
     "${guard[@]}" "$port/system/timezone/build" "$aosp"
     "${guard[@]}" env K518_MACBUILD_WORKSPACE_GUARDED=1 "$port/MacBuild/macbuild" test-images "$aosp"

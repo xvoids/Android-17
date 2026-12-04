@@ -7,7 +7,8 @@ here=$(cd "$(dirname "$0")" && pwd -P)
 cd "$1"
 src=$(pwd -P)
 host=prebuilts/rust-toolchain/darwin
-rustc="$src/$host/1.93.1/bin/rustc"
+version=$("$here/aosp-rust-version" "$src")
+rustc="$src/$host/$version/bin/rustc"
 arch -arm64 "$rustc" -vV | grep -Fx 'host: aarch64-apple-darwin'
 mkdir -p "$host/macbuild"
 work=$(mktemp -d "$host/macbuild/.asan.XXXXXX")
