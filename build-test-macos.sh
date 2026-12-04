@@ -1,7 +1,7 @@
 #!/bin/bash
 # Standalone bootstrap for the source build of the installed TEST profile.
 set -euo pipefail
-ref=587fda1e95e9a8b3b94313b5fd1f609995ad1104
+ref=
 color=0
 [[ -t 1 && -z ${NO_COLOR:-} ]] && color=1
 case ${1:-} in
@@ -37,9 +37,13 @@ build() {
     trap 'exit 130' INT
     trap 'exit 143' TERM
     next 'Подготовка локального тома и проверка инструментов'
-    for tool in gh git xcrun python3 dtc arm-none-eabi-gcc zig gpg cmake ninja; do
+    for tool in gh git xcrun python3 dtc zig gpg cmake ninja; do
         command -v "$tool" || { echo "Требуется $tool" >&2; exit 1; }
     done
+    python3 -c 'import tarfile; assert hasattr(tarfile, "data_filter"), "Требуется Python 3.12 или новее"'
+    ref=$(gh api 'repos/xvoids/Android-17/commits/source%2Fk518-native-ssd' --jq .sha)
+    [[ $ref =~ ^[0-9a-f]{40}$ ]] || { echo 'Не удалось определить текущую ревизию исходников' >&2; exit 1; }
+    echo "Ревизия порта K518: $ref"
     hdiutil create -type SPARSEBUNDLE -size 450g -fs "Case-sensitive APFS" -volname K518Build "$work/build.sparsebundle"
     hdiutil attach -nobrowse -owners on -mountpoint "$mnt" "$work/build.sparsebundle"
     # Keep nested tool scratch on APFS when the image is hosted on SMB.
@@ -57,6 +61,9 @@ build() {
 status = pty.spawn(sys.argv[1:])
 sys.exit(os.waitstatus_to_exitcode(status))' "${guard[@]}" "$port/MacBuild/prepare-aosp" "$port" "$aosp" --reduced --test-r6
     next 'Компиляция ядра, модулей Wi-Fi и упаковка boot'
+    mkdir "$mnt/cross-gcc"
+    "${guard[@]}" "$port/MacBuild/fetch-macos-arm-gcc" "$mnt/cross-gcc"
+    export PATH="$mnt/cross-gcc/bin:$PATH"
     "${guard[@]}" "$port/MacBuild/build-test-boot" "$mnt/kernel" "$mnt/boot" "$aosp"
     # The verified boot output and the config are the only kernel-stage inputs to packaging.
     cp "$mnt/kernel/out/.config" "$mnt/boot/kernel.config"
