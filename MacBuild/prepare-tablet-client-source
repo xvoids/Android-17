@@ -1,0 +1,33 @@
+#!/bin/bash
+# Fetch a signed release and rebuild its client installer entirely in EMPTY_OUT.
+set -euo pipefail
+if [[ $# != 1 ]]; then echo 'Usage: prepare-tablet-client-source EMPTY_OUT' >&2; exit 2; fi
+outarg=$1; out=$(cd "$outarg" && pwd -P); here=$(cd "$(dirname "$0")" && pwd -P)
+[[ -z $(ls -A "$out") && ! -L $outarg && $(uname -sm) == 'Darwin arm64' ]] || exit 2
+mkdir "$out/tmp" "$out/package" "$out/client" "$out/reference" "$out/mongoose" "$out/sdk" "$out/jdk" "$out/ndk" "$out/host" "$out/rebuilt"
+export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp" GIT_TERMINAL_PROMPT=0
+anchor="$here/test-mng-trust/tablet-client"
+echo 'Fetching and authenticating the latest Tablet Client release.'
+"$here/fetch-tablet-package" "$out/package" "$anchor"
+revision=$(/usr/bin/plutil -extract source_commit raw -o - "$out/package/tablet-package.json")
+[[ $revision =~ ^[0-9a-f]{40}$ ]] || exit 1
+git init -q "$out/client"
+git -C "$out/client" -c credential.helper= -c 'credential.https://github.com.helper=!gh auth git-credential' fetch --progress --no-tags --depth=1 https://github.com/xvoids/Tablet_client.git "$revision"
+git -C "$out/client" checkout -q --detach FETCH_HEAD
+[[ $(git -C "$out/client" rev-parse HEAD) == "$revision" && -z $(git -C "$out/client" status --porcelain) ]] || exit 1
+"$here/prepare-tablet-reference" "$out/client" "$out/package" "$anchor" "$out/reference"
+major=$(grep -Eo 'JDK[0-9]+' "$out/client/docs/architecture.md" | sort -u | sed 's/^JDK//')
+[[ $major =~ ^[0-9]{2}$ ]] || { echo 'Cannot determine unique compatible JDK major from client sources' >&2; exit 1; }
+"$here/fetch-tablet-mongoose" "$out/client" "$out/mongoose"
+"$here/fetch-tablet-sdk" "$out/client" "$out/sdk"
+"$here/fetch-tablet-jdk" "$major" "$out/jdk"
+"$here/fetch-tablet-ndk" "$out/reference" "$out/ndk"
+"$here/fetch-macos-toolchains" "$out/host" --host-tools-only
+jdk=$(cat "$out/jdk/jdk-home"); ndk=$(cat "$out/ndk/ndk-home")
+export PATH="$out/host/bin:$PATH" K518_BUILD_TOOLS_VERSION
+K518_BUILD_TOOLS_VERSION=$(cat "$out/sdk/build-tools-version")
+"$here/build-tablet-client-source" "$out/client" "$out/mongoose" "$out/sdk/sdk" "$jdk" "$ndk" "$out/package" "$anchor" "$out/rebuilt"
+cp "$out/rebuilt/tabletSetup" "$out/tabletSetup"
+cp "$out/package/tablet-package.json" "$out/tablet-package.json"
+(cd "$out" && shasum -a 256 tabletSetup > tabletSetup.sha256 && shasum -a 256 -c tabletSetup.sha256)
+echo 'Tablet Client installer rebuilt from the selected signed release.'

@@ -21,10 +21,22 @@ import_files UART-PTY-Bridge acced4385c7afc5f0ccde7b19c53c0211e893346 "$work/uar
     src/{guardian,cutover,device,keeper_control,local_peer}.c \
     include/{bridge_protocol,client_capture,device,door_change,keeper_control,local_peer,runtime_version}.h
 mkdir "$work/package"
-"$here/fetch-tablet-package" "$work/package" "$here/test-mng-trust/tablet-client"
+if [[ -n ${K518_SOURCE_TABLET_CLIENT_DIR:-} ]]; then
+    client=$(cd "$K518_SOURCE_TABLET_CLIENT_DIR" && pwd -P)
+    [[ -f $client/tabletSetup && ! -L $client/tabletSetup && -f $client/tabletSetup.sha256 && ! -L $client/tabletSetup.sha256 && -f $client/tablet-package.json && ! -L $client/tablet-package.json ]] || exit 1
+    expected=$(awk 'NR == 1 && NF == 2 && $2 == "tabletSetup" {print $1}' "$client/tabletSetup.sha256")
+    [[ $expected =~ ^[0-9a-f]{64}$ && $(shasum -a 256 "$client/tabletSetup" | cut -d ' ' -f1) == "$expected" ]] || exit 1
+    cp "$client/tablet-package.json" "$work/package/tablet-package.json"
+    cp "$client/tabletSetup" "$work/package/tabletSetup"
+else
+    "$here/fetch-tablet-package" "$work/package" "$here/test-mng-trust/tablet-client"
+fi
 revision=$(python3 -IB -c 'import json,sys; print(json.load(open(sys.argv[1]))["source_commit"])' "$work/package/tablet-package.json")
 import_files Tablet_client "$revision" "$work/tablet" android17/native/{tabletBoot.c,tabletProvision.c,trialRequest.h}
 install -m 755 "$work/package/tabletSetup" "$work/tablet/android17/native/tabletSetup"
+if [[ -n ${K518_SOURCE_TABLET_CLIENT_DIR:-} ]]; then
+    printf '%s\n' "$expected" > "$work/tablet/android17/native/tabletSetup.source-sha256"
+fi
 install -m 644 "$work/package/tablet-package.json" "$work/tablet/android17/native/tablet-package.json"
 install -m 644 "$here/test-uart.bp" "$work/uart/Android.bp"
 install -m 644 "$here/test-tablet.bp" "$work/tablet/android17/native/Android.bp"
