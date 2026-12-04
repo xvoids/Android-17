@@ -14,7 +14,8 @@ resources=("$root"/board-work/K518-board-result.*/second.bin)
 [[ ${#resources[@]} == 1 && -f ${resources[0]} ]]
 mkdir "$root/verified-boot"
 image="$root/verified-boot/boot.img"
-python3 -IB "$port/MacBuild/pack-test-boot.py" "$root/out/arch/arm/boot/zImage" "${resources[0]}" "$image"
+"$port/MacBuild/build-test-ramdisk" "$root" "$root/verified-boot/ramdisk.gz"
+python3 -IB "$port/MacBuild/pack-test-boot.py" --ramdisk "$root/verified-boot/ramdisk.gz" "$root/out/arch/arm/boot/zImage" "${resources[0]}" "$image"
 cp -R "$root/radio" "$root/verified-boot/radio"
 (cd "$root/verified-boot" && shasum -a 256 boot.img radio/*.ko radio/rtw88/*.bin > SHA256SUMS && shasum -a 256 -c SHA256SUMS)
 mkdir "$dest"

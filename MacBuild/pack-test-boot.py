@@ -8,6 +8,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("kernel", type=Path)
 parser.add_argument("second", type=Path)
 parser.add_argument("output", type=Path)
+parser.add_argument("--ramdisk", type=Path, help="ramdisk emitted by build-test-ramdisk")
 args = parser.parse_args()
 port = Path(__file__).resolve().parents[1]
 header = bytearray((port / "boot/header.bin").read_bytes())
@@ -17,12 +18,16 @@ if header[:8] != b"ANDROID!" or len(header) != page or page != 16384:
 kernel = args.kernel.read_bytes()
 if kernel[36:40] != bytes.fromhex("18286f01"):
     parser.error("expected a compiled ARM zImage")
-ramdisk = (port / "boot/ramdisk.gz").read_bytes()
+ramdisk = (args.ramdisk or port / "boot/ramdisk.gz").read_bytes()
 second = args.second.read_bytes()
 for name, data, digest in (
     ("ramdisk", ramdisk, "8a592b395bc7eb1386b6324bff8e8d50749be403d92991388b52301e3a3e8734"),
     ("second", second, "8208d90639ee712eef704664f03748636d9a112d23986b8a64fe31d037167b7d"),
 ):
+    if name == "ramdisk" and args.ramdisk is not None:
+        if data[:3] != bytes.fromhex("1f8b08"):
+            parser.error("expected a gzip-compressed TEST ramdisk")
+        continue
     if hashlib.sha256(data).hexdigest() != digest:
         parser.error(f"{name} differs from TEST build 17")
 parts = (kernel, ramdisk, second)

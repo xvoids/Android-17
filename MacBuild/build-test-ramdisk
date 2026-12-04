@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Build the early userspace executable and its board drivers with native macOS tools.
+set -euo pipefail
+[[ $# == 2 && $(uname -sm) == 'Darwin arm64' ]] || { echo "usage: $0 PREPARED_KERNEL NEW_RAMDISK" >&2; exit 2; }
+root=$(cd "$1" && pwd -P)
+dst=$(realpath "$(dirname "$2")")/$(basename "$2")
+port=$(cd "$(dirname "$0")/.." && pwd -P)
+src="$root/src"
+obj="$root/out"
+[[ ! -e $dst && ! -L $dst && -s $obj/Module.symvers && -d $root/radio ]]
+[[ $(zig version) == 0.17.1 ]] || { echo 'Expected Zig 0.17.1 for the TEST PID 1 build' >&2; exit 1; }
+scratch=$(mktemp -d "$root/early-build.XXXXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
+export TMPDIR="$scratch" TMP="$scratch" TEMP="$scratch" ZIG_LOCAL_CACHE_DIR="$scratch/zig-local" ZIG_GLOBAL_CACHE_DIR="$scratch/zig-global"
+export ARCH=arm CROSS_COMPILE=arm-none-eabi- SOURCE_DATE_EPOCH=1796043004 TZ=UTC KBUILD_BUILD_TIMESTAMP='Tue Dec 1 02:58:31 MSK 2026'
+arch -arm64 "$(command -v zig)" cc -target arm-linux-musleabihf -mcpu=cortex_a17 -Os -static -s "$port/board/early-init/init.c" -o "$scratch/init"
+modules="$scratch/modules"
+mkdir "$modules"
+cp "$src/sound/soc/codecs/"es8323.{c,h} "$src/drivers/input/touchscreen/goodix.c" "$port/board/early-init/k518_analog.c" "$modules/"
+(cd "$modules" && patch -p1 < "$port/board/early-init/es8323.patch")
+echo 'obj-m := goodix.o es8323.o k518_analog.o' > "$modules/Makefile"
+arch -arm64 "$root/make" -C "$src" O="$obj" CC=arm-none-eabi-gcc HOSTCC=/usr/bin/clang HOSTCXX=/usr/bin/clang++ \
+    HOSTCFLAGS="-I$src/arch/arm/include/uapi -I$obj/arch/arm/include/generated/uapi -I$obj/host-include" \
+    M="$modules" KCFLAGS="-ffile-prefix-map=$modules=k518-board-modules" -j"${JOBS:-$(sysctl -n hw.ncpu)}" modules
+python3 -IB "$port/MacBuild/pack-test-ramdisk.py" "$port/boot/ramdisk.gz" "$scratch" "$root/radio" "$dst"
