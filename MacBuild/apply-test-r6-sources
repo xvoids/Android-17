@@ -39,7 +39,7 @@ for path in frameworks/base/services/core/java/com/android/server/K518ManagerGat
 done
 cp -R "$inputs/device/tcn/k518/manager" "$inputs/device/tcn/k518/bootlog" "$board/"
 install -m 644 "$port/MacBuild/test-bootlog.bp" "$board/bootlog/Android.bp"
-printf '\nPRODUCT_PACKAGES += android17-mng mng-bootlog mng-k518-boot-trace.rc\n' >> "$board/vendor.mk"
+printf '\nPRODUCT_PACKAGES += android17-mng mng-bootlog mng-k518-boot-trace.rc\nPRODUCT_ARTIFACT_PATH_REQUIREMENT_ALLOWED_LIST += system/bin/mng-bootlog\n' >> "$board/vendor.mk"
 mkdir "$board/test-vendor"
 cp "$port"/MacBuild/test-vendor/{media_*.xml,ueventd.rc} "$board/test-vendor/"
 for file in "$board"/test-vendor/*; do
