@@ -1,0 +1,10 @@
+
+(type qw1_tablet_setup_lock)
+(roletype object_r qw1_tablet_setup_lock)
+(typeattributeset file_type (qw1_tablet_setup_lock))
+(typeattributeset data_file_type (qw1_tablet_setup_lock))
+(typeattributeset core_data_file_type (qw1_tablet_setup_lock))
+(allow init qw1_tablet_setup_lock (file (getattr relabelto)))
+(allow init qw1_tablet_setup_lock (dir (create getattr setattr relabelto)))
+(allow qw1_tablet qw1_tablet_setup_lock (file (getattr open read lock)))
+(allow qw1_tablet qw1_tablet_setup_lock (dir (getattr open read lock)))
