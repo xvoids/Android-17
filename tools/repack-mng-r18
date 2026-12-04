@@ -1,0 +1,47 @@
+#!/bin/bash
+# Linux root, erofs-utils 1.5. Input directory holds the raw r17 image and updated installer.
+set -euo pipefail
+export LC_ALL=C
+test "$#" -eq 2
+io=$(realpath -e -- "$1")
+out=$(realpath -m -- "$2")
+test ! -e "$out" && test ! -L "$out" || exit 1
+work=$(mktemp -d)
+image=$(mktemp --tmpdir="$(dirname "$out")" .trial-r18.XXXXXXXX)
+cleanup() {
+    for dir in new base; do
+        if mountpoint -q "$work/$dir"; then umount "$work/$dir" || return; fi
+    done
+    rm -rf -- "$work"
+    rm -f -- "$image"
+}
+trap cleanup EXIT
+mkdir "$work"/{new,base,root}
+(cd "$io"; sha256sum -c - <<'SUMS'
+7570abdf2e87590ae2d68dae0587bd555394a0e6409357a1df4a89613e7bd914  system-r17.img
+4c996446cca37bd4174c1654f226015b00d838f471f86bd79c3bdf8f511b89d5  qw1-tablet-setup
+SUMS
+)
+mount -t erofs -o loop,ro "$io/system-r17.img" "$work/base"
+cp -a "$work/base/." "$work/root/"
+files=(system/system_ext/bin/qw1-tablet-setup)
+cat "$io/qw1-tablet-setup" > "$work/root/${files[0]}"
+for f in "${files[@]}"; do touch -r "$work/base/$f" "$work/root/$f"; done
+uuid=$(dump.erofs -s "$io/system-r17.img" | awk '/Filesystem UUID/ {print $NF}')
+test -n "$uuid"
+SOURCE_DATE_EPOCH=1796341651 mkfs.erofs --quiet -zlz4hc --preserve-mtime -U "$uuid" "$work/new.img" "$work/root"
+size=$(stat -c %s "$io/system-r17.img")
+test "$(stat -c %s "$work/new.img")" -le "$size"
+truncate -s "$size" "$work/new.img"
+fsck.erofs --extract "$work/new.img"
+mount -t erofs -o loop,ro "$work/new.img" "$work/new"
+for f in "${files[@]}"; do
+    cmp "$work/root/$f" "$work/new/$f"
+    printf '%s\n' "$f"
+done | sort > "$work/expected"
+rsync -aHAXnic --modify-window=-1 --delete "$work/base/" "$work/new/" > "$work/diff"
+cat "$work/diff"
+awk '$1 != ">fcs......." && $1 != ">fc........" {exit 1} {print $2}' "$work/diff" | sort | cmp - "$work/expected"
+cp "$work/new.img" "$image"
+ln -T -- "$image" "$out"
+sha256sum "$out"
