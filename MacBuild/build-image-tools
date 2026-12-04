@@ -7,9 +7,15 @@ work=$(cd "${2:?expected private working directory}" && pwd -P)
 port=$(cd "$(dirname "$0")" && pwd -P)
 ext="$aosp/external/e2fsprogs"
 erofs="$aosp/external/erofs-utils"
+lz4_source="$aosp/external/lz4"
 jobs=${JOBS:-$(sysctl -n hw.ncpu)}
-test "$(git -C "$ext" rev-parse HEAD)" = 3eb17241db7cd4408cc1bce9d25b602465ace8ff
-test "$(git -C "$erofs" rev-parse HEAD)" = abbde14092ad3abd8908b864fa9b04685820577b
+for source in "$ext" "$erofs" "$lz4_source"; do
+    revision=$(git -C "$source" rev-parse --verify 'HEAD^{commit}')
+    [[ $revision =~ ^[0-9a-f]{40}$ ]] || { echo "Некорректная ревизия: $source" >&2; exit 1; }
+    tracked_diff=$(git -C "$source" diff --no-ext-diff --binary HEAD | shasum -a 256 | cut -d ' ' -f1)
+    printf 'Исходники %s: commit=%s tracked-diff-sha256=%s\n' "${source##*/}" "$revision" "$tracked_diff"
+    [[ $source != "$lz4_source" ]] || lz4_revision=$revision
+done
 mkdir -p "$work"/{e2,erofs,bin,tmp}
 export TMPDIR="$work/tmp" TMP="$work/tmp" TEMP="$work/tmp" CLANG_MODULE_CACHE_PATH="$work/clang-cache"
 tool_root=$(cd "$(dirname "$(command -v autoreconf)")/.." && pwd -P)
@@ -44,7 +50,7 @@ tar -xf "$work/archive.tar.xz" -C "$archive" --strip-components=2 "libarchive-${
 rm -f -- "$work/archive.tar.xz"
 lz4="$work/lz4"
 mkdir "$work/lz4-src"
-git -C "$aosp/external/lz4" archive 734e07032602e9a72fcc9701028b0aee45147fcd Makefile.inc lib | tar -xf - -C "$work/lz4-src"
+git -C "$lz4_source" archive "$lz4_revision" Makefile.inc lib | tar -xf - -C "$work/lz4-src"
 make -C "$work/lz4-src/lib" -j"$jobs" SHELL="$SHELL" BUILD_SHARED=no PREFIX="$lz4" install
 export PKG_CONFIG_PATH="$lz4/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 cd "$work/e2"
