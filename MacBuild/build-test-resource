@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""Build the K518 RSCE v0 resource partition using its DTS and boot artwork."""
+from pathlib import Path
+import hashlib
+import struct
+import subprocess
+import sys
+import tempfile
+
+inputs = Path(__file__).resolve().parents[1] / "board/resource"
+if len(sys.argv) != 2:
+    sys.exit("usage: MacBuild/build-test-resource NEW_RESOURCE_IMG")
+output = Path(sys.argv[1]).absolute()
+sector = 512
+capacity = 16 << 20
+with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
+    dtb = Path(tmp) / "rk-kernel.dtb"
+    subprocess.run(["dtc", "-q", "-b", "0", "-I", "dts", "-O", "dtb", "-o",
+                    dtb, inputs / "rk-k518-resource.dts"], check=True)
+    files = (dtb, inputs / "logo.bmp", inputs / "logo_kernel.bmp")
+    image = bytearray((1 + len(files)) * sector)
+    struct.pack_into("<4sHHBBBBI", image, 0, b"RSCE", 0, 0, 1, 1, 1, 0, len(files))
+    for index, file in enumerate(files, start=1):
+        data = file.read_bytes()
+        struct.pack_into("<4s256sII", image, index * sector, b"ENTR",
+                         file.name.encode("ascii"), len(image) // sector, len(data))
+        image.extend(data)
+        image.extend(bytes(-len(data) % sector))
+    if len(image) > capacity:
+        sys.exit("K518 resource partition overflow")
+    image.extend(bytes(capacity - len(image)))
+    digest = hashlib.sha256(image).hexdigest()
+    if digest != "31364022c5c00f7930cdb01c10bdb19e6256b621ec46dff9fa5f6685da7d39e0":
+        sys.exit(f"resource SHA-256 differs from TEST: {digest}")
+    with output.open("xb") as f:
+        f.write(image)
+    print(f"{digest}  {output}")
