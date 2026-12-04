@@ -97,6 +97,9 @@ fi
 export TOP="$src" OUT_DIR=out-macbuild TARGET_PRODUCT=aosp_arm
 export TARGET_BUILD_VARIANT=userdebug TARGET_RELEASE=cp2a
 export SOONG_INCREMENTAL_ANALYSIS=false SOONG_NINJA=ninja
+MACBUILD_DARWIN_SYSROOT=$("$here/select-darwin-sdk" "$src")
+export MACBUILD_DARWIN_SYSROOT
+printf 'Host SDK: %s\n' "$MACBUILD_DARWIN_SYSROOT"
 test -x "$out/soong_ui" && test -x "$out/.path_interposer" && test -x "$ninja" || {
     echo 'Run setup first.' >&2; exit 1;
 }
