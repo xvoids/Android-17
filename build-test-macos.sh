@@ -1,7 +1,7 @@
 #!/bin/bash
 # Standalone bootstrap for the source build of the installed TEST profile.
 set -euo pipefail
-ref=91bd42302d0ab148ba38c3f9d045a416a33eb92c
+ref=53435f99fedcd845387ee755f74600938edae5c8
 color=0
 [[ -t 1 && -z ${NO_COLOR:-} ]] && color=1
 case ${1:-} in
@@ -64,9 +64,7 @@ PY
     next 'Компиляция Rust для ARM64 и Android ARMv7'
     "${guard[@]}" "$port/MacBuild/build-native-rust" "$mnt/rust"
     "${guard[@]}" "$port/MacBuild/build-armv7-rust" "$mnt/rust" "$aosp"
-    local rust="$aosp/prebuilts/rust-toolchain/darwin"
-    mkdir -p "$rust"
-    ln -s "$mnt/rust/rustc-1.93.1-src/build/aarch64-apple-darwin/stage1" "$rust/1.93.1"
+    "${guard[@]}" "$port/MacBuild/install-native-rust" "$mnt/rust" "$aosp"
     "${guard[@]}" "$port/MacBuild/setup-rustfmt" "$aosp" "$mnt/rust/downloads"
     "${guard[@]}" "$port/MacBuild/setup-rust-asan" "$aosp"
     next 'Компиляция платформы Android, system и vendor'
