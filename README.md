@@ -6,17 +6,14 @@
 
 ### Первый запуск в Терминале Mac
 
-Потребуются Git, GitHub CLI с доступом на чтение к приватному репозиторию, Python 3, zstd и Xcode Command Line Tools. При первом входе в GitHub CLI выполните `gh auth login`. Команда создаёт новый клон ветки со скриптом и собирает комплект в новом каталоге:
+Потребуются Git, GitHub CLI с доступом на чтение к приватному репозиторию, Python 3, zstd и Xcode Command Line Tools. При первом входе в GitHub CLI выполните `gh auth login`. Для запуска достаточно одного `build.sh` в рабочей папке. Он скачает закреплённую ревизию проекта с GitHub на первом этапе. Если файл уже скачан, выполните только последнюю строку:
 
 ```bash
-mkdir -p "$HOME/Downloads" && cd "$HOME/Downloads" && gh repo clone xvoids/Android-17 Android-17-K518 -- --branch source/k518-native-ssd --single-branch && ./Android-17-K518/build.sh --release --output "$HOME/Downloads/K518-result"
+gh api -H 'Accept: application/vnd.github.raw+json' 'repos/xvoids/Android-17/contents/build.sh?ref=source/k518-native-ssd' > build.sh && chmod +x build.sh
+./build.sh --release --color
 ```
 
-Если клон уже есть, перейдите в него и запустите `./build.sh --release`. Скрипт сам создаст каталог результата с датой и идентификатором процесса. Для результата предыдущей команды проверка выполняется так:
-
-```bash
-(cd "$HOME/Downloads/K518-result/kit" && ./tools/k518-restore --check)
-```
+В терминале скрипт выделяет заголовки розовым, успешные этапы зелёным и ошибки красным. Параметр `--color` явно включает оформление, включая терминалы с `NO_COLOR`. Подробный текстовый журнал и каталог комплекта появятся в новой папке `K518-result-*`.
 
 При контрольном запуске на Apple Silicon 4 декабря 2026 года шесть этапов заняли 4 мин 18 с. SHA-256 всех четырёх образов совпали с манифестом релиза. После очистки остались `kit/` и `build.log`. При испытании с обрывом загрузки журнал сохранил ошибку, а временный клон был удалён. Полный Linux-прогон через новый `build.sh --source` ещё предстоит проверить.
 

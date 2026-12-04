@@ -4,7 +4,8 @@ set -euo pipefail
 
 usage() {
     cat <<'HELP'
-Usage: ./build.sh [--source | --release] [--output NEW_DIRECTORY]
+Usage: ./build.sh [--source | --release] [--output NEW_DIRECTORY] [--color]
+  --color    Force terminal colors even when NO_COLOR is set.
   --source   Compile kernel, Wi-Fi, AOSP system and vendor on Linux x86-64.
   --release  Assemble the pinned release on Apple Silicon or Linux x86-64.
 Default: source on Linux, release on macOS. Default output: ./K518-result-<timestamp>-<pid>.
@@ -17,10 +18,12 @@ export TMPDIR="$launch" TMP="$launch" TEMP="$launch"
 export PYTHONDONTWRITEBYTECODE=1
 root=$(cd "$(dirname "$0")" && pwd -P)
 host=$(uname -s)/$(uname -m)
+force_color=0
 mode=auto
 output=
 while (( $# )); do
     case "$1" in
+        --color) force_color=1 ;;
         --help|-h) usage; exit 0 ;;
         --release|--source) [[ $mode == auto ]] || { usage >&2; exit 2; }; mode=${1#--} ;;
         --output) shift; output=${1:?--output needs a new directory name} ;;
@@ -151,11 +154,20 @@ build() {
         [[ ! -e "$work/casetest" ]] || { echo 'Для AOSP нужна ФС с учётом регистра'; return 1; }
     fi
     local revision
-    revision=$(git -C "$root" rev-parse HEAD)
-    echo "Порт Android-17: $revision"
-    # Local clone also accepts fully committed, unpublished revisions for testing.
-    "${guard[@]}" git clone --quiet --no-checkout --no-hardlinks "$root" "$work/port"
+    if [[ -e "$root/.git" && -x "$root/tools/assemble" && -f "$root/default.xml" ]]; then
+        revision=$(git -C "$root" rev-parse HEAD)
+        "${guard[@]}" git clone --quiet --no-checkout --no-hardlinks "$root" "$work/port"
+    else
+        # Pin the complete set of build inputs used by the standalone launcher.
+        revision=e731fec49cb5fba276f49fc26aa7d281cc53719c
+        echo "Скачиваю файлы сборки xvoids/Android-17 ($revision)"
+        "${guard[@]}" git init -q "$work/port"
+        "${guard[@]}" git -C "$work/port" -c credential.helper= \
+            -c 'credential.https://github.com.helper=!gh auth git-credential' \
+            fetch --depth=1 --no-tags https://github.com/xvoids/Android-17.git "$revision"
+    fi
     "${guard[@]}" git -C "$work/port" checkout -q --detach "$revision"
+    echo "Порт Android-17: $(git -C "$work/port" rev-parse HEAD)"
     cd "$work/port"
     local kit=$PWD/out hostbin product RAW
     local elevate=()
@@ -207,9 +219,47 @@ build() {
     mv "$pending" "$output/kit"
     printf 'Этап %d/%d завершён за %d с\nГотово за %d с. Комплект: %s/kit\n' "$stage" "$total" "$((SECONDS-stage_start))" "$((SECONDS-start))" "$output"
 }
+render_console() {
+    python3 -IB -c '
+import os
+import re
+import sys
+
+colors = sys.argv[1] == "1" or not os.environ.get("NO_COLOR")
+error = re.compile(r"\b(error|fatal|failed|failure|panic|exception)\b|\w+Error:|Traceback \(most recent", re.I)
+stage = re.compile(r"^\[\d+/6\] ")
+progress_visible = False
+for raw in sys.stdin.buffer:
+    line = raw.rstrip(b"\n").decode("utf-8", "replace")
+    progress = line.startswith("Загрузка [")
+    if progress:
+        # Keep the counter on one row even if the asset name is very long.
+        width = (os.get_terminal_size().columns or 80) if sys.stdout.isatty() else 80
+        line = line[:max(1, width - 1)]
+    if progress_visible:
+        sys.stdout.write("\r\033[2K" if progress else "\n")
+    if stage.match(line):
+        color = "95"
+    elif line.startswith(("Остановка на этапе", "Требуется ", "Не удалось ")) or error.search(line):
+        color = "91"
+    elif line.startswith(("Этап ", "Готово за ")) or line.endswith(": OK"):
+        color = "92"
+    else:
+        color = "37"
+    if colors and line:
+        line = f"\033[{color}m{line}\033[0m"
+    sys.stdout.write(line)
+    if not progress:
+        sys.stdout.write("\n")
+    sys.stdout.flush()
+    progress_visible = progress
+if progress_visible:
+    print()
+' "$force_color"
+}
 # The pipeline waits for tee to flush the complete stdout/stderr transcript.
-if [[ -t 1 && ${TERM:-} != dumb ]] && command -v python3 >/dev/null; then
-    build 2>&1 | tee "$log" | python3 -IB "$root/tools/build-console.py"
+if [[ -t 1 || $force_color == 1 ]] && command -v python3 >/dev/null; then
+    build 2>&1 | tee "$log" | render_console
 else
     build 2>&1 | tee "$log"
 fi
