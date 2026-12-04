@@ -1,0 +1,42 @@
+#!/bin/bash
+# Fetch the Android NDK revision identified by authenticated release payloads.
+set -euo pipefail
+if [[ $# != 2 ]]; then echo 'Usage: fetch-tablet-ndk VERIFIED_PAYLOADS EMPTY_OUT' >&2; exit 2; fi
+payloads=$(cd "$1" && pwd -P); outarg=$2; out=$(cd "$outarg" && pwd -P)
+[[ -z $(ls -A "$out") && ! -L $outarg && $(uname -sm) == 'Darwin arm64' ]] || exit 2
+for i in 1 3 4; do [[ -f $payloads/payload-$i && ! -L $payloads/payload-$i ]] || exit 2; done
+mkdir "$out/tmp" "$out/unpacked"
+export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp"
+echo 'Fetching Android NDK repository metadata.'
+curl -fsSL --retry 3 https://dl.google.com/android/repository/repository2-3.xml -o "$out/repository.xml"
+xmllint --xpath '//*[local-name()="remotePackage" and starts-with(@path,"ndk;")]/@path' "$out/repository.xml" |
+    tr ' ' '\n' | sed -n 's/^path="ndk;\([0-9][0-9.]*\)"$/\1/p' | sort -u > "$out/revisions"
+find_revision() {
+    local file=$1 candidate revision matches=0 selected=
+    while IFS= read -r candidate; do
+        while IFS= read -r revision; do
+            case "$revision" in *".$candidate") selected=$revision; matches=$((matches+1));; esac
+        done < "$out/revisions"
+    done < <(/usr/bin/strings "$file" | awk '/^[0-9]{6,12}$/ {print}' | sort -u)
+    [[ $matches == 1 && $selected =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'NDK revision cannot be determined uniquely from signed payload' >&2; return 1; }
+    printf '%s' "$selected"
+}
+revision=$(find_revision "$payloads/payload-1")
+[[ $(find_revision "$payloads/payload-3") == "$revision" && $(find_revision "$payloads/payload-4") == "$revision" ]] || { echo 'Signed payloads disagree on NDK revision' >&2; exit 1; }
+node="//*[local-name()='remotePackage' and @path='ndk;$revision']/*[local-name()='archives']/*[local-name()='archive'][*[local-name()='host-os']='macosx']/*[local-name()='complete']"
+size=$(xmllint --xpath "string($node/*[local-name()='size'])" "$out/repository.xml")
+digest=$(xmllint --xpath "string($node/*[local-name()='checksum'])" "$out/repository.xml")
+url=$(xmllint --xpath "string($node/*[local-name()='url'])" "$out/repository.xml")
+[[ $size =~ ^[0-9]+$ && $digest =~ ^[0-9a-f]{40}$ && $url =~ ^[A-Za-z0-9._-]+\.zip$ ]] || { echo 'Invalid NDK metadata' >&2; exit 1; }
+echo "Downloading NDK $revision ($size bytes): $url"
+curl -fL --retry 3 --progress-bar "https://dl.google.com/android/repository/$url" -o "$out/ndk.zip"
+[[ $(wc -c < "$out/ndk.zip" | tr -d ' ') == "$size" && $(shasum -a 1 "$out/ndk.zip" | cut -d ' ' -f1) == "$digest" ]] || { echo 'NDK checksum mismatch' >&2; exit 1; }
+unzip -Z -1 "$out/ndk.zip" | awk 'BEGIN{ok=1} /^\// || /(^|\/)\.\.($|\/)/ {ok=0} END{exit !ok}'
+unzip -q "$out/ndk.zip" -d "$out/unpacked"
+/bin/rm "$out/ndk.zip"
+properties=$(find "$out/unpacked" -maxdepth 2 -name source.properties -type f -print)
+[[ -n $properties && $properties != *$'\n'* && $(sed -n 's/^Pkg.Revision = //p' "$properties") == "$revision" ]] || exit 1
+home=$(cd "$(dirname "$properties")" && pwd -P)
+for tool in clang llvm-strip llvm-readelf; do binary="$home/toolchains/llvm/prebuilt/darwin-x86_64/bin/$tool"; [[ -x $binary ]] && lipo -verify_arch arm64 "$binary" || exit 1; done
+printf '%s\n' "$home" > "$out/ndk-home"
+echo "Native ARM64 NDK $revision ready in workspace."

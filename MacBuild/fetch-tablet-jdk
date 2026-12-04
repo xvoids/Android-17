@@ -1,0 +1,27 @@
+#!/bin/bash
+# Fetch the latest ARM64 JDK within the compatibility major required by a client.
+set -euo pipefail
+if [[ $# != 2 ]]; then echo 'Usage: fetch-tablet-jdk JDK_MAJOR EMPTY_OUT' >&2; exit 2; fi
+major=$1; outarg=$2; out=$(cd "$outarg" && pwd -P)
+[[ $major =~ ^[0-9]{2}$ && -z $(ls -A "$out") && ! -L $outarg && $(uname -sm) == 'Darwin arm64' ]] || exit 2
+mkdir "$out/tmp" "$out/unpacked"
+export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp"
+repo="repos/adoptium/temurin${major}-binaries"
+info=$(gh api "$repo/releases/latest" --jq ".assets[] | select(.state == \"uploaded\" and (.name | test(\"^OpenJDK${major}U-jdk_aarch64_mac_hotspot_[0-9].*\\\\.tar\\\\.gz$\"))) | [.name,.size,.digest,.browser_download_url] | @tsv")
+old_ifs=$IFS; IFS=$'\t'; set -- $info; IFS=$old_ifs
+[[ $# == 4 ]] || { echo 'No unique ARM64 JDK asset found' >&2; exit 1; }
+name=$1; size=$2; digest=$3; url=$4
+[[ $name =~ ^OpenJDK[0-9]+U-jdk_aarch64_mac_hotspot_[A-Za-z0-9._+-]+\.tar\.gz$ && $size =~ ^[0-9]+$ && $digest =~ ^sha256:[0-9a-f]{64}$ && $url == "https://github.com/adoptium/temurin${major}-binaries/releases/download/"*"/$name" ]] || { echo 'Invalid JDK asset metadata' >&2; exit 1; }
+echo "Downloading $name ($size bytes)"
+curl -fL --retry 3 --progress-bar "$url" -o "$out/jdk.tar.gz"
+[[ $(wc -c < "$out/jdk.tar.gz" | tr -d ' ') == "$size" && $(shasum -a 256 "$out/jdk.tar.gz" | cut -d ' ' -f1) == "${digest#sha256:}" ]] || { echo 'JDK checksum mismatch' >&2; exit 1; }
+tar -tzf "$out/jdk.tar.gz" | awk 'BEGIN{ok=1} /^\// || /(^|\/)\.\.($|\/)/ {ok=0} END{exit !ok}'
+tar -xzf "$out/jdk.tar.gz" -C "$out/unpacked"
+/bin/rm "$out/jdk.tar.gz"
+java=$(find "$out/unpacked" -path '*/Contents/Home/bin/java' -type f -print)
+[[ -n $java && $java != *$'\n'* ]] || exit 1
+home=$(cd "$(dirname "$java")/.." && pwd -P)
+for tool in java javac jar; do [[ -x $home/bin/$tool ]] && lipo -verify_arch arm64 "$home/bin/$tool" || exit 1; done
+"$home/bin/java" -version 2>&1 | head -1
+printf '%s\n' "$home" > "$out/jdk-home"
+echo 'Native ARM64 JDK ready in workspace.'
