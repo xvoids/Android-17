@@ -1,0 +1,110 @@
+#!/bin/bash
+# Standalone bootstrap for the source build of the installed TEST profile.
+set -euo pipefail
+ref=eff4c7758d443113c6e300c5469d01bbcf30415d
+color=0
+[[ -t 1 && -z ${NO_COLOR:-} ]] && color=1
+case ${1:-} in
+    --color) color=1; shift ;;
+    --help|-h) echo 'Usage: ./build-test-macos.sh [--color]   Native source build of K518 TEST on Apple Silicon.'; exit ;;
+esac
+[[ $# == 0 ]] || exit 2
+launch=$(pwd -P)
+[[ $(uname -sm) == 'Darwin arm64' ]] || { echo 'Требуется macOS ARM64.' >&2; exit 1; }
+case "$launch" in *[[:space:]]*) echo 'AOSP требует каталог запуска без пробелов.' >&2; exit 1;; esac
+result=$(mktemp -d "$launch/K518-source-result.XXXXXXXX")
+work=$(mktemp -d "$result/.work.XXXXXXXX")
+mnt="$work/mnt"
+port="$mnt/port"
+aosp="$mnt/platform"
+mkdir "$mnt" "$work/tmp"
+export TMPDIR="$work/tmp" TMP="$work/tmp" TEMP="$work/tmp"
+export XDG_CACHE_HOME="$work/cache" CLANG_MODULE_CACHE_PATH="$work/clang-cache" PYTHONDONTWRITEBYTECODE=1
+export HOMEBREW_NO_AUTO_UPDATE=1 GH_NO_UPDATE_NOTIFIER=1 GIT_TERMINAL_PROMPT=0
+export MACBUILD_JOBS=${MACBUILD_JOBS:-$(sysctl -n hw.ncpu)}
+touch "$result/build.log"
+stage=0
+start=$SECONDS
+next() {
+    if (( stage )); then echo "Этап $stage/7 завершён за $((SECONDS-start)) с"; fi
+    stage=$((stage+1))
+    start=$SECONDS
+    echo "[$stage/7] $1"
+}
+build() {
+    trap finish EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    next 'Подготовка локального тома и проверка инструментов'
+    for tool in gh git xcrun python3 dtc arm-none-eabi-gcc gpg cmake ninja brew; do
+        command -v "$tool" || { echo "Требуется $tool" >&2; exit 1; }
+    done
+    hdiutil create -type SPARSEBUNDLE -size 450g -fs "Case-sensitive APFS" -volname K518Build "$work/build.sparsebundle"
+    hdiutil attach -nobrowse -owners on -mountpoint "$mnt" "$work/build.sparsebundle"
+    local guard=(/usr/bin/sandbox-exec -D "WORK=$work" -p '(version 1)(allow default)(deny file-write*)(allow file-write* (subpath (param "WORK")) (literal "/dev/null") (literal "/dev/tty"))')
+    next 'Скачивание исходников Android и конфигурации TEST'
+    "${guard[@]}" git init -q "$port"
+    "${guard[@]}" git -C "$port" -c credential.helper= -c 'credential.https://github.com.helper=!gh auth git-credential' fetch --progress --no-tags --depth=1 https://github.com/xvoids/Android-17.git "$ref"
+    "${guard[@]}" git -C "$port" checkout -q --detach FETCH_HEAD
+    test "$(git -C "$port" rev-parse HEAD)" = "$ref"
+    mkdir "$aosp" "$mnt/kernel" "$mnt/image-tools"
+    # Repo reports per-project download progress when stderr is a terminal.
+    python3 -IB - "${guard[@]}" "$port/MacBuild/prepare-aosp" "$port" "$aosp" --reduced --test-r6 <<'PY'
+import os, pty, sys
+status = pty.spawn(sys.argv[1:])
+sys.exit(os.waitstatus_to_exitcode(status))
+PY
+    next 'Компиляция ядра, модулей Wi-Fi и упаковка boot'
+    "${guard[@]}" "$port/MacBuild/build-test-boot" "$mnt/kernel" "$mnt/boot"
+    next 'Подготовка файловых систем и сборочных инструментов Darwin ARM64'
+    "${guard[@]}" "$port/MacBuild/build-image-tools" "$aosp" "$mnt/image-tools"
+    "${guard[@]}" "$port/MacBuild/macbuild" setup "$aosp"
+    "${guard[@]}" "$port/MacBuild/apply-k518-host-patches" "$aosp"
+    "${guard[@]}" "$port/MacBuild/prepare-k518-test-graph" "$aosp"
+    next 'Компиляция Rust для ARM64 и Android ARMv7'
+    "${guard[@]}" "$port/MacBuild/build-native-rust" "$mnt/rust"
+    "${guard[@]}" "$port/MacBuild/build-armv7-rust" "$mnt/rust" "$aosp"
+    local rust="$aosp/prebuilts/rust-toolchain/darwin"
+    mkdir -p "$rust"
+    ln -s "$mnt/rust/rustc-1.93.1-src/build/aarch64-apple-darwin/stage1" "$rust/1.93.1"
+    printf 'rust_stdlib_prebuilt_host {\n    name: "libstd",\n    crate_name: "std",\n    sysroot: true,\n}\n' > "$rust/Android.bp"
+    "${guard[@]}" "$port/MacBuild/setup-rustfmt" "$aosp"
+    "${guard[@]}" "$port/MacBuild/setup-rust-asan" "$aosp"
+    next 'Компиляция платформы Android, system и vendor'
+    "${guard[@]}" "$port/system/timezone/build" "$aosp"
+    "${guard[@]}" "$port/MacBuild/macbuild" test-images "$aosp"
+    next 'Упаковка четырёх разделов, проверка VINTF и контрольных сумм'
+    "${guard[@]}" "$port/MacBuild/pack-test-kit" "$aosp" "$aosp/out-macbuild/target/product/generic" "$mnt/boot" \
+        "$mnt/kernel/out/.config" "$mnt/image-tools/bin" "$mnt/kit"
+    cp -R "$mnt/kit" "$work/publish"
+    (cd "$work/publish" && ./tools/k518-restore --check)
+    mv "$work/publish" "$result/kit"
+    echo "Этап $stage/7 завершён за $((SECONDS-start)) с"
+}
+finish() {
+    local rc=$?
+    trap - EXIT
+    if ((rc)); then
+        echo "Ошибка на этапе $stage/7 через $((SECONDS-start)) с, код $rc" >&2
+        [[ ! -s $aosp/out-macbuild/error.log ]] || cat "$aosp/out-macbuild/error.log"
+        if [[ -s $aosp/out-macbuild/verbose.log.gz ]]; then
+            gzip -dc "$aosp/out-macbuild/verbose.log.gz" | awk 'tolower($0) ~ /(warning|error):/' || true
+        fi
+    fi
+    cd "$launch"
+    if [[ $(stat -f %d "$mnt") != "$(stat -f %d "$work")" ]]; then
+        hdiutil detach "$mnt" || { echo "Не удалось отключить $mnt"; exit 1; }
+    fi
+    python3 -IB -c 'import shutil,sys;shutil.rmtree(sys.argv[1])' "$work" || exit 1
+    echo "Журнал: $result/build.log"
+    if ((rc == 0)); then echo "Готово: $result/kit"; fi
+    exit "$rc"
+}
+build 2>&1 | tr '\r' '\n' | tee "$result/build.log" | awk -v color="$color" '
+{ if ($0 ~ /^\[2\/7\]/) downloading=1; else if ($0 ~ /^Этап 2\/7 /) downloading=0;
+  if (downloading && match($0, /[0-9]+%/)) {
+    n=substr($0,RSTART,RLENGTH-1)+0; bar=""; for(i=0;i<20;i++) bar=bar (i<int(n/5)?"#":"-");
+    $0="[" bar "] " $0
+  }
+  c=37; if ($0 ~ /^\[[1-7]\/7\]/) c=95; else if ($0 ~ /^Этап |^Готово:|: OK$/) c=92; else if (tolower($0) ~ /ошибка|требуется|error:|failed|fatal:/) c=91;
+  if (color) printf "\033[%dm%s\033[0m\n",c,$0; else print; fflush() }'
