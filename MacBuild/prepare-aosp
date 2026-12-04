@@ -76,7 +76,17 @@ if [[ $manifest == macbuild-reduced.xml ]]; then
 </manifest>
 XML
 fi
+# Repo 2.58 unconditionally prepares SSH multiplexing, even for HTTPS manifests.
+# Relocate its scratch directory after verifying the signed Repo checkout.
+python3 -IB -c 'from pathlib import Path
+p = Path(".repo/repo/ssh.py")
+s = p.read_text()
+old = "tmp_dir = \"/tmp\""
+if s.count(old) != 1:
+    raise SystemExit("Unexpected Repo socket implementation")
+p.write_text(s.replace(old, "tmp_dir = tempfile.gettempdir()"))'
 "$repo" sync -c -j"${MACBUILD_SYNC_JOBS:-2}" --no-tags --no-clone-bundle --retry-fetches=3
+git -C .repo/repo restore --worktree -- ssh.py
 
 sparse_source() {
     local path="$1"
