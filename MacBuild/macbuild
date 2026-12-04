@@ -93,7 +93,8 @@ if [[ $action == setup ]]; then
     exit 0
 fi
 
-export TOP="$src" OUT_DIR="$out" TARGET_PRODUCT=aosp_arm
+# Soong repeats OUT_DIR in each build edge. Keep paths relative to the AOSP root.
+export TOP="$src" OUT_DIR=out-macbuild TARGET_PRODUCT=aosp_arm
 export TARGET_BUILD_VARIANT=userdebug TARGET_RELEASE=cp2a
 export SOONG_INCREMENTAL_ANALYSIS=false SOONG_NINJA=ninja
 test -x "$out/soong_ui" && test -x "$out/.path_interposer" && test -x "$ninja" || {
