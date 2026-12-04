@@ -1,0 +1,2 @@
+/dev/mpp_service 0600 mediacodec root
+/dev/rga 0600 mediacodec root

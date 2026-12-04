@@ -39,4 +39,11 @@ done
 cp -R "$inputs/device/tcn/k518/manager" "$inputs/device/tcn/k518/bootlog" "$board/"
 install -m 644 "$port/MacBuild/test-bootlog.bp" "$board/bootlog/Android.bp"
 printf '\nPRODUCT_PACKAGES += android17-mng mng-bootlog mng-k518-boot-trace.rc\n' >> "$board/vendor.mk"
+mkdir "$board/test-vendor"
+cp "$port"/MacBuild/test-vendor/{media_*.xml,ueventd.rc} "$board/test-vendor/"
+for file in "$board"/test-vendor/*; do
+    name=${file##*/}
+    printf 'PRODUCT_COPY_FILES += device/tcn/k518/test-vendor/%s:$(TARGET_COPY_OUT_VENDOR)/etc/%s\n' \
+        "$name" "$name" >> "$board/vendor.mk"
+done
 grep -Fq 'K518ManagerGateway.registerOnBoot(context);' "$aosp/frameworks/base/services/java/com/android/server/SystemServer.java"
