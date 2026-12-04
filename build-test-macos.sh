@@ -159,15 +159,7 @@ build() {
     "${guard[@]}" "$port/MacBuild/setup-rust-asan" "$aosp"
     # Stage 5 installed a private copy of the compiler and both target libraries.
     # Release its bulky bootstrap and LLVM objects before compiling the platform.
-    "${guard[@]}" python3 -IB -c 'from pathlib import Path
-import shutil
-import sys
-
-volume = Path(sys.argv[1])
-scratch = volume / "rust"
-if not volume.is_mount() or scratch.is_symlink() or not (scratch / ("rustc-" + sys.argv[2] + "-src")).is_dir():
-    sys.exit("Ошибка проверки временного каталога Rust")
-shutil.rmtree(scratch)' "$mnt" "$("$port/MacBuild/aosp-rust-version" "$aosp")"
+    "${guard[@]}" "$port/MacBuild/clean-rust-scratch" "$mnt" "$("$port/MacBuild/aosp-rust-version" "$aosp")"
     next 'Компиляция платформы Android, system и vendor'
     "${guard[@]}" "$port/system/timezone/build" "$aosp"
     "${guard[@]}" env K518_MACBUILD_WORKSPACE_GUARDED=1 "$port/MacBuild/macbuild" test-images "$aosp"

@@ -1,0 +1,28 @@
+#!/bin/bash
+# Remove only this build's Rust scratch tree from its mounted work volume.
+set -euo pipefail
+[[ $# == 2 ]] || { echo 'Usage: clean-rust-scratch MOUNTPOINT RUST_VERSION' >&2; exit 2; }
+mountpoint=$1
+version=$2
+[[ $mountpoint == /* && $mountpoint != / && $mountpoint != *[[:space:]]* && ! -L $mountpoint && $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+    echo 'Некорректный том или версия Rust' >&2; exit 1;
+}
+[[ -d $mountpoint && $(cd "$mountpoint" && pwd -P) == "$mountpoint" ]] || { echo 'Некорректный путь к тому' >&2; exit 1; }
+parent=${mountpoint%/*}
+[[ -n $parent && $(stat -f %d "$mountpoint") != "$(stat -f %d "$parent")" ]] || {
+    echo 'Рабочий том не смонтирован' >&2; exit 1;
+}
+scratch="$mountpoint/rust"
+source_dir="$scratch/rustc-$version-src"
+[[ -d $scratch && ! -L $scratch && -d $source_dir && ! -L $source_dir ]] || {
+    echo 'Не найдено ожидаемое дерево Rust' >&2; exit 1;
+}
+[[ $(stat -f %d "$scratch") == "$(stat -f %d "$mountpoint")" ]] || {
+    echo 'Дерево Rust находится на другом томе' >&2; exit 1;
+}
+/sbin/mount | awk -v prefix="$scratch/" '$2 == "on" && index($3, prefix) == 1 {found=1} END {exit found}' || {
+    echo 'Внутри дерева Rust обнаружен вложенный том' >&2; exit 1;
+}
+/bin/rm -rf -- "$scratch"
+[[ ! -e $scratch && ! -L $scratch ]] || { echo 'Очистка Rust не завершена' >&2; exit 1; }
+echo 'Временное дерево Rust удалено.'
