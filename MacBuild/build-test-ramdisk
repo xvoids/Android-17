@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the early userspace executable and its board drivers with native macOS tools.
 set -euo pipefail
-[[ $# == 2 && $(uname -sm) == 'Darwin arm64' ]] || { echo "usage: $0 PREPARED_KERNEL NEW_RAMDISK" >&2; exit 2; }
+[[ $# == 3 && $(uname -sm) == 'Darwin arm64' ]] || { echo "usage: $0 PREPARED_KERNEL NEW_RAMDISK AOSP" >&2; exit 2; }
 root=$(cd "$1" && pwd -P)
 dst=$(realpath "$(dirname "$2")")/$(basename "$2")
 port=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -22,4 +22,5 @@ echo 'obj-m := goodix.o es8323.o k518_analog.o' > "$modules/Makefile"
 arch -arm64 "$root/make" -C "$src" O="$obj" CC=arm-none-eabi-gcc HOSTCC=/usr/bin/clang HOSTCXX=/usr/bin/clang++ \
     HOSTCFLAGS="-I$src/arch/arm/include/uapi -I$obj/arch/arm/include/generated/uapi -I$obj/host-include" \
     M="$modules" KCFLAGS="-ffile-prefix-map=$modules=k518-board-modules" -j"${JOBS:-$(sysctl -n hw.ncpu)}" modules
-python3 -IB "$port/MacBuild/pack-test-ramdisk.py" "$port/boot/ramdisk.gz" "$scratch" "$root/radio" "$dst"
+"$port/MacBuild/build-early-display" "$3" "$scratch/display.jar"
+python3 -IB "$port/MacBuild/pack-test-ramdisk.py" "$scratch" "$root/radio" "$dst"
