@@ -135,3 +135,4 @@ apply_host_patch . binder-trusty-mock-host
 apply_host_patch . binder-tls-packageinfo-host
 apply_host_patch . nn-common-hidl-host
 apply_host_patch . k518-platform-tests-host
+apply_host_patch . vehicle-interface-host

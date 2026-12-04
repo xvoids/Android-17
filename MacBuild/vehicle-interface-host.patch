@@ -1,0 +1,18 @@
+--- a/hardware/interfaces/automotive/vehicle/Android.bp
++++ b/hardware/interfaces/automotive/vehicle/Android.bp
+@@ -21,4 +21,7 @@
+ cc_defaults {
+     name: "VehicleHalInterfaceDefaults-V3",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     static_libs: [
+         "android.hardware.automotive.vehicle-V3-ndk",
+@@ -29,4 +32,7 @@
+ cc_defaults {
+     name: "VehicleHalInterfaceDefaults",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     static_libs: [
+         "android.hardware.automotive.vehicle-V4-ndk",
