@@ -13,7 +13,8 @@ launch=$(pwd -P)
 [[ $(uname -sm) == 'Darwin arm64' ]] || { echo 'Требуется macOS ARM64.' >&2; exit 1; }
 case "$launch" in *[[:space:]]*) echo 'AOSP требует каталог запуска без пробелов.' >&2; exit 1;; esac
 result=$(mktemp -d "$launch/K518-source-result.XXXXXXXX")
-work=$(mktemp -d "$result/.work.XXXXXXXX")
+# Keep Unix socket paths within the Darwin limit for Repo and multiprocessing.
+work=$(mktemp -d "$launch/.w.XXXXXXXX")
 mnt="$work/mnt"
 port="$mnt/port"
 aosp="$mnt/platform"
