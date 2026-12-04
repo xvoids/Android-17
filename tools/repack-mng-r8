@@ -1,0 +1,68 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+test "$#" -eq 2 || { echo "usage: $0 INPUT_DIRECTORY NEW_RAW_IMAGE" >&2; exit 2; }
+io=$(realpath -e -- "$1")
+out=$(realpath -m -- "$2")
+test ! -e "$out" && test ! -L "$out" || exit 1
+t=$(mktemp -d)
+image=$(mktemp --tmpdir="$(dirname "$out")" .trial-r8.XXXXXXXX)
+cleanup() {
+  for d in check base; do
+    if mountpoint -q "$t/$d"; then umount "$t/$d" || return; fi
+  done
+  rm -rf "$t"; rm -f "$image"
+}
+trap cleanup EXIT
+mkdir "$t"/{root,check,base}
+(cd "$io"; sha256sum -c - <<'SUMS'
+5178dd4f8b5db7a7d9646f22c9e19a7939ae9db183180d9f904494205a25a62f  system-mng-k518-r7.img
+b9395377851c0eae78e1cd5f1241ad5899294fe88e30d430a684a6c04bc393ee  qw1-tablet-setup
+f0a661fee7045b7301507c2a827fe54fc343fa58d9fa7411b56fe3fb5318224d  qw1-setup-verifier.jar
+e8d5c893e0811a7976aa1d33300c955c61b44c46a89c436031401cf22966d909  lock-only.cil
+SUMS
+)
+mount -t erofs -o loop,ro "$io/system-mng-k518-r7.img" "$t/base"
+cd "$t"
+cp -a base/. "$t/root/"
+cd "$t/root"
+etc=system/etc/selinux
+p=$etc/plat_sepolicy.cil
+f=$etc/plat_sepolicy_and_mapping.sha256
+fc=$etc/plat_file_contexts
+rc=system/system_ext/etc/init/android17-mng.rc
+bin=system/system_ext/bin/qw1-tablet-setup
+jar=system/system_ext/framework/qw1-setup-verifier.jar
+cat "$io/lock-only.cil" >> "$p"
+cat "$p" "$etc/mapping/202604.cil" | sha256sum | cut -d' ' -f1 > "$f"
+printf '\n/data/tabletSetup\\.lock u:object_r:qw1_tablet_setup_lock:s0\n' >> "$fc"
+python3 - "$rc" <<'PY'
+from pathlib import Path
+import sys
+p=Path(sys.argv[1]);s=p.read_text();line='    restorecon_recursive /data/qw1-tablet\n';assert s.count(line)==1
+p.write_text(s.replace(line,line+'    mkdir /data/tabletSetup.lock 0700 root root\n    restorecon /data/tabletSetup.lock\n'))
+PY
+cat "$io/qw1-tablet-setup" > "$bin"
+install -m 0444 "$io/qw1-setup-verifier.jar" "$jar"
+# EROFS uses the existing Android SELinux xattr representation, including its terminating NUL.
+label=$(getfattr --only-values -n security.selinux "$t/base/system/system_ext/framework" | base64 -w0)
+setfattr -n security.selinux -v "0s$label" "$jar"
+touch -r "$t/base/system/system_ext/framework" "$jar" system/system_ext/framework
+for name in "$p" "$f" "$fc" "$rc" "$bin"; do touch -r "$t/base/$name" "$name"; done
+uuid=$(dump.erofs -s "$io/system-mng-k518-r7.img" | awk '/Filesystem UUID/ {print $NF}')
+SOURCE_DATE_EPOCH=1796341651 mkfs.erofs --quiet -zlz4hc --preserve-mtime -U "$uuid" "$t/system.img" .
+size=$(stat -c %s "$io/system-mng-k518-r7.img")
+test "$(stat -c %s "$t/system.img")" -le "$size"
+truncate -s "$size" "$t/system.img"
+fsck.erofs --extract "$t/system.img"
+mount -t erofs -o loop,ro "$t/system.img" "$t/check"
+rsync -aHAXnic --modify-window=-1 --delete "$t/root/" "$t/check/" > "$t/staged.diff"
+test ! -s "$t/staged.diff"
+rsync -aHAXnic --modify-window=-1 --delete "$t/base/" "$t/check/" | tee "$t/changes"
+printf '%s\n' "$p" "$f" "$fc" "$rc" "$bin" "$jar" | sort > "$t/expected"
+awk '{print $2}' "$t/changes" | sort | cmp - "$t/expected"
+cmp "$io/qw1-setup-verifier.jar" "$t/check/$jar"
+cmp "$io/qw1-tablet-setup" "$t/check/$bin"
+cp "$t/system.img" "$image"
+ln -T -- "$image" "$out"
+sha256sum "$out"
