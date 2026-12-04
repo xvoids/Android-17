@@ -62,7 +62,8 @@ sys.exit(os.waitstatus_to_exitcode(status))' "${guard[@]}" "$port/MacBuild/prepa
     cp "$mnt/kernel/out/.config" "$mnt/boot/kernel.config"
     cmp "$mnt/kernel/out/.config" "$mnt/boot/kernel.config"
     rm -rf -- "$mnt/kernel"
-    echo 'Освобождено рабочее дерево сборки ядра.'
+    rm -f -- "$port/.cache/linux-source.tar.zst" "$port/.cache/parts/"linux-source.tar.zst.part[0-9][0-9][0-9]
+    echo 'Удалены рабочее дерево ядра, исходный архив и его скачанные части.'
     next 'Подготовка файловых систем и сборочных инструментов Darwin ARM64'
     "${guard[@]}" "$port/MacBuild/build-image-tools" "$aosp" "$mnt/image-tools"
     "${guard[@]}" "$port/MacBuild/macbuild" setup "$aosp"
