@@ -1,0 +1,14 @@
+#!/bin/bash
+# Fetch the dependency revision required by the selected Tablet Client source.
+set -euo pipefail
+if [[ $# != 2 ]]; then echo 'Usage: fetch-tablet-mongoose CLIENT_SRC EMPTY_OUT' >&2; exit 2; fi
+src=$(cd "$1" && pwd -P); outarg=$2; out=$(cd "$outarg" && pwd -P)
+[[ -z $(ls -A "$out") && ! -L $outarg ]] || exit 2
+revision=$(sed -n 's/^task_mongoose=\([0-9a-f]*\)$/\1/p' "$src/buildTools/build.sh")
+[[ $revision =~ ^[0-9a-f]{40}$ ]] || { echo 'Cannot determine unique Mongoose source revision' >&2; exit 1; }
+export GIT_TERMINAL_PROMPT=0
+git init -q "$out"
+git -C "$out" -c credential.helper= fetch --progress --no-tags --depth=1 https://github.com/cesanta/mongoose.git "$revision"
+git -C "$out" checkout -q --detach FETCH_HEAD
+[[ $(git -C "$out" rev-parse HEAD) == "$revision" && -z $(git -C "$out" status --porcelain) ]] || exit 1
+echo "Mongoose source $revision ready."
