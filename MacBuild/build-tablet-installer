@@ -1,0 +1,50 @@
+#!/bin/bash
+# Assemble the signed source-built payload and compile its installer on macOS.
+set -euo pipefail
+if [[ $# != 10 ]]; then
+    echo 'Usage: build-tablet-installer CLIENT_SRC MONGOOSE SDK JDK NDK PAYLOADS MANIFEST SIGNATURE TRUST_ANCHOR EMPTY_OUT' >&2
+    exit 2
+fi
+src=$(cd "$1" && pwd -P); mongoose=$(cd "$2" && pwd -P)
+sdk=$(cd "$3" && pwd -P); jdk=$(cd "$4" && pwd -P); ndk=$(cd "$5" && pwd -P)
+payloads=$(cd "$6" && pwd -P); manifest=$7; signature=$8; anchor=$9; shift 9; outarg=$1
+out=$(cd "$outarg" && pwd -P)
+[[ -z $(ls -A "$out") && ! -L $outarg ]] || { echo 'Output directory must be empty and not a symlink' >&2; exit 2; }
+[[ $(uname -sm) == 'Darwin arm64' ]] || exit 2
+revision=$(git -C "$src" rev-parse HEAD)
+[[ $revision =~ ^[0-9a-f]{40}$ && -z $(git -C "$src" status --porcelain) ]] || exit 2
+[[ -n ${K518_BUILD_TOOLS_VERSION:-} && $K518_BUILD_TOOLS_VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
+for f in "$manifest" "$signature" "$anchor"; do [[ -f $f && ! -L $f ]] || exit 2; done
+[[ $(wc -c < "$manifest" | tr -d ' ') == 200 && $(wc -c < "$signature" | tr -d ' ') == 384 ]] || exit 2
+tools="$ndk/toolchains/llvm/prebuilt/darwin-x86_64/bin"
+for binary in "$jdk/bin/java" "$jdk/bin/javac" "$tools/clang" "$tools/llvm-strip"; do
+    [[ -x $binary ]] && lipo -verify_arch arm64 "$binary" || exit 2
+done
+mkdir "$out/tmp" "$out/input" "$out/verifier" "$out/build"
+export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp"
+export JAVA_HOME="$jdk" PATH="$jdk/bin:$PATH" JAVA_TOOL_OPTIONS="-XX:-UsePerfData -Djava.io.tmpdir=$out/tmp"
+openssl pkey -pubin -inform DER -in "$anchor" -out "$out/tmp/anchor.pem"
+openssl dgst -sha256 -verify "$out/tmp/anchor.pem" -signature "$signature" "$manifest"
+hex_at() { dd if="$manifest" bs=1 skip="$1" count="$2" 2>/dev/null | od -An -tx1 | tr -d ' \n'; }
+[[ $(hex_at 0 8) == 54424c424e44310a ]] || { echo 'Unknown signed manifest format' >&2; exit 1; }
+for i in 1 2 3 4; do
+    f="$payloads/payload-$i"; [[ -f $f && ! -L $f ]] || exit 2
+    offset=$((40 + (i - 1) * 40))
+    kind=$(hex_at "$offset" 4); size=$(hex_at "$((offset + 4))" 4); hash=$(hex_at "$((offset + 8))" 32)
+    [[ $kind == "$(printf '%08x' "$i")" && $size =~ ^[0-9a-f]{8}$ && $hash =~ ^[0-9a-f]{64}$ ]] || exit 1
+    [[ $(wc -c < "$f" | tr -d ' ') -eq $((16#$size)) && $(shasum -a 256 "$f" | cut -d ' ' -f1) == "$hash" ]] || { echo "Signed payload $i mismatch" >&2; exit 1; }
+done
+cat "$manifest" "$signature" "$payloads/payload-1" "$payloads/payload-2" "$payloads/payload-3" "$payloads/payload-4" > "$out/input/bundle.bin"
+cp "$anchor" "$out/input/anchor.der"
+ANDROID_SDK_ROOT="$sdk" ANDROID_BUILD_TOOLS="$K518_BUILD_TOOLS_VERSION" TABLET_SETUP_BUILD_DIR="$out/verifier" bash "$src/buildTools/buildSetupVerifier.sh"
+cp "$out/verifier/setupVerifier.jar" "$out/input/setupVerifier.jar"
+cmake -G Ninja -S "$src" -B "$out/build" -DFETCHCONTENT_SOURCE_DIR_MONGOOSE="$mongoose" \
+    -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" -DANDROID_ABI=armeabi-v7a \
+    -DANDROID_PLATFORM=android-29 -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DTABLET_BUILD_TOOLS=OFF \
+    -DTABLET_SETUP_PAYLOAD_DIR="$out/input" -DTABLET_SOURCE_REVISION="$revision" -DTABLET_BUILD_API37_CAPTURE=ON
+cmake --build "$out/build" --parallel "${MACBUILD_JOBS:-2}" --target tabletSetup
+"$tools/llvm-strip" --strip-unneeded "$out/build/tabletSetup"
+cp "$out/build/tabletSetup" "$out/tabletSetup"
+[[ $(git -C "$src" rev-parse HEAD) == "$revision" && -z $(git -C "$src" status --porcelain) ]] || exit 1
+shasum -a 256 "$out/tabletSetup"
+echo 'Source-built installer ready; Android runtime has not been tested.'
