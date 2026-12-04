@@ -190,5 +190,5 @@ while chunk := os.read(0, 65536):
     n=substr($0,RSTART,RLENGTH-1)+0; bar=""; for(i=0;i<20;i++) bar=bar (i<int(n/5)?"#":"-");
     $0="[" bar "] " $0
   }
-  c=37; if ($0 ~ /^\[[1-7]\/7\]/) c=95; else if ($0 ~ /^Этап |^Готово:|: OK$/) c=92; else if (tolower($0) ~ /ошибка|требуется|error:|failed|fatal:/) c=91;
+  c=37; if ($0 ~ /^\[[1-7]\/7\]/) c=95; else if ($0 ~ /^Этап |^Готово:|: OK$/) c=92; else if (tolower($0) ~ /ошибка|требуется|нет полного проверенного комплекта|error:|failed|fatal:/) c=91;
   if (color) printf "\033[%dm%s\033[0m\n",c,$0; else print; fflush() }'
