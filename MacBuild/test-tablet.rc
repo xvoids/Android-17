@@ -1,0 +1,21 @@
+service qw1_tablet /system_ext/bin/qw1-tablet-boot
+    disabled
+    oneshot
+    user root
+    group root system
+
+on property:sys.boot_completed=1 && property:sys.qw1_tablet.status_ready=1
+    start qw1_tablet
+
+service qw1_tablet_stop /system_ext/bin/qw1-tablet-boot --stop
+    disabled
+    oneshot
+    user root
+    group root
+
+service qw1_tablet_provision /system_ext/bin/qw1-tablet-boot --provision
+    disabled
+    oneshot
+    user root
+    group root
+    socket qw1_tablet_setup stream 0660 root system

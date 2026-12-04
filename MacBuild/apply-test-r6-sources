@@ -56,3 +56,5 @@ while read -r digest name; do
     printf 'PRODUCT_COPY_FILES += device/tcn/k518/test-mng-trust/%s:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/android17-mng/%s\n' \
         "$name" "$name" >> "$board/vendor.mk"
 done < "$trust/SHA256SUMS"
+
+"$port/MacBuild/prepare-test-mng-services" "$board"

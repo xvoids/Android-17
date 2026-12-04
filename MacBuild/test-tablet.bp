@@ -1,0 +1,9 @@
+cc_binary {
+    name: "qw1-tablet-boot",
+    srcs: ["tabletBoot.c", "tabletProvision.c"],
+    shared_libs: ["libcutils"],
+    compile_multilib: "32",
+    system_ext_specific: true,
+    init_rc: ["qw1-tablet.rc"],
+    cflags: ["-D_GNU_SOURCE", "-Wall", "-Wextra", "-Werror"],
+}

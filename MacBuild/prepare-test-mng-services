@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Import the three service executables built from external projects for TEST r6.
+set -euo pipefail
+board=$(cd "${1:?expected K518 device source directory}" && pwd -P)
+here=$(cd "$(dirname "$0")" && pwd -P)
+[[ -f $board/vendor.mk && ! -e $board/test-uart && ! -e $board/test-tablet ]]
+work=$(mktemp -d "$board/.service-inputs.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+import_files() {
+    local project=$1 revision=$2 destination=$3
+    shift 3
+    local repo=(git -C "$work/$project" -c credential.helper= -c 'credential.https://github.com.helper=!gh auth git-credential')
+    mkdir "$work/$project" "$destination"
+    "${repo[@]}" init -q
+    "${repo[@]}" remote add origin "https://github.com/xvoids/$project.git"
+    "${repo[@]}" fetch --depth=1 --no-tags --filter=blob:none origin "$revision"
+    [[ $("${repo[@]}" rev-parse FETCH_HEAD) == "$revision" ]]
+    "${repo[@]}" archive "$revision" "$@" | tar -xf - -C "$destination"
+}
+import_files UART-PTY-Bridge acced4385c7afc5f0ccde7b19c53c0211e893346 "$work/uart" \
+    src/{guardian,cutover,device,keeper_control,local_peer}.c \
+    include/{bridge_protocol,client_capture,device,door_change,keeper_control,local_peer,runtime_version}.h
+import_files Tablet_client e0e9d70dc5dda93f301f0e7197978069b8ee6e4d "$work/tablet" \
+    android17/native/{tabletBoot.c,tabletProvision.c,trialRequest.h}
+install -m 644 "$here/test-uart.bp" "$work/uart/Android.bp"
+install -m 644 "$here/test-tablet.bp" "$work/tablet/android17/native/Android.bp"
+install -m 644 "$here/test-tablet.rc" "$work/tablet/android17/native/qw1-tablet.rc"
+mv "$work/uart" "$board/test-uart"
+mv "$work/tablet/android17/native" "$board/test-tablet"
+printf '\nPRODUCT_PACKAGES += qw1-uart-guardian qw1-uart-cutover qw1-tablet-boot\n' >> "$board/vendor.mk"
