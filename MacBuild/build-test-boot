@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Build the kernel, board resource and Wi-Fi that the platform packaging consumes.
+set -euo pipefail
+port=$(cd "$(dirname "$0")/.." && pwd -P)
+root=$(cd "${1:?expected an empty private case-sensitive workspace}" && pwd -P)
+dest=${2:?expected new output directory}
+[[ ! -e $dest && ! -L $dest ]]
+"$port/MacBuild/prepare-test-kernel" "$root"
+"$port/MacBuild/compile-test-kernel" "$root"
+export TMPDIR="$root/tmp" TMP="$root/tmp" TEMP="$root/tmp"
+mkdir "$root/board-work"
+(cd "$root/board-work" && "$port/build-test-board-macos.sh")
+resources=("$root"/board-work/K518-board-result.*/second.bin)
+[[ ${#resources[@]} == 1 && -f ${resources[0]} ]]
+mkdir "$root/verified-boot"
+image="$root/verified-boot/boot.img"
+python3 -IB "$port/MacBuild/pack-test-boot.py" "$root/out/arch/arm/boot/zImage" "${resources[0]}" "$image"
+cp -R "$root/radio" "$root/verified-boot/radio"
+(cd "$root/verified-boot" && shasum -a 256 boot.img radio/*.ko radio/rtw88/*.bin > SHA256SUMS && shasum -a 256 -c SHA256SUMS)
+mkdir "$dest"
+cp -R "$root/verified-boot/." "$dest/"
+(cd "$dest" && shasum -a 256 -c SHA256SUMS)
