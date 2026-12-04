@@ -121,9 +121,14 @@ build() {
     port_pid=
     hdiutil attach -nobrowse -owners on -shadow "$work/source.shadow" -mountpoint "$source_mount" "$work/download/platform.dmg"
     "${guard[@]}" bash "$source_mount/apply-platform-overlays" "$port" "$aosp" true
-    for required in device/tcn/k518/test-tablet/tabletSetup device/tcn/k518/thermal/thermal.cpp device/tcn/k518/test-uart/Android.bp build/soong/soong_ui.bash; do
+    for required in device/tcn/k518/test-tablet/Android.bp device/tcn/k518/thermal/thermal.cpp device/tcn/k518/test-uart/Android.bp build/soong/soong_ui.bash; do
         test -s "$aosp/$required"
     done
+    if [[ ${K518_SOURCE_KIT_CANDIDATE:-0} == 1 ]]; then
+        "${guard[@]}" "$port/MacBuild/check-source-input-policy" "$aosp" --diagnostic
+    else
+        "${guard[@]}" "$port/MacBuild/check-source-input-policy" "$aosp"
+    fi
     echo "K518_SOURCES_READY elapsed_stage2_seconds=$((SECONDS-start))"
     next 'Компиляция ядра, модулей Wi-Fi и упаковка boot'
     mkdir "$mnt/cross-gcc"
