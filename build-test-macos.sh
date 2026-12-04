@@ -143,9 +143,13 @@ finish() {
     if [[ $(stat -f %d "$mnt") != "$(stat -f %d "$work")" ]]; then
         hdiutil detach "$mnt" || { echo "Не удалось отключить $mnt"; exit 1; }
     fi
-    python3 -IB -c 'import shutil,sys;shutil.rmtree(sys.argv[1])' "$work" || exit 1
-    [[ ! -e $work ]] || exit 1
-    echo "Временные исходники, загрузки и объекты этой сборки удалены."
+    if ((rc == 0)); then
+        python3 -IB -c 'import shutil,sys;shutil.rmtree(sys.argv[1])' "$work" || exit 1
+        [[ ! -e $work ]] || exit 1
+        echo "Временные исходники, загрузки и объекты этой сборки удалены."
+    else
+        echo "Рабочий каталог сохранён для диагностики: $work"
+    fi
     echo "Журнал: $result/build.log"
     if ((rc == 0)); then echo "Готово: $result/kit"; fi
     exit "$rc"
