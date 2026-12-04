@@ -39,9 +39,11 @@ ranlib = "$bin/llvm-ranlib"
 EOF
 export TMPDIR="$work/tmp" CARGO_HOME="$work/cargo-home"
 cd rustc-1.93.1-src
-python3 x.py build --config "$work/macbuild-armv7.toml" --stage 1 -j "${MACBUILD_JOBS:-6}" --target "$host,$target" library/std
+python3 x.py build --config "$work/macbuild-armv7.toml" --stage 1 -j "${MACBUILD_JOBS:-6}" --target "$host,$target" library/std library/proc_macro src/tools/clippy
 rustc="$PWD/build/$host/stage1/bin/rustc"
 arch -arm64 "$rustc" -vV
+arch -arm64 "${rustc%/*}/clippy-driver" --version
+ls "$("$rustc" --print target-libdir)"/libproc_macro-*.rlib >/dev/null
 mkdir -p "$work/k518-module-check"
 cd "$work/k518-module-check"
 arch -arm64 "$rustc" --target "$target" --edition=2018 --crate-name cfg_if --crate-type rlib \
