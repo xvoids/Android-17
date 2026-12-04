@@ -8,8 +8,10 @@ board="$1/device/tcn/k518"
 tablet="$board/test-tablet/Android.bp"
 [[ -f $board/vendor.mk && -f $tablet ]] || { echo 'Нет конфигурации TEST для проверки исходников' >&2; exit 1; }
 issues=0
-if [[ -s $board/com.android.vndk.v29.apex ]]; then
-    echo 'Ограничение: готовый VNDK v29 APEX не собран из исходников' >&2
+prebuilt_apex=$(find "$board" -type f -name '*.bp' -exec awk '/^[[:space:]]*prebuilt_apex[[:space:]]*\{/ {print FILENAME}' {} +)
+if [[ -n $prebuilt_apex || -s $board/com.android.vndk.v29.apex ]]; then
+    echo 'Ограничение: готовый APEX в конфигурации TEST не подтверждён как собранный из исходников' >&2
+    [[ -z $prebuilt_apex ]] || printf '%s\n' "$prebuilt_apex" >&2
     issues=$((issues+1))
 fi
 if grep -Eq '^[[:space:]]*cc_prebuilt_binary[[:space:]]*\{' "$tablet"; then
