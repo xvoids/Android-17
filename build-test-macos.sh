@@ -171,26 +171,7 @@ shutil.rmtree(scratch)' "$mnt" "$("$port/MacBuild/aosp-rust-version" "$aosp")"
     next 'Компиляция платформы Android, system и vendor'
     "${guard[@]}" "$port/system/timezone/build" "$aosp"
     "${guard[@]}" env K518_MACBUILD_WORKSPACE_GUARDED=1 "$port/MacBuild/macbuild" test-images "$aosp"
-    python3 -IB -c 'import os
-import sys
-from pathlib import Path
-
-counts = {"darwin": 0, "android": 0}
-for directory, _, files in os.walk(sys.argv[1]):
-    path = Path(directory)
-    if path.name != "thin-link":
-        continue
-    for name in files:
-        if name.endswith(".a"):
-            with (path / name).open("rb") as archive:
-                if archive.read(8) != b"!<thin>\n":
-                    sys.exit(f"Ошибка формата архива {path / name}")
-            target = path.parent.name.split("_", 1)[0]
-            if target in counts:
-                counts[target] += 1
-print("Проверены тонкие архивы:", counts)
-if not all(counts.values()):
-    sys.exit("Отсутствуют тонкие архивы хоста или Android")' "$aosp/out-macbuild/soong/.intermediates"
+    "${guard[@]}" "$port/MacBuild/check-thin-archives" "$aosp/out-macbuild/soong/.intermediates" "$work/thin-archives.list"
     next 'Упаковка четырёх разделов, проверка VINTF и контрольных сумм'
     "${guard[@]}" "$port/MacBuild/pack-test-kit" "$aosp" "$aosp/out-macbuild/target/product/generic" "$mnt/boot" \
         "$mnt/boot/kernel.config" "$mnt/image-tools/bin" "$mnt/kit"

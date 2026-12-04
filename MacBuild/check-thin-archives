@@ -1,0 +1,23 @@
+#!/bin/bash
+# Verify the thin archives used for host and Android linking.
+set -euo pipefail
+[[ $# == 2 ]] || { echo 'Usage: check-thin-archives INTERMEDIATES LIST_FILE' >&2; exit 2; }
+root=$1
+list=$2
+[[ -d $root && ! -e $list && ! -L $list ]] || { echo 'Некорректный каталог или файл списка архивов' >&2; exit 1; }
+find "$root" \( -type f -o -type l \) -path '*/thin-link/*.a' -print0 > "$list"
+darwin=0
+android=0
+while IFS= read -r -d '' archive; do
+    parent=${archive%/*}
+    [[ ${parent##*/} == thin-link ]] || continue
+    [[ $(head -c 8 "$archive" | od -An -tx1 | tr -d '[:space:]') == 213c7468696e3e0a ]] || { echo "Ошибка формата архива: $archive" >&2; exit 1; }
+    target=${parent%/*}
+    target=${target##*/}
+    case ${target%%_*} in
+        darwin) darwin=$((darwin+1)) ;;
+        android) android=$((android+1)) ;;
+    esac
+done < "$list"
+printf 'Проверены тонкие архивы: darwin=%s android=%s\n' "$darwin" "$android"
+((darwin > 0 && android > 0)) || { echo 'Отсутствуют тонкие архивы хоста или Android' >&2; exit 1; }

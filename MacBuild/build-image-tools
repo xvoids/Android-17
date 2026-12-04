@@ -30,17 +30,13 @@ test -d "$SDKROOT"
 # macOS ships libarchive but omits its public headers from the SDK.
 archive="$work/archive-headers"
 mkdir "$archive"
-release=$(gh api repos/libarchive/libarchive/releases/latest | python3 -c '
-import json, re, sys
-r=json.load(sys.stdin)
-tag=r["tag_name"]
-if not re.fullmatch(r"v[0-9]+(?:\.[0-9]+)+",tag): sys.exit("Некорректная версия libarchive")
-name="libarchive-"+tag[1:]+".tar.xz"
-assets=[a for a in r["assets"] if a["name"]==name and a["state"]=="uploaded"]
-if len(assets)!=1 or not re.fullmatch(r"sha256:[0-9a-f]{64}",assets[0].get("digest") or ""):
-    sys.exit("Не найден проверяемый архив libarchive")
-print(tag, name, assets[0]["digest"][7:])')
-read -r tag name digest <<< "$release"
+release=$(gh api repos/libarchive/libarchive/releases/latest --jq '. as $r | .assets[] | select(.name == ("libarchive-" + ($r.tag_name | ltrimstr("v")) + ".tar.xz") and .state == "uploaded") | [$r.tag_name, .name, .digest] | @tsv')
+[[ -n $release && $release != *$'\n'* ]] || { echo 'Не найден единственный архив libarchive' >&2; exit 1; }
+IFS=$'\t' read -r tag name digest <<< "$release"
+[[ $tag =~ ^v[0-9]+(\.[0-9]+)+$ && $name == "libarchive-${tag#v}.tar.xz" && $digest =~ ^sha256:[0-9a-f]{64}$ ]] || {
+    echo 'Не найден проверяемый архив libarchive' >&2; exit 1;
+}
+digest=${digest#sha256:}
 echo "Заголовки libarchive: $tag"
 gh release download "$tag" --repo libarchive/libarchive --pattern "$name" --output "$work/archive.tar.xz"
 printf '%s  %s\n' "$digest" "$work/archive.tar.xz" | shasum -a 256 -c -
