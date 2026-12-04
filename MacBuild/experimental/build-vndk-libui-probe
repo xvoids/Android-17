@@ -1,0 +1,60 @@
+#!/bin/bash
+# Diagnostic only: builds one compatibility library against existing binaries.
+# This is not a source-only firmware build or an installation artifact.
+set -euo pipefail
+if [[ $# != 4 ]]; then
+    echo "Usage: $0 PREPARED_INPUTS AOSP_DIAGNOSTIC_TREE NDK_ROOT NEW_OUTPUT_DIR" >&2
+    exit 2
+fi
+inputs=$(cd "$1" && pwd -P)
+aosp=$(cd "$2" && pwd -P)
+ndk=$(cd "$3" && pwd -P)
+output=$4
+[[ ! -e $output && ! -L $output ]] || { echo 'Output already exists' >&2; exit 1; }
+mkdir "$output"
+output=$(cd "$output" && pwd -P)
+bin="$ndk/toolchains/llvm/prebuilt/darwin-x86_64/bin"
+sys="$ndk/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/lib/arm-linux-androideabi/29"
+clang="$bin/clang++"
+[[ $(uname -m) == arm64 ]] || { echo 'Apple Silicon required' >&2; exit 1; }
+lipo -archs "$clang" | tr ' ' '\n' | grep -Fxq arm64 || { echo 'Native ARM64 clang required' >&2; exit 1; }
+g="$aosp/out-macbuild/soong/.intermediates/hardware/interfaces/graphics"
+h="$aosp/out-macbuild/soong/.intermediates/system/libhidl/transport"
+intermediates="$aosp/out-macbuild/soong/.intermediates"
+ui="$inputs/android10-ui"
+runtime="$inputs/compiler-rt-source"
+lib="$inputs/vndk-full/lib"
+reference="$inputs/vndk-libui.so"
+[[ -f $reference && -f $runtime/arm/aeabi_div0.c ]] || { echo 'Diagnostic inputs are incomplete' >&2; exit 1; }
+printf '%s\n' 'TEST ONLY: uses prebuilt libraries and an existing AOSP tree; do not install.' > "$output/TEST-ONLY.txt"
+"$clang" --version > "$output/clang-version.txt"
+inc=(-I"$aosp/external/libcxx/include" -I"$ui/include_vndk" -I"$ui/include" -I"$inputs/android10-cutils-include" -I"$inputs/android10-utils" -I"$inputs/android10-base-include" -I"$inputs/android10-liblog-include" -I"$inputs/android10-native-include" -I"$inputs/android10-hardware-include" -I"$inputs/android10-math-include" -I"$inputs/android10-nativebase" -I"$inputs/android10-hidltransport" -I"$inputs/android10-grallocusage" -I"$inputs/android10-sync" -I"$inputs/android10-hwbinder" -I"$inputs/old-libhidl" -I"$inputs/old-libfmq" -I"$aosp/system/core/libsystem/include" -I"$h/base/1.0/android.hidl.base@1.0_genc++_headers/gen")
+for p in common/1.0 common/1.1 common/1.2 allocator/2.0 allocator/3.0 mapper/2.0 mapper/2.1 mapper/3.0; do
+    n=${p%/*}; v=${p#*/}
+    inc+=(-I"$g/$p/android.hardware.graphics.$n@$v"_genc++_headers/gen)
+done
+for v in 1.0 1.1 1.2; do inc+=(-I"$h/manager/$v/android.hidl.manager@$v"_genc++_headers/gen); done
+"$bin/llvm-nm" -D --defined-only "$reference" | awk '{sub(/@.*/,"",$3); print $3}' | LC_ALL=C sort -u > "$output/reference-exports.txt"
+awk '/^__aeabi_mem(clr|cpy|move|set)/ || /^__aeabi_uidiv/ || /^__udiv(si3|modsi4)$/ {print}' "$output/reference-exports.txt" > "$output/runtime-exports.txt"
+{
+    printf '{\n  global:\n'
+    sed 's/^/    /;s/$/;/' "$output/reference-exports.txt"
+    printf '  local: *;\n};\n'
+} > "$output/exports.map"
+mkdir "$output/objects" "$output/runtime"
+for src in ColorSpace.cpp DebugUtils.cpp Fence.cpp FenceTime.cpp FrameStats.cpp Gralloc.cpp Gralloc2.cpp Gralloc3.cpp GraphicBuffer.cpp GraphicBufferAllocator.cpp GraphicBufferMapper.cpp HdrCapabilities.cpp PixelFormat.cpp PublicFormat.cpp Rect.cpp Region.cpp Size.cpp Transform.cpp UiConfig.cpp; do
+    echo "Compiling $src"
+    "$clang" --target=armv7a-linux-androideabi29 -fPIC -fno-rtti -fno-exceptions -std=c++17 -nostdinc++ -DLIBUI_IN_VNDK "${inc[@]}" -c "$ui/$src" -o "$output/objects/$src.o" >> "$output/build.log" 2>&1
+done
+"$clang" --target=armv7a-linux-androideabi29 -fPIC -std=c++17 -nostdinc++ "${inc[@]}" -c "$ui/probes/GrallocUsageConversion.cpp" -o "$output/objects/GrallocUsageConversion.o" >> "$output/build.log" 2>&1
+for f in aeabi_memcpy.S aeabi_memmove.S aeabi_memset.S aeabi_uidivmod.S udivmodsi4.S udivsi3.S divsi3.S aeabi_div0.c; do
+    "$bin/clang" --target=armv7a-linux-androideabi29 -fPIC -c "$runtime/arm/$f" -o "$output/runtime/$f.o" >> "$output/build.log" 2>&1
+    "$bin/llvm-objcopy" --set-symbols-visibility="$output/runtime-exports.txt"=default "$output/runtime/$f.o"
+done
+args=()
+for name in 'android.hardware.graphics.allocator@2.0.so' 'android.hardware.graphics.allocator@3.0.so' 'android.hardware.graphics.common@1.2.so' 'android.hardware.graphics.mapper@2.0.so' 'android.hardware.graphics.mapper@2.1.so' 'android.hardware.graphics.mapper@3.0.so' libbase.so libcutils.so libhardware.so libhidlbase.so libhidltransport.so libhwbinder.so libutils.so 'libc++.so'; do args+=("$lib/$name"); done
+"$clang" --target=armv7a-linux-androideabi29 -nostdlib -shared -fuse-ld=lld -Wl,--no-undefined -Wl,-soname,libui.so -Wl,--version-script,"$output/exports.map" "$output/objects/"*.o "$output/runtime/"*.o "${args[@]}" "$intermediates/system/core/libsync/libsync/android_vendor_arm_armv7-a-neon_shared/before_final_validations/libsync.so" "$intermediates/system/logging/liblog/liblog/android_vendor_arm_armv7-a-neon_shared/liblog.so" "$sys/libc.so" "$sys/libm.so" "$sys/libdl.so" -o "$output/libui-probe.so" >> "$output/build.log" 2>&1
+"$bin/llvm-nm" -D --defined-only "$output/libui-probe.so" | awk '{sub(/@.*/,"",$3);print $3}' | LC_ALL=C sort -u > "$output/actual-exports.txt"
+diff -u "$output/reference-exports.txt" "$output/actual-exports.txt" > "$output/exports.diff"
+shasum -a 256 "$output/libui-probe.so" > "$output/SHA256.txt"
+echo 'Diagnostic export-name comparison passed; ABI and device behavior remain unverified.'
