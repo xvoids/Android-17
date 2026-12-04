@@ -69,3 +69,8 @@
 
 ; API 37 resolves InputManager before accepting remote touches.
 (allow qw1_tablet input_service (service_manager (find)))
+
+; Read physical touch state on K518. Only query name, properties, pressed keys and capabilities.
+(allow qw1_tablet input_device (dir (search)))
+(allow qw1_tablet input_device (chr_file (getattr open read ioctl)))
+(allowx qw1_tablet input_device (ioctl chr_file (0x4506 0x4509 0x4518 0x4521 0x4523)))
