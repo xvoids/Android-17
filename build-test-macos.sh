@@ -85,11 +85,21 @@ finish() {
     trap - EXIT
     if ((rc)); then
         echo "Ошибка на этапе $stage/7 через $((SECONDS-start)) с, код $rc" >&2
-        [[ ! -s $aosp/out-macbuild/error.log ]] || cat "$aosp/out-macbuild/error.log"
-        if [[ -s $aosp/out-macbuild/verbose.log.gz ]]; then
-            gzip -dc "$aosp/out-macbuild/verbose.log.gz" | awk 'tolower($0) ~ /(warning|error):/' || true
-        fi
     fi
+    # Ninja may put compiler diagnostics only in its compressed verbose log,
+    # including on a successful run. Preserve them before detaching the volume.
+    local log
+    for log in "$aosp"/out-macbuild/error*.log; do
+        [[ ! -s $log ]] || cat "$log" || rc=1
+    done
+    for log in "$aosp"/out-macbuild/verbose.log*.gz; do
+        [[ -s $log ]] || continue
+        if ! gzip -dc "$log" | awk 'tolower($0) ~ /(^|[ :])(warning|error|fatal error)(:|\[)/'; then
+            echo "Ошибка чтения журнала $log" >&2
+            cp "$log" "$result/" || echo "Ошибка сохранения журнала $log" >&2
+            rc=1
+        fi
+    done
     cd "$launch"
     if [[ $(stat -f %d "$mnt") != "$(stat -f %d "$work")" ]]; then
         hdiutil detach "$mnt" || { echo "Не удалось отключить $mnt"; exit 1; }
