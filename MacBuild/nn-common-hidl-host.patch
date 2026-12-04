@@ -1,0 +1,8 @@
+--- a/packages/modules/NeuralNetworks/common/Android.bp
++++ b/packages/modules/NeuralNetworks/common/Android.bp
+@@ -182,4 +182,5 @@
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             shared_libs: ["libnativewindow"],

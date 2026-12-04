@@ -133,3 +133,4 @@ apply_host_patch . binder-stats-host
 apply_host_patch . rpcbinder-rust-host
 apply_host_patch . binder-trusty-mock-host
 apply_host_patch . binder-tls-packageinfo-host
+apply_host_patch . nn-common-hidl-host
