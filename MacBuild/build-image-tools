@@ -13,9 +13,17 @@ test "$(git -C "$erofs" rev-parse HEAD)" = abbde14092ad3abd8908b864fa9b046858205
 mkdir -p "$work"/{e2,erofs,bin,tmp}
 export TMPDIR="$work/tmp" TMP="$work/tmp" TEMP="$work/tmp" CLANG_MODULE_CACHE_PATH="$work/clang-cache"
 export SDKROOT="${MACBUILD_DARWIN_SYSROOT:-$(xcrun --show-sdk-path)}" CC=/usr/bin/clang
-archive=$(brew --prefix libarchive)
-lz4=$(brew --prefix lz4)
-export PKG_CONFIG_PATH="$lz4/lib/pkgconfig:$archive/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+# macOS ships libarchive but omits its public headers from the SDK.
+archive="$work/archive-headers"
+mkdir "$archive"
+curl -fL --retry 3 https://github.com/libarchive/libarchive/releases/download/v3.8.2/libarchive-3.8.2.tar.xz -o "$work/archive.tar.xz"
+(cd "$work" && echo 'db0dee91561cbd957689036a3a71281efefd131d35d1d98ebbc32720e4da58e2  archive.tar.xz' | shasum -a 256 -c -)
+tar -xf "$work/archive.tar.xz" -C "$archive" --strip-components=2 libarchive-3.8.2/libarchive/{archive.h,archive_entry.h}
+lz4="$work/lz4"
+mkdir "$work/lz4-src"
+git -C "$aosp/external/lz4" archive 734e07032602e9a72fcc9701028b0aee45147fcd Makefile.inc lib | tar -xf - -C "$work/lz4-src"
+make -C "$work/lz4-src/lib" -j"$jobs" BUILD_SHARED=no PREFIX="$lz4" install
+export PKG_CONFIG_PATH="$lz4/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 cd "$work/e2"
 "$ext/configure" --disable-nls --disable-uuidd --disable-fuse2fs --disable-defrag
 make -j"$jobs" libs
@@ -23,11 +31,11 @@ make -j"$jobs" -C e2fsck e2fsck
 make -j"$jobs" -C misc dumpe2fs mke2fs
 make -j"$jobs" -C debugfs debugfs
 cp e2fsck/e2fsck misc/{dumpe2fs,mke2fs} debugfs/debugfs "$work/bin/"
-"$CC" -O2 -I"$ext/lib" -I"$work/e2/lib" -I"$archive/include" \
+"$CC" -O2 -I"$ext/lib" -I"$work/e2/lib" -I"$archive" \
     "$port/experimental/pack/ext4tar.c" lib/libext2fs.a lib/libcom_err.a \
-    -L"$archive/lib" -larchive -o "$work/bin/ext4tar"
-"$CC" -O2 -I"$archive/include" "$port/experimental/pack/overlay-tar.c" \
-    -L"$archive/lib" -larchive -o "$work/bin/overlay-tar"
+    -larchive -o "$work/bin/ext4tar"
+"$CC" -O2 -I"$archive" "$port/experimental/pack/overlay-tar.c" \
+    -larchive -o "$work/bin/overlay-tar"
 (cd "$erofs" && autoreconf -fi)
 cd "$work/erofs"
 "$erofs/configure" --enable-lz4
