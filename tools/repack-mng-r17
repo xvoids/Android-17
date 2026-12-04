@@ -1,0 +1,60 @@
+#!/bin/bash
+# Linux root, erofs-utils 1.5. Input directory is adjacent to the verified r16 image.
+set -euo pipefail
+export LC_ALL=C
+test "$#" -eq 2
+io=$(realpath -e -- "$1")
+out=$(realpath -m -- "$2")
+test ! -e "$out" && test ! -L "$out" || exit 1
+work=$(mktemp -d)
+image=$(mktemp --tmpdir="$(dirname "$out")" .trial-r17.XXXXXXXX)
+cleanup() {
+    for dir in new base; do
+        if mountpoint -q "$work/$dir"; then umount "$work/$dir" || return; fi
+    done
+    rm -rf -- "$work"
+    rm -f -- "$image"
+}
+trap cleanup EXIT
+mkdir "$work"/{new,base,root}
+(cd "$io"; sha256sum -c - <<'SUMS'
+5027da7d3e90aac18711ed43adad79e5f0060ca3bb147e65104e6e3473022cb5  system-r16.img
+SUMS
+)
+mount -t erofs -o loop,ro "$io/system-r16.img" "$work/base"
+cp -a "$work/base/." "$work/root/"
+etc=system/etc/selinux
+rc=system/system_ext/etc/init/android17-mng.rc
+files=("$rc" "$etc/plat_sepolicy.cil" "$etc/plat_sepolicy_and_mapping.sha256")
+cd "$work/root"
+# init owns /data. Prepare only the product root and preserve registration on reboot.
+sed '/^on post-fs-data$/a\    mkdir /data/qw1-tablet 0755 root root' "$rc" > "$work/rc"
+cat "$work/rc" > "$rc"
+# These are private Tablet Client types; the installer writes its trust, credential
+# and state there. The shared /data parent requires no additional permission.
+cat >> "$etc/plat_sepolicy.cil" <<'POLICY'
+(allow qw1_tablet qw1_tablet_state (dir (create setattr)))
+(allow qw1_tablet qw1_tablet_data (dir (create setattr)))
+(allow qw1_tablet qw1_tablet_data (file (create write setattr rename unlink)))
+POLICY
+cat "$etc/plat_sepolicy.cil" "$etc/mapping/202604.cil" | sha256sum | cut -d' ' -f1 > "$etc/plat_sepolicy_and_mapping.sha256"
+cd "$work"
+for f in "${files[@]}"; do touch -r "$work/base/$f" "$work/root/$f"; done
+uuid=$(dump.erofs -s "$io/system-r16.img" | awk '/Filesystem UUID/ {print $NF}')
+test -n "$uuid"
+SOURCE_DATE_EPOCH=1796341651 mkfs.erofs --quiet -zlz4hc --preserve-mtime -U "$uuid" "$work/new.img" "$work/root"
+size=$(stat -c %s "$io/system-r16.img")
+test "$(stat -c %s "$work/new.img")" -le "$size"
+truncate -s "$size" "$work/new.img"
+fsck.erofs --extract "$work/new.img"
+mount -t erofs -o loop,ro "$work/new.img" "$work/new"
+for f in "${files[@]}"; do
+    cmp "$work/root/$f" "$work/new/$f"
+    printf '%s\n' "$f"
+done | sort > "$work/expected"
+rsync -aHAXnic --modify-window=-1 --delete "$work/base/" "$work/new/" > "$work/diff"
+cat "$work/diff"
+awk '$1 != ">fcs......." && $1 != ">fc........" {exit 1} {print $2}' "$work/diff" | sort | cmp - "$work/expected"
+cp "$work/new.img" "$image"
+ln -T -- "$image" "$out"
+sha256sum "$out"
