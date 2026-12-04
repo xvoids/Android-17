@@ -1,0 +1,39 @@
+#!/bin/bash
+# Compose authenticated reference extraction, payload builds and installer build.
+set -euo pipefail
+if [[ $# != 8 ]]; then
+    echo 'Usage: build-tablet-client-source SRC MONGOOSE SDK JDK NDK VERIFIED_PACKAGE TRUST_ANCHOR EMPTY_OUT' >&2
+    exit 2
+fi
+src=$(cd "$1" && pwd -P); mongoose=$(cd "$2" && pwd -P)
+sdk=$(cd "$3" && pwd -P); jdk=$(cd "$4" && pwd -P); ndk=$(cd "$5" && pwd -P)
+package=$(cd "$6" && pwd -P); anchor=$7; outarg=$8; out=$(cd "$outarg" && pwd -P)
+here=$(cd "$(dirname "$0")" && pwd -P)
+[[ -z $(ls -A "$out") && ! -L $outarg && -f $anchor && ! -L $anchor ]] || exit 2
+[[ $(uname -sm) == 'Darwin arm64' ]] || exit 2
+for f in tabletSetup manifest.bin manifest.sig anchor.der tablet-package.json; do [[ -f $package/$f && ! -L $package/$f ]] || exit 2; done
+[[ $(wc -c < "$package/manifest.bin" | tr -d ' ') == 200 && $(wc -c < "$package/manifest.sig" | tr -d ' ') == 384 ]] || exit 2
+cmp "$anchor" "$package/anchor.der"
+revision=$(/usr/bin/plutil -extract source_commit raw -o - "$package/tablet-package.json")
+digest=$(/usr/bin/plutil -extract sha256 raw -o - "$package/tablet-package.json")
+[[ $revision =~ ^[0-9a-f]{40}$ && $digest =~ ^[0-9a-f]{64}$ && $(git -C "$src" rev-parse HEAD) == "$revision" && -z $(git -C "$src" status --porcelain) ]] || exit 1
+[[ $(shasum -a 256 "$package/tabletSetup" | cut -d ' ' -f1) == "$digest" ]] || exit 1
+mkdir "$out/tmp" "$out/expected" "$out/payload-build" "$out/installer-build"
+export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp"
+openssl pkey -pubin -inform DER -in "$anchor" -out "$out/tmp/anchor.pem"
+openssl dgst -sha256 -verify "$out/tmp/anchor.pem" -signature "$package/manifest.sig" "$package/manifest.bin"
+xcrun clang -std=c11 -D_DARWIN_C_SOURCE -Wall -Wextra -Werror "$here/extract-tablet-payloads.c" -o "$out/tmp/extract"
+lipo -verify_arch arm64 "$out/tmp/extract"
+"$out/tmp/extract" "$package/tabletSetup" "$package/manifest.bin" "$package/manifest.sig" "$out/expected"
+hex_at() { dd if="$package/manifest.bin" bs=1 skip="$1" count="$2" 2>/dev/null | od -An -tx1 | tr -d ' \n'; }
+for i in 1 2 3 4; do
+    offset=$((40 + (i - 1) * 40)); f="$out/expected/payload-$i"
+    kind=$(hex_at "$offset" 4); size=$(hex_at "$((offset + 4))" 4); hash=$(hex_at "$((offset + 8))" 32)
+    [[ $kind == "$(printf '%08x' "$i")" && $size =~ ^[0-9a-f]{8}$ && $hash =~ ^[0-9a-f]{64}$ ]] || exit 1
+    [[ $(wc -c < "$f" | tr -d ' ') -eq $((16#$size)) && $(shasum -a 256 "$f" | cut -d ' ' -f1) == "$hash" ]] || { echo "Signed reference payload $i mismatch" >&2; exit 1; }
+done
+"$here/build-tablet-payloads" "$src" "$mongoose" "$sdk" "$jdk" "$ndk" "$out/expected" "$out/payload-build"
+"$here/build-tablet-installer" "$src" "$mongoose" "$sdk" "$jdk" "$ndk" "$out/payload-build/payloads" "$package/manifest.bin" "$package/manifest.sig" "$anchor" "$out/installer-build"
+cp "$out/installer-build/tabletSetup" "$out/tabletSetup"
+shasum -a 256 "$out/tabletSetup"
+echo 'Authenticated client rebuilt from source; Android runtime has not been tested.'
