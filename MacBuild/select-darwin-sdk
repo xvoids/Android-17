@@ -11,9 +11,10 @@ printf '%s\n' '#include <fcntl.h>' '#include <sys/stat.h>' \
 if [[ -n ${MACBUILD_DARWIN_SYSROOT:-} ]]; then
     candidates=("$MACBUILD_DARWIN_SYSROOT")
 else
-    candidates=("$(xcrun --sdk macosx --show-sdk-path)"
-                /Library/Developer/CommandLineTools/SDKs/MacOSX15.4.sdk
-                /Library/Developer/CommandLineTools/SDKs/MacOSX*.sdk)
+    candidates=("$(xcrun --sdk macosx --show-sdk-path)")
+    while IFS= read -r sdk; do candidates+=("$sdk"); done < <(
+        printf '%s\n' /Library/Developer/CommandLineTools/SDKs/MacOSX*.sdk | LC_ALL=C sort -Vr
+    )
 fi
 for sdk in "${candidates[@]}"; do
     [[ -r "$sdk/usr/lib/libSystem.tbd" ]] || continue

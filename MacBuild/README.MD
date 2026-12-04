@@ -60,7 +60,7 @@ MacBuild/build-armv7-rust "$WORK" "$AOSP"
 
 ### Компоновка хостовых библиотек с SDK macOS
 
-При компоновке ICU закреплённый Android LLD из Clang r584948b выдаёт `unknown architecture` при чтении `libSystem.tbd` из SDK 27.2. На этом Mac установлена также версия SDK 15.4, с которой тот же LLD собрал `libicuuc-host.dylib` для ARM64. Чтобы выбрать её в отдельном дереве сборки Mac, примените `darwin-sdk.patch` из корня AOSP с помощью `git apply` и перед запуском Soong задайте переменную в своей оболочке.
+При компоновке ICU Android LLD из Clang r584948b выдаёт `unknown architecture` при чтении `.tbd` из SDK 27.2. `macbuild` проверяет установленный SDK Xcode, затем доступные SDK Command Line Tools от более новых к старым, и выбирает первый, прошедший пробную компоновку. На этом Mac пробу прошёл SDK 26.1; полный образ с ним ещё не проверен. SDK 15.4 ранее использовался для сборки `libicuuc-host.dylib` для ARM64. При необходимости можно явно выбрать проверяемый SDK:
 
 ```bash
 export MACBUILD_DARWIN_SYSROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX15.4.sdk
