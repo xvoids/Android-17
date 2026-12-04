@@ -1,0 +1,12 @@
+--- a/build/soong/cc/builder.go
++++ b/build/soong/cc/builder.go
+@@ -888,6 +888,9 @@
+ 	arFlags := ""
+ 	if !ctx.Darwin() {
+ 		arFlags += " --format=gnu"
++	} else if ctx.ModuleName() == "libstats_proto_host" && len(wholeStaticLibs) == 0 {
++		// The Darwin stats generator links these objects in place using ld64.lld.
++		arFlags = "T --format=gnu"
+ 	}
+ 
+ 	if len(wholeStaticLibs) == 0 {
