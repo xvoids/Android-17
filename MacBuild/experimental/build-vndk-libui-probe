@@ -18,9 +18,8 @@ sys="$ndk/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/lib/arm-linux-andro
 clang="$bin/clang++"
 [[ $(uname -m) == arm64 ]] || { echo 'Apple Silicon required' >&2; exit 1; }
 lipo -archs "$clang" | tr ' ' '\n' | grep -Fxq arm64 || { echo 'Native ARM64 clang required' >&2; exit 1; }
-g="$aosp/out-macbuild/soong/.intermediates/hardware/interfaces/graphics"
-h="$aosp/out-macbuild/soong/.intermediates/system/libhidl/transport"
 intermediates="$aosp/out-macbuild/soong/.intermediates"
+hidlgen="$aosp/out-macbuild/host/darwin-arm64/bin/hidl-gen"
 ui="$inputs/android10-ui"
 runtime="$inputs/compiler-rt-source"
 lib="$inputs/vndk-full/lib"
@@ -28,13 +27,15 @@ reference="$inputs/vndk-libui.so"
 [[ -f $reference && -f $runtime/arm/aeabi_div0.c ]] || { echo 'Diagnostic inputs are incomplete' >&2; exit 1; }
 printf '%s\n' 'TEST ONLY: uses prebuilt libraries and an existing AOSP tree; do not install.' > "$output/TEST-ONLY.txt"
 "$clang" --version > "$output/clang-version.txt"
-inc=(-I"$aosp/external/libcxx/include" -I"$ui/include_vndk" -I"$ui/include" -I"$inputs/android10-cutils-include" -I"$inputs/android10-utils" -I"$inputs/android10-base-include" -I"$inputs/android10-liblog-include" -I"$inputs/android10-native-include" -I"$inputs/android10-hardware-include" -I"$inputs/android10-math-include" -I"$inputs/android10-nativebase" -I"$inputs/android10-hidltransport" -I"$inputs/android10-grallocusage" -I"$inputs/android10-sync" -I"$inputs/android10-hwbinder" -I"$inputs/old-libhidl" -I"$inputs/old-libfmq" -I"$aosp/system/core/libsystem/include" -I"$h/base/1.0/android.hidl.base@1.0_genc++_headers/gen")
-prefix_maps=(-ffile-prefix-map="$inputs"=/k518/v29-source -ffile-prefix-map="$aosp"=/k518/aosp)
-for p in common/1.0 common/1.1 common/1.2 allocator/2.0 allocator/3.0 mapper/2.0 mapper/2.1 mapper/3.0; do
-    n=${p%/*}; v=${p#*/}
-    inc+=(-I"$g/$p/android.hardware.graphics.$n@$v"_genc++_headers/gen)
+lipo -archs "$hidlgen" | tr ' ' '\n' | grep -Fxq arm64 || { echo 'Native ARM64 hidl-gen required' >&2; exit 1; }
+mkdir "$output/hidl" "$output/tmp"
+for pkg in android.hardware.graphics.common@1.0 android.hardware.graphics.common@1.1 android.hardware.graphics.common@1.2 android.hardware.graphics.allocator@2.0 android.hardware.graphics.allocator@3.0 android.hardware.graphics.mapper@2.0 android.hardware.graphics.mapper@2.1 android.hardware.graphics.mapper@3.0 android.hidl.base@1.0 android.hidl.manager@1.0 android.hidl.manager@1.1 android.hidl.manager@1.2; do
+    echo "Generating $pkg headers"
+    TMPDIR="$output/tmp" "$hidlgen" -p "$aosp" -o "$output/hidl" -L c++-headers -r android.hardware:hardware/interfaces -r android.hidl:system/libhidl/transport "$pkg" >> "$output/build.log" 2>&1
 done
-for v in 1.0 1.1 1.2; do inc+=(-I"$h/manager/$v/android.hidl.manager@$v"_genc++_headers/gen); done
+inc=(-I"$aosp/external/libcxx/include" -I"$ui/include_vndk" -I"$ui/include" -I"$inputs/android10-cutils-include" -I"$inputs/android10-utils" -I"$inputs/android10-base-include" -I"$inputs/android10-liblog-include" -I"$inputs/android10-native-include" -I"$inputs/android10-hardware-include" -I"$inputs/android10-math-include" -I"$inputs/android10-nativebase" -I"$inputs/android10-hidltransport" -I"$inputs/android10-grallocusage" -I"$inputs/android10-sync" -I"$inputs/android10-hwbinder" -I"$inputs/old-libhidl" -I"$inputs/old-libfmq" -I"$aosp/system/core/libsystem/include" -I"$output/hidl")
+prefix_maps=(-ffile-prefix-map="$inputs"=/k518/v29-source -ffile-prefix-map="$aosp"=/k518/aosp)
+prefix_maps+=(-ffile-prefix-map="$output/hidl"=/k518/hidl)
 "$bin/llvm-nm" -D --defined-only "$reference" | awk '{sub(/@.*/,"",$3); print $3}' | LC_ALL=C sort -u > "$output/reference-exports.txt"
 awk '/^__aeabi_mem(clr|cpy|move|set)/ || /^__aeabi_uidiv/ || /^__udiv(si3|modsi4)$/ {print}' "$output/reference-exports.txt" > "$output/runtime-exports.txt"
 {
