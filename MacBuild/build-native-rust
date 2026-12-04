@@ -47,27 +47,13 @@ do
 done
 unpack "rustc-$version-src"
 arch -arm64 "$work/bootstrap/bin/rustc" -vV
-cat > "$work/macbuild-rust.toml" <<EOF
-change-id = "ignore"
-[build]
-build = "$host"
-host = ["$host"]
-rustc = "$work/bootstrap/bin/rustc"
-cargo = "$work/bootstrap/bin/cargo"
-vendor = true
-extended = false
-docs = false
-optimized-compiler-builtins = false
-[llvm]
-download-ci-llvm = false
-targets = "ARM;AArch64"
-experimental-targets = ""
-[rust]
-channel = "dev"
-download-rustc = false
-debuginfo-level = 0
-incremental = false
-EOF
+printf '%s\n' 'change-id = "ignore"' '[build]' \
+    "build = \"$host\"" "host = [\"$host\"]" \
+    "rustc = \"$work/bootstrap/bin/rustc\"" "cargo = \"$work/bootstrap/bin/cargo\"" \
+    'vendor = true' 'extended = false' 'docs = false' 'optimized-compiler-builtins = false' \
+    '[llvm]' 'download-ci-llvm = false' 'targets = "ARM;AArch64"' 'experimental-targets = ""' \
+    '[rust]' 'channel = "dev"' 'download-rustc = false' 'debuginfo-level = 0' \
+    'incremental = false' > "$work/macbuild-rust.toml"
 cd "rustc-$version-src"
 python3 x.py build --config "$work/macbuild-rust.toml" --stage 1 -j "${MACBUILD_JOBS:-6}" compiler/rustc library/std library/proc_macro src/tools/clippy
 arch -arm64 "build/$host/stage1/bin/rustc" -vV

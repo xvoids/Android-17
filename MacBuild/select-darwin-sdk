@@ -5,13 +5,9 @@ aosp=$(cd "${1:?expected AOSP source directory}" && pwd -P)
 clang="$aosp/prebuilts/clang/host/darwin-x86/clang-r584948b/bin/clang++"
 work=$(mktemp -d "$aosp/out-macbuild/.sdk-probe.XXXXXXXX")
 trap 'for f in "$work"/{probe.cc,probe.dylib,link.log}; do [[ ! -f $f ]] || unlink "$f"; done; rmdir "$work"' EXIT
-cat > "$work/probe.cc" <<'CPP'
-#include <fcntl.h>
-#include <sys/stat.h>
-extern "C" int check(const char *path, struct stat *info) {
-    return fstat(open(path, O_RDONLY), info);
-}
-CPP
+printf '%s\n' '#include <fcntl.h>' '#include <sys/stat.h>' \
+    'extern "C" int check(const char *path, struct stat *info) {' \
+    '    return fstat(open(path, O_RDONLY), info);' '}' > "$work/probe.cc"
 if [[ -n ${MACBUILD_DARWIN_SYSROOT:-} ]]; then
     candidates=("$MACBUILD_DARWIN_SYSROOT")
 else
