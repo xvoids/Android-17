@@ -149,7 +149,9 @@ finish() {
     if ((rc == 0)); then echo "Готово: $result/kit"; fi
     exit "$rc"
 }
-build 2>&1 | tr '\r' '\n' | tee "$result/build.log" | awk -v color="$color" '
+build 2>&1 | python3 -IB -u -c 'import os, sys
+while chunk := os.read(0, 65536):
+    sys.stdout.buffer.write(chunk.replace(b"\r", b"\n"))' | tee "$result/build.log" | awk -v color="$color" '
 { if ($0 ~ /^\[2\/7\]/) downloading=1; else if ($0 ~ /^Этап 2\/7 /) downloading=0;
   if (downloading && match($0, /[0-9]+%/)) {
     n=substr($0,RSTART,RLENGTH-1)+0; bar=""; for(i=0;i<20;i++) bar=bar (i<int(n/5)?"#":"-");
