@@ -6,7 +6,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 src=$(realpath "${1:?pass AOSP tree}")
 tz="$src/system/timezone"
 out="$tz/output_data"
-work=$(mktemp -d)
+work=$(mktemp -d "${TMPDIR:-/tmp}/k518-timezone.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 cd "$work"
 mkdir rules compiled native db
@@ -36,8 +36,12 @@ if [[ $(uname -s)/$(uname -m) == Darwin/arm64 ]]; then
 fi
 "${JAVA:-$src/prebuilts/jdk/jdk21/$java_host/bin/java}" "$tz/input_tools/android/zone_compactor/main/java/ZoneCompactor.java" setup native db tzdata2026f
 echo "09eee3a3b5b95ee9404ae28fb936453027dab723a584e7337121ae724ee02b31  db/tzdata" | sha256sum -c -
+genrb=genrb
+if [[ $(uname -s) == Darwin ]]; then
+    genrb="$(brew --prefix icu4c@78)/bin/genrb"
+fi
 for zone in metaZones timezoneTypes windowsZones zoneinfo64; do
-    genrb -d compiled "$zone.txt"
+    "$genrb" -d compiled "$zone.txt"
 done
 lookup="$out/android/tzlookup.xml"
 if ! grep -q 'ianaversion="2026f"' "$lookup"; then

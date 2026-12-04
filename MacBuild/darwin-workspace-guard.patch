@@ -1,0 +1,21 @@
+--- a/build/soong/ui/build/sandbox_darwin.go
++++ b/build/soong/ui/build/sandbox_darwin.go
+@@ -15,6 +15,7 @@
+ package build
+ 
+ import (
++	"os"
+ 	"os/exec"
+ )
+ 
+@@ -32,6 +33,10 @@
+ var sandboxExecPath string
+ 
+ func init() {
++	// The native K518 launcher already confines writes to its build workspace.
++	if os.Getenv("K518_MACBUILD_WORKSPACE_GUARDED") == "1" {
++		return
++	}
+ 	if p, err := exec.LookPath("sandbox-exec"); err == nil {
+ 		sandboxExecPath = p
+ 	}

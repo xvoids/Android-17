@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-dest=out/board
+dest=${K518_BOARD_OUT:-out/board}
 mkdir -p "$dest"
 # RSCE build 16 retains the input tree in sector 4 before the two boot logos.
 python3 - "$dest/base.dtb" <<'PY'

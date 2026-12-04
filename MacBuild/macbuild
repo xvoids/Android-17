@@ -19,7 +19,6 @@ out="$src/out-macbuild"
 goroot="$src/prebuilts/go/darwin-x86"
 go="$goroot/bin/go"
 ninja="$src/prebuilts/build-tools/darwin-x86/bin/ninja"
-patchfile="$here/darwin-arm64.patch"
 
 if [[ $action == benchmark && -s "$out/combined-aosp_arm.ninja" ]]; then
     test -x "$ninja" || { echo 'Missing native Ninja binary.' >&2; exit 1; }
@@ -61,12 +60,14 @@ if [[ $action == setup ]]; then
         echo 'Expected Go 1.25.4 darwin/arm64.' >&2
         exit 1
     fi
-    if git apply --reverse --check "$patchfile" 2>/dev/null; then
-        echo 'Darwin patch already applied.'
-    else
-        git apply --check "$patchfile"
-        git apply "$patchfile"
-    fi
+    for patchfile in "$here/darwin-arm64.patch" "$here/darwin-workspace-guard.patch" "$here/darwin-test-tmp.patch"; do
+        if git apply --reverse --check "$patchfile" 2>/dev/null; then
+            echo "Already applied: ${patchfile##*/}"
+        else
+            git apply --check "$patchfile"
+            git apply "$patchfile"
+        fi
+    done
 
     export GOCACHE="$out/go-cache" GOTOOLCHAIN=local GOPROXY=off
     cd build/soong
