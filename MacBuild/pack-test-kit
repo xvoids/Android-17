@@ -49,7 +49,8 @@ K518_VERIFY_TEST_R6=1 "$port/MacBuild/check-images" "$src" "$out" "$kit/images/s
     "$config" "$tools/fsck.erofs" "$tools/debugfs" "$tools/ext4tar" 2>&1 | tee "$kit/reports/vintf.log"
 cc -arch arm64 -O2 -Wno-deprecated-declarations "$port/loader/k518-restore.c" -o "$kit/tools/k518-restore"
 cp "$port"/loader/{rkdeveloptool,libusb-1.0.0.dylib,LICENSE-libusb,LICENSE-rkdeveloptool.txt} "$kit/tools/"
-(cd "$kit" && shasum -a 256 images/* tools/* reports/* > SHA256SUMS && ./tools/k518-restore --check)
+cp "$port/loader/RESTORE-TEST.md" "$kit/"
+(cd "$kit" && shasum -a 256 RESTORE-TEST.md images/* tools/* reports/* > SHA256SUMS && ./tools/k518-restore --check)
 # Darwin's exclusive rename prevents replacing a concurrent build at the same path.
 python3 - "$kit" "$dest" <<'PY'
 import ctypes
