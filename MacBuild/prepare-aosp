@@ -15,6 +15,7 @@ for option in "${@:3}"; do
     esac
 done
 
+here=$(cd "$(dirname "$0")" && pwd -P)
 root=$(cd "$1" && pwd -P)
 dst=$(cd "$2" && pwd -P)
 cd "$dst"
@@ -127,14 +128,4 @@ fi
 
 sparse_source prebuilts/clang/host/darwin-x86 e0a69f3e0420b66f2acb8ad1197af636f0bd2dee /clang-r584948b/
 
-python3 "$root/tools/overlay.py" "$dst" "$root/aosp"
-mkdir -p device/tcn
-cp -R "$root/aosp/device/tcn/." device/tcn/
-mkdir -p device/tcn/k518/thermal
-cp "$root"/thermal/{Android.bp,thermal.cpp,k518-thermal.rc,k518-thermal.xml} device/tcn/k518/thermal/
-if [[ $test_profile == true ]]; then
-    mkdir -p "$dst/prebuilts/rust-toolchain/darwin"
-    install -m 644 "$root/MacBuild/darwin-rust-stdlib.bp" "$dst/prebuilts/rust-toolchain/darwin/Android.bp"
-    "$root/MacBuild/apply-test-r6-sources" "$dst"
-fi
-echo 'AOSP sources prepared. See README.MD for the remaining release inputs.'
+"$here/apply-platform-overlays" "$root" "$dst" "$test_profile"

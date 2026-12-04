@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Apply the K518 board inputs to an AOSP tree prepared by Repo or by archive.
+set -euo pipefail
+
+root=$(cd "${1:?expected source port}" && pwd -P)
+dst=$(cd "${2:?expected AOSP tree}" && pwd -P)
+test_profile=${3:?expected profile flag}
+case "$test_profile" in true|false) ;; *) echo "Invalid TEST profile flag: $test_profile" >&2; exit 2 ;; esac
+cd "$dst"
+python3 "$root/tools/overlay.py" "$dst" "$root/aosp"
+mkdir -p device/tcn
+cp -R "$root/aosp/device/tcn/." device/tcn/
+mkdir -p device/tcn/k518/thermal
+cp "$root"/thermal/{Android.bp,thermal.cpp,k518-thermal.rc,k518-thermal.xml} device/tcn/k518/thermal/
+if [[ $test_profile == true ]]; then
+    mkdir -p "$dst/prebuilts/rust-toolchain/darwin"
+    install -m 644 "$root/MacBuild/darwin-rust-stdlib.bp" "$dst/prebuilts/rust-toolchain/darwin/Android.bp"
+    "$root/MacBuild/apply-test-r6-sources" "$dst"
+fi
+echo 'AOSP sources prepared. See README.MD for the remaining release inputs.'
