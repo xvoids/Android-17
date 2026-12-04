@@ -4,11 +4,15 @@ set -euo pipefail
 ref=587fda1e95e9a8b3b94313b5fd1f609995ad1104
 color=0
 [[ -t 1 && -z ${NO_COLOR:-} ]] && color=1
-case ${1:-} in
-    --color) color=1; shift ;;
-    --help|-h) echo 'Usage: ./build-test-macos.sh [--color]   Native source build of K518 TEST on Apple Silicon.'; exit ;;
-esac
-[[ $# == 0 ]] || exit 2
+sources_only=0
+for option in "$@"; do
+    case "$option" in
+        --color) color=1 ;;
+        --sources-only) sources_only=1 ;;
+        --help|-h) echo 'Usage: ./build-test-macos.sh [--color] [--sources-only]'; exit ;;
+        *) echo "Unknown option: $option" >&2; exit 2 ;;
+    esac
+done
 launch=$(pwd -P)
 [[ $(uname -sm) == 'Darwin arm64' ]] || { echo 'Требуется macOS ARM64.' >&2; exit 1; }
 case "$launch" in *[[:space:]]*) echo 'AOSP требует каталог запуска без пробелов.' >&2; exit 1;; esac
@@ -17,7 +21,9 @@ result=$(mktemp -d "$launch/K518-source-result.XXXXXXXX")
 work=$(mktemp -d "$launch/.w.XXXXXXXX")
 mnt="$work/mnt"
 port="$mnt/port"
-aosp="$mnt/platform"
+source_mount="$work/source"
+aosp="$source_mount/platform"
+port_pid=
 mkdir "$mnt" "$work/tmp"
 export TMPDIR="$work/tmp" TMP="$work/tmp" TEMP="$work/tmp"
 export XDG_CACHE_HOME="$work/cache" CLANG_MODULE_CACHE_PATH="$work/clang-cache" PYTHONDONTWRITEBYTECODE=1
@@ -31,6 +37,82 @@ next() {
     stage=$((stage+1))
     start=$SECONDS
     echo "[$stage/7] $1"
+}
+download_source_kit() {
+    python3 -IB -u - "$work/download" "$ref" <<'DOWNLOAD'
+import concurrent.futures
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+
+destination = Path(sys.argv[1])
+destination.mkdir()
+repository = "repos/xvoids/Android-17"
+selector = "k518-verified-" + sys.argv[2] + ".sha256"
+
+def api(*args):
+    return subprocess.check_output(["gh", "api", *args])
+
+pages = json.loads(api("--paginate", "--slurp", repository + "/releases?per_page=100"))
+matches = [release for page in pages for release in page
+           if not release["draft"] and release["tag_name"].startswith("k518-source-kit-")
+           and any(asset["name"] == selector for asset in release["assets"])]
+if not matches:
+    sys.exit("No published K518 source kit verified for this port")
+release = max(matches, key=lambda x: (x["published_at"], x["id"]))
+print("Комплект исходников:", release["tag_name"])
+assets = {a["name"]: a for a in release["assets"] if a["state"] == "uploaded"}
+binary = ["-H", "Accept: application/octet-stream"]
+manifest = api(*binary, repository + "/releases/assets/" + str(assets[selector]["id"]))
+if "sha256:" + hashlib.sha256(manifest).hexdigest() != assets[selector]["digest"]:
+    sys.exit("Invalid source-kit manifest digest")
+items = {}
+for line in manifest.decode("ascii").splitlines():
+    digest, name = line.split()
+    if not re.fullmatch(r"platform(?:\.dmg|\.\d+\.dmgpart)", name) or name in items:
+        sys.exit("Invalid source-kit segment name")
+    if assets[name]["digest"] != "sha256:" + digest:
+        sys.exit("Source-kit manifest disagrees with release asset " + name)
+    items[name] = digest
+if "platform.dmg" not in items:
+    sys.exit("Missing platform.dmg")
+
+def fetch(name):
+    asset = assets[name]
+    path = destination / name
+    endpoint = repository + "/releases/assets/" + str(asset["id"])
+    for attempt in range(3):
+        try:
+            sha = hashlib.sha256()
+            with path.open("wb") as target, subprocess.Popen(
+                ["gh", "api", *binary, endpoint], stdout=subprocess.PIPE
+            ) as child:
+                while chunk := child.stdout.read(4 << 20):
+                    target.write(chunk)
+                    sha.update(chunk)
+                if child.wait() or target.tell() != asset["size"] or sha.hexdigest() != items[name]:
+                    raise OSError("Incomplete or corrupt download: " + name)
+                target.flush()
+                os.fsync(target.fileno())
+            return asset["size"]
+        except OSError:
+            if attempt == 2:
+                raise
+            time.sleep(2 ** attempt)
+
+total = sum(assets[n]["size"] for n in items)
+done = 0
+with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+    jobs = [pool.submit(fetch, name) for name in items]
+    for job in concurrent.futures.as_completed(jobs):
+        done += job.result()
+        print(f"{100 * done // total}% — получено и проверено {done}/{total} байт")
+DOWNLOAD
 }
 build() {
     trap finish EXIT
@@ -47,15 +129,24 @@ build() {
     export TMPDIR="$mnt/tmp" TMP="$mnt/tmp" TEMP="$mnt/tmp"
     local guard=(/usr/bin/sandbox-exec -D "WORK=$work" -p '(version 1)(allow default)(deny file-write*)(allow file-write* (subpath (param "WORK")) (literal "/dev/null") (literal "/dev/tty"))')
     next 'Скачивание исходников Android и конфигурации TEST'
-    "${guard[@]}" git init -q "$port"
-    "${guard[@]}" git -C "$port" -c credential.helper= -c 'credential.https://github.com.helper=!gh auth git-credential' fetch --progress --no-tags --depth=1 https://github.com/xvoids/Android-17.git "$ref"
-    "${guard[@]}" git -C "$port" checkout -q --detach FETCH_HEAD
-    test "$(git -C "$port" rev-parse HEAD)" = "$ref"
-    mkdir "$aosp" "$mnt/kernel" "$mnt/image-tools"
-    # Repo reports per-project download progress when stderr is a terminal.
-    python3 -IB -c 'import os, pty, sys
-status = pty.spawn(sys.argv[1:])
-sys.exit(os.waitstatus_to_exitcode(status))' "${guard[@]}" "$port/MacBuild/prepare-aosp" "$port" "$aosp" --reduced --test-r6
+    (
+        "${guard[@]}" git init -q "$port"
+        "${guard[@]}" git -C "$port" -c credential.helper= -c 'credential.https://github.com.helper=!gh auth git-credential' fetch --progress --no-tags --depth=1 https://github.com/xvoids/Android-17.git "$ref"
+        "${guard[@]}" git -C "$port" checkout -q --detach FETCH_HEAD
+        test "$(git -C "$port" rev-parse HEAD)" = "$ref"
+    ) &
+    port_pid=$!
+    download_source_kit
+    wait "$port_pid"
+    port_pid=
+    mkdir "$source_mount" "$mnt/kernel" "$mnt/image-tools"
+    hdiutil attach -nobrowse -owners on -shadow "$work/source.shadow" -mountpoint "$source_mount" "$work/download/platform.dmg"
+    "${guard[@]}" bash "$source_mount/apply-platform-overlays" "$port" "$aosp" true
+    for required in device/tcn/k518/test-tablet/tabletSetup device/tcn/k518/thermal/thermal.cpp device/tcn/k518/test-uart/Android.bp build/soong/soong_ui.bash; do
+        test -s "$aosp/$required"
+    done
+    echo "K518_SOURCES_READY elapsed_stage2_seconds=$((SECONDS-start))"
+    if (( sources_only )); then return 0; fi
     next 'Компиляция ядра, модулей Wi-Fi и упаковка boot'
     "${guard[@]}" "$port/MacBuild/build-test-boot" "$mnt/kernel" "$mnt/boot" "$aosp"
     # The verified boot output and the config are the only kernel-stage inputs to packaging.
@@ -140,6 +231,10 @@ finish() {
         fi
     done
     cd "$launch"
+    if [[ -n $port_pid ]]; then wait "$port_pid" || :; fi
+    if [[ -d $source_mount && $(stat -f %d "$source_mount") != "$(stat -f %d "$work")" ]]; then
+        hdiutil detach "$source_mount" || exit 1
+    fi
     if [[ $(stat -f %d "$mnt") != "$(stat -f %d "$work")" ]]; then
         hdiutil detach "$mnt" || { echo "Не удалось отключить $mnt"; exit 1; }
     fi
@@ -147,7 +242,7 @@ finish() {
     [[ ! -e $work ]] || exit 1
     echo "Временные исходники, загрузки и объекты этой сборки удалены."
     echo "Журнал: $result/build.log"
-    if ((rc == 0)); then echo "Готово: $result/kit"; fi
+    if ((rc == 0 && ! sources_only)); then echo "Готово: $result/kit"; fi
     exit "$rc"
 }
 build 2>&1 | python3 -IB -u -c 'import os, sys
