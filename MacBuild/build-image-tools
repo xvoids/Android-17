@@ -16,9 +16,21 @@ export SDKROOT="${MACBUILD_DARWIN_SYSROOT:-$(xcrun --show-sdk-path)}" CC=/usr/bi
 # macOS ships libarchive but omits its public headers from the SDK.
 archive="$work/archive-headers"
 mkdir "$archive"
-curl -fL --retry 3 https://github.com/libarchive/libarchive/releases/download/v3.8.2/libarchive-3.8.2.tar.xz -o "$work/archive.tar.xz"
-(cd "$work" && echo 'db0dee91561cbd957689036a3a71281efefd131d35d1d98ebbc32720e4da58e2  archive.tar.xz' | shasum -a 256 -c -)
-tar -xf "$work/archive.tar.xz" -C "$archive" --strip-components=2 libarchive-3.8.2/libarchive/{archive.h,archive_entry.h}
+release=$(gh api repos/libarchive/libarchive/releases/latest | python3 -c '
+import json, re, sys
+r=json.load(sys.stdin)
+tag=r["tag_name"]
+if not re.fullmatch(r"v[0-9]+(?:\.[0-9]+)+",tag): sys.exit("Некорректная версия libarchive")
+name="libarchive-"+tag[1:]+".tar.xz"
+assets=[a for a in r["assets"] if a["name"]==name and a["state"]=="uploaded"]
+if len(assets)!=1 or not re.fullmatch(r"sha256:[0-9a-f]{64}",assets[0].get("digest") or ""):
+    sys.exit("Не найден проверяемый архив libarchive")
+print(tag, name, assets[0]["digest"][7:])')
+read -r tag name digest <<< "$release"
+echo "Заголовки libarchive: $tag"
+gh release download "$tag" --repo libarchive/libarchive --pattern "$name" --output "$work/archive.tar.xz"
+printf '%s  %s\n' "$digest" "$work/archive.tar.xz" | shasum -a 256 -c -
+tar -xf "$work/archive.tar.xz" -C "$archive" --strip-components=2 "libarchive-${tag#v}/libarchive/archive.h" "libarchive-${tag#v}/libarchive/archive_entry.h"
 rm -f -- "$work/archive.tar.xz"
 lz4="$work/lz4"
 mkdir "$work/lz4-src"

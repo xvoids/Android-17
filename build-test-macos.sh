@@ -37,7 +37,7 @@ build() {
     trap 'exit 130' INT
     trap 'exit 143' TERM
     next 'Подготовка локального тома и проверка инструментов'
-    for tool in gh git xcrun python3 dtc arm-none-eabi-gcc zig gpg cmake ninja brew; do
+    for tool in gh git xcrun python3 dtc arm-none-eabi-gcc zig gpg cmake ninja; do
         command -v "$tool" || { echo "Требуется $tool" >&2; exit 1; }
     done
     hdiutil create -type SPARSEBUNDLE -size 450g -fs "Case-sensitive APFS" -volname K518Build "$work/build.sparsebundle"
