@@ -1,7 +1,7 @@
 #!/bin/bash
 # Standalone bootstrap for the source build of the installed TEST profile.
 set -euo pipefail
-ref=eff4c7758d443113c6e300c5469d01bbcf30415d
+ref=73dd0038cfceca32d3e253739e36c606f00e8fc2
 color=0
 [[ -t 1 && -z ${NO_COLOR:-} ]] && color=1
 case ${1:-} in
@@ -36,7 +36,7 @@ build() {
     trap 'exit 130' INT
     trap 'exit 143' TERM
     next 'Подготовка локального тома и проверка инструментов'
-    for tool in gh git xcrun python3 dtc arm-none-eabi-gcc gpg cmake ninja brew; do
+    for tool in gh git xcrun python3 dtc arm-none-eabi-gcc zig gpg cmake ninja brew; do
         command -v "$tool" || { echo "Требуется $tool" >&2; exit 1; }
     done
     hdiutil create -type SPARSEBUNDLE -size 450g -fs "Case-sensitive APFS" -volname K518Build "$work/build.sparsebundle"
