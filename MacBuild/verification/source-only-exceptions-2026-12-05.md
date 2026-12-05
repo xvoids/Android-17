@@ -1155,3 +1155,15 @@ completed with checked exit status. `apply-k518-host-patches` can now apply the
 patch when `K518_EXPERIMENTAL_C11_TEXT_PROCESSOR=1`; the default remains
 unchanged. This does not yet test Soong plugin registration, generated Ninja
 edges, the actual C11 host binary as a graph dependency, or complete images.
+
+A native Go test of the patched `filesystem` package initially failed because
+the read-only source kit lacked the project's Darwin ARM64 `arch.go` change.
+After overlaying that existing change as well as the experimental processor
+rule, `TestErofsPartition` passed under a sandbox denying Python execution and
+external writes. A focused fixture additionally verified that the filesystem
+module emits its `text_file_processing` edge from `prop_pre_processing` to
+`prop`; the fixture does not expose the static command or prove the complete
+Ninja graph. An independently built ARM64 Soong binary with the patched
+filesystem package explicitly imported contained the new tool identifier and
+started successfully with `-h`. Full plugin-generated graph resolution and
+actual image generation remain unverified.
