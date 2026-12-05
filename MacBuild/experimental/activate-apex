@@ -19,7 +19,9 @@ printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<apex-info-list>' > "$in
 for part in system system_ext product vendor odm; do
     base=$1; shift
     [[ -d $base ]] || continue
-    for apex in "$base"/apex/*.apex "$base"/apex/*.capex; do
+    # AOSP sorts .apex and .capex together by path before resolving duplicates.
+    for apex in "$base"/apex/*; do
+        case $apex in *.apex|*.capex) ;; *) continue ;; esac
         [[ -f $apex ]] || continue
         /usr/bin/unzip -Z -1 "$apex" > "$work/list"
         count=$(awk '$0 == "apex_manifest.pb" {n++} END {print n+0}' "$work/list")
