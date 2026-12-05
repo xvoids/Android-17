@@ -1,0 +1,63 @@
+#!/bin/bash
+# Relocate downloaded Mach-O dependencies into the private bottle cellar.
+set -euo pipefail
+[[ $# == 1 && -d $1/cellar && -f $1/receipt.tsv && ! -L $1/cellar ]] || {
+    echo 'Usage: relocate-homebrew-bottles WORK_DIRECTORY' >&2; exit 2;
+}
+work=$(cd "$1" && pwd -P)
+cellar="$work/cellar"
+relative_path() {
+    local from=$1 to=$2 common i result
+    local -a left right
+    IFS=/ read -r -a left <<< "${from#/}"
+    IFS=/ read -r -a right <<< "${to#/}"
+    common=0
+    while (( common < ${#left[@]} && common < ${#right[@]} )) && [[ ${left[common]} == "${right[common]}" ]]; do
+        common=$((common + 1))
+    done
+    result=''
+    for ((i=common; i<${#left[@]}; i++)); do result+='../'; done
+    for ((i=common; i<${#right[@]}; i++)); do
+        result+="${right[i]}"
+        (( i + 1 == ${#right[@]} )) || result+='/'
+    done
+    printf '%s' "$result"
+}
+count=0
+while IFS= read -r -d '' path; do
+    description=$(file -b "$path")
+    [[ $description == Mach-O* ]] || continue
+    deps=$(otool -L "$path") || { echo "Cannot inspect $path" >&2; exit 1; }
+    changed=0
+    while IFS= read -r line; do
+        [[ $line == *' (compatibility version '* ]] || continue
+        dep=${line#"${line%%[!$'\t ']*}"}
+        dep=${dep%% \(compatibility version *}
+        normalized=${dep//@@HOMEBREW_PREFIX@@/\/opt\/homebrew}
+        normalized=${normalized//@@HOMEBREW_CELLAR@@/\/opt\/homebrew\/Cellar}
+        package='' subpath='' version=''
+        case "$normalized" in
+            /opt/homebrew/opt/*)
+                rest=${normalized#/opt/homebrew/opt/}; package=${rest%%/*}; subpath=${rest#*/} ;;
+            /opt/homebrew/Cellar/*)
+                rest=${normalized#/opt/homebrew/Cellar/}; package=${rest%%/*}; rest=${rest#*/}; version=${rest%%/*}; subpath=${rest#*/} ;;
+            /opt/homebrew/*) echo "Unsupported dependency: $dep" >&2; exit 1 ;;
+            *) continue ;;
+        esac
+        [[ $package =~ ^[a-z0-9][a-z0-9+_.@-]*$ && $subpath != "$rest" && $subpath != /* && /$subpath/ != *'/../'* && /$subpath/ != *'/./'* ]] || {
+            echo "Invalid dependency: $dep" >&2; exit 1;
+        }
+        root=$(awk -F '\t' -v p="$package" '$1 == p {print $4}' "$work/receipt.tsv")
+        [[ $root == "$package/"* && $root != *$'\n'* && -d $cellar/$root && ( -z $version || $root == "$package/$version" ) ]] || {
+            echo "Missing matching package: $dep" >&2; exit 1;
+        }
+        target="$cellar/$root/$subpath"
+        [[ -e $target ]] || { echo "Missing dependency: $dep" >&2; exit 1; }
+        new="@loader_path/$(relative_path "${path%/*}" "$target")"
+        chmod u+w "$path"
+        install_name_tool -change "$dep" "$new" "$path"
+        changed=1
+    done <<< "$deps"
+    if (( changed )); then codesign --force --sign - "$path"; count=$((count + 1)); fi
+done < <(find "$cellar" -type f -print0)
+echo "Mach-O relocated: $count"
