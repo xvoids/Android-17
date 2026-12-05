@@ -1217,3 +1217,9 @@ Automake extraction preserved the hardlinked inode. Bash here-strings were
 replaced where they caused external temporary-file writes; overlay application
 and libarchive-header fetching were separately checked under the sandbox.
 Host-tool preparation alone does not demonstrate a complete source build.
+
+Tablet Client release selection and signature verification were rerun under
+that sandbox with the native compiler selected directly, without `xcrun`.
+The latest selected API 37 package at this time was tabletSetup91-api37-test;
+all four release asset digests, the signing anchor, signature, embedded payload
+hashes and ARM32 format checks passed (exit 0). The selection remains dynamic.

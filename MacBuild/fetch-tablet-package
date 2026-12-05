@@ -49,7 +49,17 @@ openssl dgst -sha256 -verify "$dest/.verify/public.pem" -signature "$dest/manife
 hex_at() { dd if="$1" bs=1 skip="$2" count="$3" 2>/dev/null | od -An -tx1 | tr -d ' \n'; }
 [[ $(hex_at "$dest/tabletSetup" 0 7) == 7f454c46010101 && $(hex_at "$dest/tabletSetup" 16 4) == 03002800 ]] || { echo 'Expected ARM32 PIE installer' >&2; exit 1; }
 [[ $(wc -c < "$dest/manifest.bin" | tr -d ' ') == 200 && $(wc -c < "$dest/manifest.sig" | tr -d ' ') == 384 ]] || { echo 'Invalid signed manifest size' >&2; exit 1; }
-xcrun clang -std=c11 -D_DARWIN_C_SOURCE -Wall -Wextra -Werror "$here/extract-tablet-payloads.c" -o "$dest/.verify/extract"
+developer=${DEVELOPER_DIR:-$(/usr/bin/xcode-select -p)}
+[[ ! -d $developer/Contents/Developer ]] || developer="$developer/Contents/Developer"
+if [[ -x $developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang ]]; then
+    cc="$developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang"
+    sdk="$developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
+else
+    cc="$developer/usr/bin/clang"
+    sdk="$developer/SDKs/MacOSX.sdk"
+fi
+[[ -x $cc && -d ${SDKROOT:-$sdk} ]] || { echo 'Native compiler or SDK unavailable' >&2; exit 1; }
+SDKROOT="${SDKROOT:-$sdk}" "$cc" -std=c11 -D_DARWIN_C_SOURCE -Wall -Wextra -Werror "$here/extract-tablet-payloads.c" -o "$dest/.verify/extract"
 lipo -verify_arch arm64 "$dest/.verify/extract"
 "$dest/.verify/extract" "$dest/tabletSetup" "$dest/manifest.bin" "$dest/manifest.sig" "$dest/.verify/payload"
 for i in 1 2 3 4; do
