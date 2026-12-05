@@ -1015,3 +1015,7 @@ option passed both K518 image-range checks, activated a mock APEX and passed its
 metadata to a **mock** ARM64 `checkvintf`. `debugfs` and `aprotoc` were absent.
 The extractor and verifier were test doubles, so this is not evidence that real
 images pass VINTF. The C11 branch no longer requires `debugfs` or `aprotoc`.
+The synthetic integration is reproducible with
+`MacBuild/experimental/test-check-images-c11 NEW_WORK_DIRECTORY`; it compiled
+its native test doubles and passed on 2026-12-05. It deliberately does not
+assert compatibility of the real system or vendor images.

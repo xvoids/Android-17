@@ -1,0 +1,48 @@
+#!/bin/bash
+# Integration test with native test doubles; this does not verify VINTF.
+set -euo pipefail
+[[ $# == 1 && ! -e $1 && ! -L $1 && $(uname -sm) == 'Darwin arm64' ]] || {
+    echo 'Usage on Apple Silicon: test-check-images-c11 NEW_WORK_DIRECTORY' >&2; exit 2;
+}
+here=$(cd "$(dirname "$0")" && pwd -P)
+root=$(cd "$here/../.." && pwd -P)
+parent=$(cd "$(dirname "$1")" && pwd -P)
+t="$parent/$(basename "$1")"
+mkdir -p "$t"/{tmp,host/darwin-arm64/bin,aosp,mock-system/system/etc/vintf,mock-system/system/system_ext,mock-system/system/apex,mock-vendor/etc/vintf}
+export TMPDIR="$t/tmp" TMP="$t/tmp" TEMP="$t/tmp" CLANG_MODULE_CACHE_PATH="$t/tmp/cache"
+"$here/test-activate-apex" "$t/fixture"
+printf '<manifest/>\n' > "$t/mock-vendor/etc/vintf/manifest.xml"
+cp "$t/fixture/system/apex/a.capex" "$t/mock-system/system/apex/a.capex"
+tar -cf "$t/mock-vendor.tar" -C "$t/mock-vendor" .
+cat > "$t/mock.c" <<'C'
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <fcntl.h>
+int main(int argc, char **argv) {
+ const char *prog=strrchr(argv[0],'/'); prog=prog?prog+1:argv[0];
+ if (!strcmp(prog,"fsck.erofs")) { if(argc<2 || strncmp(argv[1],"--extract=",10)) return 3; execl("/bin/cp","cp","-R",getenv("MOCK_SYSTEM"),argv[1]+10,(char *)0); return 4; }
+ if (!strcmp(prog,"ext4tar")) { int fd=open(getenv("MOCK_TAR"),O_RDONLY); char b[8192]; ssize_t n; if(fd<0) return 5; while((n=read(fd,b,sizeof b))>0) if(write(1,b,(size_t)n)!=n) return 6; return n<0?7:0; }
+ if (!strcmp(prog,"checkvintf")) { for(int i=1;i<argc;i++) if(!strcmp(argv[i],"--dirmap") && i+1<argc && !strncmp(argv[i+1],"/apex:",6)) { char p[4096]; snprintf(p,sizeof p,"%s/apex-info-list.xml",argv[i+1]+6); FILE *f=fopen(p,"r"); if(!f)return 8; char b[8192]; size_t n=fread(b,1,sizeof b-1,f); fclose(f); b[n]=0; if(!strstr(b,"<apex-info ")) return 9; puts("MOCK checkvintf: APEX list received"); return 0; } return 10; } return 11;
+}
+C
+developer=$(/usr/bin/xcode-select -p)
+if [[ -x $developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang ]]; then
+    cc="$developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang"
+    sdk="$developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
+else
+    cc="$developer/usr/bin/clang"
+    sdk="$developer/SDKs/MacOSX.sdk"
+fi
+SDKROOT="$sdk" "$cc" -std=c11 -O2 -Wall -Wextra -Werror "$t/mock.c" -o "$t/mock"
+cp "$t/mock" "$t/host/darwin-arm64/bin/checkvintf"
+cp "$t/mock" "$t/fsck.erofs"
+cp "$t/mock" "$t/ext4tar"
+mkfile -n $((1900544*512)) "$t/system.img"
+mkfile -n $((458752*512)) "$t/vendor.img"
+: > "$t/kernel.config"
+MOCK_SYSTEM="$t/mock-system/." MOCK_TAR="$t/mock-vendor.tar" K518_EXPERIMENTAL_C11_APEX=1 \
+    "$root/MacBuild/check-images" "$t/aosp" "$t" "$t/system.img" "$t/vendor.img" \
+    "$t/kernel.config" "$t/fsck.erofs" "$t/nonexistent-debugfs" "$t/ext4tar"
+echo 'Synthetic integration passed; this is not a real VINTF result.'
