@@ -1,0 +1,22 @@
+#!/bin/bash
+# Match the installer to the verified release report without a Python runtime.
+set -euo pipefail
+if [[ $# != 2 || ! -f $1 || ! -f $2 ]]; then
+    echo "Usage: $0 RELEASE_REPORT_JSON INSTALLER" >&2
+    exit 2
+fi
+digest=$(/usr/bin/plutil -extract sha256 raw -o - "$1") || {
+    echo 'Cannot read installer SHA-256 from release report' >&2; exit 1;
+}
+tag=$(/usr/bin/plutil -extract tag raw -o - "$1") || {
+    echo 'Cannot read release tag from report' >&2; exit 1;
+}
+[[ $digest =~ ^[0-9a-f]{64}$ && -n $tag ]] || {
+    echo 'Invalid installer SHA-256 or release tag' >&2; exit 1;
+}
+actual=$(/usr/bin/shasum -a 256 "$2")
+actual=${actual%% *}
+[[ $actual == "$digest" ]] || {
+    echo 'Tablet Client installer differs from the selected release' >&2; exit 1;
+}
+printf 'Verified Tablet Client %s %s\n' "$tag" "$digest"

@@ -125,12 +125,7 @@ if [[ ${K518_VERIFY_TEST_R6:-0} == 1 ]]; then
                 system_ext/etc/init/{android17-mng.rc,mng-k518-boot-trace.rc,qw1-tablet.rc}; do
         [[ -s "$platform/$path" ]] || { echo "Missing TEST component: $path" >&2; exit 1; }
     done
-    python3 -IB -c 'import hashlib,json,sys
-report=json.load(open(sys.argv[1]))
-with open(sys.argv[2],"rb") as file:
-    if hashlib.sha256(file.read()).hexdigest() != report["sha256"]:
-        sys.exit("Tablet Client installer differs from the selected release")
-print("Verified Tablet Client", report["tag"], report["sha256"])' "$aosp/device/tcn/k518/test-tablet/tablet-package.json" "$platform/system_ext/bin/qw1-tablet-setup"
+    "$root/MacBuild/check-tablet-client-digest" "$aosp/device/tcn/k518/test-tablet/tablet-package.json" "$platform/system_ext/bin/qw1-tablet-setup"
     [[ $(grep -Ec '^[[:space:]]*capabilities .* BPF$' "$platform/etc/init/netd.rc") == 2 ]] || {
         echo 'Expected both TEST netd services to have BPF capability' >&2; exit 1;
     }
