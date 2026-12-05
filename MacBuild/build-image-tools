@@ -44,7 +44,11 @@ lz4="$work/lz4"
 mkdir "$work/lz4-src"
 git -C "$lz4_source" archive "$lz4_revision" Makefile.inc lib | tar -xf - -C "$work/lz4-src"
 make -C "$work/lz4-src/lib" -j"$jobs" SHELL="$SHELL" BUILD_SHARED=no PREFIX="$lz4" install
-export PKG_CONFIG_PATH="$lz4/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+[[ -d $tool_root/opt/xz/lib/pkgconfig && -d $tool_root/opt/zstd/lib/pkgconfig ]] || {
+    echo 'Локальные зависимости EROFS xz и zstd не подготовлены' >&2; exit 1;
+}
+unset PKG_CONFIG_PATH
+export PKG_CONFIG_LIBDIR="$lz4/lib/pkgconfig:$tool_root/opt/xz/lib/pkgconfig:$tool_root/opt/zstd/lib/pkgconfig"
 cd "$work/e2"
 "$CONFIG_SHELL" "$ext/configure" --disable-nls --disable-uuidd --disable-fuse2fs --disable-defrag
 make -j"$jobs" SHELL="$SHELL" libs

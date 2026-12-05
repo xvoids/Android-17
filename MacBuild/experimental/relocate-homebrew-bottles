@@ -42,11 +42,19 @@ relative_path() {
 count=0
 while IFS= read -r -d '' path; do
     deps=$(otool -L "$path") || { echo "Cannot inspect $path" >&2; exit 1; }
+    dylib_id=$(otool -D "$path" 2>/dev/null | sed -n '2p')
     changed=0
+    case "$dylib_id" in
+        *'@@HOMEBREW_'*)
+            chmod u+w "$path"
+            install_name_tool -id "$path" "$path"
+            changed=1 ;;
+    esac
     while IFS= read -r line; do
         [[ $line == *' (compatibility version '* ]] || continue
         dep=${line#"${line%%[!$'\t ']*}"}
         dep=${dep%% \(compatibility version *}
+        [[ $dep != "$dylib_id" ]] || continue
         normalized=${dep//@@HOMEBREW_PREFIX@@/\/opt\/homebrew}
         normalized=${normalized//@@HOMEBREW_CELLAR@@/\/opt\/homebrew\/Cellar}
         package='' subpath='' version=''

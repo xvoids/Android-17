@@ -7,7 +7,7 @@ set -euo pipefail
 [[ -d $1 && ! -L $1 ]] || { echo 'Expected an empty work directory' >&2; exit 2; }
 work=$(cd "$1" && pwd -P)
 here=$(cd "$(dirname "$0")/experimental" && pwd -P)
-formulas=(dtc cmake ninja pkgconf autoconf automake libtool m4 bash)
+formulas=(dtc cmake ninja pkgconf autoconf automake libtool m4 bash xz zstd)
 if [[ $# == 1 ]]; then formulas=(arm-none-eabi-gcc zig "${formulas[@]}"); fi
 "$here/fetch-homebrew-bottles" "$work" "${formulas[@]}"
 if [[ $# == 2 ]]; then

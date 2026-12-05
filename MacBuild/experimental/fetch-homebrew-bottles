@@ -18,7 +18,17 @@ mkdir "$work/formulas" "$work/downloads" "$work/cellar" "$work/bin"
 cfg="$work/downloads/curl.conf"
 trap 'rm -f "$cfg"' EXIT
 "$here/fetch-libarchive-headers" "$work/headers"
-xcrun clang -std=c11 -O2 -Wall -Wextra -Werror -I "$work/headers" "$here/extract-homebrew-bottle.c" -larchive -o "$work/bin/extract-homebrew-bottle"
+developer=${DEVELOPER_DIR:-$(/usr/bin/xcode-select -p)}
+[[ ! -d $developer/Contents/Developer ]] || developer="$developer/Contents/Developer"
+if [[ -x $developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang ]]; then
+    cc="$developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang"
+    sdk="$developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
+else
+    cc="$developer/usr/bin/clang"
+    sdk="$developer/SDKs/MacOSX.sdk"
+fi
+[[ -x $cc && -d ${SDKROOT:-$sdk} ]] || { echo 'Native compiler or SDK unavailable' >&2; exit 1; }
+SDKROOT="${SDKROOT:-$sdk}" "$cc" -std=c11 -O2 -Wall -Wextra -Werror -I "$work/headers" "$here/extract-homebrew-bottle.c" -larchive -o "$work/bin/extract-homebrew-bottle"
 queue="$work/queue"
 : > "$queue"
 for name in "$@"; do printf '%s\n' "$name" >> "$queue"; done

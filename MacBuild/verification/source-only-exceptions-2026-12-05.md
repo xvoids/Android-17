@@ -1245,3 +1245,13 @@ shows includes from `/opt/homebrew/Cellar/xz` and `/opt/homebrew/opt/zstd`.
 It is therefore not an independent clean build and its binaries are used only
 for graph diagnosis. Provide these required optional compression dependencies
 within the build workspace or prove they are unnecessary before release.
+
+A fresh private toolchain with xz and zstd was downloaded and verified. Its
+pkg-config files originally retained Homebrew placeholders; after rewriting,
+`pkgconf` reported include and library paths inside the workspace. A sandbox
+that denied reads of `/opt/homebrew` exposed a second issue: the dylibs still
+had placeholder install IDs and a test program failed at load time. The
+Mach-O relocation tool now replaces these IDs with their private paths. Tested
+on copies of the actual xz and zstd bottles: relocation succeeded and a
+linked test program ran under the no-Homebrew sandbox (lzma 5.8.5, zstd 1.6.0).
+A complete EROFS rebuild using newly relocated packages remains unverified.

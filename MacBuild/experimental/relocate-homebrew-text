@@ -5,21 +5,37 @@ set -euo pipefail
 work=$(cd "$1" && pwd -P)
 here=$(cd "$(dirname "$0")" && pwd -P)
 replace="$work/bin/replace-bottle-text"
-xcrun clang -std=c11 -O2 -Wall -Wextra -Werror "$here/replace-bottle-text.c" -o "$replace"
+developer=${DEVELOPER_DIR:-$(/usr/bin/xcode-select -p)}
+[[ ! -d $developer/Contents/Developer ]] || developer="$developer/Contents/Developer"
+if [[ -x $developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang ]]; then
+    cc="$developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang"
+    sdk="$developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
+else
+    cc="$developer/usr/bin/clang"
+    sdk="$developer/SDKs/MacOSX.sdk"
+fi
+[[ -x $cc && -d ${SDKROOT:-$sdk} ]] || { echo 'Native compiler or SDK unavailable' >&2; exit 1; }
+SDKROOT="${SDKROOT:-$sdk}" "$cc" -std=c11 -O2 -Wall -Wextra -Werror "$here/replace-bottle-text.c" -o "$replace"
 root=$(awk -F '\t' '$1 == "bash" {print $4}' "$work/receipt.tsv")
 [[ $root == bash/* && -x $work/cellar/$root/bin/bash && ! -e $work/bin/bash && ! -L $work/bin/bash ]] || { echo 'Missing private bash' >&2; exit 1; }
 ln -s "$work/cellar/$root/bin/bash" "$work/bin/bash"
 while IFS=$'\t' read -r name tag digest root; do
-    case $name in autoconf|automake|libtool|m4) ;; *) continue;; esac
+    case $name in autoconf|automake|libtool|m4|xz|zstd) ;; *) continue;; esac
     [[ $root == "$name/"* && $root != *$'\n'* && -d $work/cellar/$root && ! -L $work/cellar/$root ]] || { echo "Invalid formula root: $name" >&2; exit 1; }
     prefix=$work
     [[ $name != automake ]] || prefix="$work/cellar/$root"
+    if [[ $name == xz || $name == zstd ]]; then
+        scope="$work/cellar/$root/lib/pkgconfig"
+        [[ -d $scope && ! -L $scope ]] || { echo "Missing pkgconfig: $name" >&2; exit 1; }
+    else
+        scope="$work/cellar/$root"
+    fi
     while IFS= read -r -d '' path; do
         substitutions=('@@HOMEBREW_CELLAR@@' "$work/cellar" '@@HOMEBREW_PREFIX@@' "$prefix" '@@HOMEBREW_PERL@@' /usr/bin/perl)
         if [[ -x $path ]]; then
             substitutions+=($'#!/bin/sh\n' "#!$work/bin/bash"$'\n' $'#! /bin/sh\n' "#!$work/bin/bash"$'\n' $'#!\t/bin/sh\n' "#!$work/bin/bash"$'\n')
         fi
         "$replace" "$path" "${substitutions[@]}"
-    done < <(find "$work/cellar/$root" -type f -print0)
+    done < <(find "$scope" -type f -print0)
     echo "Text relocated: $name"
 done < "$work/receipt.tsv"
