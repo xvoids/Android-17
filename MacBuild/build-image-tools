@@ -71,5 +71,12 @@ LDFLAGS="-L$tool_root/opt/xz/lib -L$tool_root/opt/zstd/lib" \
 make -j"$jobs" SHELL="$SHELL"
 cp mkfs/mkfs.erofs fsck/fsck.erofs dump/dump.erofs "$work/bin/"
 for tool in "$work"/bin/*; do lipo -verify_arch arm64 "$tool"; done
+[[ ! -e $work/erofs-smoke && ! -L $work/erofs-smoke ]] || { echo 'EROFS test directory already exists' >&2; exit 1; }
+mkdir -p "$work/erofs-smoke/input" "$work/erofs-smoke/output"
+printf 'K518 EROFS smoke test\n' > "$work/erofs-smoke/input/probe.txt"
+"$work/bin/mkfs.erofs" --quiet -zlz4hc,9 "$work/erofs-smoke/probe.erofs" "$work/erofs-smoke/input"
+"$work/bin/fsck.erofs" --extract="$work/erofs-smoke/output" "$work/erofs-smoke/probe.erofs"
+cmp "$work/erofs-smoke/input/probe.txt" "$work/erofs-smoke/output/probe.txt"
+echo 'EROFS create/extract: OK'
 mkdir -p "$erofs/darwin-arm64"
 cp "$work"/bin/{mkfs.erofs,fsck.erofs} "$erofs/darwin-arm64/"

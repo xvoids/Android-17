@@ -1267,3 +1267,8 @@ relinked `mkfs.erofs` showed both dylibs in the private workspace and created
 an LZ4HC image that the separately built fsck extracted byte-for-byte, with
 Homebrew reads denied. This relink did not rerun the entire image-tool script;
 full clean firmware build and full-format coverage remain unverified.
+Both mkfs.erofs and fsck.erofs were subsequently relinked against the
+private xz and zstd dylibs, as checked by `otool -L`. Under the no-Homebrew
+sandbox the exact new build-script smoke sequence created an LZ4HC image,
+extracted it and compared its contents successfully. The smoke directory must
+be new, so an earlier output cannot accidentally satisfy the comparison.
