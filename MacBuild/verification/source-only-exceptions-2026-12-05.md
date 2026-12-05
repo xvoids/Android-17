@@ -1177,3 +1177,14 @@ reported ELF32, machine ARM, a `libc.so` dependency and exported
 `569dff9a59e053ad7d4624ba9d18c7cf2bf25ac989b10870e55d6eb2ca47465d`.
 This verifies cross-compilation and linking, not execution on TEST. The complete
 bootstrap and integration into a clean firmware build are still pending.
+
+The full sandboxed ARMv7 bootstrap, including Clippy, returned exit 0. The
+existing `install-native-rust` was then run on a separate fixture tree with
+the actual stage-1 output; it installed the AOSP-selected Rust 1.93.1 toolchain
+with host and ARMv7 libraries and no remaining symlinks. A follow-up sandbox
+explicitly denied reads from the original Rust source and build directories:
+the installed rustc still compiled and linked an Android ARMv7 ELF32 test
+library with `libc.so` and exported `k518_independent`. Its SHA-256 was
+`413f71e5ee49748a1a8d885047f300205837201bd140add0597d3bfd2414ab0d`.
+The linker and NDK sysroot remained available from the diagnostic workspace;
+this is not a clean-clone firmware build or an on-device test.
