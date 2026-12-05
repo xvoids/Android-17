@@ -1149,3 +1149,9 @@ lacked the new processor identifier. It is not evidence that the patch
 compiled. A separate `go build -overlay ... ./filesystem` is running to check
 the changed package itself; full plugin registration and graph generation
 remain unverified.
+
+A native Go `build -overlay ... ./filesystem` of the actually changed package
+completed with checked exit status. `apply-k518-host-patches` can now apply the
+patch when `K518_EXPERIMENTAL_C11_TEXT_PROCESSOR=1`; the default remains
+unchanged. This does not yet test Soong plugin registration, generated Ninja
+edges, the actual C11 host binary as a graph dependency, or complete images.
