@@ -1,4 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
+#define _XOPEN_SOURCE 700
 #include <archive.h>
 #include <archive_entry.h>
 #include <ctype.h>
@@ -6,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 /* Check a relative path, optionally relative to the parent of an entry. */
@@ -91,8 +93,22 @@ int main(int argc, char **argv) {
         if ((sym && !contained(sym, depth)) || (hard && !contained(hard, 0))) {
             fprintf(stderr, "Archive link escapes destination: %s\n", path); return 1;
         }
+        if (hard) {
+            char link_version[256];
+            char base[512], base_real[PATH_MAX], target_real[PATH_MAX];
+            int link_depth;
+            struct stat st;
+            memcpy(link_version, version, sizeof(link_version));
+            if (sym || !entry_path(hard, argv[3], link_version, sizeof(link_version), &link_depth) ||
+                link_depth < 2 || lstat(hard, &st) != 0 || !S_ISREG(st.st_mode) ||
+                snprintf(base, sizeof(base), "%s/%s", argv[3], link_version) >= (int)sizeof(base) ||
+                !realpath(base, base_real) || !realpath(hard, target_real) ||
+                strncmp(base_real, target_real, strlen(base_real)) || target_real[strlen(base_real)] != '/') {
+                fprintf(stderr, "Unsafe or missing hardlink target: %s\n", path); return 1;
+            }
+        }
         mode_t type = archive_entry_filetype(entry);
-        if (type != AE_IFREG && type != AE_IFDIR && type != AE_IFLNK) {
+        if (type != AE_IFREG && type != AE_IFDIR && type != AE_IFLNK && !(hard && type == 0)) {
             fprintf(stderr, "Unsupported archive entry: %s\n", path); return 1;
         }
         if (type != AE_IFLNK) archive_entry_set_perm(entry, archive_entry_perm(entry) & 0755);

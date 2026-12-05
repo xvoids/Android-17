@@ -7,7 +7,7 @@ work=$(cd "$1" && pwd -P)
 shift
 [[ -z $(ls -A "$work") ]] || { echo 'Directory must be empty' >&2; exit 2; }
 [[ $(uname -s) == Darwin && $(uname -m) == arm64 ]] || { echo 'Requires macOS ARM64' >&2; exit 2; }
-command -v jq >/dev/null || { echo 'jq is required' >&2; exit 2; }
+[[ -x /usr/bin/plutil ]] || { echo 'macOS plutil is required' >&2; exit 2; }
 here=$(cd "$(dirname "$0")/.." && pwd -P)
 major=$(/usr/bin/sw_vers -productVersion | cut -d . -f 1)
 if (( major >= 27 )); then tag=arm64_golden_gate
@@ -31,21 +31,28 @@ while :; do
     [[ ! -e $work/formulas/$name.json ]] || continue
     echo "Метаданные: $name"
     curl --fail --location --silent --show-error --retry 3 "https://formulae.brew.sh/api/formula/$name.json" -o "$work/formulas/$name.json.part"
-    jq -e --arg name "$name" '.name == $name and (.dependencies | type == "array")' "$work/formulas/$name.json.part" >/dev/null || { echo "Invalid formula: $name" >&2; exit 1; }
+    actual=$(/usr/bin/plutil -extract name raw -o - "$work/formulas/$name.json.part")
+    [[ $actual == "$name" ]] && /usr/bin/plutil -type dependencies -expect array "$work/formulas/$name.json.part" >/dev/null || { echo "Invalid formula: $name" >&2; exit 1; }
     mv "$work/formulas/$name.json.part" "$work/formulas/$name.json"
-    jq -r '.dependencies[]' "$work/formulas/$name.json" >> "$queue"
+    dependencies=$(/usr/bin/plutil -extract dependencies raw -o - "$work/formulas/$name.json")
+    [[ $dependencies =~ ^[0-9]+$ && $dependencies -le 1000 ]] || { echo "Invalid dependencies: $name" >&2; exit 1; }
+    for ((dependency_index=0; dependency_index<dependencies; dependency_index++)); do
+        dependency=$(/usr/bin/plutil -extract "dependencies.$dependency_index" raw -o - "$work/formulas/$name.json")
+        [[ $dependency =~ ^[a-z0-9][a-z0-9+_.@-]*$ ]] || { echo "Invalid dependency: $name" >&2; exit 1; }
+        printf '%s\n' "$dependency" >> "$queue"
+    done
 done
 : > "$work/receipt.tsv"
 while IFS= read -r name; do
     [[ -f $work/formulas/$name.json && ! -f $work/formulas/$name.done ]] || continue
     formula="$work/formulas/$name.json"
-    sha=$(jq -er --arg tag "$tag" '.bottle.stable.files[$tag].sha256' "$formula")
-    url=$(jq -er --arg tag "$tag" '.bottle.stable.files[$tag].url' "$formula")
+    sha=$(/usr/bin/plutil -extract "bottle.stable.files.$tag.sha256" raw -o - "$formula")
+    url=$(/usr/bin/plutil -extract "bottle.stable.files.$tag.url" raw -o - "$formula")
     [[ $sha =~ ^[a-f0-9]{64}$ ]] || { echo "Invalid SHA-256: $name" >&2; exit 1; }
     registry=${name//@//}
     expected="https://ghcr.io/v2/homebrew/core/$registry/blobs/sha256:$sha"
     [[ $url == "$expected" ]] || { echo "Unexpected bottle URL: $name" >&2; exit 1; }
-    token=$(curl --fail --silent --show-error --retry 3 "https://ghcr.io/token?scope=repository:homebrew/core/$registry:pull" | jq -er .token)
+    token=$(curl --fail --silent --show-error --retry 3 "https://ghcr.io/token?scope=repository:homebrew/core/$registry:pull" | /usr/bin/plutil -extract token raw -o - -)
     [[ $token =~ ^[A-Za-z0-9._~+/-]+=*$ ]] || { echo 'Invalid registry token' >&2; exit 1; }
     ( umask 077; printf 'header = "Authorization: Bearer %s"\n' "$token" > "$cfg" )
     unset token

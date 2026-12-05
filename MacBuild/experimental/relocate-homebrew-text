@@ -1,0 +1,21 @@
+#!/bin/bash
+# Rewrite text placeholders in selected privately staged formulae.
+set -euo pipefail
+[[ $# == 1 && -d $1/cellar && -f $1/receipt.tsv && -d $1/bin ]] || { echo 'Usage: relocate-homebrew-text WORK_DIRECTORY' >&2; exit 2; }
+work=$(cd "$1" && pwd -P)
+here=$(cd "$(dirname "$0")" && pwd -P)
+replace="$work/bin/replace-bottle-text"
+xcrun clang -std=c11 -O2 -Wall -Wextra -Werror "$here/replace-bottle-text.c" -o "$replace"
+root=$(awk -F '\t' '$1 == "bash" {print $4}' "$work/receipt.tsv")
+[[ $root == bash/* && -x $work/cellar/$root/bin/bash && ! -e $work/bin/bash && ! -L $work/bin/bash ]] || { echo 'Missing private bash' >&2; exit 1; }
+ln -s "$work/cellar/$root/bin/bash" "$work/bin/bash"
+while IFS=$'\t' read -r name tag digest root; do
+    case $name in autoconf|automake|libtool|m4) ;; *) continue;; esac
+    [[ $root == "$name/"* && $root != *$'\n'* && -d $work/cellar/$root && ! -L $work/cellar/$root ]] || { echo "Invalid formula root: $name" >&2; exit 1; }
+    prefix=$work
+    [[ $name != automake ]] || prefix="$work/cellar/$root"
+    while IFS= read -r -d '' path; do
+        "$replace" "$path" '@@HOMEBREW_CELLAR@@' "$work/cellar" '@@HOMEBREW_PREFIX@@' "$prefix" '@@HOMEBREW_PERL@@' /usr/bin/perl $'#!/bin/sh\n' "#!$work/bin/bash"$'\n'
+    done < <(find "$work/cellar/$root" -type f -print0)
+    echo "Text relocated: $name"
+done < "$work/receipt.tsv"
