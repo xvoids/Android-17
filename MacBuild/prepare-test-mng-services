@@ -31,7 +31,8 @@ if [[ -n ${K518_SOURCE_TABLET_CLIENT_DIR:-} ]]; then
 else
     "$here/fetch-tablet-package" "$work/package" "$here/test-mng-trust/tablet-client"
 fi
-revision=$(python3 -IB -c 'import json,sys; print(json.load(open(sys.argv[1]))["source_commit"])' "$work/package/tablet-package.json")
+revision=$(/usr/bin/plutil -extract source_commit raw -o - "$work/package/tablet-package.json")
+[[ $revision =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid Tablet Client source commit' >&2; exit 1; }
 import_files Tablet_client "$revision" "$work/tablet" android17/native/{tabletBoot.c,tabletProvision.c,trialRequest.h}
 install -m 755 "$work/package/tabletSetup" "$work/tablet/android17/native/tabletSetup"
 if [[ -n ${K518_SOURCE_TABLET_CLIENT_DIR:-} ]]; then

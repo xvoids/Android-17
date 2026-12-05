@@ -7,20 +7,8 @@ work=$(cd "${1:?expected empty board workspace}" && pwd -P)
 K518_BOARD_OUT="$work" "$port/board/rebuild"
 cp "$work/k518.dtb" "$work/k518-rga.dtb"
 fdtput -d "$work/k518-rga.dtb" /rga@ff920000 dma-coherent
-python3 -IB - "$port" "$work" <<'PYCODE'
-from pathlib import Path
-import struct
-import sys
-port, work = map(Path, sys.argv[1:])
-resource = bytearray((port / 'boot/second.bin').read_bytes())
-entry = 512
-assert resource[:4] == b"RSCE" and resource[entry:entry+18] == b"ENTRrk-kernel.dtb\0"
-sector, old_size = struct.unpack_from("<II", resource, entry + 260)
-offset = sector * 512
-dtb = (work / 'k518-rga.dtb').read_bytes()
-assert len(dtb) <= old_size and offset + old_size <= len(resource)
-resource[offset:offset+old_size] = dtb.ljust(old_size, b"\0")
-struct.pack_into("<I", resource, entry + 264, len(dtb))
-(work / 'second.bin').write_bytes(resource)
-PYCODE
+tool=$(mktemp "$work/.k518-resource.XXXXXXXX")
+trap 'rm -f -- "$tool"' EXIT
+cc -std=c11 -O2 -Wall -Wextra -Werror "$port/MacBuild/k518-resource.c" -o "$tool"
+"$tool" replace "$port/boot/second.bin" "$work/k518-rga.dtb" "$work/second.bin"
 (cd "$work" && echo '8208d90639ee712eef704664f03748636d9a112d23986b8a64fe31d037167b7d  second.bin' | shasum -a 256 -c -)

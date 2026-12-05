@@ -1,70 +1,67 @@
-#!/usr/bin/env python3
-"""Resolve the newest published API37 setup release once per firmware build."""
-import hashlib
-import json
-from pathlib import Path
-import re
-import struct
-import subprocess
-import sys
-
-REPO = "xvoids/Tablet_client"
-API = f"repos/{REPO}"
-TAG = re.compile(r"tabletSetup[0-9]+-api37(?:-test)?\Z")
-
-
-def gh(*args):
-    return subprocess.check_output(["gh", "api", *args])
-
-
-def latest(pages):
-    candidates = [r for page in pages for r in page
-                  if not r["draft"] and r["published_at"] and TAG.fullmatch(r["tag_name"])]
-    if not candidates:
-        raise ValueError("No published Tablet Client API37 setup release")
-    return max(candidates, key=lambda r: (r["published_at"], r["id"]))
-
-
-def fetch(dest, trust):
-    release = latest(json.loads(gh("--paginate", "--slurp", API + "/releases?per_page=100")))
-    tag = release["tag_name"]
-    print(f"Tablet Client: {tag} ({release['published_at']})", flush=True)
-    commit = json.loads(gh(f"{API}/commits/{tag}"))["sha"]
-    assets = {asset["name"]: asset for asset in release["assets"]}
-    for name in ("tabletSetup", "manifest.bin", "manifest.sig", "anchor.der"):
-        asset = assets[name]
-        data = gh("-H", "Accept: application/octet-stream", f"{API}/releases/assets/{asset['id']}")
-        digest = hashlib.sha256(data).hexdigest()
-        if len(data) != asset["size"] or asset["digest"] != f"sha256:{digest}":
-            raise ValueError(f"{tag}: invalid {name} download")
-        (dest / name).write_bytes(data)
-    if (dest / "anchor.der").read_bytes() != trust.read_bytes():
-        raise ValueError(f"{tag}: signer differs from the K518 manager trust anchor")
-    pub = dest / "public.pem"
-    subprocess.run(["openssl", "pkey", "-pubin", "-inform", "DER", "-in", trust, "-out", pub], check=True)
-    subprocess.run(["openssl", "dgst", "-sha256", "-verify", pub, "-signature",
-                    dest / "manifest.sig", dest / "manifest.bin"], check=True)
-    installer = (dest / "tabletSetup").read_bytes()
-    if installer[:7] != b"\x7fELF\x01\x01\x01" or struct.unpack_from("<HH", installer, 16) != (3, 40):
-        raise ValueError("Expected an ARM32 PIE installer")
-    manifest = (dest / "manifest.bin").read_bytes()
-    signed = manifest + (dest / "manifest.sig").read_bytes()
-    offset = installer.find(signed)
-    if len(manifest) != 200 or not manifest.startswith(b"TBLBND1\n") or offset < 0:
-        raise ValueError("Unknown signed bundle format or missing manifest in installer")
-    offset += len(signed)
-    for i in range(4):
-        kind, size, expected = struct.unpack_from(">II32s", manifest, 40 + i * 40)
-        body = installer[offset:offset + size]
-        if kind != i + 1 or not size or len(body) != size or hashlib.sha256(body).digest() != expected:
-            raise ValueError(f"Invalid signed payload {i + 1}")
-        offset += size
-    report = dict(repository=REPO, tag=tag, published_at=release["published_at"],
-                  source_commit=commit, asset_id=assets["tabletSetup"]["id"],
-                  sha256=hashlib.sha256(installer).hexdigest())
-    (dest / "tablet-package.json").write_text(json.dumps(report, indent=2) + "\n")
-    print(f"Tablet Client source {commit}, installer SHA-256 {report['sha256']}")
-
-
-if __name__ == "__main__":
-    fetch(Path(sys.argv[1]), Path(sys.argv[2]))
+#!/bin/bash
+# Select and authenticate the latest published Tablet Client API37 package.
+set -euo pipefail
+[[ $# == 2 && -d $1 && ! -L $1 && -f $2 && ! -L $2 ]] || { echo 'Usage: fetch-tablet-package EMPTY_DIRECTORY TRUST_ANCHOR' >&2; exit 2; }
+dest=$(cd "$1" && pwd -P)
+anchor=$2
+[[ -z $(ls -A "$dest") ]] || { echo 'Package directory must be empty' >&2; exit 2; }
+here=$(cd "$(dirname "$0")" && pwd -P)
+api=repos/xvoids/Tablet_client
+release=$(gh api --paginate "$api/releases?per_page=100" --jq '.[] | select(.draft == false and .published_at != null and (.tag_name | test("^tabletSetup[0-9]+-api37(-test)?$"))) | [.tag_name,.published_at,(.id|tostring)] | @tsv' | LC_ALL=C sort -t $'\t' -k2,2 -k3,3n | tail -1)
+IFS=$'\t' read -r tag published release_id <<< "$release"
+[[ $tag =~ ^tabletSetup[0-9]+-api37(-test)?$ && $published =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ && $release_id =~ ^[0-9]+$ ]] || { echo 'No valid published Tablet Client API37 release' >&2; exit 1; }
+echo "Tablet Client: $tag ($published)"
+revision=$(gh api "$api/commits/$tag" --jq .sha)
+[[ $revision =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid source commit' >&2; exit 1; }
+mkdir "$dest/.verify" "$dest/.verify/payload"
+gh api "$api/releases/$release_id" > "$dest/.verify/release.json"
+metadata="$dest/.verify/release.json"
+[[ $(/usr/bin/plutil -extract tag_name raw -o - "$metadata") == "$tag" &&
+   $(/usr/bin/plutil -extract published_at raw -o - "$metadata") == "$published" &&
+   $(/usr/bin/plutil -extract id raw -o - "$metadata") == "$release_id" &&
+   $(/usr/bin/plutil -extract draft raw -o - "$metadata") == false ]] || { echo 'Release changed during selection' >&2; exit 1; }
+/usr/bin/plutil -type assets -expect array "$metadata" >/dev/null
+asset_count=$(/usr/bin/plutil -extract assets raw -o - "$metadata")
+[[ $asset_count =~ ^[0-9]+$ && $asset_count -le 1000 ]] || { echo 'Invalid assets list' >&2; exit 1; }
+for name in tabletSetup manifest.bin manifest.sig anchor.der; do
+    matches=0
+    for ((asset_index=0; asset_index<asset_count; asset_index++)); do
+        asset_name=$(/usr/bin/plutil -extract "assets.$asset_index.name" raw -o - "$metadata")
+        [[ $asset_name == "$name" ]] || continue
+        [[ $(/usr/bin/plutil -extract "assets.$asset_index.state" raw -o - "$metadata") == uploaded ]] || continue
+        asset_id=$(/usr/bin/plutil -extract "assets.$asset_index.id" raw -o - "$metadata")
+        asset_size=$(/usr/bin/plutil -extract "assets.$asset_index.size" raw -o - "$metadata")
+        digest=$(/usr/bin/plutil -extract "assets.$asset_index.digest" raw -o - "$metadata")
+        matches=$((matches + 1))
+    done
+    [[ $matches == 1 ]] || { echo "Missing or ambiguous asset: $name" >&2; exit 1; }
+    [[ $asset_id =~ ^[0-9]+$ && $asset_size =~ ^[0-9]+$ && $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "Invalid asset metadata: $name" >&2; exit 1; }
+    gh api -H 'Accept: application/octet-stream' "$api/releases/assets/$asset_id" > "$dest/$name"
+    [[ $(wc -c < "$dest/$name" | tr -d ' ') == "$asset_size" ]] || { echo "Invalid asset size: $name" >&2; exit 1; }
+    actual=$(shasum -a 256 "$dest/$name" | cut -d ' ' -f1)
+    [[ $digest == "sha256:$actual" ]] || { echo "Invalid asset SHA-256: $name" >&2; exit 1; }
+    if [[ $name == tabletSetup ]]; then installer_id=$asset_id; installer_sha=$actual; fi
+    echo "SHA-256 $name: OK"
+done
+cmp "$anchor" "$dest/anchor.der" || { echo 'Unexpected Tablet Client signing anchor' >&2; exit 1; }
+openssl pkey -pubin -inform DER -in "$anchor" -out "$dest/.verify/public.pem"
+openssl dgst -sha256 -verify "$dest/.verify/public.pem" -signature "$dest/manifest.sig" "$dest/manifest.bin"
+hex_at() { dd if="$1" bs=1 skip="$2" count="$3" 2>/dev/null | od -An -tx1 | tr -d ' \n'; }
+[[ $(hex_at "$dest/tabletSetup" 0 7) == 7f454c46010101 && $(hex_at "$dest/tabletSetup" 16 4) == 03002800 ]] || { echo 'Expected ARM32 PIE installer' >&2; exit 1; }
+[[ $(wc -c < "$dest/manifest.bin" | tr -d ' ') == 200 && $(wc -c < "$dest/manifest.sig" | tr -d ' ') == 384 ]] || { echo 'Invalid signed manifest size' >&2; exit 1; }
+xcrun clang -std=c11 -D_DARWIN_C_SOURCE -Wall -Wextra -Werror "$here/extract-tablet-payloads.c" -o "$dest/.verify/extract"
+lipo -verify_arch arm64 "$dest/.verify/extract"
+"$dest/.verify/extract" "$dest/tabletSetup" "$dest/manifest.bin" "$dest/manifest.sig" "$dest/.verify/payload"
+for i in 1 2 3 4; do
+    offset=$((40 + (i - 1) * 40)); f="$dest/.verify/payload/payload-$i"
+    kind=$(hex_at "$dest/manifest.bin" "$offset" 4)
+    size=$(hex_at "$dest/manifest.bin" "$((offset + 4))" 4)
+    hash=$(hex_at "$dest/manifest.bin" "$((offset + 8))" 32)
+    [[ $kind == "$(printf '%08x' "$i")" && $size =~ ^[0-9a-f]{8}$ && $hash =~ ^[0-9a-f]{64}$ ]] || { echo "Invalid payload metadata: $i" >&2; exit 1; }
+    [[ $(wc -c < "$f" | tr -d ' ') -eq $((16#$size)) && $(shasum -a 256 "$f" | cut -d ' ' -f1) == "$hash" ]] || { echo "Invalid signed payload: $i" >&2; exit 1; }
+done
+[[ $(gh api "$api/commits/$tag" --jq .sha) == "$revision" ]] || { echo 'Release tag moved during verification' >&2; exit 1; }
+rm "$dest/.verify/payload/payload-1" "$dest/.verify/payload/payload-2" "$dest/.verify/payload/payload-3" "$dest/.verify/payload/payload-4" "$dest/.verify/extract" "$dest/.verify/public.pem" "$metadata"
+rmdir "$dest/.verify/payload" "$dest/.verify"
+printf '{\n  "repository": "xvoids/Tablet_client",\n  "tag": "%s",\n  "published_at": "%s",\n  "source_commit": "%s",\n  "asset_id": %s,\n  "sha256": "%s"\n}\n' "$tag" "$published" "$revision" "$installer_id" "$installer_sha" > "$dest/tablet-package.json"
+echo "Tablet Client source $revision, installer SHA-256 $installer_sha"
