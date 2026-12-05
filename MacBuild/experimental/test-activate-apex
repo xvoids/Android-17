@@ -1,0 +1,93 @@
+#!/bin/bash
+# Hermetic regression test for the experimental activation flow on macOS.
+# Filesystems are deliberately mocked; this does not prove real extraction.
+set -euo pipefail
+if [[ $# != 1 || -e $1 || -L $1 || $(uname -sm) != 'Darwin arm64' ]]; then
+    echo "Usage on Apple Silicon: $0 NEW_WORK_DIRECTORY" >&2; exit 2
+fi
+here=$(cd "$(dirname "$0")" && pwd -P)
+parent=$(cd "$(dirname "$1")" && pwd -P)
+work="$parent/$(basename "$1")"
+mkdir "$work"
+mkdir -p "$work"/{tmp,bin,ext-input,erofs-input,capex-input,system/apex,erofs-system/apex,bad-system/apex,system_ext,product,vendor,odm,contents,nonempty/lost+found,symlink}
+export TMPDIR="$work/tmp" TMP="$work/tmp" TEMP="$work/tmp" LC_ALL=C
+export CLANG_MODULE_CACHE_PATH="$work/tmp/clang-cache"
+developer=$(/usr/bin/xcode-select -p)
+if [[ -x $developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang ]]; then
+    cc="$developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang"
+    sdk="$developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
+else
+    cc="$developer/usr/bin/clang"
+    sdk="$developer/SDKs/MacOSX.sdk"
+fi
+export SDKROOT="$sdk"
+"$cc" -std=c11 -O2 -Wall -Wextra -Werror "$here/apex-manifest-info.c" -o "$work/bin/apex-manifest-info"
+reader="$work/bin/apex-manifest-info"
+/usr/bin/lipo -verify_arch arm64 "$reader"
+# name="com.foo", version=2, versionName="A&B<C", shared=true.
+printf '\012\007com.foo\020\002\052\005A&B<C\130\001' > "$work/ext-input/apex_manifest.pb"
+cp "$work/ext-input/apex_manifest.pb" "$work/erofs-input/"
+dd if=/dev/zero of="$work/ext-input/apex_payload.img" bs=2048 count=1 2>/dev/null
+printf '\123\357' | dd of="$work/ext-input/apex_payload.img" bs=1 seek=1080 conv=notrunc 2>/dev/null
+dd if=/dev/zero of="$work/erofs-input/apex_payload.img" bs=2048 count=1 2>/dev/null
+printf '\342\341\365\340' | dd of="$work/erofs-input/apex_payload.img" bs=1 seek=1024 conv=notrunc 2>/dev/null
+(cd "$work/ext-input" && /usr/bin/zip -q "$work/ordinary.apex" apex_manifest.pb apex_payload.img)
+(cd "$work/erofs-input" && /usr/bin/zip -q "$work/erofs.apex" apex_manifest.pb apex_payload.img)
+cp "$work/ext-input/apex_manifest.pb" "$work/capex-input/"
+cp "$work/ordinary.apex" "$work/capex-input/original_apex"
+(cd "$work/capex-input" && /usr/bin/zip -q "$work/system/apex/a.capex" apex_manifest.pb original_apex)
+cp "$work/erofs.apex" "$work/system/apex/z.apex"
+cp "$work/erofs.apex" "$work/erofs-system/apex/a.apex"
+(cd "$work/ext-input" && /usr/bin/zip -q "$work/bad-system/apex/missing-payload.apex" apex_manifest.pb)
+printf 'mock ext4\n' > "$work/contents/value"
+tar -cf "$work/ext4.tar" -C "$work/contents" value
+printf '%s\n' '#!/bin/bash' 'set -euo pipefail' \
+    '[[ $(od -An -tx1 -j 1080 -N 2 "$1" | tr -d "[:space:]") == 53ef ]]' \
+    'cat "$FIXTURE_TAR"' > "$work/bin/ext4tar"
+printf '%s\n' '#!/bin/bash' 'set -euo pipefail' \
+    '[[ $1 == --extract=* ]]' \
+    'printf "mock erofs\\n" > "${1#--extract=}/value"' > "$work/bin/fsck.erofs"
+chmod +x "$work/bin/ext4tar" "$work/bin/fsck.erofs"
+export FIXTURE_TAR="$work/ext4.tar"
+run_activation() {
+    "$here/activate-apex" "$reader" "$work/bin/ext4tar" "$work/bin/fsck.erofs" \
+        "$1" "$work/system" "$work/system_ext" "$work/product" "$work/vendor" "$work/odm"
+}
+mkdir "$work/out"
+run_activation "$work/out"
+[[ $(cat "$work/out/com.foo/value") == 'mock ext4' ]]
+info="$work/out/apex-info-list.xml"
+/usr/bin/xmllint --noout "$info"
+[[ $(/usr/bin/xmllint --xpath 'count(/apex-info-list/apex-info)' "$info") == 1 ]]
+[[ $(/usr/bin/xmllint --xpath 'string(/apex-info-list/apex-info/@modulePath)' "$info") == /system/apex/a.capex ]]
+[[ $(/usr/bin/xmllint --xpath 'string(/apex-info-list/apex-info/@versionName)' "$info") == 'A&B<C' ]]
+[[ $(/usr/bin/xmllint --xpath 'string(/apex-info-list/apex-info/@provideSharedApexLibs)' "$info") == true ]]
+mkdir "$work/out-erofs"
+"$here/activate-apex" "$reader" "$work/bin/ext4tar" "$work/bin/fsck.erofs" \
+    "$work/out-erofs" "$work/erofs-system" "$work/system_ext" "$work/product" "$work/vendor" "$work/odm"
+[[ $(cat "$work/out-erofs/com.foo/value") == 'mock erofs' ]]
+mkdir "$work/out-bad"
+if "$here/activate-apex" "$reader" "$work/bin/ext4tar" "$work/bin/fsck.erofs" \
+    "$work/out-bad" "$work/bad-system" "$work/system_ext" "$work/product" "$work/vendor" "$work/odm" > "$work/bad.log" 2>&1; then
+    echo 'Expected rejection of APEX without payload' >&2; exit 1
+fi
+grep -q 'Invalid APEX container' "$work/bad.log"
+
+printf keep > "$work/nonempty/lost+found/file"
+tar -cf "$work/nonempty.tar" -C "$work/nonempty" lost+found
+ln -s /tmp "$work/symlink/lost+found"
+tar -cf "$work/symlink.tar" -C "$work/symlink" lost+found
+for kind in nonempty symlink; do
+    mkdir "$work/out-$kind"
+    export FIXTURE_TAR="$work/$kind.tar"
+    if run_activation "$work/out-$kind" > "$work/$kind.log" 2>&1; then
+        echo "Expected rejection of $kind lost+found" >&2; exit 1
+    fi
+done
+grep -q 'Non-empty lost+found' "$work/nonempty.log"
+grep -q 'Unsupported symlinked lost+found' "$work/symlink.log"
+printf '\012\006short' > "$work/truncated.pb"
+if "$reader" --name "$work/truncated.pb" > "$work/truncated.log" 2>&1; then
+    echo 'Expected rejection of truncated manifest' >&2; exit 1
+fi
+echo 'Experimental APEX regression checks passed (mock filesystems only).'
