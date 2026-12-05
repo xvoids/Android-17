@@ -1019,3 +1019,14 @@ The synthetic integration is reproducible with
 `MacBuild/experimental/test-check-images-c11 NEW_WORK_DIRECTORY`; it compiled
 its native test doubles and passed on 2026-12-05. It deliberately does not
 assert compatibility of the real system or vendor images.
+
+### Rust stage 1: source verification on the network volume
+
+A two-second native macOS `sample` of the live stage-1 Cargo process on
+2026-12-05 found its main thread in Cargo `DirectorySource::verify`, opening
+and reading files for SHA-256 during dependency fingerprint preparation. This
+was observed on the case-sensitive APFS image backed by `/Volumes/NVMe` over
+SMB; it is not evidence of a compiler deadlock. Cargo and the enclosing
+bootstrap remained live. Dependency verification must remain enabled; a future
+performance comparison can measure the same stage on a local SSD when enough
+space is available. The stage and full firmware build were still in progress.
