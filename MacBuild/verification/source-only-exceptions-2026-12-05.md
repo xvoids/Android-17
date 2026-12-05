@@ -1037,3 +1037,11 @@ On 2026-12-05 it selected the stable release after a preview, reused the
 existing correct installation, preserved a conflicting directory, and rejected
 both an incorrect size and an equal-size incorrect SHA-256. Test versions and
 archives are fixtures, not production release pins.
+
+`MacBuild/experimental/run-rust-no-python` now packages the experimental
+bootstrap invocation: checked LLVM patches, a workspace-local toolchain config,
+Xcode ARM64 compiler and a sandbox that denies Python execution and writes
+outside its work directory. A native mock bootstrap verified argument and
+environment forwarding. A dry run using the real source and bootstrap is still
+in progress; the full Rust stage and integration into the production entrypoint
+remain unverified. This experimental helper is not the finished build script.

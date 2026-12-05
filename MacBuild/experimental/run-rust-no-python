@@ -1,0 +1,59 @@
+#!/bin/bash
+# Experimental Rust bootstrap invocation. Full stage-1 validation is pending.
+set -euo pipefail
+if [[ $# -lt 4 || $(uname -sm) != 'Darwin arm64' ]]; then
+    echo 'Usage: run-rust-no-python SOURCE STAGE0 BOOTSTRAP NEW_WORK [bootstrap options]' >&2; exit 2
+fi
+source_dir=$(cd "$1" && pwd -P)
+stage0=$(cd "$2" && pwd -P)
+bootstrap=$(cd "$(dirname "$3")" && pwd -P)/$(basename "$3")
+[[ ! -e $4 && ! -L $4 ]] || { echo 'Work directory must not exist.' >&2; exit 1; }
+parent=$(cd "$(dirname "$4")" && pwd -P)
+work="$parent/$(basename "$4")"
+shift 4
+here=$(cd "$(dirname "$0")" && pwd -P)
+for p in "$source_dir" "$stage0" "$bootstrap" "$work"; do
+    case $p in *\"*|*\\*|*$'\n'*) echo 'Unsupported character in path.' >&2; exit 1 ;; esac
+done
+for f in "$stage0/bin/rustc" "$stage0/bin/cargo" "$bootstrap"; do
+    [[ -x $f ]] && lipo -verify_arch arm64 "$f" || { echo "Missing native executable: $f" >&2; exit 1; }
+done
+llvm="$source_dir/src/llvm-project"
+test -f "$llvm/llvm/CMakeLists.txt"
+mkdir -p "$work"/{tmp,cargo-home,build}
+export TMPDIR="$work/tmp" TMP="$work/tmp" TEMP="$work/tmp" CARGO_HOME="$work/cargo-home"
+for patchfile in "$here/llvm-no-python-config.patch" "$here/llvm-no-python-lit.patch"; do
+    if git -C "$llvm" apply --reverse --check "$patchfile" 2>/dev/null; then
+        echo "Already applied: ${patchfile##*/}"
+    else
+        git -C "$llvm" apply --check "$patchfile"
+        git -C "$llvm" apply "$patchfile"
+    fi
+done
+developer=$(/usr/bin/xcode-select -p)
+if [[ -x $developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang ]]; then
+    toolchain="$developer/Toolchains/XcodeDefault.xctoolchain/usr/bin"
+    sdk="$developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
+else
+    toolchain="$developer/usr/bin"
+    sdk="$developer/SDKs/MacOSX.sdk"
+fi
+for tool in clang clang++ libtool; do test -x "$toolchain/$tool"; done
+test -d "$sdk"
+export SDKROOT="$sdk" CC="$toolchain/clang" CXX="$toolchain/clang++"
+export MACOSX_DEPLOYMENT_TARGET=11.0
+unset RUSTFLAGS RUSTFLAGS_BOOTSTRAP RUSTC_LOG CARGO_BUILD_TARGET
+export CLANG_MODULE_CACHE_PATH="$work/tmp/clang-cache"
+export CMAKE_TOOLCHAIN_FILE="$work/no-python-toolchain.cmake"
+printf 'set(LLVM_MACBUILD_NO_PYTHON ON CACHE BOOL "" FORCE)\nset(CMAKE_LIBTOOL "%s" CACHE FILEPATH "" FORCE)\nset(CMAKE_OSX_SYSROOT "%s" CACHE PATH "" FORCE)\n' "$toolchain/libtool" "$sdk" > "$CMAKE_TOOLCHAIN_FILE"
+printf '%s\n' 'change-id = "ignore"' '[build]' 'build = "aarch64-apple-darwin"' 'host = ["aarch64-apple-darwin"]' \
+    "rustc = \"$stage0/bin/rustc\"" "cargo = \"$stage0/bin/cargo\"" \
+    'vendor = true' 'extended = false' 'docs = false' 'optimized-compiler-builtins = false' \
+    '[llvm]' 'download-ci-llvm = false' 'targets = "ARM;AArch64"' 'experimental-targets = ""' \
+    '[rust]' 'channel = "dev"' 'download-rustc = false' 'debuginfo-level = 0' 'incremental = false' > "$work/config.toml"
+jobs=${MACBUILD_JOBS:-6}
+[[ $jobs =~ ^[1-9][0-9]*$ ]] || { echo 'Invalid MACBUILD_JOBS.' >&2; exit 2; }
+cd "$source_dir"
+# A denied write or attempted Python execution fails instead of touching the host.
+exec /usr/bin/sandbox-exec -D "WORK=$work" -p '(version 1)(allow default)(deny file-write*)(allow file-write* (subpath (param "WORK")) (literal "/dev/null") (literal "/dev/tty"))(deny process-exec (regex #"/(python|python3)([.0-9]*)?$"))' \
+    /usr/bin/arch -arm64 "$bootstrap" build --src "$source_dir" --build-dir "$work/build" --config "$work/config.toml" --stage 1 -j "$jobs" "$@" compiler/rustc library/std library/proc_macro src/tools/clippy
