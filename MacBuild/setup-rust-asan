@@ -13,18 +13,29 @@ arch -arm64 "$rustc" -vV | grep -Fx 'host: aarch64-apple-darwin'
 mkdir -p "$host/macbuild"
 work=$(mktemp -d "$host/macbuild/.asan.XXXXXX")
 trap 'rm -rf "$work"' EXIT
+developer=${DEVELOPER_DIR:-$(/usr/bin/xcode-select -p)}
+[[ ! -d $developer/Contents/Developer ]] || developer="$developer/Contents/Developer"
+if [[ -x $developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang ]]; then
+    cc="$developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang"
+    sdk="$developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
+    native_bin="$developer/Toolchains/XcodeDefault.xctoolchain/usr/bin"
+else
+    cc="$developer/usr/bin/clang"
+    sdk="$developer/SDKs/MacOSX.sdk"
+    native_bin="$developer/usr/bin"
+fi
+[[ -x $cc && -d ${SDKROOT:-$sdk} ]] || { echo 'Native compiler or SDK unavailable' >&2; exit 1; }
+export TMPDIR="$src/$work" SDKROOT="${SDKROOT:-$sdk}" PATH="$native_bin:$developer/usr/bin:$PATH"
 "$here/fetch-macos-asan" "$work"
 lib="$work/asan-runtime.dylib"
 test -r "$lib"
 lipo "$lib" -thin arm64 -output "$work/libmacbuild_asan.dylib"
 install_name_tool -id '@rpath/libmacbuild_asan.dylib' "$work/libmacbuild_asan.dylib"
 codesign --force --sign - "$work/libmacbuild_asan.dylib"
-export TMPDIR="$src/$work" SDKROOT
-SDKROOT=$(xcrun --show-sdk-path)
 RUSTC_BOOTSTRAP=1 arch -arm64 "$rustc" -Zsanitizer=address -Zexternal-clangrt \
-    -Clinker=/usr/bin/clang -Clink-arg="$src/$work/libmacbuild_asan.dylib" \
+    -Clinker="$cc" -Clink-arg="$src/$work/libmacbuild_asan.dylib" \
     -Clink-arg=-Wl,-rpath,@loader_path "$here/asan-redzone.rs" -o "$work/check"
-/usr/bin/xcrun clang -std=c11 -O2 -Wall -Wextra -Werror "$here/run-with-timeout.c" -o "$work/run-with-timeout"
+"$cc" -std=c11 -O2 -Wall -Wextra -Werror "$here/run-with-timeout.c" -o "$work/run-with-timeout"
 "$work/run-with-timeout" 15 /usr/bin/arch -arm64 "$work/check"
 for path in build/soong/rust/sanitize.go prebuilts/rust-toolchain/darwin/Android.bp; do
     if ! git apply --include="$path" --reverse --check "$here/asan-darwin.patch" 2>/dev/null; then

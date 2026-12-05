@@ -36,7 +36,17 @@ fi
 valid || { echo 'Контрольная сумма пакета LLVM не совпала' >&2; exit 1; }
 echo 'SHA-256 пакета LLVM: OK'
 "$here/fetch-libarchive-headers" "$work/libarchive-headers"
-xcrun clang -std=c11 -O2 -Wall -Wextra -Werror -I "$work/libarchive-headers" "$here/extract-macos-asan.c" -larchive -o "$work/extract-macos-asan"
+developer=${DEVELOPER_DIR:-$(/usr/bin/xcode-select -p)}
+[[ ! -d $developer/Contents/Developer ]] || developer="$developer/Contents/Developer"
+if [[ -x $developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang ]]; then
+    cc="$developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang"
+    sdk="$developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
+else
+    cc="$developer/usr/bin/clang"
+    sdk="$developer/SDKs/MacOSX.sdk"
+fi
+[[ -x $cc && -d ${SDKROOT:-$sdk} ]] || { echo 'Native compiler or SDK unavailable' >&2; exit 1; }
+SDKROOT="${SDKROOT:-$sdk}" "$cc" -std=c11 -O2 -Wall -Wextra -Werror -I "$work/libarchive-headers" "$here/extract-macos-asan.c" -larchive -o "$work/extract-macos-asan"
 "$work/extract-macos-asan" "$archive" "$work/asan-runtime.dylib"
 rm -f -- "$archive" "$config"
 echo "ASan runtime LLVM $version подготовлен"

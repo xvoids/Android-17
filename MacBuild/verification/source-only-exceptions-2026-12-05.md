@@ -1231,3 +1231,17 @@ wrappers, while retaining the private host-tool bin first. Under the same
 sandbox, both a fresh C static archive and the actual LZ4 static library were
 rebuilt and installed with exit 0 and no xcrun cache warnings. The complete
 image-tool build and subsequent full firmware build are still unverified.
+
+The ASan downloader selected the current LLVM 23.1.7 bottle, verified its
+SHA-256 and extracted the runtime with the direct selected Xcode compiler
+under the workspace-only/Python-denying sandbox. A separate Rust 1.93.1
+stage1 test signed that extracted ARM64 runtime, linked an instrumented Rust
+program with the directly selected Apple Clang and CLT SDK 26.1, and observed
+both a live allocation and poisoned redzone (exit 0). This does not yet verify
+the entire setup-rust-asan workflow or a clean platform build.
+
+The diagnostic filesystem-tool build succeeded, but its EROFS configure log
+shows includes from `/opt/homebrew/Cellar/xz` and `/opt/homebrew/opt/zstd`.
+It is therefore not an independent clean build and its binaries are used only
+for graph diagnosis. Provide these required optional compression dependencies
+within the build workspace or prove they are unnecessary before release.
