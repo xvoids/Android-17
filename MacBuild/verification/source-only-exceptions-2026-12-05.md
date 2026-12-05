@@ -1068,3 +1068,16 @@ mismatched directories. `K518_RUST_TARGET_CONFIG=1` appends a local
 Mock-bootstrap tests passed for new work, explicit reuse, refusal to reuse a
 foreign directory and target configuration. This identity check does not hash
 the entire source tree; real resumed ARMv7 compilation is not yet verified.
+
+### Android NDK sysroot selection
+
+The experimental `fetch-android-ndk-sysroot` reads Google's SDK repository
+metadata, selects the highest stable NDK revision, verifies the published SHA-1
+and size, records SHA-256, and extracts only Linux-package ARM sysroot data;
+no Linux executable is run. On 2026-12-05 it selected NDK 30.0.16248370,
+verified the 738,633,529-byte archive against Google's SHA-1
+`5107f898313790e449e87eee2183d9a20602dee9`, and calculated SHA-256
+`753611f410d002cfcd3f3dc2ef49aad532089d3180b436c060a90bf0fcb64df2`.
+Offline tests covered version ordering, preview exclusion, extraction and
+rejection of a same-size corrupt archive. An actual ARMv7 compiler check is
+running; this selector has not yet been integrated into the main build.

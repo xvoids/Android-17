@@ -1,0 +1,31 @@
+#!/bin/bash
+# Fetch the newest stable official NDK Linux sysroot; no Linux executable is run.
+set -euo pipefail
+[[ $# == 1 && -d $1 && ! -L $1 ]] || { echo 'Usage: fetch-android-ndk-sysroot EXISTING_WORK_DIRECTORY' >&2; exit 2; }
+work=$(cd "$1" && pwd -P)
+metadata="$work/android-repository.xml"
+curl --fail --location --show-error --retry 3 --progress-bar \
+    https://dl.google.com/android/repository/repository2-1.xml -o "$metadata"
+versions=$(xmllint --nonet --xpath '//*[local-name()="remotePackage" and starts-with(@path,"ndk;") and *[local-name()="channelRef" and @ref="channel-0"] and not(*[local-name()="revision"]/*[local-name()="preview"]) ]/@path' "$metadata" |
+    sed -nE 's/.*path="ndk;([0-9]+\.[0-9]+\.[0-9]+)".*/\1/p' | LC_ALL=C sort -t . -k1,1nr -k2,2nr -k3,3nr)
+version=$(printf '%s\n' "$versions" | head -1)
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'No stable NDK release found.' >&2; exit 1; }
+base="//*[local-name()='remotePackage' and @path='ndk;$version']/*[local-name()='archives']/*[local-name()='archive' and *[local-name()='host-os']='linux']/*[local-name()='complete']"
+get() { xmllint --nonet --xpath "string($base/*[local-name()='$1'])" "$metadata"; }
+url=$(get url); size=$(get size); sha1=$(get checksum)
+[[ $url =~ ^android-ndk-r[0-9]+[a-z]?-linux(-x86_64)?\.zip$ && $size =~ ^[1-9][0-9]*$ && $sha1 =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid NDK archive metadata.' >&2; exit 1; }
+root=${url%-linux.zip}; root=${root%-linux-x86_64.zip}
+archive="$work/$url"
+printf 'NDK: %s %s bytes SHA-1 %s %s\n' "$version" "$size" "$sha1" "$url"
+curl --fail --location --show-error --retry 3 --progress-bar "https://dl.google.com/android/repository/$url" -o "$archive"
+[[ $(wc -c < "$archive" | tr -d ' ') == "$size" ]] || { echo 'NDK archive size mismatch.' >&2; exit 1; }
+printf '%s  %s\n' "$sha1" "$archive" | shasum -c
+sha256=$(shasum -a 256 "$archive" | awk '{print $1}')
+sysroot="$work/$root/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+[[ ! -e $work/$root && ! -L $work/$root ]] || { echo "NDK directory exists: $work/$root" >&2; exit 1; }
+unzip -qo "$archive" "$root/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/*" \
+    "$root/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/arm-linux-androideabi/*" -d "$work"
+test -d "$sysroot/usr/include"
+test -d "$sysroot/usr/lib/arm-linux-androideabi/35"
+printf '%s\n%s\n%s\n%s\n%s\n' "$version" "$url" "$sha1" "$sha256" "$sysroot" > "$work/selected-ndk.txt"
+printf 'NDK SHA-256: %s\nNDK sysroot: %s\n' "$sha256" "$sysroot"

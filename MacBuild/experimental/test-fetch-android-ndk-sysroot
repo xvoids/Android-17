@@ -1,0 +1,27 @@
+#!/bin/bash
+# Offline selector, archive-integrity and extraction check; no Android compiler.
+set -euo pipefail
+[[ $# == 1 && ! -e $1 && ! -L $1 ]] || { echo 'Usage: test-fetch-android-ndk-sysroot NEW_WORK_DIRECTORY' >&2; exit 2; }
+here=$(cd "$(dirname "$0")/.." && pwd -P)
+parent=$(cd "$(dirname "$1")" && pwd -P)
+t="$parent/$(basename "$1")"
+src="$t/src/android-ndk-r99/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr"
+mkdir -p "$t"/{bin,work,bad,tmp} "$src/include" "$src/lib/arm-linux-androideabi/35"
+export TMPDIR="$t/tmp" TMP="$t/tmp" TEMP="$t/tmp"
+printf x > "$src/include/test.h"
+printf x > "$src/lib/arm-linux-androideabi/35/libc.so"
+(cd "$t/src" && zip -qr "$t/ndk.zip" android-ndk-r99)
+size=$(wc -c < "$t/ndk.zip" | tr -d ' ')
+digest=$(shasum "$t/ndk.zip" | awk '{print $1}')
+printf '<sdk><remotePackage path="ndk;100.0.1"><revision><major>100</major><preview>1</preview></revision><channelRef ref="channel-1"/></remotePackage><remotePackage path="ndk;98.0.1"><revision/><channelRef ref="channel-0"/></remotePackage><remotePackage path="ndk;99.0.1"><revision/><channelRef ref="channel-0"/><archives><archive><complete><size>%s</size><checksum>%s</checksum><url>android-ndk-r99-linux.zip</url></complete><host-os>linux</host-os></archive></archives></remotePackage></sdk>\n' "$size" "$digest" > "$t/repository.xml"
+printf '%s\n' '#!/bin/bash' 'set -euo pipefail' 'out=""; while (($#)); do if [[ $1 == -o ]]; then out=$2; shift 2; else shift; fi; done' 'case $out in */android-repository.xml) cp "$NDK_FIXTURE_META" "$out" ;; *) cp "$NDK_FIXTURE_ARCHIVE" "$out" ;; esac' > "$t/bin/curl"
+chmod +x "$t/bin/curl"
+export PATH="$t/bin:$PATH" NDK_FIXTURE_META="$t/repository.xml" NDK_FIXTURE_ARCHIVE="$t/ndk.zip"
+"$here/fetch-android-ndk-sysroot" "$t/work"
+[[ $(sed -n '1p' "$t/work/selected-ndk.txt") == 99.0.1 ]]
+cp "$t/ndk.zip" "$t/corrupt.zip"
+printf X | dd of="$t/corrupt.zip" bs=1 count=1 conv=notrunc 2>/dev/null
+export NDK_FIXTURE_ARCHIVE="$t/corrupt.zip"
+if "$here/fetch-android-ndk-sysroot" "$t/bad"; then echo 'Corrupt NDK archive was accepted' >&2; exit 1; fi
+[[ ! -e $t/bad/android-ndk-r99 ]]
+echo 'NDK selector offline regression passed; compiler compatibility is not tested.'
