@@ -13,18 +13,16 @@ host=aarch64-apple-darwin
 target=armv7-linux-androideabi
 bin="$aosp/prebuilts/clang/host/darwin-x86/clang-r584948b/bin"
 resources="$aosp/prebuilts/clang/host/linux-x86/clang-r584948b/lib/clang/22"
-sysroot="$work/android-ndk-r27c/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
-archive="$work/ndk-r27c.zip"
 test -f "$work/macbuild-rust.toml"
 arch -arm64 "$bin/clang" --version
 test -s "$resources/lib/linux/arm/libunwind.a"
-if [[ ! -f $archive ]]; then
-    curl -fL --retry 3 https://dl.google.com/android/repository/android-ndk-r27c-linux.zip -o "$archive.part"
-    mv "$archive.part" "$archive"
-fi
-printf '%s  %s\n' 090e8083a715fdb1a3e402d0763c388abb03fb4e "$archive" | shasum -c -
-unzip -qo "$archive" '*/sysroot/usr/include/*' '*/sysroot/usr/lib/arm-linux-androideabi/*' '*/NOTICE'
-if [[ ${K518_DISCARD_DOWNLOADS:-0} == 1 ]]; then rm -f -- "$archive"; fi
+ndk_work="$work/ndk-sysroot"
+mkdir -p "$ndk_work"
+"$here/fetch-android-ndk-sysroot" "$ndk_work"
+sysroot=$(sed -n '5p' "$ndk_work/selected-ndk.txt")
+archive=$(sed -n '2p' "$ndk_work/selected-ndk.txt")
+[[ $sysroot == "$ndk_work/"* && $archive =~ ^android-ndk-r[0-9]+[a-z]?-linux(-x86_64)?\.zip$ ]] || exit 1
+if [[ ${K518_DISCARD_DOWNLOADS:-0} == 1 ]]; then rm -f -- "$ndk_work/$archive"; fi
 for driver in clang clang++; do
     wrapper="$work/$target-$driver"
     printf '#!/bin/bash\nexec /usr/bin/arch -arm64 %q --target=armv7a-linux-androideabi35 --sysroot=%q -resource-dir %q -fuse-ld=lld "$@"\n' \

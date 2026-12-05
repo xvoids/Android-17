@@ -10,6 +10,7 @@ mkdir -p "$t"/{bin,work,bad,tmp} "$src/include" "$src/lib/arm-linux-androideabi/
 export TMPDIR="$t/tmp" TMP="$t/tmp" TEMP="$t/tmp"
 printf x > "$src/include/test.h"
 printf x > "$src/lib/arm-linux-androideabi/35/libc.so"
+printf 'fixture notice\n' > "$t/src/android-ndk-r99/NOTICE"
 (cd "$t/src" && zip -qr "$t/ndk.zip" android-ndk-r99)
 size=$(wc -c < "$t/ndk.zip" | tr -d ' ')
 digest=$(shasum "$t/ndk.zip" | awk '{print $1}')
@@ -19,6 +20,10 @@ chmod +x "$t/bin/curl"
 export PATH="$t/bin:$PATH" NDK_FIXTURE_META="$t/repository.xml" NDK_FIXTURE_ARCHIVE="$t/ndk.zip"
 "$here/fetch-android-ndk-sysroot" "$t/work"
 [[ $(sed -n '1p' "$t/work/selected-ndk.txt") == 99.0.1 ]]
+"$here/fetch-android-ndk-sysroot" "$t/work"
+printf changed > "$t/work/android-ndk-r99/.k518-ndk-input"
+if "$here/fetch-android-ndk-sysroot" "$t/work"; then echo 'Mismatched extraction was accepted' >&2; exit 1; fi
+[[ $(cat "$t/work/android-ndk-r99/.k518-ndk-input") == changed ]]
 cp "$t/ndk.zip" "$t/corrupt.zip"
 printf X | dd of="$t/corrupt.zip" bs=1 count=1 conv=notrunc 2>/dev/null
 export NDK_FIXTURE_ARCHIVE="$t/corrupt.zip"

@@ -1089,3 +1089,14 @@ forbidding Python execution and writes outside the test directory, this rustc
 compiled a native program using the newly built host standard library; the
 resulting ARM64 executable ran and printed `K518 native Rust OK`. Clippy,
 Android ARMv7 libraries and the overall Rust build were still in progress.
+
+The native AOSP Clang on macOS successfully compiled and linked a C probe using
+the real selected NDK 30 sysroot at Android API 35. Native `llvm-readelf`
+reported ELF32, machine ARM, a `libc.so` dependency and the expected exported
+`k518_probe` symbol. This checks C cross-compilation, not Rust's Android
+standard library or execution on TEST. `build-armv7-rust` now uses the latest
+stable sysroot selector, logs its selected release and hashes, and discards
+the downloaded ZIP when requested. A repeatable fixture test also checks reuse
+of a marked matching extraction and refusal to overwrite a mismatched one.
+The marker identifies the selected archive; it is not a hash of the extracted
+tree. The complete Rust/firmware build remains unverified.

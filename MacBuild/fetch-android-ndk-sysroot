@@ -22,10 +22,19 @@ curl --fail --location --show-error --retry 3 --progress-bar "https://dl.google.
 printf '%s  %s\n' "$sha1" "$archive" | shasum -c
 sha256=$(shasum -a 256 "$archive" | awk '{print $1}')
 sysroot="$work/$root/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
-[[ ! -e $work/$root && ! -L $work/$root ]] || { echo "NDK directory exists: $work/$root" >&2; exit 1; }
-unzip -qo "$archive" "$root/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/*" \
-    "$root/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/arm-linux-androideabi/*" -d "$work"
+marker="$work/$root/.k518-ndk-input"
+identity="$version $sha1 $sha256"
+if [[ -e $work/$root || -L $work/$root ]]; then
+    [[ -d $work/$root && ! -L $work/$root && -f $marker && ! -L $marker && $(cat "$marker") == "$identity" ]] || {
+        echo "Existing NDK directory is not a matching completed extraction: $work/$root" >&2; exit 1;
+    }
+else
+    unzip -qo "$archive" "$root/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/*" \
+        "$root/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/arm-linux-androideabi/*" "$root/NOTICE" -d "$work"
+fi
 test -d "$sysroot/usr/include"
 test -d "$sysroot/usr/lib/arm-linux-androideabi/35"
+test -s "$work/$root/NOTICE"
+printf '%s\n' "$identity" > "$marker"
 printf '%s\n%s\n%s\n%s\n%s\n' "$version" "$url" "$sha1" "$sha256" "$sysroot" > "$work/selected-ndk.txt"
 printf 'NDK SHA-256: %s\nNDK sysroot: %s\n' "$sha256" "$sysroot"
