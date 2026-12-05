@@ -1,0 +1,62 @@
+#!/bin/bash
+# Fetch a Homebrew bottle dependency closure into a private work directory.
+# Experimental: relocation and the full toolchain setup are not implemented.
+set -euo pipefail
+[[ $# -ge 2 && -d $1 && ! -L $1 ]] || { echo 'Usage: fetch-homebrew-bottles EMPTY_DIRECTORY FORMULA...' >&2; exit 2; }
+work=$(cd "$1" && pwd -P)
+shift
+[[ -z $(ls -A "$work") ]] || { echo 'Directory must be empty' >&2; exit 2; }
+[[ $(uname -s) == Darwin && $(uname -m) == arm64 ]] || { echo 'Requires macOS ARM64' >&2; exit 2; }
+command -v jq >/dev/null || { echo 'jq is required' >&2; exit 2; }
+here=$(cd "$(dirname "$0")/.." && pwd -P)
+major=$(/usr/bin/sw_vers -productVersion | cut -d . -f 1)
+if (( major >= 27 )); then tag=arm64_golden_gate
+elif (( major >= 26 )); then tag=arm64_tahoe
+elif (( major >= 15 )); then tag=arm64_sequoia
+else echo 'Unsupported macOS version' >&2; exit 2; fi
+mkdir "$work/formulas" "$work/downloads" "$work/cellar" "$work/bin"
+cfg="$work/downloads/curl.conf"
+trap 'rm -f "$cfg"' EXIT
+"$here/fetch-libarchive-headers" "$work/headers"
+xcrun clang -std=c11 -O2 -Wall -Wextra -Werror -I "$work/headers" "$here/extract-homebrew-bottle.c" -larchive -o "$work/bin/extract-homebrew-bottle"
+queue="$work/queue"
+: > "$queue"
+for name in "$@"; do printf '%s\n' "$name" >> "$queue"; done
+index=1
+while :; do
+    name=$(sed -n "${index}p" "$queue")
+    [[ -n $name ]] || break
+    index=$((index + 1))
+    [[ $name =~ ^[a-z0-9][a-z0-9+_.@-]*$ ]] || { echo 'Invalid formula name' >&2; exit 1; }
+    [[ ! -e $work/formulas/$name.json ]] || continue
+    echo "Метаданные: $name"
+    curl --fail --location --silent --show-error --retry 3 "https://formulae.brew.sh/api/formula/$name.json" -o "$work/formulas/$name.json.part"
+    jq -e --arg name "$name" '.name == $name and (.dependencies | type == "array")' "$work/formulas/$name.json.part" >/dev/null || { echo "Invalid formula: $name" >&2; exit 1; }
+    mv "$work/formulas/$name.json.part" "$work/formulas/$name.json"
+    jq -r '.dependencies[]' "$work/formulas/$name.json" >> "$queue"
+done
+: > "$work/receipt.tsv"
+while IFS= read -r name; do
+    [[ -f $work/formulas/$name.json && ! -f $work/formulas/$name.done ]] || continue
+    formula="$work/formulas/$name.json"
+    sha=$(jq -er --arg tag "$tag" '.bottle.stable.files[$tag].sha256' "$formula")
+    url=$(jq -er --arg tag "$tag" '.bottle.stable.files[$tag].url' "$formula")
+    [[ $sha =~ ^[a-f0-9]{64}$ ]] || { echo "Invalid SHA-256: $name" >&2; exit 1; }
+    registry=${name//@//}
+    expected="https://ghcr.io/v2/homebrew/core/$registry/blobs/sha256:$sha"
+    [[ $url == "$expected" ]] || { echo "Unexpected bottle URL: $name" >&2; exit 1; }
+    token=$(curl --fail --silent --show-error --retry 3 "https://ghcr.io/token?scope=repository:homebrew/core/$registry:pull" | jq -er .token)
+    [[ $token =~ ^[A-Za-z0-9._~+/-]+=*$ ]] || { echo 'Invalid registry token' >&2; exit 1; }
+    ( umask 077; printf 'header = "Authorization: Bearer %s"\n' "$token" > "$cfg" )
+    unset token
+    archive="$work/downloads/$name.tar.gz"
+    echo "Загрузка пакета: $name"
+    curl --fail --location --show-error --progress-bar --retry 3 --config "$cfg" "$url" -o "$archive"
+    rm -f "$cfg"
+    printf '%s  %s\n' "$sha" "$archive" | shasum -a 256 -c -
+    root=$("$work/bin/extract-homebrew-bottle" "$archive" "$work/cellar" "$name")
+    printf '%s\t%s\t%s\t%s\n' "$name" "$tag" "$sha" "$root" >> "$work/receipt.tsv"
+    rm "$archive"
+    : > "$work/formulas/$name.done"
+done < "$queue"
+echo "Пакеты извлечены в $work/cellar; перенос исполняемых файлов ещё не выполнен."
