@@ -1125,3 +1125,12 @@ repeated and malformed markers, non-ASCII whitespace, CR/LF normalization,
 empty input, invalid UTF-8 and missing input without overwriting existing output.
 The implementation has not been compared across the complete Soong graph or
 wired into the production rule; it must not be treated as a completed port.
+
+The native host Rust stage completed successfully without Python on 2026-12-05.
+The resulting `clippy-driver` passed ARM64 architecture validation and reports
+`clippy 0.1.93`. SHA-256 values of this diagnostic build were
+`1d89a07ab2bc84bb4144757711465f7d5d47d45339bac1af2cd0cb1da9850504`
+for `rustc` and `46ede4e28328bc2d6e7a4f178d274868228e62a96bd1c69d140a87d803846d09`
+for `clippy-driver`. A separate sandboxed ARMv7 stage using the same build tree
+and the NDK 30 sysroot was started after host completion. Its result and the
+full firmware build are pending.
