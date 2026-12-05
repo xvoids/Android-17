@@ -1,0 +1,39 @@
+#!/bin/bash
+# Experimental: build Rust's bootstrap binary without invoking x.py.
+# This does not build a compiler or prove that later Rust stages avoid Python.
+set -euo pipefail
+if [[ $# != 3 || $(uname -sm) != 'Darwin arm64' ]]; then
+    echo 'Usage on Apple Silicon: build-rust-bootstrap RUST_SOURCE STAGE0_PREFIX OUTPUT_DIRECTORY' >&2
+    exit 2
+fi
+source_dir=$(cd "$1" && pwd -P)
+stage0=$(cd "$2" && pwd -P)
+mkdir -p "$3"
+output=$(cd "$3" && pwd -P)
+jobs=${MACBUILD_JOBS:-6}
+[[ $jobs =~ ^[1-9][0-9]*$ ]] || { echo 'Invalid MACBUILD_JOBS' >&2; exit 2; }
+test -f "$source_dir/src/bootstrap/Cargo.toml"
+test -f "$source_dir/src/bootstrap/Cargo.lock"
+test -f "$source_dir/.cargo/config.toml"
+test -x "$stage0/bin/rustc"
+test -x "$stage0/bin/cargo"
+lipo -verify_arch arm64 "$stage0/bin/rustc"
+lipo -verify_arch arm64 "$stage0/bin/cargo"
+mkdir -p "$output/tmp" "$output/cargo-home" "$output/target"
+(
+    cd "$source_dir"
+    export TMPDIR="$output/tmp" TMP="$output/tmp" TEMP="$output/tmp"
+    export CARGO_HOME="$output/cargo-home" CARGO_TARGET_DIR="$output/target"
+    export RUSTC="$stage0/bin/rustc" RUSTC_BOOTSTRAP=1
+    unset CARGO_BUILD_TARGET
+    if [[ -z ${RUSTFLAGS:-} && -z ${RUSTFLAGS_BOOTSTRAP:-} ]]; then
+        RUSTFLAGS='-Zallow-features='
+    fi
+    export RUSTFLAGS="${RUSTFLAGS:-} -Wrust_2018_idioms -Wunused_lifetimes -Dwarnings ${RUSTFLAGS_BOOTSTRAP:-}"
+    /usr/bin/arch -arm64 "$stage0/bin/cargo" build --jobs "$jobs" \
+        --manifest-path "$source_dir/src/bootstrap/Cargo.toml" \
+        "-Zroot-dir=$source_dir" --frozen
+)
+test -x "$output/target/debug/bootstrap"
+lipo -verify_arch arm64 "$output/target/debug/bootstrap"
+echo "Native bootstrap: $output/target/debug/bootstrap"
