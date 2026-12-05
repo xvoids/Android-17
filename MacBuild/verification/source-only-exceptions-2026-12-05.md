@@ -1081,3 +1081,11 @@ verified the 738,633,529-byte archive against Google's SHA-1
 Offline tests covered version ordering, preview exclusion, extraction and
 rejection of a same-size corrupt archive. An actual ARMv7 compiler check is
 running; this selector has not yet been integrated into the main build.
+
+The in-progress source-built Rust stage-1 compiler was independently checked
+on 2026-12-05: `lipo` confirmed ARM64 and `rustc -vV` reported host
+`aarch64-apple-darwin`, Rust 1.93.1-dev and LLVM 21.1.8. Under a sandbox
+forbidding Python execution and writes outside the test directory, this rustc
+compiled a native program using the newly built host standard library; the
+resulting ARM64 executable ran and printed `K518 native Rust OK`. Clippy,
+Android ARMv7 libraries and the overall Rust build were still in progress.
