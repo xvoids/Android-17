@@ -14,7 +14,7 @@ mkdir "$root/board-work"
 mkdir "$root/verified-boot"
 image="$root/verified-boot/boot.img"
 "$port/MacBuild/build-test-ramdisk" "$root" "$root/verified-boot/ramdisk.gz" "$aosp"
-python3 -IB "$port/MacBuild/pack-test-boot.py" --ramdisk "$root/verified-boot/ramdisk.gz" "$root/out/arch/arm/boot/zImage" "$root/board-work/second.bin" "$image"
+"$port/MacBuild/pack-test-boot" --ramdisk "$root/verified-boot/ramdisk.gz" "$root/out/arch/arm/boot/zImage" "$root/board-work/second.bin" "$image"
 cp -R "$root/radio" "$root/verified-boot/radio"
 (cd "$root/verified-boot" && shasum -a 256 boot.img radio/*.ko radio/rtw88/*.bin > SHA256SUMS && shasum -a 256 -c SHA256SUMS)
 mkdir "$dest"

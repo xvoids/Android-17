@@ -1,0 +1,23 @@
+#!/bin/bash
+# Pack a K518 boot image from a compiled ARM kernel and checked resources.
+set -euo pipefail
+port=$(cd "$(dirname "$0")/.." && pwd -P)
+stock=1
+if [[ ${1:-} == --ramdisk ]]; then
+    [[ $# == 5 ]] || { echo 'Usage: pack-test-boot [--ramdisk FILE] KERNEL SECOND OUTPUT' >&2; exit 2; }
+    ramdisk=$2; shift 2; stock=0
+else
+    [[ $# == 3 ]] || { echo 'Usage: pack-test-boot [--ramdisk FILE] KERNEL SECOND OUTPUT' >&2; exit 2; }
+    ramdisk="$port/boot/ramdisk.gz"
+fi
+kernel=$1; second=$2; output=$3
+[[ ! -e $output && ! -L $output ]] || { echo 'Boot output exists' >&2; exit 1; }
+[[ $(shasum -a 256 "$second" | cut -d ' ' -f1) == 8208d90639ee712eef704664f03748636d9a112d23986b8a64fe31d037167b7d ]] || { echo 'Unexpected K518 second resource' >&2; exit 1; }
+if (( stock )); then
+    [[ $(shasum -a 256 "$ramdisk" | cut -d ' ' -f1) == 8a592b395bc7eb1386b6324bff8e8d50749be403d92991388b52301e3a3e8734 ]] || { echo 'Unexpected stock ramdisk' >&2; exit 1; }
+fi
+parent=$(cd "$(dirname "$output")" && pwd -P)
+tool=$(mktemp "$parent/.pack-boot.XXXXXXXX")
+trap 'rm -f -- "$tool"' EXIT
+cc -std=c11 -O2 -Wall -Wextra -Werror -Wno-deprecated-declarations "$port/MacBuild/pack-test-boot.c" -o "$tool"
+"$tool" "$port/boot/header.bin" "$kernel" "$ramdisk" "$second" "$output"
