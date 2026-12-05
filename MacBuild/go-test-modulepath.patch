@@ -1,0 +1,11 @@
+--- a/build/blueprint/gotestmain/gotestmain.go
++++ b/build/blueprint/gotestmain/gotestmain.go
+@@ -175,3 +175,7 @@ func (matchString) ImportPath() string {
+ }
+-
++
++func (matchString) ModulePath() string {
++	return ""
++}
++
+ func (matchString) StartTestLog(io.Writer) {

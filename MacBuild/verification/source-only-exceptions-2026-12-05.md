@@ -1289,3 +1289,11 @@ SDK and Clang, and rejects an SDK missing standard headers. Re-running setup
 in that local diagnostic tree, with Python and Homebrew reads denied, built the
 Go host tools and completed exit 0. This tree reused prepared Rust, EROFS and
 Tablet Client inputs; it is not an independent clean firmware build.
+
+With the current stable Go 1.27.4, Soong bootstrap failed because Blueprint's
+`gotestmain` generated a `testing.MainStart` dependency without the newly
+required `ModulePath` method. The method is added to the generated test stub,
+returning the empty module path used by Go's own `matchStringOnly` adapter.
+A diagnostic retry under the no-Python/no-Homebrew sandbox compiled past the
+previous failures and ran hundreds of Soong bootstrap tests; the complete
+Android graph and images remained in progress at this observation.
