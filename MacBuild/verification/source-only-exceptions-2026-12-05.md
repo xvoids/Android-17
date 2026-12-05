@@ -1045,3 +1045,11 @@ outside its work directory. A native mock bootstrap verified argument and
 environment forwarding. A dry run using the real source and bootstrap is still
 in progress; the full Rust stage and integration into the production entrypoint
 remain unverified. This experimental helper is not the finished build script.
+
+A real bootstrap dry run using the runner reached LLVM, stage-1 compiler,
+standard library, proc-macro and Clippy planning without executing Python and
+returned success. That run emitted two `xcrun` cache-write warnings: the
+sandbox denied the attempted external writes. It ran before the helper gained
+`MACOSX_DEPLOYMENT_TARGET=11.0`; a repeat with the current helper is in
+progress. The real stage-1 compilation has advanced past Cargo dependency
+verification into Rust compilation, but has not finished.
