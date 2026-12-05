@@ -1223,3 +1223,11 @@ that sandbox with the native compiler selected directly, without `xcrun`.
 The latest selected API 37 package at this time was tabletSetup91-api37-test;
 all four release asset digests, the signing anchor, signature, embedded payload
 hashes and ARM32 format checks passed (exit 0). The selection remains dynamic.
+
+The image-tool build reached LZ4 but system `make` and `ar` wrappers attempted
+to create xcrun caches outside the workspace. Image-tool preparation now puts
+the selected developer toolchain and developer `usr/bin` ahead of the system
+wrappers, while retaining the private host-tool bin first. Under the same
+sandbox, both a fresh C static archive and the actual LZ4 static library were
+rebuilt and installed with exit 0 and no xcrun cache warnings. The complete
+image-tool build and subsequent full firmware build are still unverified.

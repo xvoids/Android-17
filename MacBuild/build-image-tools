@@ -22,15 +22,19 @@ tool_root=$(cd "$(dirname "$(command -v autoreconf)")/.." && pwd -P)
 export ACLOCAL_PATH="$tool_root/opt/pkgconf/share/aclocal:$tool_root/opt/libtool/share/aclocal"
 export CONFIG_SHELL="$(command -v bash)"
 export SHELL="$CONFIG_SHELL"
-developer=$(/usr/bin/xcode-select -p)
+developer=${DEVELOPER_DIR:-$(/usr/bin/xcode-select -p)}
+[[ ! -d $developer/Contents/Developer ]] || developer="$developer/Contents/Developer"
 if [[ -x "$developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang" ]]; then
     cc="$developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang"
     default_sdk="$developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
+    native_bin="$developer/Toolchains/XcodeDefault.xctoolchain/usr/bin"
 else
     cc="$developer/usr/bin/clang"
     default_sdk="$developer/SDKs/MacOSX.sdk"
+    native_bin="$developer/usr/bin"
 fi
 test -x "$cc"
+export PATH="$tool_root/bin:$native_bin:$developer/usr/bin:$PATH"
 export SDKROOT="${MACBUILD_DARWIN_SYSROOT:-$default_sdk}" CC="$cc"
 test -d "$SDKROOT"
 # macOS ships libarchive but omits its public headers from the SDK.
