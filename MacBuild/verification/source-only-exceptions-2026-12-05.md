@@ -1188,3 +1188,13 @@ library with `libc.so` and exported `k518_independent`. Its SHA-256 was
 `413f71e5ee49748a1a8d885047f300205837201bd140add0597d3bfd2414ab0d`.
 The linker and NDK sysroot remained available from the diagnostic workspace;
 this is not a clean-clone firmware build or an on-device test.
+
+A diagnostic platform tree was mounted from the previously downloaded
+candidate-02 image with a separate shadow on the NVMe network volume; TEST
+board overlays and the previously source-rebuilt Tablet Client input were
+applied under a sandbox denying Python execution and external writes. The
+strict `check-source-input-policy` rejected this tree (exit 1): the prebuilt
+`com.android.vndk.v29.apex` remains an unresolved source-only requirement.
+The diagnostic mode reported `unresolved=1`. This work is not a clean clone,
+and neither this source kit nor its images are thereby approved for release.
+Native MacBuild setup and graph diagnosis continue separately.
