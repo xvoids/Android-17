@@ -1,0 +1,26 @@
+--- a/llvm/CMakeLists.txt
++++ b/llvm/CMakeLists.txt
+@@ -1028,8 +1028,21 @@
+ 
+ # Find python before including config-ix, since it needs to be able to search
+ # for python modules.
+-find_package(Python3 ${LLVM_MINIMUM_PYTHON_VERSION} REQUIRED
+-    COMPONENTS Interpreter)
++option(LLVM_MACBUILD_NO_PYTHON "Configure the minimal Rust LLVM build without Python" OFF)
++if(LLVM_MACBUILD_NO_PYTHON)
++  if(LLVM_INCLUDE_TESTS OR LLVM_INCLUDE_EXAMPLES OR LLVM_INCLUDE_BENCHMARKS OR
++     LLVM_INCLUDE_DOCS OR LLVM_ENABLE_BINDINGS)
++    message(FATAL_ERROR "LLVM_MACBUILD_NO_PYTHON requires tests, examples, benchmarks, docs and bindings to be disabled")
++  endif()
++  # These checks in config-ix are for the optional optimization viewer only.
++  # Defining them prevents execute_process() from invoking an interpreter.
++  set(PY_PYGMENTS_FOUND OFF CACHE BOOL "Python disabled" FORCE)
++  set(PY_PYGMENTS_LEXERS_C_CPP_FOUND OFF CACHE BOOL "Python disabled" FORCE)
++  set(PY_YAML_FOUND OFF CACHE BOOL "Python disabled" FORCE)
++else()
++  find_package(Python3 ${LLVM_MINIMUM_PYTHON_VERSION} REQUIRED
++      COMPONENTS Interpreter)
++endif()
+ 
+ # All options referred to from HandleLLVMOptions have to be specified
+ # BEFORE this include, otherwise options will not be correctly set on
