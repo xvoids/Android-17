@@ -53,4 +53,4 @@ for module in rtw_core rtw_8723d rtw_8723x rtw_sdio rtw_8723ds; do
 done
 install -m 644 "$radio/firmware/rtw8723d_fw.bin" "$dest/rtw88/"
 (cd "$dest" && echo '9c64e079815a333a3f7b731be7cc0be65206ebc883891659dc8ff5ed36a5e2f5  rtw88/rtw8723d_fw.bin' | shasum -a 256 -c -)
-python3 -IB "$port/MacBuild/check-radio-abi.py" "$root"
+"$port/MacBuild/check-radio-abi" "$root"

@@ -1,0 +1,18 @@
+#!/bin/bash
+# Verify ARM32 module symbol versions against kernel and K518 reference.
+set -euo pipefail
+[[ $# == 1 && -d $1 ]] || { echo 'Usage: check-radio-abi KERNEL_WORKSPACE' >&2; exit 2; }
+root=$(cd "$1" && pwd -P)
+here=$(cd "$(dirname "$0")" && pwd -P)
+ref="$here/verification/linux-radio-module-crcs.tsv"
+[[ -f $ref && -f $root/out/Module.symvers && -f $root/radio-src/Module.symvers && -d $root/radio && -d $root/tmp ]] || { echo 'Missing radio ABI inputs' >&2; exit 1; }
+work=$(mktemp -d "$root/tmp/.radio-abi.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+cc -std=c11 -O2 -Wall -Wextra -Werror "$here/check-radio-abi.c" -o "$work/check"
+awk -F '\t' 'NR>1 {print $1}' "$ref" | LC_ALL=C sort -u > "$work/modules"
+[[ -s $work/modules ]] || { echo 'Empty radio ABI reference' >&2; exit 1; }
+while IFS= read -r module; do
+    [[ $module =~ ^[A-Za-z0-9_]+$ && -f $root/radio/$module.ko && ! -L $root/radio/$module.ko ]] || { echo "Invalid radio module: $module" >&2; exit 1; }
+    arm-none-eabi-objcopy --dump-section "__versions=$work/$module.versions" "$root/radio/$module.ko" "$work/$module.copy.ko"
+    "$work/check" "$ref" "$root/out/Module.symvers" "$root/radio-src/Module.symvers" "$module" "$work/$module.versions"
+done < "$work/modules"
