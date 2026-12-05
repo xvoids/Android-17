@@ -53,6 +53,13 @@ for part in system system_ext product vendor odm; do
             echo "Unsupported APEX payload filesystem: $apex" >&2
             exit 1
         fi
+        # AOSP removes lost+found after extraction. Refuse non-empty or
+        # symlinked entries until their safe handling has been verified.
+        if [[ -L $dest/lost+found ]]; then
+            echo "Unsupported symlinked lost+found: $apex" >&2; exit 1
+        elif [[ -d $dest/lost+found ]]; then
+            rmdir "$dest/lost+found" || { echo "Non-empty lost+found: $apex" >&2; exit 1; }
+        fi
         "$reader" "$work/manifest.pb" "$part" "/$part/apex/${apex##*/}" >> "$info"
     done
 done
