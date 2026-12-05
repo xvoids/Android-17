@@ -1297,3 +1297,11 @@ returning the empty module path used by Go's own `matchStringOnly` adapter.
 A diagnostic retry under the no-Python/no-Homebrew sandbox compiled past the
 previous failures and ran hundreds of Soong bootstrap tests; the complete
 Android graph and images remained in progress at this observation.
+
+The local Android graph retry reached the Soong module analysis after all 625
+bootstrap tasks but failed because the ASan runtime had not yet been prepared
+for Rust. Running the actual `setup-rust-asan` in that diagnostic tree with
+Python and Homebrew reads denied downloaded and verified LLVM 23.1.7, built
+and ran the Rust allocation/redzone check, applied the ASan build definitions,
+and completed with exit 0. Graph analysis was started again; full image and
+VINTF verification remain pending.
