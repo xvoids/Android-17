@@ -1,0 +1,56 @@
+#!/bin/bash
+# Experimental host activation for VINTF. Not yet a replacement for apexd_host.
+set -euo pipefail
+if [[ $# != 9 ]]; then
+    echo "Usage: $0 MANIFEST_READER EXT4TAR FSCK_EROFS OUTPUT SYSTEM SYSTEM_EXT PRODUCT VENDOR ODM" >&2
+    exit 2
+fi
+reader=$1 ext4tar=$2 fsck=$3 out=$4
+shift 4
+for tool in "$reader" "$ext4tar" "$fsck"; do [[ -x $tool ]] || { echo "Missing tool: $tool" >&2; exit 1; }; done
+[[ -d $out && ! -L $out && -z $(ls -A "$out") ]] || { echo 'APEX output must be an empty directory' >&2; exit 1; }
+[[ -d ${TMPDIR:?Set TMPDIR to the private build directory} ]] || exit 1
+work=$(mktemp -d "$TMPDIR/k518-apex.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+shopt -s nullglob
+export LC_ALL=C
+printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<apex-info-list>' > "$out/apex-info-list.xml"
+for part in system system_ext product vendor odm; do
+    base=$1; shift
+    [[ -d $base ]] || continue
+    for apex in "$base"/apex/*.apex "$base"/apex/*.capex; do
+        [[ -f $apex ]] || continue
+        /usr/bin/unzip -Z -1 "$apex" > "$work/list"
+        count=$(awk '$0 == "apex_manifest.pb" {n++} END {print n+0}' "$work/list")
+        [[ $count == 1 ]] || { echo "Invalid APEX manifest count: $apex" >&2; exit 1; }
+        /usr/bin/unzip -p "$apex" apex_manifest.pb > "$work/manifest.pb"
+        name=$("$reader" --name "$work/manifest.pb")
+        dest="$out/$name"
+        [[ ! -e $dest && ! -L $dest ]] || continue
+        container=$apex
+        for depth in 0 1 2 3 4; do
+            /usr/bin/unzip -Z -1 "$container" > "$work/list"
+            payload=$(awk '$0 == "apex_payload.img" {n++} END {print n+0}' "$work/list")
+            original=$(awk '$0 == "original_apex" {n++} END {print n+0}' "$work/list")
+            if [[ $payload == 1 && $original == 0 ]]; then break; fi
+            [[ $payload == 0 && $original == 1 && $depth -lt 4 ]] || { echo "Invalid APEX container: $container" >&2; exit 1; }
+            next="$work/original-$depth.apex"
+            /usr/bin/unzip -p "$container" original_apex > "$next"
+            container=$next
+        done
+        /usr/bin/unzip -p "$container" apex_payload.img > "$work/payload.img"
+        erofs=$(od -An -tx1 -j 1024 -N 4 "$work/payload.img" | tr -d '[:space:]')
+        ext4=$(od -An -tx1 -j 1080 -N 2 "$work/payload.img" | tr -d '[:space:]')
+        mkdir "$dest"
+        if [[ $erofs == e2e1f5e0 ]]; then
+            "$fsck" "--extract=$dest" --overwrite --no-preserve-owner "$work/payload.img"
+        elif [[ $ext4 == 53ef ]]; then
+            "$ext4tar" "$work/payload.img" | tar -xf - -C "$dest" --no-same-owner
+        else
+            echo "Unsupported APEX payload filesystem: $apex" >&2
+            exit 1
+        fi
+        "$reader" "$work/manifest.pb" "$part" "/$part/apex/${apex##*/}" >> "$out/apex-info-list.xml"
+    done
+done
+printf '%s\n' '</apex-info-list>' >> "$out/apex-info-list.xml"

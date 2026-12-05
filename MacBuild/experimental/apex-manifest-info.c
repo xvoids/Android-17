@@ -105,16 +105,19 @@ int main(int argc, char **argv)
     FILE *f = NULL;
     int rc = 1;
     uint64_t version = 0, shared = 0;
-    if (argc != 4) {
-        fprintf(stderr, "usage: %s MANIFEST PARTITION DEVICE_PATH\n", argv[0]);
+    int name_only = argc == 3 && !strcmp(argv[1], "--name");
+    if (!name_only && argc != 4) {
+        fprintf(stderr, "usage: %s MANIFEST PARTITION DEVICE_PATH | --name MANIFEST\n", argv[0]);
         return 2;
     }
-    const char *part = argv[2], *path = argv[3];
+    const char *manifest = name_only ? argv[2] : argv[1];
+    const char *part = name_only ? "system" : argv[2];
+    const char *path = name_only ? "" : argv[3];
     if (strcmp(part, "system") && strcmp(part, "system_ext") &&
         strcmp(part, "product") && strcmp(part, "vendor") && strcmp(part, "odm"))
         goto fail;
     if (!xml_utf8((const unsigned char *)path, strlen(path))) goto fail;
-    f = fopen(argv[1], "rb");
+    f = fopen(manifest, "rb");
     if (!f || fseek(f, 0, SEEK_END)) goto fail;
     long length = ftell(f);
     if (length < 0 || (unsigned long)length > MAX_MANIFEST || fseek(f, 0, SEEK_SET)) goto fail;
@@ -135,6 +138,12 @@ int main(int argc, char **argv)
     for (const unsigned char *p = (const unsigned char *)name; *p; ++p)
         if (!((*p >= 'A' && *p <= 'Z') || (*p >= 'a' && *p <= 'z') ||
               (*p >= '0' && *p <= '9') || *p == '.' || *p == '_' || *p == '-')) goto fail;
+    if (name_only) {
+        puts(name);
+        if (ferror(stdout)) goto fail;
+        rc = 0;
+        goto fail;
+    }
     int64_t signed_version = version <= INT64_MAX ? (int64_t)version :
         -1 - (int64_t)(UINT64_MAX - version);
     fputs("<apex-info moduleName=\"", stdout); xml(name);
