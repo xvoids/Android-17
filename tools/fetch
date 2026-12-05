@@ -1,114 +1,110 @@
-#!/usr/bin/env python3
-"""Download the pinned GitHub assets and verify the assembled input files."""
-import argparse
-import hashlib
-import os
-import shutil
-import subprocess
-import tempfile
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from pathlib import Path
-
-ROOT = Path(__file__).resolve().parents[1]
-CACHE = ROOT / ".cache"
-PARTS = CACHE / "parts"
-REPO = "xvoids/Android-17"
-TAG = "k518-a17-build16-r1"
-
-
-def manifest(name):
-    entries = {}
-    for line in (ROOT / name).read_text().splitlines():
-        digest, filename = line.split()
-        entries[filename] = digest
-    return entries
-
-
-def matches(path, expected):
-    if not path.is_file():
-        return False
-    digest = hashlib.sha256()
-    with path.open("rb") as source:
-        for block in iter(lambda: source.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest() == expected
-
-
-def download(name, expected, dest):
-    if matches(dest, expected):
-        return
-    with tempfile.TemporaryDirectory(dir=CACHE) as scratch:
-        path = Path(scratch) / name
-        for attempt in range(3):
-            completed = subprocess.run([
-                "gh", "release", "download", TAG, "--repo", REPO,
-                "--pattern", name, "--dir", scratch, "--clobber",
-            ])
-            if completed.returncode == 0 and matches(path, expected):
-                path.replace(dest)
-                return
-        raise RuntimeError(f"Unable to download and verify {name}")
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--kernel-source", action="store_true", help="fetch only the kernel source archive")
-    parser.add_argument("--asset", action="append", choices=manifest("assets.sha256"),
-                        help="fetch a named asset (repeatable)")
-    parser.add_argument("--progress", action="store_true", help="report verified download parts")
-    args = parser.parse_args()
-    PARTS.mkdir(parents=True, exist_ok=True)
-    parts = manifest("parts.sha256")
-    jobs = max(1, min(16, int(os.environ.get("DOWNLOAD_JOBS", "8"))))
-    assets = [(name, digest, sorted(p for p in parts if p.startswith(name + ".part")))
-              for name, digest in manifest("assets.sha256").items()
-              if (not args.asset or name in args.asset)
-              and (not args.kernel_source or name == "linux-source.tar.zst")]
-    total = sum(len(names) or 1 for _, _, names in assets)
-    done = 0
-
-    def progress(label):
-        if args.progress and total:
-            width = 24
-            filled = done * width // total
-            bar = "#" * filled + "-" * (width - filled)
-            print(f"Загрузка [{bar}] {done * 100 // total:3d}% {done}/{total}  {label}", flush=True)
-
-    progress("проверено частей")
-    with ThreadPoolExecutor(max_workers=jobs) as pool:
-        for name, digest, names in assets:
-            dest = CACHE / name
-            if matches(dest, digest):
-                done += len(names) or 1
-                progress(f"{name} (кэш, SHA-256 OK)")
-                continue
-            if not names:
-                download(name, digest, dest)
-            else:
-                tasks = {pool.submit(download, p, parts[p], PARTS / p): p for p in names}
-                for index, task in enumerate(as_completed(tasks), 1):
-                    task.result()
-                    # Credit the last part only after the joined file passes SHA-256.
-                    if index < len(names):
-                        done += 1
-                        progress(tasks[task])
-                    if not args.progress:
-                        print(f"{tasks[task]}: SHA-256 OK", flush=True)
-                with tempfile.TemporaryDirectory(dir=CACHE) as scratch:
-                    joined = Path(scratch) / name
-                    with joined.open("wb") as target:
-                        for p in names:
-                            with (PARTS / p).open("rb") as source:
-                                shutil.copyfileobj(source, target, 1024 * 1024)
-                    if not matches(joined, digest):
-                        raise RuntimeError(f"Invalid reconstructed file: {name}")
-                    joined.replace(dest)
-            done += 1
-            if args.progress:
-                progress(f"{name} (SHA-256 OK)")
-            else:
-                print(f"{name}: SHA-256 OK", flush=True)
-
-
-if __name__ == "__main__":
-    main()
+#!/bin/bash
+# Fetch the newest release carrying the exact source inputs in the manifests.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd -P)
+cache="$root/.cache"; parts="$cache/parts"
+kernel_only=0; progress=0; requested=()
+while (($#)); do
+    case $1 in
+        --kernel-source) kernel_only=1; shift;;
+        --progress) progress=1; shift;;
+        --asset) [[ $# -ge 2 ]] || { echo '--asset requires a name' >&2; exit 2; }; requested+=("$2"); shift 2;;
+        *) echo "Unknown argument: $1" >&2; exit 2;;
+    esac
+done
+for dir in "$cache" "$parts"; do [[ ! -L $dir ]] || { echo 'Cache path must not be a symlink' >&2; exit 1; }; mkdir -p "$dir"; done
+work=$(mktemp -d "$cache/.fetch.XXXXXXXX")
+pids=()
+cleanup() { local pid; if [[ ${pids[0]+set} ]]; then for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || :; done; for pid in "${pids[@]}"; do wait "$pid" 2>/dev/null || :; done; fi; rm -rf -- "$work"; }
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+selected="$work/selected.tsv"; required="$work/required.tsv"
+: > "$selected"; : > "$required"
+while read -r sha name extra; do
+    [[ $sha =~ ^[0-9a-f]{64}$ && $name =~ ^[A-Za-z0-9._-]+$ && -z ${extra:-} ]] || { echo 'Invalid asset manifest' >&2; exit 1; }
+    want=0
+    if ((${#requested[@]} == 0)); then want=1; else for item in "${requested[@]}"; do [[ $item != "$name" ]] || want=1; done; fi
+    (( kernel_only == 0 )) || [[ $name == linux-source.tar.zst ]] || want=0
+    (( want )) || continue
+    if awk -F '\t' -v n="$name" '$1==n {found=1} END {exit !found}' "$selected"; then echo 'Duplicate asset' >&2; exit 1; fi
+    printf '%s\t%s\n' "$name" "$sha" >> "$selected"
+    awk -v prefix="$name.part" 'index($2,prefix)==1 {print $2 "\t" $1}' "$root/parts.sha256" | LC_ALL=C sort > "$work/$name.parts"
+    if [[ -s $work/$name.parts ]]; then
+        while IFS=$'\t' read -r part part_sha; do
+            [[ $part =~ ^[A-Za-z0-9._-]+\.part[0-9]+$ && $part_sha =~ ^[0-9a-f]{64}$ ]] || { echo 'Invalid part manifest' >&2; exit 1; }
+            printf '%s\t%s\n' "$part" "$part_sha" >> "$required"
+        done < "$work/$name.parts"
+    else
+        printf '%s\t%s\n' "$name" "$sha" >> "$required"
+    fi
+done < "$root/assets.sha256"
+if [[ ${requested[0]+set} ]]; then
+    for item in "${requested[@]}"; do awk -F '\t' -v n="$item" '$1==n {found=1} END {exit !found}' "$selected" || { echo "Unknown or excluded asset: $item" >&2; exit 2; }; done
+fi
+[[ -s $selected && -s $required ]] || { echo 'No selected assets' >&2; exit 1; }
+[[ $(cut -f1 "$required" | LC_ALL=C sort | uniq -d | wc -l | tr -d ' ') == 0 ]] || { echo 'Duplicate part' >&2; exit 1; }
+repo='repos/xvoids/Android-17'
+gh api --paginate "$repo/releases?per_page=100" --jq '.[] | select(.draft == false and .published_at != null) | . as $r | .assets[] | select(.state == "uploaded" and .digest != null) | [$r.published_at,($r.id|tostring),$r.tag_name,.name,.digest,(.size|tostring),(.id|tostring)] | @tsv' > "$work/remote.tsv"
+awk -F '\t' 'FNR==NR {wanted[$1]=$2; total++; next} ($4 in wanted) && $5=="sha256:" wanted[$4] {key=$1 FS $2 FS $3; part=key SUBSEP $4; if (!seen[part]++) hits[key]++} END {for (key in hits) if (hits[key]==total) print key}' "$required" "$work/remote.tsv" | LC_ALL=C sort -t $'\t' -k1,1 -k2,2n > "$work/compatible.tsv"
+IFS=$'\t' read -r published release tag < <(tail -1 "$work/compatible.tsv") || :
+[[ ${release:-} =~ ^[0-9]+$ && ${tag:-} =~ ^[A-Za-z0-9._-]+$ ]] || { echo 'No published release contains all verified compatible inputs' >&2; exit 1; }
+echo "Совместимый выпуск: $tag ($published)"
+meta="$work/assets.tsv"
+awk -F '\t' -v id="$release" '$2==id {print $4 "\t" $5 "\t" $6 "\t" $7}' "$work/remote.tsv" > "$meta"
+valid() { [[ -f $1 && ! -L $1 && $(shasum -a 256 "$1" | cut -d ' ' -f1) == "$2" ]]; }
+fetch_one() {
+    trap - EXIT INT TERM
+    local name=$1 sha=$2 size=$3 id=$4 attempt
+    if valid "$parts/$name" "$sha"; then return 0; fi
+    for attempt in 1 2 3; do
+        if gh api -H 'Accept: application/octet-stream' "$repo/releases/assets/$id" > "$work/$name.download" &&
+           [[ $(wc -c < "$work/$name.download" | tr -d ' ') == "$size" ]] && valid "$work/$name.download" "$sha"; then
+            mv -f -- "$work/$name.download" "$parts/$name"; return 0
+        fi
+        rm -f -- "$work/$name.download"
+        echo "Повторная загрузка $name ($attempt/3)" >&2
+    done
+    echo "Не удалось получить $name" >&2; return 1
+}
+total=$(wc -l < "$required" | tr -d ' '); done_count=0; complete=0; jobs=${DOWNLOAD_JOBS:-8}
+[[ $jobs =~ ^[0-9]+$ ]] || { echo 'Invalid DOWNLOAD_JOBS' >&2; exit 1; }
+jobs=$((10#$jobs))
+(( jobs >= 1 )) || jobs=1; (( jobs <= 16 )) || jobs=16
+progress_line() {
+    if (( progress )); then
+        local percent=$((done_count*100/total)) filled bar='' i
+        if (( percent == 100 && complete == 0 )); then percent=99; fi
+        filled=$((percent*24/100))
+        for ((i=0;i<24;i++)); do if ((i<filled)); then bar+='#'; else bar+='-'; fi; done
+        printf 'Загрузка [%s] %3d%% %d/%d — %s\n' "$bar" "$percent" "$done_count" "$total" "$1"
+    else printf '%s: SHA-256 OK\n' "$1"; fi
+}
+wait_batch() {
+    local i failed=0
+    for ((i=0;i<${#pids[@]};i++)); do
+        if wait "${pids[i]}"; then done_count=$((done_count+1)); progress_line "${labels[i]}"; else failed=1; fi
+    done
+    pids=(); labels=(); (( failed == 0 ))
+}
+labels=(); (( progress == 0 )) || progress_line 'проверено частей'
+while IFS=$'\t' read -r name sha; do
+    metadata=$(awk -F '\t' -v n="$name" '$1==n {print $2 " " $3 " " $4; count++} END {if(count!=1) exit 1}' "$meta") || { echo "Missing or ambiguous asset: $name" >&2; exit 1; }
+    set -- $metadata
+    [[ $# == 3 && $1 == "sha256:$sha" && $2 =~ ^[0-9]+$ && $3 =~ ^[0-9]+$ ]] || { echo 'Invalid asset metadata' >&2; exit 1; }
+    fetch_one "$name" "$sha" "$2" "$3" & pids+=("$!"); labels+=("$name")
+    if ((${#pids[@]} >= jobs)); then wait_batch || exit 1; fi
+done < "$required"
+((${#pids[@]} == 0)) || wait_batch || exit 1
+while IFS=$'\t' read -r name sha; do
+    if valid "$cache/$name" "$sha"; then continue; fi
+    if [[ -s $work/$name.parts ]]; then
+        : > "$work/$name.assembled"
+        while IFS=$'\t' read -r part part_sha; do valid "$parts/$part" "$part_sha" || exit 1; cat "$parts/$part" >> "$work/$name.assembled"; done < "$work/$name.parts"
+    else cp "$parts/$name" "$work/$name.assembled"; fi
+    valid "$work/$name.assembled" "$sha" || { echo "Assembled SHA-256 mismatch: $name" >&2; exit 1; }
+    mv -f -- "$work/$name.assembled" "$cache/$name"
+    echo "$name: SHA-256 OK"
+done < "$selected"
+complete=1
+if (( progress )); then progress_line 'все собранные файлы проверены'; fi

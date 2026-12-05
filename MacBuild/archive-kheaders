@@ -1,0 +1,16 @@
+#!/bin/bash
+# Prepare a reproducible GNU tar.xz of the K518 kernel headers.
+set -euo pipefail
+[[ $# == 2 && -d $1 && ! -L $1 && -n ${KBUILD_BUILD_TIMESTAMP:-} && -x ${K518_ARCHIVE_HEADERS_BIN:-} ]] || {
+    echo 'Usage: KBUILD_BUILD_TIMESTAMP=... K518_ARCHIVE_HEADERS_BIN=... archive-kheaders ROOT OUTPUT' >&2; exit 2;
+}
+parent=$(cd "$(dirname "$2")" && pwd -P)
+output="$parent/$(basename "$2")"
+[[ ! -L $output ]] || { echo 'Refusing symlink output' >&2; exit 1; }
+stamp=${KBUILD_BUILD_TIMESTAMP/ MSK / +0300 }
+epoch=$(LC_ALL=C TZ=UTC /bin/date -j -f '%a %b %d %T %z %Y' "$stamp" +%s)
+[[ $epoch =~ ^[0-9]+$ ]] || { echo 'Invalid kernel build timestamp' >&2; exit 1; }
+work=$(mktemp -d "$parent/.kheaders.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+"$K518_ARCHIVE_HEADERS_BIN" "$1" "$work/kheaders.tar.xz" "$epoch"
+mv -f -- "$work/kheaders.tar.xz" "$output"

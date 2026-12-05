@@ -15,12 +15,23 @@ for patch in "$port/kernel/build17-hevc-pps.patch" "$port/MacBuild/kernel-file2a
              "$port/MacBuild/kernel-initramfs-test-darwin.patch" "$port/MacBuild/kernel-kheaders-test-darwin.patch"; do
     (cd "$src" && git apply --no-index --reverse --check "$patch" 2>/dev/null || git apply --no-index "$patch")
 done
-export K518_ARCHIVE_HEADERS="$port/MacBuild/archive-kheaders.py"
 export ARCH=arm CROSS_COMPILE=arm-none-eabi-
 export KBUILD_BUILD_VERSION=17 KBUILD_BUILD_USER=root KBUILD_BUILD_HOST=lima-k518-android17
 export KBUILD_BUILD_TIMESTAMP='Tue Dec 1 02:58:31 MSK 2026' SOURCE_DATE_EPOCH=1796043004 TZ=UTC
 mkdir -p "$root/tmp"
 export TMPDIR="$root/tmp" TMP="$root/tmp" TEMP="$root/tmp" CLANG_MODULE_CACHE_PATH="$root/tmp/clang"
+headers=${K518_LIBARCHIVE_HEADERS:-}
+if [[ -z $headers ]] && extractor=$(command -v extract-homebrew-bottle); then
+    headers=$(cd "$(dirname "$extractor")/../headers" 2>/dev/null && pwd -P) || headers=
+fi
+if [[ -z $headers ]]; then
+    headers_dir=$(mktemp -d "$root/tmp/.libarchive.XXXXXXXX")
+    "$port/MacBuild/fetch-libarchive-headers" "$headers_dir/headers"
+    headers="$headers_dir/headers"
+fi
+[[ -f $headers/archive.h && ! -L $headers/archive.h && -f $headers/archive_entry.h && ! -L $headers/archive_entry.h ]] || { echo 'Missing libarchive headers' >&2; exit 1; }
+cc -std=c11 -O2 -Wall -Wextra -Werror -I "$headers" "$port/MacBuild/archive-kheaders.c" -larchive -o "$root/tmp/archive-kheaders-bin"
+export K518_ARCHIVE_HEADERS="$port/MacBuild/archive-kheaders" K518_ARCHIVE_HEADERS_BIN="$root/tmp/archive-kheaders-bin"
 cp "$port/kernel/config" "$obj/.config"
 "$src/scripts/config" --file "$obj/.config" --disable GCC_PLUGINS --disable STACKPROTECTOR_PER_TASK
 kbuild() {
