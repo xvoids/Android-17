@@ -995,3 +995,10 @@ and causes a diagnostic failure. On 2026-12-05, a real download selected Go
 `91a44a2b8a716600ad94a4f143e156116620db8828086a6e3602291be9bd0bb4`;
 extraction, native version check and reuse succeeded. This does not establish
 compatibility of that release with Soong or a complete firmware build.
+
+On 2026-12-05 the selected Go 1.27.4 also compiled the source kit's five
+Soong host tools (`soong_ui`, `path_interposer`, `mk2rbc`, `release-config`,
+`rbcrun`) on Darwin ARM64 with `GOENV=off`, `GOTELEMETRY=off`, `GOPROXY=off`
+and a workspace-local Go cache and GOPATH. `lipo -verify_arch arm64` passed
+for each executable. This is a host-tool compilation check, not a complete
+Soong graph, system/vendor image build, or VINTF verification.
