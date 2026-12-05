@@ -23,4 +23,4 @@ arch -arm64 "$root/make" -C "$src" O="$obj" CC=arm-none-eabi-gcc HOSTCC=/usr/bin
     HOSTCFLAGS="-I$src/arch/arm/include/uapi -I$obj/arch/arm/include/generated/uapi -I$obj/host-include" \
     M="$modules" KCFLAGS="-ffile-prefix-map=$modules=k518-board-modules" -j"${JOBS:-$(sysctl -n hw.ncpu)}" modules
 "$port/MacBuild/build-early-display" "$3" "$scratch/display.jar"
-python3 -IB "$port/MacBuild/pack-test-ramdisk.py" "$scratch" "$root/radio" "$dst"
+"$port/MacBuild/pack-test-ramdisk" "$scratch" "$root/radio" "$dst"

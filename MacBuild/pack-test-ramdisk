@@ -1,0 +1,51 @@
+#!/bin/bash
+# Pack K518 newc early userspace using the checked board layout.
+set -euo pipefail
+[[ $# == 3 && -d $1 && -d $2 ]] || { echo 'Usage: pack-test-ramdisk BUILT RADIO NEW_OUTPUT' >&2; exit 2; }
+built=$(cd "$1" && pwd -P); radio=$(cd "$2" && pwd -P)
+port=$(cd "$(dirname "$0")/.." && pwd -P); board="$port/board/ramdisk"
+parent=$(cd "$(dirname "$3")" && pwd -P); output="$parent/$(basename "$3")"
+[[ ! -e $output && ! -L $output ]] || { echo 'Ramdisk output exists' >&2; exit 1; }
+work=$(mktemp -d "$parent/.ramdisk-pack.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+export TMPDIR="$work" TMP="$work" TEMP="$work"
+cc -std=c11 -O2 -Wall -Wextra -Werror "$port/MacBuild/pack-test-ramdisk.c" -o "$work/pack"
+gzip -dc "$board/files/ext4-pages.gz" > "$work/ext4-pages"
+layout="$work/layout.json"
+{ printf '{"entries":'; cat "$board/layout.json"; printf '}\n'; } > "$layout"
+/usr/bin/plutil -type entries -expect array "$layout" >/dev/null
+count=$(/usr/bin/plutil -extract entries raw -o - "$layout")
+[[ $count =~ ^[0-9]+$ && $count -gt 0 && $count -le 10000 ]] || { echo 'Invalid layout count' >&2; exit 1; }
+: > "$work/manifest"
+for ((i=0; i<count; i++)); do
+    get() { /usr/bin/plutil -extract "entries.$i.$1" raw -o - "$layout"; }
+    name=$(get name); mode=$(get mode)
+    [[ ( $name == 'TRAILER!!!' || $name =~ ^[A-Za-z0-9._/-]+$ ) && $name != /* && /$name/ != *'/../'* && /$name/ != *'/./'* && $mode =~ ^0o[0-7]+$ ]] || { echo 'Invalid ramdisk entry' >&2; exit 1; }
+    mode=$((8#${mode#0o})); values=()
+    for key in ino uid gid links mtime dev.0 dev.1 rdev.0 rdev.1; do
+        value=$(get "$key")
+        [[ $value =~ ^[0-9]+$ && $value -le 4294967295 ]] || { echo "Invalid field $key" >&2; exit 1; }
+        values+=("$value")
+    done
+    source=-; elf=0
+    if (( (mode & 0170000) == 0100000 )); then
+        case "$name" in
+            init) source="$built/init"; elf=2;;
+            k518-goodix.ko) source="$built/modules/goodix.ko"; elf=1;;
+            k518-audio/es8323.ko) source="$built/modules/es8323.ko"; elf=1;;
+            k518-audio/k518_analog.ko) source="$built/modules/k518_analog.ko"; elf=1;;
+            k518-wifi/rtw_core.ko|k518-wifi/rtw_sdio.ko|k518-wifi/rtw_8723d.ko|k518-wifi/rtw_8723ds.ko|k518-wifi/rtw_8723x.ko) source="$radio/${name##*/}"; elf=1;;
+            k518-display.jar) source="$built/display.jar";;
+            k518-hwc.so) source="$port/aosp/device/tcn/k518/graphics/hw/hwcomposer.rk30board.so";;
+            ext4-pages) source="$work/ext4-pages";;
+            *) source="$board/files/$name";;
+        esac
+    fi
+    [[ $source != *$'\t'* && $source != *$'\n'* ]] || { echo 'Unsupported path characters' >&2; exit 1; }
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "${values[0]}" "$mode" "${values[1]}" "${values[2]}" "${values[3]}" "${values[4]}" "${values[5]}" "${values[6]}" "${values[7]}" "${values[8]}" "$elf" "$source" >> "$work/manifest"
+done
+"$work/pack" "$work/manifest" "$work/archive.cpio"
+gzip -n -9 -c "$work/archive.cpio" > "$work/ramdisk.gz"
+# CPython 3.14 gzip.compress(mtime=0) records the platform-neutral OS byte.
+printf '\377' | dd of="$work/ramdisk.gz" bs=1 seek=9 conv=notrunc 2>/dev/null
+ln "$work/ramdisk.gz" "$output"
