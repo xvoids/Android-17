@@ -1258,3 +1258,12 @@ A complete EROFS rebuild using newly relocated packages remains unverified.
 The same relocation check also passed when a dylib's install ID was an
 absolute `/opt/homebrew/...` path instead of a bottle placeholder; its ID was
 rewritten to the private workspace while Homebrew reads were denied.
+
+EROFS was configured and built from source under the no-Homebrew sandbox.
+Its first test image round trip passed, but `otool -L` showed that configure
+had discarded the xz library search path and linked `/usr/lib/liblzma`.
+The build now supplies the private xz/zstd paths as configure LDFLAGS. A
+relinked `mkfs.erofs` showed both dylibs in the private workspace and created
+an LZ4HC image that the separately built fsck extracted byte-for-byte, with
+Homebrew reads denied. This relink did not rerun the entire image-tool script;
+full clean firmware build and full-format coverage remain unverified.

@@ -66,7 +66,8 @@ if ! (cd "$erofs" && git apply --reverse --check "$port/erofs-macos-getrandom.pa
 fi
 (cd "$erofs" && autoreconf -fi)
 cd "$work/erofs"
-"$CONFIG_SHELL" "$erofs/configure" --enable-lz4 --without-uuid
+LDFLAGS="-L$tool_root/opt/xz/lib -L$tool_root/opt/zstd/lib" \
+    "$CONFIG_SHELL" "$erofs/configure" --enable-lz4 --without-uuid
 make -j"$jobs" SHELL="$SHELL"
 cp mkfs/mkfs.erofs fsck/fsck.erofs dump/dump.erofs "$work/bin/"
 for tool in "$work"/bin/*; do lipo -verify_arch arm64 "$tool"; done
