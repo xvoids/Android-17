@@ -10,14 +10,23 @@ here=$(cd "$(dirname "$0")" && pwd -P)
 scanner="$work/bin/scan-macho"
 manifest="$work/macho-paths.nul"
 [[ -d $work/bin && ! -e $scanner && ! -L $scanner && ! -e $manifest && ! -L $manifest ]] || { echo 'Scanner paths already exist' >&2; exit 1; }
-xcrun clang -std=c11 -O2 -Wall -Wextra -Werror "$here/scan-macho.c" -o "$scanner"
+developer=${DEVELOPER_DIR:-$(/usr/bin/xcode-select -p)}
+[[ ! -d $developer/Contents/Developer ]] || developer="$developer/Contents/Developer"
+if [[ -x $developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang ]]; then
+    cc="$developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang"
+    sdk="$developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
+else
+    cc="$developer/usr/bin/clang"
+    sdk="$developer/SDKs/MacOSX.sdk"
+fi
+SDKROOT="${SDKROOT:-$sdk}" "$cc" -std=c11 -O2 -Wall -Wextra -Werror "$here/scan-macho.c" -o "$scanner"
 trap 'rm -f "$manifest"' EXIT
 find "$cellar" -type f -print0 | "$scanner" > "$manifest"
 relative_path() {
     local from=$1 to=$2 common i result
     local -a left right
-    IFS=/ read -r -a left <<< "${from#/}"
-    IFS=/ read -r -a right <<< "${to#/}"
+    IFS=/ read -r -a left < <(printf '%s\n' "${from#/}")
+    IFS=/ read -r -a right < <(printf '%s\n' "${to#/}")
     common=0
     while (( common < ${#left[@]} && common < ${#right[@]} )) && [[ ${left[common]} == "${right[common]}" ]]; do
         common=$((common + 1))
@@ -62,7 +71,7 @@ while IFS= read -r -d '' path; do
         chmod u+w "$path"
         install_name_tool -change "$dep" "$new" "$path"
         changed=1
-    done <<< "$deps"
+    done < <(printf '%s\n' "$deps")
     if (( changed )); then codesign --force --sign - "$path"; count=$((count + 1)); fi
 done < "$manifest"
 echo "Mach-O relocated: $count"

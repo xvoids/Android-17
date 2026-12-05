@@ -28,7 +28,7 @@ while IFS= read -r -d '' source; do
     parent=${rel%/*}
     if [[ $parent != "$rel" ]]; then
         here=$root
-        IFS=/ read -r -a components <<< "$parent"
+        IFS=/ read -r -a components < <(printf '%s\n' "$parent")
         for component in "${components[@]}"; do
             [[ -n $component && $component != . && $component != .. ]] || { echo 'Invalid overlay directory' >&2; exit 1; }
             here="$here/$component"
@@ -50,7 +50,7 @@ while IFS= read -r -d '' source; do
     parent=${rel%/*}
     if [[ $parent != "$rel" ]]; then
         here=$root
-        IFS=/ read -r -a components <<< "$parent"
+        IFS=/ read -r -a components < <(printf '%s\n' "$parent")
         for component in "${components[@]}"; do
             [[ -n $component && $component != . && $component != .. ]] || { echo 'Invalid overlay directory' >&2; exit 1; }
             here="$here/$component"

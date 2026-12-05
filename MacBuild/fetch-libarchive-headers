@@ -6,7 +6,7 @@ mkdir "$1"
 dest=$(cd "$1" && pwd -P)
 release=$(gh api repos/libarchive/libarchive/releases/latest --jq '. as $r | .assets[] | select(.name == ("libarchive-" + ($r.tag_name | ltrimstr("v")) + ".tar.xz") and .state == "uploaded") | [$r.tag_name, .name, .digest] | @tsv')
 [[ -n $release && $release != *$'\n'* ]] || { echo 'Не найден единственный архив libarchive' >&2; exit 1; }
-IFS=$'\t' read -r tag name digest <<< "$release"
+IFS=$'\t' read -r tag name digest < <(printf '%s\n' "$release")
 [[ $tag =~ ^v[0-9]+(\.[0-9]+)+$ && $name == "libarchive-${tag#v}.tar.xz" && $digest =~ ^sha256:[0-9a-f]{64}$ ]] || {
     echo 'Не найден проверяемый архив libarchive' >&2; exit 1;
 }

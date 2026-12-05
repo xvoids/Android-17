@@ -8,7 +8,7 @@ anchor=$2
 here=$(cd "$(dirname "$0")" && pwd -P)
 api=repos/xvoids/Tablet_client
 release=$(gh api --paginate "$api/releases?per_page=100" --jq '.[] | select(.draft == false and .published_at != null and (.tag_name | test("^tabletSetup[0-9]+-api37(-test)?$"))) | [.tag_name,.published_at,(.id|tostring)] | @tsv' | LC_ALL=C sort -t $'\t' -k2,2 -k3,3n | tail -1)
-IFS=$'\t' read -r tag published release_id <<< "$release"
+IFS=$'\t' read -r tag published release_id < <(printf '%s\n' "$release")
 [[ $tag =~ ^tabletSetup[0-9]+-api37(-test)?$ && $published =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ && $release_id =~ ^[0-9]+$ ]] || { echo 'No valid published Tablet Client API37 release' >&2; exit 1; }
 echo "Tablet Client: $tag ($published)"
 revision=$(gh api "$api/commits/$tag" --jq .sha)

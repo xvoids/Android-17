@@ -1205,4 +1205,15 @@ from the selected developer directory and read `SDKSettings.plist` directly.
 The SDK selector was run under the write/Python-denying sandbox: Xcode SDK 27.2
 was rejected by AOSP LLD for an unsupported TAPI architecture, and the existing
 fallback selected Command Line Tools SDK 26.1 successfully, without xcrun
-cache warnings. A complete repeated setup with this change is still running.
+cache warnings. A complete repeated setup with this change succeeded.
+
+A fresh host-tool preparation succeeded under a sandbox denying Python
+execution and writes outside the diagnostic workspace. Current Automake's
+Homebrew bottle exposed an extractor failure on a valid hardlink: `realpath`
+returned ERANGE for its already extracted target. Target validation now uses
+component-by-component `openat` with no-follow and directory checks; a
+regression rejects symlink, traversal, missing and non-regular targets. Actual
+Automake extraction preserved the hardlinked inode. Bash here-strings were
+replaced where they caused external temporary-file writes; overlay application
+and libarchive-header fetching were separately checked under the sandbox.
+Host-tool preparation alone does not demonstrate a complete source build.

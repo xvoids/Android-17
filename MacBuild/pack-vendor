@@ -26,7 +26,7 @@ if (( $(stat -f %z "$src") > limit )); then
 fi
 
 header=$(LC_ALL=C dumpe2fs -h "$src" 2>/dev/null)
-if ! grep -Eq '^Filesystem features:.*[[:blank:]]extent([[:blank:]]|$)' <<< "$header"; then
+if ! grep -Eq '^Filesystem features:.*[[:blank:]]extent([[:blank:]]|$)' < <(printf '%s\n' "$header"); then
     echo "vendor must be an ext4 filesystem with extents" >&2
     exit 1
 fi

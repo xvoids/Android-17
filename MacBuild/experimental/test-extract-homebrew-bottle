@@ -1,0 +1,49 @@
+#!/bin/bash
+# Exercise path and hardlink checks without network or Python.
+set -euo pipefail
+[[ $# == 2 && ! -e $1 && ! -L $1 && -f $2/archive.h && -f $2/archive_entry.h && $(uname -sm) == 'Darwin arm64' ]] || {
+    echo 'Usage: test-extract-homebrew-bottle NEW_WORK_DIRECTORY LIBARCHIVE_HEADERS' >&2; exit 2;
+}
+here=$(cd "$(dirname "$0")/.." && pwd -P)
+parent=$(cd "$(dirname "$1")" && pwd -P)
+t="$parent/$(basename "$1")"
+headers=$(cd "$2" && pwd -P)
+[[ $here != *\"* && $here != *\\* ]] || exit 2
+mkdir -p "$t"/{tmp,source/pkg/1/bin,cellar,unit/pkg/1/bin,external}
+export TMPDIR="$t/tmp" TMP="$t/tmp" TEMP="$t/tmp" CLANG_MODULE_CACHE_PATH="$t/tmp/clang-cache"
+developer=$(/usr/bin/xcode-select -p)
+if [[ -x $developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang ]]; then
+    cc="$developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang"
+    sdk="$developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
+else
+    cc="$developer/usr/bin/clang"
+    sdk="$developer/SDKs/MacOSX.sdk"
+fi
+export SDKROOT="$sdk"
+"$cc" -std=c11 -O2 -Wall -Wextra -Werror -I "$headers" "$here/extract-homebrew-bottle.c" -larchive -o "$t/extract"
+printf '#define main extractor_main\n#include "%s/extract-homebrew-bottle.c"\n#undef main\n' "$here" > "$t/unit.c"
+printf '%s\n' \
+    'int main(int argc, char **argv) {' \
+    ' if (argc != 2 || chdir(argv[1])) return 2;' \
+    ' char version[256] = "1"; int depth = 0;' \
+    ' if (!regular_beneath("pkg/1/bin/file")) return 3;' \
+    ' if (regular_beneath("pkg/1/bin/link") || regular_beneath("pkg/1/foreign/file") ||' \
+    '     regular_beneath("pkg/1/bin/missing") || regular_beneath("pkg/1/bin")) return 4;' \
+    ' if (entry_path("pkg/2/bin/file", "pkg", version, sizeof(version), &depth) ||' \
+    '     entry_path("pkg/1/../file", "pkg", version, sizeof(version), &depth) ||' \
+    '     entry_path("/pkg/1/file", "pkg", version, sizeof(version), &depth)) return 5;' \
+    ' return 0;' '}' >> "$t/unit.c"
+"$cc" -std=c11 -O2 -Wall -Wextra -Werror -I "$headers" "$t/unit.c" -larchive -o "$t/unit-test"
+printf 'content\n' > "$t/unit/pkg/1/bin/file"
+printf 'external\n' > "$t/external/file"
+ln -s "$t/external/file" "$t/unit/pkg/1/bin/link"
+ln -s "$t/external" "$t/unit/pkg/1/foreign"
+"$t/unit-test" "$t/unit"
+printf 'content\n' > "$t/source/pkg/1/bin/file"
+ln "$t/source/pkg/1/bin/file" "$t/source/pkg/1/bin/twin"
+(cd "$t/source" && tar -czf "$t/good.tar.gz" pkg/1/bin/file pkg/1/bin/twin)
+"$t/extract" "$t/good.tar.gz" "$t/cellar" pkg
+first="$t/cellar/pkg/1/bin/file"; second="$t/cellar/pkg/1/bin/twin"
+[[ $(stat -f '%d:%i' "$first") == "$(stat -f '%d:%i' "$second")" ]]
+cmp "$first" "$t/source/pkg/1/bin/file"
+echo 'Bottle hardlink and path checks passed.'

@@ -1,8 +1,10 @@
+#define _DARWIN_C_SOURCE
 #define _POSIX_C_SOURCE 200809L
 #define _XOPEN_SOURCE 700
 #include <archive.h>
 #include <archive_entry.h>
 #include <ctype.h>
+#include <fcntl.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -51,6 +53,36 @@ static int entry_path(const char *path, const char *package, char *version, size
     return 1;
 }
 
+/* Walk the target without following any symlink, including intermediate
+ * directories. The archive path has already been checked for package,
+ * version and traversal. The hardlink target must be an existing regular
+ * file extracted earlier in this private directory. */
+static int regular_beneath(const char *path) {
+    char *copy = strdup(path), *save = NULL;
+    if (!copy) return 0;
+    int fd = open(".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (fd < 0) { free(copy); return 0; }
+    int ok = 0;
+    for (char *p = strtok_r(copy, "/", &save); p;) {
+        char *next = strtok_r(NULL, "/", &save);
+        if (!strcmp(p, ".") || !strcmp(p, "..")) break;
+        int flags = O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK;
+        if (next) flags |= O_DIRECTORY;
+        int child = openat(fd, p, flags);
+        if (child < 0) break;
+        close(fd);
+        fd = child;
+        if (!next) {
+            struct stat st;
+            ok = fstat(fd, &st) == 0 && S_ISREG(st.st_mode);
+        }
+        p = next;
+    }
+    close(fd);
+    free(copy);
+    return ok;
+}
+
 int main(int argc, char **argv) {
     if (argc != 4) {
         fprintf(stderr, "Usage: extract-homebrew-bottle ARCHIVE DESTINATION PACKAGE\n");
@@ -95,15 +127,10 @@ int main(int argc, char **argv) {
         }
         if (hard) {
             char link_version[256];
-            char base[512], base_real[PATH_MAX], target_real[PATH_MAX];
             int link_depth;
-            struct stat st;
             memcpy(link_version, version, sizeof(link_version));
             if (sym || !entry_path(hard, argv[3], link_version, sizeof(link_version), &link_depth) ||
-                link_depth < 2 || lstat(hard, &st) != 0 || !S_ISREG(st.st_mode) ||
-                snprintf(base, sizeof(base), "%s/%s", argv[3], link_version) >= (int)sizeof(base) ||
-                !realpath(base, base_real) || !realpath(hard, target_real) ||
-                strncmp(base_real, target_real, strlen(base_real)) || target_real[strlen(base_real)] != '/') {
+                link_depth < 2 || !regular_beneath(hard)) {
                 fprintf(stderr, "Unsafe or missing hardlink target: %s\n", path); return 1;
             }
         }
