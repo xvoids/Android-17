@@ -53,11 +53,5 @@ cp "$port"/loader/{rkdeveloptool,libusb-1.0.0.dylib,LICENSE-libusb,LICENSE-rkdev
 cp "$port/loader/RESTORE-TEST.md" "$kit/"
 (cd "$kit" && shasum -a 256 RESTORE-TEST.md images/* tools/* reports/* > SHA256SUMS && ./tools/k518-restore --check)
 # Darwin's exclusive rename prevents replacing a concurrent build at the same path.
-python3 - "$kit" "$dest" <<'PY'
-import ctypes
-import os
-import sys
-lib = ctypes.CDLL(None, use_errno=True)
-if lib.renamex_np(os.fsencode(sys.argv[1]), os.fsencode(sys.argv[2]), 4):
-    raise OSError(ctypes.get_errno(), os.strerror(ctypes.get_errno()), sys.argv[2])
-PY
+cc -std=c11 -arch arm64 -O2 -Wall -Wextra -Werror "$port/MacBuild/rename-exclusive.c" -o "$work/rename-exclusive"
+"$work/rename-exclusive" "$kit" "$dest"
