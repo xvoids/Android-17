@@ -1281,3 +1281,11 @@ a subsequent `rustc -vV` took 0.03 s wall time. This comparison diagnoses the
 observed execution path, not the underlying cause of the remote wait. The
 full platform graph and images are not thereby validated. The graph's SDK
 probe is also still running from the network-mounted tree.
+
+A diagnostic APFS shadow on the internal SSD exposed a setup failure without
+an inherited `SDKROOT`: source-built Go's cgo compilation could not find
+`stdlib.h` or `pthread.h`. MacBuild setup now exports the selected developer
+SDK and Clang, and rejects an SDK missing standard headers. Re-running setup
+in that local diagnostic tree, with Python and Homebrew reads denied, built the
+Go host tools and completed exit 0. This tree reused prepared Rust, EROFS and
+Tablet Client inputs; it is not an independent clean firmware build.

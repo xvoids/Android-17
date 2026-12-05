@@ -55,6 +55,8 @@ if [[ $action == setup ]]; then
         host_sdk="$developer/SDKs/MacOSX.sdk"
     fi
     [[ -x $host_clang && -f $host_sdk/SDKSettings.plist ]] || { echo 'Missing selected Xcode clang or macOS SDK.' >&2; exit 1; }
+    export SDKROOT="${SDKROOT:-$host_sdk}" CC="$host_clang"
+    [[ -r $SDKROOT/usr/include/stdlib.h ]] || { echo 'Selected macOS SDK lacks standard headers.' >&2; exit 1; }
     host_sdk_version=$(/usr/bin/plutil -extract Version raw -o - "$host_sdk/SDKSettings.plist")
     printf 'Host clang: %s\nHost SDK: %s (%s)\n' "$host_clang" "$host_sdk" "$host_sdk_version"
     "$here/fetch-macos-go" "$goroot" "$out/go-bootstrap"
