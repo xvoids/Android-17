@@ -1114,3 +1114,14 @@ target configuration in `build-armv7-rust`. Shell syntax checks passed, and
 the runner was separately exercised with both a real dry run and mock resume.
 The connected two-stage route has not been run end to end; the full entrypoint
 still has other Python calls and is not yet a Python-free complete build.
+
+### Soong text-file processor candidate
+
+The Soong filesystem rule invokes `build/soong/scripts/text_file_processor.py`
+to replace `{CONTENTS_OF:path}` markers. An experimental C11 implementation
+was added with UTF-8 validation, universal newline handling, Unicode whitespace
+trimming and the same ASCII marker character set. Offline fixtures passed for
+repeated and malformed markers, non-ASCII whitespace, CR/LF normalization,
+empty input, invalid UTF-8 and missing input without overwriting existing output.
+The implementation has not been compared across the complete Soong graph or
+wired into the production rule; it must not be treated as a completed port.

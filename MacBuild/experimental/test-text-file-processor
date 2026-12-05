@@ -1,0 +1,35 @@
+#!/bin/bash
+# Offline C11 tests; no Python or network needed.
+set -euo pipefail
+[[ $# == 1 && ! -e $1 && ! -L $1 && $(uname -sm) == 'Darwin arm64' ]] || { echo 'Usage: test-text-file-processor NEW_WORK_DIRECTORY' >&2; exit 2; }
+here=$(cd "$(dirname "$0")" && pwd -P)
+parent=$(cd "$(dirname "$1")" && pwd -P)
+t="$parent/$(basename "$1")"
+mkdir -p "$t/tmp"
+export TMPDIR="$t/tmp" TMP="$t/tmp" TEMP="$t/tmp" CLANG_MODULE_CACHE_PATH="$t/tmp/clang-cache"
+developer=$(/usr/bin/xcode-select -p)
+if [[ -x $developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang ]]; then
+    cc="$developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang"
+    sdk="$developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
+else
+    cc="$developer/usr/bin/clang"
+    sdk="$developer/SDKs/MacOSX.sdk"
+fi
+SDKROOT="$sdk" "$cc" -std=c11 -O2 -Wall -Wextra -Werror "$here/text-file-processor.c" -o "$t/processor"
+cd "$t"
+printf '\302\240\343\200\200  one\r\ntwo \t\302\205' > one.txt
+printf ' A {CONTENTS_OF:one.txt} B\r{CONTENTS_OF:} {CONTENTS_OF:x!} {CONTENTS_OF:missing!}{CONTENTS_OF:one.txt}\r\n' > input
+printf ' A one\ntwo B\n{CONTENTS_OF:} {CONTENTS_OF:x!} {CONTENTS_OF:missing!}one\ntwo\n' > expected
+"$t/processor" input output
+cmp expected output
+: > empty
+"$t/processor" empty empty-output
+test ! -s empty-output
+printf '\377' > invalid
+printf keep > existing
+if "$t/processor" invalid existing; then echo 'Invalid UTF-8 accepted' >&2; exit 1; fi
+[[ $(cat existing) == keep ]]
+printf '{CONTENTS_OF:no-file}' > missing
+if "$t/processor" missing existing; then echo 'Missing input accepted' >&2; exit 1; fi
+[[ $(cat existing) == keep ]]
+echo 'C11 text processor fixtures passed.'
