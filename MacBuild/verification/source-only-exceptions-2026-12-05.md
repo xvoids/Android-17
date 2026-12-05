@@ -1198,3 +1198,11 @@ strict `check-source-input-policy` rejected this tree (exit 1): the prebuilt
 The diagnostic mode reported `unresolved=1`. This work is not a clean clone,
 and neither this source kit nor its images are thereby approved for release.
 Native MacBuild setup and graph diagnosis continue separately.
+
+MacBuild setup initially called `xcrun`, which attempted an external cache
+write that the sandbox denied. The setup and SDK selector now derive paths
+from the selected developer directory and read `SDKSettings.plist` directly.
+The SDK selector was run under the write/Python-denying sandbox: Xcode SDK 27.2
+was rejected by AOSP LLD for an unsupported TAPI architecture, and the existing
+fallback selected Command Line Tools SDK 26.1 successfully, without xcrun
+cache warnings. A complete repeated setup with this change is still running.

@@ -11,7 +11,13 @@ printf '%s\n' '#include <fcntl.h>' '#include <sys/stat.h>' \
 if [[ -n ${MACBUILD_DARWIN_SYSROOT:-} ]]; then
     candidates=("$MACBUILD_DARWIN_SYSROOT")
 else
-    candidates=("$(xcrun --sdk macosx --show-sdk-path)")
+    developer=${DEVELOPER_DIR:-$(/usr/bin/xcode-select -p)}
+    [[ ! -d $developer/Contents/Developer ]] || developer="$developer/Contents/Developer"
+    if [[ -d $developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk ]]; then
+        candidates=("$developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk")
+    else
+        candidates=("$developer/SDKs/MacOSX.sdk")
+    fi
     while IFS= read -r sdk; do candidates+=("$sdk"); done < <(
         printf '%s\n' /Library/Developer/CommandLineTools/SDKs/MacOSX*.sdk | LC_ALL=C sort -Vr
     )

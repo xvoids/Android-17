@@ -45,8 +45,18 @@ case_sensitive() (
 if [[ $action == setup ]]; then
     case_sensitive "$src"
     case_sensitive "$out"
-    xcrun --find clang
-    xcrun --sdk macosx --show-sdk-version
+    developer=${DEVELOPER_DIR:-$(/usr/bin/xcode-select -p)}
+    [[ ! -d $developer/Contents/Developer ]] || developer="$developer/Contents/Developer"
+    if [[ -x $developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang ]]; then
+        host_clang="$developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang"
+        host_sdk="$developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
+    else
+        host_clang="$developer/usr/bin/clang"
+        host_sdk="$developer/SDKs/MacOSX.sdk"
+    fi
+    [[ -x $host_clang && -f $host_sdk/SDKSettings.plist ]] || { echo 'Missing selected Xcode clang or macOS SDK.' >&2; exit 1; }
+    host_sdk_version=$(/usr/bin/plutil -extract Version raw -o - "$host_sdk/SDKSettings.plist")
+    printf 'Host clang: %s\nHost SDK: %s (%s)\n' "$host_clang" "$host_sdk" "$host_sdk_version"
     "$here/fetch-macos-go" "$goroot" "$out/go-bootstrap"
     for patchfile in "$here/darwin-arm64.patch" "$here/darwin-workspace-guard.patch" "$here/darwin-test-tmp.patch" "$here/darwin-ninja-jvm.patch"; do
         if git apply --reverse --check "$patchfile" 2>/dev/null; then
