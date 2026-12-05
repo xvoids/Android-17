@@ -2,12 +2,11 @@
 # Experimental Rust bootstrap invocation. Full stage-1 validation is pending.
 set -euo pipefail
 if [[ $# -lt 4 || $(uname -sm) != 'Darwin arm64' ]]; then
-    echo 'Usage: run-rust-no-python SOURCE STAGE0 BOOTSTRAP NEW_WORK [bootstrap options]' >&2; exit 2
+    echo 'Usage: run-rust-no-python SOURCE STAGE0 BOOTSTRAP WORK [bootstrap options]' >&2; exit 2
 fi
 source_dir=$(cd "$1" && pwd -P)
 stage0=$(cd "$2" && pwd -P)
 bootstrap=$(cd "$(dirname "$3")" && pwd -P)/$(basename "$3")
-[[ ! -e $4 && ! -L $4 ]] || { echo 'Work directory must not exist.' >&2; exit 1; }
 parent=$(cd "$(dirname "$4")" && pwd -P)
 work="$parent/$(basename "$4")"
 shift 4
@@ -20,6 +19,18 @@ for f in "$stage0/bin/rustc" "$stage0/bin/cargo" "$bootstrap"; do
 done
 llvm="$source_dir/src/llvm-project"
 test -f "$llvm/llvm/CMakeLists.txt"
+test -f "$source_dir/src/bootstrap/Cargo.lock"
+hashes=$(shasum -a 256 "$source_dir/src/bootstrap/Cargo.lock" "$stage0/bin/rustc" "$stage0/bin/cargo" "$bootstrap" | awk '{print $1}')
+marker=$(printf '%s\n' "$source_dir" "$stage0" "$bootstrap" "$hashes")
+if [[ -e $work || -L $work ]]; then
+    [[ ${K518_RUST_RESUME:-0} == 1 && -d $work && ! -L $work && -f $work/.rust-runner-inputs && ! -L $work/.rust-runner-inputs ]] || {
+        echo 'Existing work directory requires K518_RUST_RESUME=1 and matching runner metadata.' >&2; exit 1;
+    }
+    [[ $(cat "$work/.rust-runner-inputs") == "$marker" ]] || { echo 'Rust runner inputs changed; preserving work directory.' >&2; exit 1; }
+else
+    mkdir "$work"
+    printf '%s\n' "$marker" > "$work/.rust-runner-inputs"
+fi
 mkdir -p "$work"/{tmp,cargo-home,build}
 export TMPDIR="$work/tmp" TMP="$work/tmp" TEMP="$work/tmp" CARGO_HOME="$work/cargo-home"
 for patchfile in "$here/llvm-no-python-config.patch" "$here/llvm-no-python-lit.patch"; do
@@ -51,6 +62,10 @@ printf '%s\n' 'change-id = "ignore"' '[build]' 'build = "aarch64-apple-darwin"' 
     'vendor = true' 'extended = false' 'docs = false' 'optimized-compiler-builtins = false' \
     '[llvm]' 'download-ci-llvm = false' 'targets = "ARM;AArch64"' 'experimental-targets = ""' \
     '[rust]' 'channel = "dev"' 'download-rustc = false' 'debuginfo-level = 0' 'incremental = false' > "$work/config.toml"
+if [[ ${K518_RUST_TARGET_CONFIG:-0} == 1 ]]; then
+    [[ -f $work/target-config.toml && ! -L $work/target-config.toml ]] || { echo 'Missing local target configuration.' >&2; exit 1; }
+    cat "$work/target-config.toml" >> "$work/config.toml"
+fi
 jobs=${MACBUILD_JOBS:-6}
 [[ $jobs =~ ^[1-9][0-9]*$ ]] || { echo 'Invalid MACBUILD_JOBS.' >&2; exit 2; }
 cd "$source_dir"

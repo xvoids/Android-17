@@ -1059,3 +1059,12 @@ with `MACOSX_DEPLOYMENT_TARGET=11.0`. Its captured log contains no `xcrun`,
 `Operation not permitted`, or `error:` lines. This confirms the tested dry-run
 path only; the separately running full stage-1 compilation and integration
 into the production build remain to be verified.
+
+The experimental runner now supports explicit `K518_RUST_RESUME=1` using
+recorded source/tool paths and SHA-256 of the bootstrap lockfile, stage-0
+compiler, Cargo and bootstrap executable. It refuses to reuse unmarked or
+mismatched directories. `K518_RUST_TARGET_CONFIG=1` appends a local
+`target-config.toml`, preparing the same build tree for an Android target.
+Mock-bootstrap tests passed for new work, explicit reuse, refusal to reuse a
+foreign directory and target configuration. This identity check does not hash
+the entire source tree; real resumed ARMv7 compilation is not yet verified.
