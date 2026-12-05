@@ -68,7 +68,10 @@ if [[ $action == setup ]]; then
     fi
     lipo -verify_arch arm64 "$src/prebuilts/jdk/jdk21/darwin-arm64/bin/java"
 
-    export GOCACHE="$out/go-cache" GOTOOLCHAIN=local GOPROXY=off
+    # Keep Go's writable state inside this build, and do not inherit a host
+    # Go environment or write telemetry under the user's home directory.
+    export GOCACHE="$out/go-cache" GOPATH="$out/go-path" GOENV=off GOTELEMETRY=off
+    export GOTOOLCHAIN=local GOPROXY=off
     cd build/soong
     "$go" build -p 2 -o "$out/soong_ui" ./cmd/soong_ui
     "$go" build -p 2 -o "$out/.path_interposer" ./cmd/path_interposer
