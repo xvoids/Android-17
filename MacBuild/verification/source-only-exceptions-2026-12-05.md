@@ -1142,3 +1142,10 @@ copy, reapplied idempotently and produced source identical to the tested C11
 file. A native `soong_build` compilation with a Go overlay is in progress;
 full Soong graph generation and real image output are not yet verified. The
 patch is not enabled by the production build.
+
+Correction: standalone `go build ./cmd/soong_build` completed, but that command
+alone did not include the modified filesystem package: the resulting binary
+lacked the new processor identifier. It is not evidence that the patch
+compiled. A separate `go build -overlay ... ./filesystem` is running to check
+the changed package itself; full plugin registration and graph generation
+remain unverified.
