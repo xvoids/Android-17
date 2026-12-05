@@ -1,0 +1,15 @@
+--- a/llvm/CMakeLists.txt
++++ b/llvm/CMakeLists.txt
+@@ -1432,9 +1432,9 @@
+ add_subdirectory(cmake/modules)
+-
++
+ # Do this last so that all lit targets have already been created.
+-if (LLVM_INCLUDE_UTILS)
++if (LLVM_INCLUDE_UTILS AND NOT LLVM_MACBUILD_NO_PYTHON)
+   add_subdirectory(utils/llvm-lit)
+ endif()
+-
++
+ if (NOT LLVM_INSTALL_TOOLCHAIN_ONLY)
+   install(DIRECTORY include/llvm include/llvm-c
