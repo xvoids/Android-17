@@ -38,6 +38,9 @@ static uint32_t be32(const unsigned char *p) {
 static uint32_t le32(const unsigned char *p) {
     return (uint32_t)p[3] << 24 | (uint32_t)p[2] << 16 | (uint32_t)p[1] << 8 | p[0];
 }
+static void put_le32(unsigned char *p, uint32_t n) {
+    for (size_t i = 0; i < 4; ++i) p[i] = (unsigned char)(n >> (8 * i));
+}
 static int write_all(const char *path, const unsigned char *p, size_t len) {
     int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0644);
     if (fd < 0) return -1;
@@ -50,9 +53,33 @@ static int write_all(const char *path, const unsigned char *p, size_t len) {
     return close(fd);
 }
 int main(int argc, char **argv) {
+    if (argc == 6 && !strcmp(argv[1], "create")) {
+        const char *names[] = { "rk-kernel.dtb", "logo.bmp", "logo_kernel.bmp" };
+        size_t capacity = 16 * 1024 * 1024, pos = 4 * SECTOR;
+        unsigned char *image = calloc(1, capacity);
+        if (!image) return 1;
+        memcpy(image, "RSCE", 4);
+        image[8] = 1; image[9] = 1; image[10] = 1; put_le32(image + 12, 3);
+        for (size_t i = 0; i < 3; ++i) {
+            size_t len = 0;
+            unsigned char *data = read_all(argv[i + 2], &len);
+            if (!data || len > UINT32_MAX || pos > capacity || len > capacity - pos ||
+                len > SIZE_MAX - (SECTOR - 1)) { free(data); free(image); return 1; }
+            unsigned char *entry = image + (i + 1) * SECTOR;
+            memcpy(entry, "ENTR", 4); memcpy(entry + 4, names[i], strlen(names[i]));
+            put_le32(entry + 260, (uint32_t)(pos / SECTOR));
+            put_le32(entry + 264, (uint32_t)len);
+            memcpy(image + pos, data, len); free(data);
+            size_t padded = (len + SECTOR - 1) / SECTOR * SECTOR;
+            if (padded > capacity - pos) { free(image); return 1; }
+            pos += padded;
+        }
+        int rc = write_all(argv[5], image, capacity);
+        free(image); return rc ? 1 : 0;
+    }
     if (!((argc == 4 && !strcmp(argv[1], "extract")) ||
           (argc == 5 && !strcmp(argv[1], "replace")))) {
-        fprintf(stderr, "usage: k518-resource extract RESOURCE OUTPUT | replace RESOURCE DTB OUTPUT\n"); return 2;
+        fprintf(stderr, "usage: k518-resource extract RESOURCE OUTPUT | replace RESOURCE DTB OUTPUT | create DTB LOGO LOGO_KERNEL OUTPUT\n"); return 2;
     }
     size_t len = 0, dtb_len = 0;
     unsigned char *resource = read_all(argv[2], &len), *dtb = NULL;
