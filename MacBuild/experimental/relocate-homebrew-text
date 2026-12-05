@@ -15,7 +15,11 @@ while IFS=$'\t' read -r name tag digest root; do
     prefix=$work
     [[ $name != automake ]] || prefix="$work/cellar/$root"
     while IFS= read -r -d '' path; do
-        "$replace" "$path" '@@HOMEBREW_CELLAR@@' "$work/cellar" '@@HOMEBREW_PREFIX@@' "$prefix" '@@HOMEBREW_PERL@@' /usr/bin/perl $'#!/bin/sh\n' "#!$work/bin/bash"$'\n'
+        substitutions=('@@HOMEBREW_CELLAR@@' "$work/cellar" '@@HOMEBREW_PREFIX@@' "$prefix" '@@HOMEBREW_PERL@@' /usr/bin/perl)
+        if [[ -x $path ]]; then
+            substitutions+=($'#!/bin/sh\n' "#!$work/bin/bash"$'\n' $'#! /bin/sh\n' "#!$work/bin/bash"$'\n' $'#!\t/bin/sh\n' "#!$work/bin/bash"$'\n')
+        fi
+        "$replace" "$path" "${substitutions[@]}"
     done < <(find "$work/cellar/$root" -type f -print0)
     echo "Text relocated: $name"
 done < "$work/receipt.tsv"

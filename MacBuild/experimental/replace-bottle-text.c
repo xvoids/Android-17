@@ -25,7 +25,8 @@ int main(int argc, char **argv) {
     for (int i = 2; i < argc; i += 2) {
         size_t old = strlen(argv[i]), newlen = strlen(argv[i + 1]);
         if (!old) { free(data); return 2; }
-        int shebang = !strcmp(argv[i], "#!/bin/sh\n");
+        int shebang = !strcmp(argv[i], "#!/bin/sh\n") || !strcmp(argv[i], "#! /bin/sh\n") ||
+                      !strcmp(argv[i], "#!\t/bin/sh\n");
         if (shebang && strncmp(data, argv[i], old)) continue;
         size_t count = 0;
         for (char *p = data; (p = strstr(p, argv[i])); p += old) {

@@ -1,0 +1,54 @@
+#!/bin/bash
+# Finish a freshly downloaded private Homebrew toolchain. Experimental.
+set -euo pipefail
+[[ $# == 1 || ( $# == 2 && $2 == --host-tools-only ) ]] || { echo 'Usage: assemble-homebrew-toolchain WORK_DIRECTORY [--host-tools-only]' >&2; exit 2; }
+work=$(cd "$1" && pwd -P)
+here=$(cd "$(dirname "$0")" && pwd -P)
+[[ -f $work/receipt.tsv && -d $work/cellar && -d $work/bin && ! -e $work/opt && ! -L $work/opt ]] || { echo 'Expected newly downloaded toolchain' >&2; exit 2; }
+host=(dtc cmake ninja pkgconf autoconf automake libtool m4 bash)
+root_for() {
+    local name=$1 root
+    root=$(awk -F '\t' -v p="$name" '$1 == p {print $4}' "$work/receipt.tsv")
+    [[ $root == "$name/"* && $root != *$'\n'* && -d $work/cellar/$root && ! -L $work/cellar/$root ]] || { echo "Missing package: $name" >&2; return 1; }
+    printf '%s' "$work/cellar/$root"
+}
+for name in "${host[@]}"; do root_for "$name" >/dev/null; done
+if [[ $# == 1 ]]; then for name in arm-none-eabi-gcc arm-none-eabi-binutils zig; do root_for "$name" >/dev/null; done; fi
+"$here/relocate-homebrew-bottles" "$work"
+mkdir "$work/opt"
+while IFS=$'\t' read -r name tag digest root; do
+    [[ $name =~ ^[a-z0-9][a-z0-9+_.@-]*$ && $root == "$name/"* && -d $work/cellar/$root && ! -e $work/opt/$name && ! -L $work/opt/$name ]] || { echo 'Invalid receipt' >&2; exit 1; }
+    ln -s "$work/cellar/$root" "$work/opt/$name"
+done < "$work/receipt.tsv"
+"$here/relocate-homebrew-text" "$work"
+for name in "${host[@]}"; do
+    root=$(root_for "$name")
+    for tool in "$root/bin/"*; do
+        [[ -f $tool && -x $tool ]] || continue
+        target="$work/bin/${tool##*/}"
+        if [[ $name == bash && ${tool##*/} == bash && -L $target && $(readlink "$target") == "$tool" ]]; then continue; fi
+        [[ ! -e $target && ! -L $target ]] || { echo "Duplicate tool: $target" >&2; exit 1; }
+        ln -s "$tool" "$target"
+    done
+done
+root=$(root_for m4)
+[[ -e $work/bin/gm4 ]] || ln -s "$root/bin/m4" "$work/bin/gm4"
+root=$(root_for bash)
+[[ ! -e $work/bin/sh && ! -L $work/bin/sh ]] || { echo 'Duplicate sh' >&2; exit 1; }
+ln -s "$root/bin/bash" "$work/bin/sh"
+if [[ $# == 1 ]]; then
+    gcc=$(root_for arm-none-eabi-gcc); binutils=$(root_for arm-none-eabi-binutils); zig=$(root_for zig)
+    for tool in "$binutils/bin/"arm-none-eabi-*; do
+        [[ -f $tool && -x $tool ]] || continue
+        target="$work/bin/${tool##*/}"
+        [[ ! -e $target && ! -L $target ]] || { echo "Duplicate tool: $target" >&2; exit 1; }
+        ln -s "$tool" "$target"
+    done
+    [[ -x $binutils/bin/arm-none-eabi-as && -x $gcc/bin/arm-none-eabi-gcc && -x $zig/bin/zig ]] || { echo 'Compiler binary missing' >&2; exit 1; }
+    [[ ! -e $binutils/bin/as && ! -L $binutils/bin/as ]] || { echo 'Duplicate assembler' >&2; exit 1; }
+    ln -s arm-none-eabi-as "$binutils/bin/as"
+    ln -s "$zig/bin/zig" "$work/bin/zig"
+    { printf '#!/bin/sh\nexport GCC_EXEC_PREFIX=%q\nexec %q -B %q "$@"\n' "$gcc/lib/gcc/" "$gcc/bin/arm-none-eabi-gcc" "$binutils/bin/"; } > "$work/bin/arm-none-eabi-gcc"
+    chmod 755 "$work/bin/arm-none-eabi-gcc"
+fi
+echo 'Нативные инструменты подготовлены в рабочем каталоге.'
