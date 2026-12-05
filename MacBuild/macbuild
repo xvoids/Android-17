@@ -47,22 +47,7 @@ if [[ $action == setup ]]; then
     case_sensitive "$out"
     xcrun --find clang
     xcrun --sdk macosx --show-sdk-version
-    if [[ ! -x $go ]]; then
-        if [[ -e $goroot ]]; then
-            echo "Go directory already exists: $goroot" >&2
-            exit 1
-        fi
-        archive="$out/go1.25.4.darwin-arm64.tar.gz"
-        curl -fL --retry 3 https://go.dev/dl/go1.25.4.darwin-arm64.tar.gz -o "$archive"
-        printf '%s  %s\n' c1b04e74251fe1dfbc5382e73d0c6d96f49642d8aebb7ee10a7ecd4cae36ebd2 "$archive" | shasum -a 256 -c
-        mkdir -p "$goroot"
-        tar -xzf "$archive" --strip-components=1 -C "$goroot"
-        rm -f -- "$archive"
-    fi
-    if [[ $("$go" version) != 'go version go1.25.4 darwin/arm64' ]]; then
-        echo 'Expected Go 1.25.4 darwin/arm64.' >&2
-        exit 1
-    fi
+    "$here/fetch-macos-go" "$goroot" "$out/go-bootstrap"
     for patchfile in "$here/darwin-arm64.patch" "$here/darwin-workspace-guard.patch" "$here/darwin-test-tmp.patch" "$here/darwin-ninja-jvm.patch"; do
         if git apply --reverse --check "$patchfile" 2>/dev/null; then
             echo "Already applied: ${patchfile##*/}"

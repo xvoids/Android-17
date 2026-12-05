@@ -1,0 +1,42 @@
+#!/bin/bash
+# Download the newest stable official Go for this private build tree.
+set -euo pipefail
+[[ $# == 2 ]] || { echo 'Usage: fetch-macos-go GOROOT WORKDIR' >&2; exit 2; }
+goroot=$1
+work=$2
+mkdir -p "$work"
+metadata="$work/releases.json"
+curl --fail --location --show-error --retry 3 --progress-bar 'https://go.dev/dl/?mode=json' -o "$metadata"
+get() { /usr/bin/plutil -extract "$1" raw -o - "$metadata" 2>/dev/null; }
+version=''
+for ((i=0;i<100;i++)); do
+    stable=$(get "$i.stable") || break
+    if [[ $stable == true ]]; then version=$(get "$i.version"); break; fi
+done
+[[ $version =~ ^go1\.[0-9]+(\.[0-9]+)?$ ]] || { echo 'No valid stable Go version in official metadata.' >&2; exit 1; }
+filename="$version.darwin-arm64.tar.gz"
+sha=''
+for ((j=0;j<1000;j++)); do
+    name=$(get "$i.files.$j.filename") || break
+    if [[ $name == "$filename" ]]; then
+        [[ $(get "$i.files.$j.os") == darwin && $(get "$i.files.$j.arch") == arm64 && $(get "$i.files.$j.kind") == archive ]] || exit 1
+        sha=$(get "$i.files.$j.sha256")
+        size=$(get "$i.files.$j.size")
+        break
+    fi
+done
+[[ $sha =~ ^[0-9a-f]{64}$ && ${size:-} =~ ^[0-9]+$ && $size != 0 ]] || { echo 'Official Go archive metadata is incomplete.' >&2; exit 1; }
+printf 'Go: %s %s bytes SHA-256 %s\n' "$version" "$size" "$sha" | tee "$work/selected-go.txt"
+if [[ -x "$goroot/bin/go" ]]; then
+    lipo -verify_arch arm64 "$goroot/bin/go" && [[ $("$goroot/bin/go" version) == "go version $version darwin/arm64" ]] || { echo 'Existing Go is not the selected native version; preserving it.' >&2; exit 1; }
+    exit 0
+fi
+[[ ! -e $goroot && ! -L $goroot ]] || { echo "Go directory already exists: $goroot" >&2; exit 1; }
+archive="$work/$filename"
+curl --fail --location --show-error --retry 3 --progress-bar "https://go.dev/dl/$filename" -o "$archive"
+[[ $(wc -c < "$archive" | tr -d ' ') == "$size" ]] || { echo 'Go archive size mismatch.' >&2; exit 1; }
+printf '%s  %s\n' "$sha" "$archive" | shasum -a 256 -c
+mkdir -p "$goroot"
+tar -xzf "$archive" --strip-components=1 -C "$goroot"
+lipo -verify_arch arm64 "$goroot/bin/go"
+[[ $("$goroot/bin/go" version) == "go version $version darwin/arm64" ]]

@@ -983,3 +983,15 @@ LLVM без разрешения на Python. На момент записи в�
 действий. Проверка полного LLVM, stage1, стандартной библиотеки и Clippy ещё
 не завершена; скрипт выпуска не изменён. Проверка использует установленный
 CMake и локально подготовленные исходники, а не независимый чистый клон.
+
+### Native Go bootstrap selection
+
+`MacBuild/macbuild setup` now asks the official Go distribution metadata for the
+newest stable Darwin ARM64 archive. It records the selected version, size and
+SHA-256, verifies the downloaded size and checksum, then verifies the executable
+architecture before running it. An existing different Go directory is preserved
+and causes a diagnostic failure. On 2026-12-05, a real download selected Go
+1.27.4 (68,231,011 bytes), SHA-256
+`91a44a2b8a716600ad94a4f143e156116620db8828086a6e3602291be9bd0bb4`;
+extraction, native version check and reuse succeeded. This does not establish
+compatibility of that release with Soong or a complete firmware build.
