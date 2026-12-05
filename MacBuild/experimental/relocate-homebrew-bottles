@@ -45,7 +45,7 @@ while IFS= read -r -d '' path; do
     dylib_id=$(otool -D "$path" 2>/dev/null | sed -n '2p')
     changed=0
     case "$dylib_id" in
-        *'@@HOMEBREW_'*)
+        *'@@HOMEBREW_'*|/opt/homebrew/*)
             chmod u+w "$path"
             install_name_tool -id "$path" "$path"
             changed=1 ;;

@@ -1255,3 +1255,6 @@ Mach-O relocation tool now replaces these IDs with their private paths. Tested
 on copies of the actual xz and zstd bottles: relocation succeeded and a
 linked test program ran under the no-Homebrew sandbox (lzma 5.8.5, zstd 1.6.0).
 A complete EROFS rebuild using newly relocated packages remains unverified.
+The same relocation check also passed when a dylib's install ID was an
+absolute `/opt/homebrew/...` path instead of a bottle placeholder; its ID was
+rewritten to the private workspace while Homebrew reads were denied.
