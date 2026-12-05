@@ -1134,3 +1134,11 @@ for `rustc` and `46ede4e28328bc2d6e7a4f178d274868228e62a96bd1c69d140a87d803846d0
 for `clippy-driver`. A separate sandboxed ARMv7 stage using the same build tree
 and the NDK 30 sysroot was started after host completion. Its result and the
 full firmware build are pending.
+
+An experimental Soong patch and `apply-soong-text-processor` helper now wire
+the C11 processor as a native host tool for the filesystem rule. The patch
+passed `git apply --check` against the source kit, applied to an isolated
+copy, reapplied idempotently and produced source identical to the tested C11
+file. A native `soong_build` compilation with a Go overlay is in progress;
+full Soong graph generation and real image output are not yet verified. The
+patch is not enabled by the production build.

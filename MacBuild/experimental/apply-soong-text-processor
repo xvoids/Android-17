@@ -1,0 +1,17 @@
+#!/bin/bash
+# Experimental Soong rule replacement; not enabled by the full build.
+set -euo pipefail
+[[ $# == 1 ]] || { echo 'Usage: apply-soong-text-processor AOSP_DIRECTORY' >&2; exit 2; }
+here=$(cd "$(dirname "$0")" && pwd -P)
+soong=$(cd "$1/build/soong" && pwd -P)
+patch="$here/soong-c11-text-processor.patch"
+if git -C "$soong" apply --reverse --check "$patch" 2>/dev/null; then
+    echo 'C11 Soong text processor already applied.'
+else
+    git -C "$soong" apply --check "$patch"
+    git -C "$soong" apply "$patch"
+    echo 'Applied experimental C11 Soong text processor.'
+fi
+cmp "$here/text-file-processor.c" "$soong/scripts/k518_text_file_processor.c" || {
+    echo 'Applied C11 source differs from tested source.' >&2; exit 1;
+}
