@@ -1,0 +1,42 @@
+#!/bin/bash
+# Offline tests for Go selection, integrity and preservation of existing files.
+set -euo pipefail
+[[ $# == 1 && ! -e $1 && ! -L $1 && $(uname -sm) == 'Darwin arm64' ]] || {
+    echo 'Usage on Apple Silicon: test-fetch-macos-go NEW_WORK_DIRECTORY' >&2; exit 2;
+}
+here=$(cd "$(dirname "$0")/.." && pwd -P)
+parent=$(cd "$(dirname "$1")" && pwd -P)
+t="$parent/$(basename "$1")"
+mkdir -p "$t"/{tmp,bin,payload/go/bin}
+export TMPDIR="$t/tmp" TMP="$t/tmp" TEMP="$t/tmp" CLANG_MODULE_CACHE_PATH="$t/tmp/cache"
+developer=$(/usr/bin/xcode-select -p)
+if [[ -x $developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang ]]; then
+    cc="$developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang"
+    sdk="$developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
+else
+    cc="$developer/usr/bin/clang"
+    sdk="$developer/SDKs/MacOSX.sdk"
+fi
+printf '%s\n' '#include <stdio.h>' 'int main(void) { puts("go version go1.99.1 darwin/arm64"); return 0; }' > "$t/go.c"
+SDKROOT="$sdk" "$cc" -std=c11 -O2 "$t/go.c" -o "$t/payload/go/bin/go"
+tar -czf "$t/go.tar.gz" -C "$t/payload" go
+sha=$(shasum -a 256 "$t/go.tar.gz" | awk '{print $1}')
+size=$(wc -c < "$t/go.tar.gz" | tr -d ' ')
+printf '[{"version":"go1.100rc1","stable":false,"files":[]},{"version":"go1.99.1","stable":true,"files":[{"filename":"go1.99.1.darwin-arm64.tar.gz","os":"darwin","arch":"arm64","kind":"archive","sha256":"%s","size":%s}]}]\n' "$sha" "$size" > "$t/releases.json"
+printf '%s\n' '#!/bin/bash' 'set -euo pipefail' 'output=""; while (($#)); do if [[ $1 == -o ]]; then output=$2; shift 2; else shift; fi; done' '[[ -n $output ]]' 'case $output in */releases.json) cp "$MOCK_GO_META" "$output" ;; *) cp "$MOCK_GO_ARCHIVE" "$output" ;; esac' > "$t/bin/curl"
+chmod +x "$t/bin/curl"
+export PATH="$t/bin:$PATH" MOCK_GO_META="$t/releases.json" MOCK_GO_ARCHIVE="$t/go.tar.gz"
+"$here/fetch-macos-go" "$t/goroot" "$t/work"
+"$here/fetch-macos-go" "$t/goroot" "$t/reuse"
+mkdir "$t/preserve"; printf keep > "$t/preserve/marker"
+if "$here/fetch-macos-go" "$t/preserve" "$t/conflict"; then echo 'Existing directory was accepted' >&2; exit 1; fi
+[[ $(cat "$t/preserve/marker") == keep ]]
+printf corrupt > "$t/corrupt.tar.gz"; export MOCK_GO_ARCHIVE="$t/corrupt.tar.gz"
+if "$here/fetch-macos-go" "$t/badroot" "$t/bad"; then echo 'Corrupt archive was accepted' >&2; exit 1; fi
+[[ ! -e $t/badroot ]]
+cp "$t/go.tar.gz" "$t/wrong-hash.tar.gz"
+printf X | dd of="$t/wrong-hash.tar.gz" bs=1 count=1 conv=notrunc 2>/dev/null
+export MOCK_GO_ARCHIVE="$t/wrong-hash.tar.gz"
+if "$here/fetch-macos-go" "$t/wrongroot" "$t/wrong"; then echo 'Wrong checksum was accepted' >&2; exit 1; fi
+[[ ! -e $t/wrongroot ]]
+echo 'Go bootstrap offline regression checks passed.'

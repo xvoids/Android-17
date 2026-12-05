@@ -1030,3 +1030,10 @@ SMB; it is not evidence of a compiler deadlock. Cargo and the enclosing
 bootstrap remained live. Dependency verification must remain enabled; a future
 performance comparison can measure the same stage on a local SSD when enough
 space is available. The stage and full firmware build were still in progress.
+
+`MacBuild/experimental/test-fetch-macos-go NEW_WORK_DIRECTORY` exercises the
+selector offline with a mock official response and a native ARM64 test binary.
+On 2026-12-05 it selected the stable release after a preview, reused the
+existing correct installation, preserved a conflicting directory, and rejected
+both an incorrect size and an equal-size incorrect SHA-256. Test versions and
+archives are fixtures, not production release pins.
