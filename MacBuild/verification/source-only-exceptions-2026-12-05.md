@@ -1053,3 +1053,9 @@ sandbox denied the attempted external writes. It ran before the helper gained
 `MACOSX_DEPLOYMENT_TARGET=11.0`; a repeat with the current helper is in
 progress. The real stage-1 compilation has advanced past Cargo dependency
 verification into Rust compilation, but has not finished.
+
+The repeat dry run of the current experimental runner completed successfully
+with `MACOSX_DEPLOYMENT_TARGET=11.0`. Its captured log contains no `xcrun`,
+`Operation not permitted`, or `error:` lines. This confirms the tested dry-run
+path only; the separately running full stage-1 compilation and integration
+into the production build remain to be verified.
