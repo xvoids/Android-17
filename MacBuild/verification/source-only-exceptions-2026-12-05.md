@@ -1167,3 +1167,13 @@ Ninja graph. An independently built ARM64 Soong binary with the patched
 filesystem package explicitly imported contained the new tool identifier and
 started successfully with `-h`. Full plugin-generated graph resolution and
 actual image generation remain unverified.
+
+The sandboxed ARMv7 stage built `libstd` and `libproc_macro` with the selected
+NDK 30 sysroot. Before the enclosing Clippy stage finished, the source-built
+stage-1 rustc successfully compiled the source kit's real `cfg-if` crate and
+linked an Android test library using `std::thread`. Native `llvm-readelf`
+reported ELF32, machine ARM, a `libc.so` dependency and exported
+`k518_cfg_probe`; the library's SHA-256 was
+`569dff9a59e053ad7d4624ba9d18c7cf2bf25ac989b10870e55d6eb2ca47465d`.
+This verifies cross-compilation and linking, not execution on TEST. The complete
+bootstrap and integration into a clean firmware build are still pending.
