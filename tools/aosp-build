@@ -15,7 +15,7 @@ else
     repo init --depth=1 --no-clone-bundle -u "$root" -b "$(git -C "$root" rev-parse HEAD)" -m default.xml
 fi
 repo sync -c -j"${SYNC_JOBS:-3}" --no-tags --no-clone-bundle --retry-fetches=3
-python3 "$root/tools/overlay.py" "$PWD" "$root/aosp"
+"$root/tools/overlay" "$PWD" "$root/aosp"
 mkdir -p device/tcn
 cp -R "$root/aosp/device/tcn/." device/tcn/
 mkdir -p device/tcn/k518/thermal

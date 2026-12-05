@@ -11,6 +11,7 @@ for component in manager bootlog; do
 done
 scratch=$(mktemp -d "$aosp/.k518-test-src.XXXXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
+git -c init.templateDir= init -q --bare "$scratch/apply.git"
 repo="$port"
 if ! git -C "$repo" cat-file -e "$ref^{commit}" 2>/dev/null; then
     repo="$scratch/repo"
@@ -24,10 +25,10 @@ git -C "$repo" archive "$ref" aosp/new aosp/device/tcn/k518/{manager,bootlog} \
     tar -xf - -C "$scratch/inputs"
 inputs="$scratch/inputs/aosp"
 platform_patches() {
-    git -C "$aosp/system/netd" apply "$@" "$port/MacBuild/test-netd-bpf.patch"
-    git -C "$aosp/frameworks/base" apply "$@" --include='services/java/com/android/server/SystemServer.java' "$inputs/patches/frameworks/base.patch"
-    git -C "$aosp/system/core" apply "$@" --include='init/Android.bp' "$inputs/patches/system/core.patch"
-    git -C "$aosp/packages/inputmethods/LatinIME" apply "$@" "$inputs/patches/packages/inputmethods/LatinIME.patch"
+    git --git-dir="$scratch/apply.git" --work-tree="$aosp/system/netd" -C "$aosp/system/netd" apply "$@" "$port/MacBuild/test-netd-bpf.patch"
+    git --git-dir="$scratch/apply.git" --work-tree="$aosp/frameworks/base" -C "$aosp/frameworks/base" apply "$@" --include='services/java/com/android/server/SystemServer.java' "$inputs/patches/frameworks/base.patch"
+    git --git-dir="$scratch/apply.git" --work-tree="$aosp/system/core" -C "$aosp/system/core" apply "$@" --include='init/Android.bp' "$inputs/patches/system/core.patch"
+    git --git-dir="$scratch/apply.git" --work-tree="$aosp/packages/inputmethods/LatinIME" -C "$aosp/packages/inputmethods/LatinIME" apply "$@" "$inputs/patches/packages/inputmethods/LatinIME.patch"
 }
 platform_patches --check
 platform_patches

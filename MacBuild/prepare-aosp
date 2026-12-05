@@ -20,7 +20,7 @@ root=$(cd "$1" && pwd -P)
 dst=$(cd "$2" && pwd -P)
 cd "$dst"
 case "$dst" in *[[:space:]]*) echo 'AOSP path must not contain whitespace.' >&2; exit 1 ;; esac
-for f in "$manifest" tools/overlay.py system/timezone/build thermal/Android.bp aosp/device/tcn/k518/Android.bp; do
+for f in "$manifest" tools/overlay system/timezone/build thermal/Android.bp aosp/device/tcn/k518/Android.bp; do
     test -f "$root/$f" || { echo "Missing source-port input: $root/$f" >&2; exit 1; }
 done
 if [[ -n $(ls -A) ]]; then echo 'Expected an empty AOSP directory.' >&2; exit 1; fi

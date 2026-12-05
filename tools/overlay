@@ -1,0 +1,63 @@
+#!/bin/bash
+# Apply the checked K518 patch and new-file overlay to a prepared AOSP tree.
+set -euo pipefail
+[[ $# == 2 && -d $1 && -d $2/patches && -d $2/new ]] || { echo 'Usage: overlay AOSP_ROOT OVERLAY_ROOT' >&2; exit 2; }
+root=$(cd "$1" && pwd -P); changes=$(cd "$2" && pwd -P)
+work=$(mktemp -d "$root/.k518-overlay.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+git -c init.templateDir= init -q --bare "$work/apply.git"
+if find "$changes/patches" "$changes/new" -type l -print -quit | grep -q .; then echo 'Overlay symlinks are not supported' >&2; exit 1; fi
+find "$changes/patches" -type f -name '*.patch' -print0 | LC_ALL=C sort -z > "$work/patches"
+find "$changes/new" -type f -print0 | LC_ALL=C sort -z > "$work/files"
+project_for() {
+    local rel=$1 project resolved
+    rel=${rel#"$changes/patches/"}; project=${rel%.patch}
+    [[ $rel != "$project" && -n $project && $project != /* && /$project/ != *'/../'* && /$project/ != *'/./'* && -d $root/$project ]] || { echo "Invalid patch project: $rel" >&2; return 1; }
+    resolved=$(cd "$root/$project" && pwd -P)
+    [[ $resolved == "$root/"* ]] || { echo "Patch project escapes AOSP: $project" >&2; return 1; }
+    printf '%s' "$resolved"
+}
+# Check all conflicts before applying any patch or adding a file.
+while IFS= read -r -d '' patch; do
+    project=$(project_for "$patch")
+    git --git-dir="$work/apply.git" --work-tree="$project" -C "$project" apply --binary --check "$patch"
+done < "$work/patches"
+while IFS= read -r -d '' source; do
+    rel=${source#"$changes/new/"}
+    [[ -n $rel && $rel != /* && /$rel/ != *'/../'* && /$rel/ != *'/./'* ]] || { echo 'Invalid overlay file path' >&2; exit 1; }
+    parent=${rel%/*}
+    if [[ $parent != "$rel" ]]; then
+        here=$root
+        IFS=/ read -r -a components <<< "$parent"
+        for component in "${components[@]}"; do
+            [[ -n $component && $component != . && $component != .. ]] || { echo 'Invalid overlay directory' >&2; exit 1; }
+            here="$here/$component"
+            [[ ! -L $here && ( ! -e $here || -d $here ) ]] || { echo "Invalid overlay directory: $here" >&2; exit 1; }
+        done
+    fi
+    dest="$root/$rel"
+    if [[ -e $dest || -L $dest ]]; then
+        [[ -f $dest && ! -L $dest ]] && cmp -s "$source" "$dest" || { echo "Local file already exists: $dest" >&2; exit 1; }
+    fi
+done < "$work/files"
+while IFS= read -r -d '' patch; do
+    project=$(project_for "$patch")
+    git --git-dir="$work/apply.git" --work-tree="$project" -C "$project" apply --binary "$patch"
+done < "$work/patches"
+while IFS= read -r -d '' source; do
+    rel=${source#"$changes/new/"}; dest="$root/$rel"
+    [[ ! -e $dest && ! -L $dest ]] || continue
+    parent=${rel%/*}
+    if [[ $parent != "$rel" ]]; then
+        here=$root
+        IFS=/ read -r -a components <<< "$parent"
+        for component in "${components[@]}"; do
+            [[ -n $component && $component != . && $component != .. ]] || { echo 'Invalid overlay directory' >&2; exit 1; }
+            here="$here/$component"
+            [[ ! -L $here ]] || { echo "Overlay directory is a symlink: $here" >&2; exit 1; }
+            if [[ ! -d $here ]]; then mkdir "$here"; fi
+        done
+    fi
+    (set -o noclobber; cat "$source" > "$dest")
+done < "$work/files"
+echo 'K518 source overlay applied.'

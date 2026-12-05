@@ -123,7 +123,7 @@ build() {
     mkdir "$mnt/client-source-build"
     "${guard[@]}" "$port/MacBuild/prepare-tablet-client-source" "$mnt/client-source-build"
     export K518_SOURCE_TABLET_CLIENT_DIR="$mnt/client-source-build"
-    "${guard[@]}" bash "$source_mount/apply-platform-overlays" "$port" "$aosp" true
+    "${guard[@]}" "$port/MacBuild/apply-platform-overlays" "$port" "$aosp" true
     for required in device/tcn/k518/test-tablet/Android.bp device/tcn/k518/thermal/thermal.cpp device/tcn/k518/test-uart/Android.bp build/soong/soong_ui.bash; do
         test -s "$aosp/$required"
     done

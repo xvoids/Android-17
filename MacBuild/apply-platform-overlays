@@ -7,7 +7,7 @@ dst=$(cd "${2:?expected AOSP tree}" && pwd -P)
 test_profile=${3:?expected profile flag}
 case "$test_profile" in true|false) ;; *) echo "Invalid TEST profile flag: $test_profile" >&2; exit 2 ;; esac
 cd "$dst"
-python3 "$root/tools/overlay.py" "$dst" "$root/aosp"
+"$root/tools/overlay" "$dst" "$root/aosp"
 mkdir -p device/tcn
 cp -R "$root/aosp/device/tcn/." device/tcn/
 mkdir -p device/tcn/k518/thermal
