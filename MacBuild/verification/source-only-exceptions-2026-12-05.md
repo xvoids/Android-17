@@ -1272,3 +1272,12 @@ private xz and zstd dylibs, as checked by `otool -L`. Under the no-Homebrew
 sandbox the exact new build-script smoke sequence created an LZ4HC image,
 extracted it and compared its contents successfully. The smoke directory must
 be new, so an earlier output cannot accidentally satisfy the comparison.
+
+In the network-mounted diagnostic shadow, the copied source-built rustc
+remained in macOS dyld's `fcntl` call for over 17 minutes without producing
+`-vV` output. A separate copy of the same installed toolchain on the internal
+SSD ran as native `aarch64-apple-darwin` under the Python-denying sandbox;
+a subsequent `rustc -vV` took 0.03 s wall time. This comparison diagnoses the
+observed execution path, not the underlying cause of the remote wait. The
+full platform graph and images are not thereby validated. The graph's SDK
+probe is also still running from the network-mounted tree.
