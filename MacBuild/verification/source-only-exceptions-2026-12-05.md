@@ -1002,3 +1002,10 @@ Soong host tools (`soong_ui`, `path_interposer`, `mk2rbc`, `release-config`,
 and a workspace-local Go cache and GOPATH. `lipo -verify_arch arm64` passed
 for each executable. This is a host-tool compilation check, not a complete
 Soong graph, system/vendor image build, or VINTF verification.
+
+`K518_EXPERIMENTAL_C11_APEX=1 MacBuild/check-images ...` now compiles the
+experimental C11 manifest reader inside the private check directory and uses
+the experimental activator before invoking the same `checkvintf`. The default
+remains the official AOSP activation path until end-to-end equivalence is
+verified. Shell syntax and the mock-filesystem activator regression passed;
+this integration has not yet been run end to end with native `checkvintf`.

@@ -18,7 +18,7 @@ ext4tar=$(realpath "$8")
 shift 8
 
 host_tools="$out/host/darwin-arm64/bin"
-for tool in "$host_tools/aprotoc" "$host_tools/checkvintf" "$fsckerofs" "$debugfs" "$ext4tar"; do
+for tool in "$host_tools/checkvintf" "$fsckerofs" "$debugfs" "$ext4tar"; do
     file -b "$tool" | grep -q '^Mach-O 64-bit executable arm64' || {
         echo "Apple Silicon executable required: $tool" >&2
         exit 1
@@ -84,6 +84,12 @@ rm "$work/CaseProbe"
 tools="$work/tools"
 mkdir -p "$work"/{system,vendor,apex,empty} "$tools"/{python,bin}
 
+# The C11 activation path is experimental until checkvintf has been compared
+# end-to-end against the official tool on the same images.
+if [[ ${K518_EXPERIMENTAL_C11_APEX:-0} != 1 ]]; then
+file -b "$host_tools/aprotoc" | grep -q '^Mach-O 64-bit executable arm64' || {
+    echo "Apple Silicon executable required: $host_tools/aprotoc" >&2; exit 1;
+}
 # apexd_host and deapexer are AOSP Python tools. Generate their bindings
 # from the same protobuf source and native compiler as the platform build.
 protobuf="$aosp/external/protobuf"
@@ -114,6 +120,7 @@ ln -s "$fsckerofs" "$tools/bin/fsck.erofs"
 ln -s "$aosp/system/apex/tools/deapexer.py" "$tools/bin/deapexer"
 export PATH="$tools/bin:$PATH"
 export PYTHONPATH="$tools/python:$aosp/system/apex/apexer:$aosp/external/python/six"
+fi
 export TMPDIR="$work"
 
 "$fsckerofs" --extract="$work/system" --no-preserve "$system"
@@ -134,9 +141,25 @@ product="$platform/product"
 test -d "$product" || product="$work/empty"
 test -d "$platform/etc/vintf"
 test -f "$work/vendor/etc/vintf/manifest.xml"
-python3 "$aosp/system/apex/tools/apexd_host.py" --tool_path "$tools" \
-    --apex_path "$work/apex" --system_path "$platform" --system_ext_path "$platform/system_ext" \
-    --product_path "$product" --vendor_path "$work/vendor"
+if [[ ${K518_EXPERIMENTAL_C11_APEX:-0} == 1 ]]; then
+    developer=$(/usr/bin/xcode-select -p)
+    if [[ -x $developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang ]]; then
+        cc="$developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang"
+        sdk="$developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
+    else
+        cc="$developer/usr/bin/clang"
+        sdk="$developer/SDKs/MacOSX.sdk"
+    fi
+    SDKROOT="$sdk" CLANG_MODULE_CACHE_PATH="$work/clang-cache" "$cc" -std=c11 -O2 -Wall -Wextra -Werror \
+        "$root/MacBuild/experimental/apex-manifest-info.c" -o "$tools/bin/apex-manifest-info"
+    "$root/MacBuild/experimental/activate-apex" "$tools/bin/apex-manifest-info" \
+        "$ext4tar" "$fsckerofs" "$work/apex" "$platform" "$platform/system_ext" \
+        "$product" "$work/vendor" "$work/empty"
+else
+    python3 "$aosp/system/apex/tools/apexd_host.py" --tool_path "$tools" \
+        --apex_path "$work/apex" --system_path "$platform" --system_ext_path "$platform/system_ext" \
+        --product_path "$product" --vendor_path "$work/vendor"
+fi
 test -s "$work/apex/apex-info-list.xml"
 printf 'APEX activated: %s\n' "$(grep -c '<apex-info ' "$work/apex/apex-info-list.xml")"
 
