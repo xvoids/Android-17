@@ -35,7 +35,17 @@ printf '%s\n' "[target.$target]" "cc = \"$work/$target-clang\"" \
     "ar = \"$bin/llvm-ar\"" "ranlib = \"$bin/llvm-ranlib\"" >> macbuild-armv7.toml
 export TMPDIR="$work/tmp" CARGO_HOME="$work/cargo-home"
 cd "rustc-$version-src"
-python3 x.py build --config "$work/macbuild-armv7.toml" --stage 1 -j "${MACBUILD_JOBS:-6}" --target "$host,$target" library/std library/proc_macro src/tools/clippy
+if [[ ${K518_EXPERIMENTAL_RUST_NO_PYTHON:-0} == 1 ]]; then
+    [[ -d $work/rust-runner && ! -L $work/rust-runner ]] || { echo 'Missing experimental host Rust build.' >&2; exit 1; }
+    printf '%s\n' "[target.$target]" "cc = \"$work/$target-clang\"" \
+        "cxx = \"$work/$target-clang++\"" "linker = \"$work/$target-clang\"" \
+        "ar = \"$bin/llvm-ar\"" "ranlib = \"$bin/llvm-ranlib\"" > "$work/rust-runner/target-config.toml"
+    K518_RUST_RESUME=1 K518_RUST_TARGET_CONFIG=1 \
+        "$here/experimental/run-rust-no-python" "$PWD" "$work/bootstrap" \
+        "$work/bootstrap-helper/target/debug/bootstrap" "$work/rust-runner" --target "$host,$target"
+else
+    python3 x.py build --config "$work/macbuild-armv7.toml" --stage 1 -j "${MACBUILD_JOBS:-6}" --target "$host,$target" library/std library/proc_macro src/tools/clippy
+fi
 rustc="$PWD/build/$host/stage1/bin/rustc"
 arch -arm64 "$rustc" -vV
 arch -arm64 "${rustc%/*}/clippy-driver" --version

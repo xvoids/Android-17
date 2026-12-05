@@ -1107,3 +1107,10 @@ sysroot. The AOSP Clang, Clang++, llvm-ar and llvm-ranlib binaries each passed
 `lipo -verify_arch arm64`. The Android stage was not started while the host
 Clippy build was using the same build tree; configuration and architecture
 checks are not an Android Rust compilation result.
+
+The `K518_EXPERIMENTAL_RUST_NO_PYTHON=1` opt-in now connects the guarded
+bootstrap runner to `build-native-rust` and resumes the same build tree with
+target configuration in `build-armv7-rust`. Shell syntax checks passed, and
+the runner was separately exercised with both a real dry run and mock resume.
+The connected two-stage route has not been run end to end; the full entrypoint
+still has other Python calls and is not yet a Python-free complete build.

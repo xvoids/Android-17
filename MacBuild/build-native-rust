@@ -55,6 +55,15 @@ printf '%s\n' 'change-id = "ignore"' '[build]' \
     '[rust]' 'channel = "dev"' 'download-rustc = false' 'debuginfo-level = 0' \
     'incremental = false' > "$work/macbuild-rust.toml"
 cd "rustc-$version-src"
-python3 x.py build --config "$work/macbuild-rust.toml" --stage 1 -j "${MACBUILD_JOBS:-6}" compiler/rustc library/std library/proc_macro src/tools/clippy
+if [[ ${K518_EXPERIMENTAL_RUST_NO_PYTHON:-0} == 1 ]]; then
+    source_dir=$PWD
+    "$here/experimental/build-rust-bootstrap" "$source_dir" "$work/bootstrap" "$work/bootstrap-helper"
+    [[ ! -e build && ! -L build ]] || { echo 'Rust source build path already exists; preserving it.' >&2; exit 1; }
+    ln -s "$work/rust-runner/build" build
+    "$here/experimental/run-rust-no-python" "$source_dir" "$work/bootstrap" \
+        "$work/bootstrap-helper/target/debug/bootstrap" "$work/rust-runner"
+else
+    python3 x.py build --config "$work/macbuild-rust.toml" --stage 1 -j "${MACBUILD_JOBS:-6}" compiler/rustc library/std library/proc_macro src/tools/clippy
+fi
 arch -arm64 "build/$host/stage1/bin/rustc" -vV
 arch -arm64 "build/$host/stage1/bin/clippy-driver" --version
