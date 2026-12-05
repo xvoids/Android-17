@@ -1,0 +1,21 @@
+#!/bin/bash
+# Fetch verified public headers for the libarchive shipped with macOS.
+set -euo pipefail
+[[ $# == 1 && ! -e $1 && ! -L $1 ]] || { echo 'Usage: fetch-libarchive-headers NEW_DIRECTORY' >&2; exit 2; }
+mkdir "$1"
+dest=$(cd "$1" && pwd -P)
+release=$(gh api repos/libarchive/libarchive/releases/latest --jq '. as $r | .assets[] | select(.name == ("libarchive-" + ($r.tag_name | ltrimstr("v")) + ".tar.xz") and .state == "uploaded") | [$r.tag_name, .name, .digest] | @tsv')
+[[ -n $release && $release != *$'\n'* ]] || { echo 'Не найден единственный архив libarchive' >&2; exit 1; }
+IFS=$'\t' read -r tag name digest <<< "$release"
+[[ $tag =~ ^v[0-9]+(\.[0-9]+)+$ && $name == "libarchive-${tag#v}.tar.xz" && $digest =~ ^sha256:[0-9a-f]{64}$ ]] || {
+    echo 'Не найден проверяемый архив libarchive' >&2; exit 1;
+}
+echo "Заголовки libarchive: $tag"
+gh release download "$tag" --repo libarchive/libarchive --pattern "$name" --output "$dest/archive.tar.xz"
+printf '%s  %s\n' "${digest#sha256:}" "$dest/archive.tar.xz" | shasum -a 256 -c -
+tar -xf "$dest/archive.tar.xz" -C "$dest" --strip-components=2 "libarchive-${tag#v}/libarchive/archive.h" "libarchive-${tag#v}/libarchive/archive_entry.h"
+[[ -f $dest/archive.h && ! -L $dest/archive.h && -f $dest/archive_entry.h && ! -L $dest/archive_entry.h ]] || {
+    echo 'Архив не содержит обычные файлы заголовков libarchive' >&2; exit 1;
+}
+rm "$dest/archive.tar.xz"
+printf '%s\t%s\t%s\n' "$tag" "$name" "$digest" > "$dest/source.tsv"
