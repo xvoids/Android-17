@@ -13,12 +13,19 @@ system=$(realpath "$3")
 vendor=$(realpath "$4")
 kernel=$(realpath "$5")
 fsckerofs=$(realpath "$6")
-debugfs=$(realpath "$7")
+debugfs=$7
+if [[ ${K518_EXPERIMENTAL_C11_APEX:-0} != 1 ]]; then
+    debugfs=$(realpath "$debugfs")
+fi
 ext4tar=$(realpath "$8")
 shift 8
 
 host_tools="$out/host/darwin-arm64/bin"
-for tool in "$host_tools/checkvintf" "$fsckerofs" "$debugfs" "$ext4tar"; do
+tools_to_check=("$host_tools/checkvintf" "$fsckerofs" "$ext4tar")
+if [[ ${K518_EXPERIMENTAL_C11_APEX:-0} != 1 ]]; then
+    tools_to_check+=("$debugfs" "$host_tools/aprotoc")
+fi
+for tool in "${tools_to_check[@]}"; do
     file -b "$tool" | grep -q '^Mach-O 64-bit executable arm64' || {
         echo "Apple Silicon executable required: $tool" >&2
         exit 1
@@ -87,9 +94,6 @@ mkdir -p "$work"/{system,vendor,apex,empty} "$tools"/{python,bin}
 # The C11 activation path is experimental until checkvintf has been compared
 # end-to-end against the official tool on the same images.
 if [[ ${K518_EXPERIMENTAL_C11_APEX:-0} != 1 ]]; then
-file -b "$host_tools/aprotoc" | grep -q '^Mach-O 64-bit executable arm64' || {
-    echo "Apple Silicon executable required: $host_tools/aprotoc" >&2; exit 1;
-}
 # apexd_host and deapexer are AOSP Python tools. Generate their bindings
 # from the same protobuf source and native compiler as the platform build.
 protobuf="$aosp/external/protobuf"

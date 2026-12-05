@@ -1009,3 +1009,9 @@ the experimental activator before invoking the same `checkvintf`. The default
 remains the official AOSP activation path until end-to-end equivalence is
 verified. Shell syntax and the mock-filesystem activator regression passed;
 this integration has not yet been run end to end with native `checkvintf`.
+
+A separate synthetic integration run of `MacBuild/check-images` with the C11
+option passed both K518 image-range checks, activated a mock APEX and passed its
+metadata to a **mock** ARM64 `checkvintf`. `debugfs` and `aprotoc` were absent.
+The extractor and verifier were test doubles, so this is not evidence that real
+images pass VINTF. The C11 branch no longer requires `debugfs` or `aprotoc`.
