@@ -1100,3 +1100,10 @@ the downloaded ZIP when requested. A repeatable fixture test also checks reuse
 of a marked matching extraction and refusal to overwrite a mismatched one.
 The marker identifies the selected archive; it is not a hash of the extracted
 tree. The complete Rust/firmware build remains unverified.
+
+For the pending real Rust ARMv7 test, a separate target configuration was
+prepared for `armv7-linux-androideabi`, Android API 35 and the verified NDK 30
+sysroot. The AOSP Clang, Clang++, llvm-ar and llvm-ranlib binaries each passed
+`lipo -verify_arch arm64`. The Android stage was not started while the host
+Clippy build was using the same build tree; configuration and architecture
+checks are not an Android Rust compilation result.
