@@ -1,0 +1,10 @@
+--- a/frameworks/native/services/usbauthservice/Android.bp
++++ b/frameworks/native/services/usbauthservice/Android.bp
+@@ -19,4 +19,7 @@
+ rust_defaults {
+     name: "libusbauthservice_defaults",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     edition: "2021",
+     rustlibs: [

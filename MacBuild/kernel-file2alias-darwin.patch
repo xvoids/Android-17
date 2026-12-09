@@ -1,0 +1,19 @@
+--- a/scripts/mod/file2alias.c
++++ b/scripts/mod/file2alias.c
+@@ -43,4 +43,7 @@
+ 	__u8 b[16];
+ } uuid_le;
++#ifdef __APPLE__
++#define uuid_t modpost_uuid_t
++#endif
+ typedef struct {
+ 	__u8 b[16];
+@@ -52,4 +55,8 @@
+  * we handle those differences explicitly below */
+ #include "../../include/linux/mod_devicetable.h"
++#ifdef __APPLE__
++#undef uuid_t
++#endif
++
+
+ /* This array collects all instances that use the generic do_table */

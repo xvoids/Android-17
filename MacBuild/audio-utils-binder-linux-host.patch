@@ -1,0 +1,26 @@
+--- a/system/media/audio_utils/tests/Android.bp
++++ b/system/media/audio_utils/tests/Android.bp
+@@ -52,6 +52,7 @@
+         "-Werror",
+         "-Wthread-safety",
+     ],
++    target: { darwin_arm64: { enabled: false, }, },
+ }
+
+ cc_test {
+@@ -105,6 +106,7 @@
+         "-Werror",
+         "-Wthread-safety",
+     ],
++    target: { darwin_arm64: { enabled: false, }, },
+ }
+
+ cc_test {
+@@ -306,6 +308,7 @@
+         "-Werror",
+         "-Wthread-safety",
+     ],
++    target: { darwin_arm64: { enabled: false, }, },
+ }
+
+ cc_test {

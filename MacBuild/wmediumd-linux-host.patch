@@ -1,0 +1,10 @@
+--- a/external/wmediumd/Android.bp
++++ b/external/wmediumd/Android.bp
+@@ -115,4 +115,7 @@
+ cc_binary_host {
+     name: "wmediumd",
++    target: {
++        darwin: { enabled: false },
++    },
+     srcs: [
+         "main.cc",

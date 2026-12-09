@@ -1,0 +1,16 @@
+diff --git a/libs/input/Android.bp b/libs/input/Android.bp
+index 7002998..9745641 100644
+--- a/libs/input/Android.bp
++++ b/libs/input/Android.bp
+@@ -169,6 +169,11 @@ rust_bindgen {
+ cc_library_static {
+     name: "iinputflinger_aidl_lib_static",
+     host_supported: true,
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     srcs: [
+         "android/os/IInputFlinger.aidl",
+         "android/os/InputChannelCore.aidl",

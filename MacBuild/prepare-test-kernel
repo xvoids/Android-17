@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Populate a private scratch checkout and workspace for compile-test-kernel.
+set -euo pipefail
+port=$(cd "$(dirname "$0")/.." && pwd -P)
+root=$(cd "${1:?expected an empty case-sensitive work directory}" && pwd -P)
+cd "$root"
+[[ -z $(ls -A) && $(uname -sm) == 'Darwin arm64' ]]
+mkdir tmp
+[[ ! -e TMP ]] || { echo 'A case-sensitive filesystem is required' >&2; exit 1; }
+export TMPDIR="$root/tmp" TMP="$root/tmp" TEMP="$root/tmp" PYTHONDONTWRITEBYTECODE=1
+"$port/tools/fetch" --progress --asset linux-source.tar.zst
+mkdir src out out/host-include
+tar -C src -xf "$port/.cache/linux-source.tar.zst"
+fetch_source() {
+    curl -fsSL --retry 3 "https://android.googlesource.com/platform/$1?format=TEXT" | base64 -D > "$2"
+}
+fetch_source 'prebuilts/build-tools/+/9b6c8c6a2f582a9d7817fd8275c8014959c60cc4/darwin-x86/bin/make' make
+fetch_source 'external/elfutils/+/219c3a368b121307f2e05593cee89b8591cc40b9/libelf/elf.h' out/host-include/elf.h
+chmod 755 make

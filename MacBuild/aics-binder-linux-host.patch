@@ -1,0 +1,16 @@
+diff --git a/system/bta/aics/Android.bp b/system/bta/aics/Android.bp
+index cb7f23b..9a3c4ca 100644
+--- a/system/bta/aics/Android.bp
++++ b/system/bta/aics/Android.bp
+@@ -11,6 +11,11 @@ cc_library_headers {
+ cc_library {
+     name: "aics",
+     defaults: ["fluoride_defaults"],
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     srcs: [
+         "aics.cc",
+     ],

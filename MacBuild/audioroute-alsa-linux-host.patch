@@ -1,0 +1,16 @@
+diff --git a/audio_route/Android.bp b/audio_route/Android.bp
+index fbe23aa..68d338d 100644
+--- a/audio_route/Android.bp
++++ b/audio_route/Android.bp
+@@ -8,6 +8,11 @@ package {
+
+ cc_defaults {
+     name: "libaudioroute_defaults",
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     vendor_available: true,
+     host_supported: true,
+     srcs: ["audio_route.c"],

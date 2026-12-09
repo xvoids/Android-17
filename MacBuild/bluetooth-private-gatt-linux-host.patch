@@ -1,0 +1,16 @@
+diff --git a/system/rust/private_gatt/Android.bp b/system/rust/private_gatt/Android.bp
+index 93b85f3..c73cb0a 100644
+--- a/system/rust/private_gatt/Android.bp
++++ b/system/rust/private_gatt/Android.bp
+@@ -119,6 +119,11 @@ rust_test {
+
+ cc_library_static {
+     name: "libbluetooth_private_gatt_rs_bridge",
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     defaults: ["bluetooth_cflags"],
+     cflags: [
+         // The generated code triggers these warnings.

@@ -1,0 +1,16 @@
+diff --git a/services/gpuservice/gpuwork/Android.bp b/services/gpuservice/gpuwork/Android.bp
+index 693449c..9fc0955 100644
+--- a/services/gpuservice/gpuwork/Android.bp
++++ b/services/gpuservice/gpuwork/Android.bp
+@@ -62,6 +62,11 @@ cc_library_shared {
+
+ cc_library_shared {
+     name: "libstatslog_gpustats",
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     host_supported: true,
+     generated_sources: ["statslog_gpustats.cpp"],
+     generated_headers: ["statslog_gpustats.h"],

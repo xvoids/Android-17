@@ -1,0 +1,29 @@
+diff --git a/Android.bp b/Android.bp
+index decbd99cd..cb27ae365 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -60,7 +60,6 @@ test_package {
+         "FrameworksServicesTests",
+         "FrameworksUtilTests",
+         "FrameworkTestRunnerTests",
+-        "ImageProcessing",
+         "JankMicroBenchmarkTests",
+         "LauncherIconsApp",
+         "mediaframeworktest",
+@@ -634,7 +633,6 @@ test_package {
+         "EmergencyInfoUnitTests",
+         "CalendarProviderTests",
+         "SettingsLibTests",
+-        "RSTest",
+         "PrintSpoolerOutOfProcessTests",
+         "CellBroadcastReceiverUnitTests",
+         "CellBroadcastServiceTests",
+@@ -742,8 +740,6 @@ test_package {
+         "DocumentsUIAppPerfTests",
+         "InputPerfTests",
+         "MtpServicePerfTests",
+-        "RsBlasBenchmark",
+-        "ImageProcessingJB",
+         "MediaProviderClientTests",
+         "MultiUserPerfDummyApp",
+         "MultiUserPerfTests",

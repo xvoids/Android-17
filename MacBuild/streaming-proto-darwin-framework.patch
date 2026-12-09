@@ -1,0 +1,16 @@
+diff --git a/tools/streaming_proto/Android.bp b/tools/streaming_proto/Android.bp
+index b1b314fcd..baa822cbc 100644
+--- a/tools/streaming_proto/Android.bp
++++ b/tools/streaming_proto/Android.bp
+@@ -40,6 +40,11 @@ cc_defaults {
+     ],
+
+     static_libs: ["libprotoc"],
++    target: {
++        darwin: {
++            host_ldlibs: ["-framework CoreFoundation"],
++        },
++    },
+ }
+
+ // ==========================================================

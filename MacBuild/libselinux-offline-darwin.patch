@@ -1,0 +1,95 @@
+diff --git a/libselinux/Android.bp b/libselinux/Android.bp
+index 8427cda..3bd26de 100644
+--- a/libselinux/Android.bp
++++ b/libselinux/Android.bp
+@@ -111,6 +111,42 @@ cc_defaults {
+                 "-DBUILD_HOST",
+             ],
+         },
++        darwin: {
++            cflags: ["-DHAVE_STRLCPY"],
++            // Image tools use the offline labeling and policy parsers.
++            // These sources require live Linux SELinux kernel interfaces.
++            exclude_srcs: [
++                "src/android/android_seapp.c",
++                "src/avc.c",
++                "src/avc_internal.c",
++                "src/avc_sidtab.c",
++                "src/booleans.c",
++                "src/canonicalize_context.c",
++                "src/checkAccess.c",
++                "src/compute_av.c",
++                "src/compute_create.c",
++                "src/compute_member.c",
++                "src/deny_unknown.c",
++                "src/disable.c",
++                "src/fgetfilecon.c",
++                "src/fsetfilecon.c",
++                "src/get_initial_context.c",
++                "src/getenforce.c",
++                "src/getfilecon.c",
++                "src/getpeercon.c",
++                "src/lgetfilecon.c",
++                "src/load_policy.c",
++                "src/lsetfilecon.c",
++                "src/mapping.c",
++                "src/policyvers.c",
++                "src/procattr.c",
++                "src/reject_unknown.c",
++                "src/sestatus.c",
++                "src/setenforce.c",
++                "src/setfilecon.c",
++                "src/stringrep.c",
++            ],
++        },
+         android: {
+             cflags: [
+                 "-DHAVE_STRLCPY",
+diff --git a/libselinux/src/init.c b/libselinux/src/init.c
+index 439da41..6656460 100644
+--- a/libselinux/src/init.c
++++ b/libselinux/src/init.c
+@@ -5,12 +5,14 @@
+ #include <errno.h>
+ #include <ctype.h>
+ #include <stdio.h>
+-#include <stdio_ext.h>
+ #include <dlfcn.h>
+ #include <sys/statvfs.h>
+-#include <sys/vfs.h>
+ #include <stdint.h>
+ #include <limits.h>
++#if !defined(__APPLE__)
++#include <stdio_ext.h>
++#include <sys/vfs.h>
++#endif
+ 
+ #include "policy.h"
+ #include "selinux_internal.h"
+@@ -21,6 +23,7 @@ int selinux_page_size = 0;
+ 
+ int has_selinux_config = 0;
+ 
++#if !defined(__APPLE__)
+ /* Verify the mount point for selinux file system has a selinuxfs.
+    If the file system:
+    * Exist,
+@@ -130,6 +133,8 @@ static void init_selinuxmnt(void)
+ 	return;
+ }
+ 
++#endif
++
+ void fini_selinuxmnt(void)
+ {
+ 	free(selinux_mnt);
+@@ -148,7 +153,9 @@ static void init_lib(void)
+ {
+ 	selinux_page_size = sysconf(_SC_PAGE_SIZE);
+ #ifndef ANDROID_UNIT_TESTING
++#if !defined(__APPLE__)
+ 	init_selinuxmnt();
++#endif
+ #ifndef ANDROID
+ 	has_selinux_config = (access(SELINUXCONFIG, F_OK) == 0);
+ #endif

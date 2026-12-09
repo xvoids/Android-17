@@ -1,0 +1,34 @@
+#!/bin/bash
+# Test installed SDK stubs with the exact native linker used by Soong.
+set -euo pipefail
+aosp=$(cd "${1:?expected AOSP source directory}" && pwd -P)
+clang="$aosp/prebuilts/clang/host/darwin-x86/clang-r584948b/bin/clang++"
+work=$(mktemp -d "$aosp/out-macbuild/.sdk-probe.XXXXXXXX")
+trap 'for f in "$work"/{probe.cc,probe.dylib,link.log}; do [[ ! -f $f ]] || unlink "$f"; done; rmdir "$work"' EXIT
+cat > "$work/probe.cc" <<'CPP'
+#include <fcntl.h>
+#include <sys/stat.h>
+extern "C" int check(const char *path, struct stat *info) {
+    return fstat(open(path, O_RDONLY), info);
+}
+CPP
+if [[ -n ${MACBUILD_DARWIN_SYSROOT:-} ]]; then
+    candidates=("$MACBUILD_DARWIN_SYSROOT")
+else
+    candidates=("$(xcrun --sdk macosx --show-sdk-path)"
+                /Library/Developer/CommandLineTools/SDKs/MacOSX15.4.sdk
+                /Library/Developer/CommandLineTools/SDKs/MacOSX*.sdk)
+fi
+for sdk in "${candidates[@]}"; do
+    [[ -r "$sdk/usr/lib/libSystem.tbd" ]] || continue
+    if "$clang" -target arm64-apple-macos11 -fuse-ld=lld -isysroot "$sdk" \
+        -Wl,-syslibroot,"$sdk" -dynamiclib -nostdlib++ -ldl -lpthread -lm \
+        "$work/probe.cc" -o "$work/probe.dylib" >"$work/link.log" 2>&1; then
+        printf '%s\n' "$sdk"
+        exit 0
+    fi
+    echo "SDK $sdk:" >&2
+    head -n 4 "$work/link.log" >&2
+done
+echo 'Требуется macOS SDK, совместимый с AOSP LLD, например SDK 15.4.' >&2
+exit 1

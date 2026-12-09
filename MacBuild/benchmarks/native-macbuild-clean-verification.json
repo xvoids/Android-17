@@ -1,0 +1,25 @@
+{
+  "compact": {
+    "aosp_inputs": "prepared on native Mac",
+    "checkout": "independent git clone of xvoids/Android-17",
+    "checkout_and_workspace_bytes": 3634892800,
+    "clean_github_checkout": "8d58f6967fce1c7f88a1c3992fe5c47ed21bc861",
+    "median_linux_over_mac": 12.525,
+    "outputs_byte_identical": 604,
+    "prior_selected_output_access": "all 604 moved aside before stock; sandbox denies access to backup",
+    "replay_seconds": 27.1,
+    "reused": 316,
+    "source_tree_access": "denied by sandbox",
+    "stock_seconds": 44.0
+  },
+  "full": {
+    "aosp_inputs": "prepared on native Mac",
+    "checkout": "independent git clone of xvoids/Android-17",
+    "clean_github_checkout": "0be65d1bf8d9de1b31fa2f610beebe6672447cc0",
+    "median_linux_over_mac": 13.446,
+    "outputs_byte_identical": 604,
+    "replay_seconds": 24.6,
+    "reused": 316,
+    "stock_seconds": 81.8
+  }
+}

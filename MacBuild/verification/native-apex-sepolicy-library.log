@@ -1,0 +1,3 @@
+[37/39] run apex_linkerconfig_validation
+[38/39] run apex_sepolicy_tests
+[39/39] run host_apex_verifier

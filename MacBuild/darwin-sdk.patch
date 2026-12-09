@@ -1,0 +1,12 @@
+--- a/build/soong/cc/config/darwin_host.go
++++ b/build/soong/cc/config/darwin_host.go
+@@ -80,6 +80,9 @@
+ func init() {
+ 	if runtime.GOOS == "darwin" {
+ 		pctx.VariableFunc("macSdkRoot", func(ctx android.PackageVarContext) string {
++			if sdk := ctx.Config().Getenv("MACBUILD_DARWIN_SYSROOT"); sdk != "" {
++				return sdk
++			}
+ 			return getMacTools(ctx).sdkRoot
+ 		})
+ 		pctx.StaticVariable("macMinVersion", "10.14")

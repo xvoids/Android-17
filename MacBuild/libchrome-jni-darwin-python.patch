@@ -1,0 +1,21 @@
+diff --git a/base/android/jni_generator/jni_registration_generator.py b/base/android/jni_generator/jni_registration_generator.py
+index d2fc23a..b35953f 100755
+--- a/base/android/jni_generator/jni_registration_generator.py
++++ b/base/android/jni_generator/jni_registration_generator.py
+@@ -43,10 +43,13 @@ def GenerateJNIHeader(java_file_paths, output_file, args):
+   """
+   # Without multiprocessing, script takes ~13 seconds for chrome_public_apk
+   # on a z620. With multiprocessing, takes ~2 seconds.
+-  pool = multiprocessing.Pool()
+   paths = (p for p in java_file_paths if p not in args.no_register_java)
+-  results = [d for d in pool.imap_unordered(_DictForPath, paths) if d]
+-  pool.close()
++  if sys.platform == 'darwin' and not sys.executable:
++    # Soong's embedded Python has no interpreter for spawned workers.
++    results = [d for d in map(_DictForPath, paths) if d]
++  else:
++    with multiprocessing.Pool() as pool:
++      results = [d for d in pool.imap_unordered(_DictForPath, paths) if d]
+ 
+   # Sort to make output deterministic.
+   results.sort(key=lambda d: d['FULL_CLASS_NAME'])

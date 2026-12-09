@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+aosp=${1:?Usage: setup-rustfmt AOSP [ARCHIVE_CACHE]}
+toolchain="$aosp/prebuilts/rust-toolchain/darwin/1.93.1"
+test "$(uname -s)/$(uname -m)" = Darwin/arm64
+test -x "$toolchain/bin/rustc"
+
+driver=librustc_driver-c6732562af0a3f04.dylib
+suffix=1.93.1-aarch64-apple-darwin
+verify_installation() {
+    (
+        cd "$toolchain"
+        shasum -a 256 -c <<SUMS
+c62df63e460313be5b330d02ee95735fb170f5e57f7211606bc145ce3c09f9a5  bin/rustfmt
+69b298d4d17f4c1dcb2d1543461d93841011053b41cebf65506f98669e81b4ea  lib/$driver
+SUMS
+        bin/rustfmt --version
+    )
+}
+
+if [[ -x $toolchain/bin/rustfmt && -f $toolchain/lib/$driver ]]; then
+    verify_installation
+    exit 0
+fi
+
+stage=$(mktemp -d "$toolchain/.rustfmt.XXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+cache=${2:-$stage}
+(
+    cd "$cache"
+    for component in rustfmt rustc; do
+        archive="$component-$suffix.tar.xz"
+        if [[ ! -f $archive ]]; then
+            curl -fsSL --retry 3 "https://static.rust-lang.org/dist/$archive" -o "$archive"
+        fi
+    done
+    shasum -a 256 -c <<SUMS
+66c7b9cbbe54526729545866591e829f81c920feceba11c5b6670800ef8fd1e4  rustfmt-$suffix.tar.xz
+d103a0ee04c121b30cf061c7ad1456daaebd7ff0a7ea5fdb64acf92d86cb25fd  rustc-$suffix.tar.xz
+SUMS
+    tar -xJf "rustfmt-$suffix.tar.xz" -C "$stage" "rustfmt-$suffix/rustfmt-preview/bin/rustfmt"
+    tar -xJf "rustc-$suffix.tar.xz" -C "$stage" "rustc-$suffix/rustc/lib/$driver"
+)
+install -m 755 "$stage/rustc-$suffix/rustc/lib/$driver" "$toolchain/lib/$driver"
+install -m 755 "$stage/rustfmt-$suffix/rustfmt-preview/bin/rustfmt" "$toolchain/bin/rustfmt"
+verify_installation

@@ -1,0 +1,13 @@
+diff --git a/crates/rustls-native-certs/Android.bp b/crates/rustls-native-certs/Android.bp
+index 54357af4..acfc0a3b 100644
+--- a/crates/rustls-native-certs/Android.bp
++++ b/crates/rustls-native-certs/Android.bp
+@@ -44,7 +44,7 @@ rust_library {
+             ],
+         },
+         darwin: {
+-            enabled: false,
++            rustlibs: ["libsecurity_framework"],
+         },
+         windows: {
+             enabled: false,

@@ -1,0 +1,26 @@
+diff --git a/system/metrics/Android.bp b/system/metrics/Android.bp
+index 781b383..98b20d8 100644
+--- a/system/metrics/Android.bp
++++ b/system/metrics/Android.bp
+@@ -80,6 +80,9 @@ cc_library {
+         "liblog",
+     ],
+     target: {
++        darwin: {
++            exclude_static_libs: ["libchrome"],
++        },
+         host: {
+             srcs: [
+                 "src/host/metrics.cc",
+@@ -102,6 +105,11 @@ cc_library {
+ cc_library {
+     name: "libbluetooth_metrics_mock",
+     host_supported: true,
++    target: {
++        darwin: {
++            exclude_static_libs: ["libchrome"],
++        },
++    },
+     defaults: [
+         "bluetooth_cflags",
+     ],

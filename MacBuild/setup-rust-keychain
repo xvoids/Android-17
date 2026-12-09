@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+aosp=${1:?Usage: setup-rust-keychain AOSP}
+here=$(cd "$(dirname "$0")" && pwd -P)
+parent="$aosp/device/tcn/k518"
+destination="$parent/macbuild-keychain"
+test -f "$parent/vendor.mk"
+
+if [[ -d $destination ]]; then
+    cmp "$here/rust-keychain/SHA256SUMS" "$destination/SHA256SUMS"
+    cmp "$here/rust-keychain/Android.bp" "$destination/Android.bp"
+    exit 0
+fi
+
+stage=$(mktemp -d "$parent/.macbuild-keychain.XXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+(
+    cd "$stage"
+    cp "$here/rust-keychain/"{Android.bp,SHA256SUMS} .
+    while read -r checksum archive; do
+        crate=${archive%-[0-9]*}
+        curl -fsSL --retry 3 "https://static.crates.io/crates/$crate/$archive" -o "$archive"
+    done < SHA256SUMS
+    shasum -a 256 -c SHA256SUMS
+    while read -r checksum archive; do
+        tar -xzf "$archive"
+        rm -- "$archive"
+    done < SHA256SUMS
+)
+mv -- "$stage" "$destination"

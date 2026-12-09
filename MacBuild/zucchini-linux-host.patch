@@ -1,0 +1,28 @@
+diff --git a/Android.bp b/Android.bp
+index 254a3d4..6321420 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -129,6 +129,11 @@ filegroup {
+ cc_library {
+     name: "libzucchini",
+     host_supported: true,
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     device_supported: true,
+     recovery_available: true,
+     // Need this to ensure that the generated headers are used,
+@@ -161,6 +166,11 @@ cc_library {
+ cc_binary {
+     name: "zucchini",
+     host_supported: true,
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     device_supported: true,
+     srcs: [":zucchini_srcs"],
+     include_build_directory: false,

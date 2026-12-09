@@ -1,0 +1,30 @@
+--- a/frameworks/native/cmds/service/Android.bp
++++ b/frameworks/native/cmds/service/Android.bp
+@@ -54,4 +54,7 @@
+ cc_binary_host {
+     name: "aservice",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+ 
+     srcs: ["service.cpp"],
+--- a/frameworks/native/libs/binder/tests/parcel_fuzzer/Android.bp
++++ b/frameworks/native/libs/binder/tests/parcel_fuzzer/Android.bp
+@@ -153,4 +153,7 @@
+ cc_binary_host {
+     name: "binder2corpus",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     static_libs: [
+         "libbinder_random_parcel",
+--- a/frameworks/native/libs/binder/Android.bp
++++ b/frameworks/native/libs/binder/Android.bp
+@@ -1047,4 +1047,7 @@
+ cc_library {
+     name: "libbinder_rpc_unstable",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     srcs: ["libbinder_rpc_unstable.cpp"],
+     shared_libs: [

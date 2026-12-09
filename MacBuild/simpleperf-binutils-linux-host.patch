@@ -1,0 +1,12 @@
+diff --git a/simpleperf/scripts/Android.bp b/simpleperf/scripts/Android.bp
+index edb7f9f..9f77f4b 100644
+--- a/simpleperf/scripts/Android.bp
++++ b/simpleperf/scripts/Android.bp
+@@ -40,6 +40,7 @@ cc_genrule {
+         "cp $(location llvm-readobj) $(genDir)/bin/linux/x86_64/llvm-readelf && " +
+         "cp $(location llvm-symbolizer) $(genDir)/bin/linux/x86_64",
+
++    device_supported: false,
+     host_supported: true,
+     target: {
+         darwin: {

@@ -1,0 +1,90 @@
+diff --git a/services/inputflinger/Android.bp b/services/inputflinger/Android.bp
+index 66d84fc..5db6a0d 100644
+--- a/services/inputflinger/Android.bp
++++ b/services/inputflinger/Android.bp
+@@ -164,6 +164,11 @@ cc_defaults {
+
+ cc_library_shared {
+     name: "libinputflinger",
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     host_supported: true,
+     defaults: [
+         "inputflinger_defaults",
+@@ -264,6 +269,11 @@ phony {
+
+ cc_library_shared {
+     name: "libstatslog_inputflinger",
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     host_supported: true,
+     generated_sources: ["statslog_inputflinger.cpp"],
+     generated_headers: ["statslog_inputflinger.h"],
+diff --git a/services/inputflinger/benchmarks/Android.bp b/services/inputflinger/benchmarks/Android.bp
+index 9b5ffc5..9e25117 100644
+--- a/services/inputflinger/benchmarks/Android.bp
++++ b/services/inputflinger/benchmarks/Android.bp
+@@ -10,6 +10,11 @@ package {
+
+ cc_benchmark {
+     name: "inputflinger_benchmarks",
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     srcs: [
+         ":inputdispatcher_common_test_sources",
+         "InputDispatcher_benchmarks.cpp",
+diff --git a/services/inputflinger/dispatcher/Android.bp b/services/inputflinger/dispatcher/Android.bp
+index ba1ca06..176624e 100644
+--- a/services/inputflinger/dispatcher/Android.bp
++++ b/services/inputflinger/dispatcher/Android.bp
+@@ -98,6 +98,11 @@ cc_defaults {
+
+ cc_library_static {
+     name: "libinputdispatcher",
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     host_supported: true,
+     defaults: [
+         "inputflinger_defaults",
+diff --git a/services/inputflinger/rust/Android.bp b/services/inputflinger/rust/Android.bp
+index 78674e5..2b221d4 100644
+--- a/services/inputflinger/rust/Android.bp
++++ b/services/inputflinger/rust/Android.bp
+@@ -37,6 +37,11 @@ genrule {
+
+ rust_defaults {
+     name: "libinputflinger_rs_defaults",
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     crate_name: "inputflinger",
+     srcs: ["lib.rs"],
+     rustlibs: [
+diff --git a/services/inputflinger/tests/Android.bp b/services/inputflinger/tests/Android.bp
+index b61caad..f3cb40f 100644
+--- a/services/inputflinger/tests/Android.bp
++++ b/services/inputflinger/tests/Android.bp
+@@ -102,6 +102,9 @@ cc_test {
+         ],
+     },
+     target: {
++        darwin: {
++            enabled: false,
++        },
+         android: {
+             shared_libs: [
+                 "libvintf",

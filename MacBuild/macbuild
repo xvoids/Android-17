@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+    echo 'Usage: MacBuild/macbuild {setup|graph|dry-run|build|test-images|benchmark} /absolute/path/to/AOSP' >&2
+}
+
+if [[ $# -ne 2 ]]; then usage; exit 2; fi
+action=$1
+case "$action" in setup|graph|dry-run|build|test-images|benchmark) ;; *) usage; exit 2 ;; esac
+[[ $(uname -s)/$(uname -m) == Darwin/arm64 ]] || {
+    echo 'Run from native Apple Silicon macOS.' >&2; exit 1;
+}
+here=$(cd "$(dirname "$0")" && pwd -P)
+src=$(cd "$2" && pwd -P)
+case "$src" in *[[:space:]]*) echo 'AOSP path must not contain whitespace.' >&2; exit 1 ;; esac
+cd "$src"
+out="$src/out-macbuild"
+goroot="$src/prebuilts/go/darwin-x86"
+go="$goroot/bin/go"
+ninja="$src/prebuilts/build-tools/darwin-x86/bin/ninja"
+
+if [[ $action == benchmark && -s "$out/combined-aosp_arm.ninja" ]]; then
+    test -x "$ninja" || { echo 'Missing native Ninja binary.' >&2; exit 1; }
+    export OUT_DIR="$out"
+    exec bash "$here/benchmarks/run-604" "$ninja"
+fi
+test -f build/soong/soong_ui.bash
+test -f build/make/core/main.mk
+mkdir -p "$out"
+
+case_sensitive() (
+    local probe
+    probe=$(mktemp -d "$1/.macbuild-case.XXXXXX")
+    trap 'rm -f "$probe/a" "$probe/A"; rmdir "$probe"' EXIT
+    touch "$probe/a"
+    if [[ -e "$probe/A" ]]; then
+        echo "Case-sensitive filesystem required: $1" >&2
+        exit 1
+    fi
+)
+
+if [[ $action == setup ]]; then
+    case_sensitive "$src"
+    case_sensitive "$out"
+    xcrun --find clang
+    xcrun --sdk macosx --show-sdk-version
+    if [[ ! -x $go ]]; then
+        if [[ -e $goroot ]]; then
+            echo "Go directory already exists: $goroot" >&2
+            exit 1
+        fi
+        archive="$out/go1.25.4.darwin-arm64.tar.gz"
+        curl -fL --retry 3 https://go.dev/dl/go1.25.4.darwin-arm64.tar.gz -o "$archive"
+        printf '%s  %s\n' c1b04e74251fe1dfbc5382e73d0c6d96f49642d8aebb7ee10a7ecd4cae36ebd2 "$archive" | shasum -a 256 -c
+        mkdir -p "$goroot"
+        tar -xzf "$archive" --strip-components=1 -C "$goroot"
+        rm -f -- "$archive"
+    fi
+    if [[ $("$go" version) != 'go version go1.25.4 darwin/arm64' ]]; then
+        echo 'Expected Go 1.25.4 darwin/arm64.' >&2
+        exit 1
+    fi
+    for patchfile in "$here/darwin-arm64.patch" "$here/darwin-workspace-guard.patch" "$here/darwin-test-tmp.patch" "$here/darwin-ninja-jvm.patch"; do
+        if git apply --reverse --check "$patchfile" 2>/dev/null; then
+            echo "Already applied: ${patchfile##*/}"
+        else
+            git apply --check "$patchfile"
+            git apply "$patchfile"
+        fi
+    done
+
+    export GOCACHE="$out/go-cache" GOTOOLCHAIN=local GOPROXY=off
+    cd build/soong
+    "$go" build -p 2 -o "$out/soong_ui" ./cmd/soong_ui
+    "$go" build -p 2 -o "$out/.path_interposer" ./cmd/path_interposer
+    "$go" build -p 2 -o "$out/mk2rbc" ./mk2rbc/mk2rbc
+    "$go" build -p 2 -o "$out/release-config" ./cmd/release_config/release_config
+    cd "$src/build/make/tools/rbcrun"
+    "$go" build -p 2 -o "$out/rbcrun" ./rbcrun
+    cd "$src"
+    "$go" list -export -f '{{if .Export}}{{.ImportPath}} {{.Export}}{{end}}' std > "$out/stdlib.list"
+    while read -r name object; do
+        [[ -n $name && -n $object ]] || continue
+        file="$goroot/pkg/darwin_arm64/$name.a"
+        mkdir -p "$(dirname "$file")"
+        if [[ -L $file ]]; then
+            ln -sfn "$object" "$file"
+        elif [[ ! -e $file ]]; then
+            ln -s "$object" "$file"
+        fi
+    done < "$out/stdlib.list"
+    file "$out/soong_ui" "$out/.path_interposer" "$ninja"
+    exit 0
+fi
+
+# Soong repeats OUT_DIR in each build edge. Keep paths relative to the AOSP root.
+export TOP="$src" OUT_DIR=out-macbuild TARGET_PRODUCT=aosp_arm
+export TARGET_BUILD_VARIANT=userdebug TARGET_RELEASE=cp2a
+export SOONG_INCREMENTAL_ANALYSIS=false SOONG_NINJA=ninja
+MACBUILD_DARWIN_SYSROOT=$("$here/select-darwin-sdk" "$src")
+export MACBUILD_DARWIN_SYSROOT
+printf 'Host SDK: %s\n' "$MACBUILD_DARWIN_SYSROOT"
+test -x "$out/soong_ui" && test -x "$out/.path_interposer" && test -x "$ninja" || {
+    echo 'Run setup first.' >&2; exit 1;
+}
+args=()
+if [[ ${MACBUILD_SKIP_SOONG_TESTS:-0} == 1 ]]; then
+    args+=(--skip-soong-tests)
+fi
+case "$action" in
+    graph)
+        "$out/soong_ui" --make-mode ${args[@]+"${args[@]}"} --skip-ninja systemimage vendorimage
+        "$ninja" -f "$out/combined-aosp_arm.ninja" -t query systemimage vendorimage
+        ;;
+    dry-run)
+        "$ninja" -f "$out/combined-aosp_arm.ninja" -n systemimage vendorimage
+        ;;
+    build|test-images)
+        targets=(systemimage vendorimage)
+        if [[ $action == test-images ]]; then
+            targets+=(checkvintf aprotoc simg2img)
+        fi
+        "$out/soong_ui" --make-mode ${args[@]+"${args[@]}"} -j"${MACBUILD_JOBS:-2}" "${targets[@]}"
+        ;;
+    benchmark)
+        "$out/soong_ui" --make-mode ${args[@]+"${args[@]}"} --skip-ninja libbase libutils libbinder libmemchr
+        exec bash "$here/benchmarks/run-604" "$ninja"
+        ;;
+esac

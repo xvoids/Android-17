@@ -1,0 +1,29 @@
+{
+  "bootstrapped_go_packages": 343,
+  "byte_identical_outputs": 604,
+  "conservative_shared_host_toolchain_bytes": 3663101952,
+  "final_workspace_allocated_bytes": 4058939392,
+  "full_image_built": false,
+  "go_bootstrap_elapsed_s": 6.24,
+  "host": "Mac Studio ARM64, internal SSD",
+  "initial_aosp_intermediates": 0,
+  "initial_selected_outputs": 0,
+  "initial_workspace_allocated_bytes": 1240653824,
+  "ninja_active_elapsed_s": 300.5,
+  "normalized_output_sha256_manifest_digest": "05c7d6cd63643a2c79b7c750525c60e340e61b65908abd09af157b4b79dd8854",
+  "old_android_build_directories_denied": 3,
+  "optimized_median_linux_over_macos": 12.749,
+  "physical_ssd_initial_available_bytes": 4875001856,
+  "physical_ssd_lowest_sampled_available_bytes": 796262400,
+  "retained_ninja_actions": 2768,
+  "selected_outputs": 604,
+  "storage_pause": {
+    "apfs_byte_identical_clones": 62,
+    "compaction_reclaimed_reported_bytes_approx": 693400000,
+    "exit_code": 75,
+    "same_ssd_after_compaction": true
+  },
+  "verification_compilation_seconds": 40.3,
+  "verified_reused_outputs": 316,
+  "workspace_plus_full_shared_host_toolchains_bytes": 7722041344
+}

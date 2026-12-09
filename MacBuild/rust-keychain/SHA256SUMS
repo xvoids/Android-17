@@ -1,0 +1,4 @@
+b2a6cd9ae233e7f62ba4e9353e81a88df7fc8a5987b8d445b4d90c879bd156f6  core-foundation-0.10.1.crate
+773648b94d0e5d620f64f280777445740e61fe701025087ec8b57f45c791888b  core-foundation-sys-0.8.7.crate
+b3297343eaf830f66ede390ea39da1d462b6b0c1b000f420d0a83f898bbbe6ef  security-framework-3.5.1.crate
+cc1f0cbffaac4852523ce30d8bd3c5cdc873501d96ff467ca09b6767bb8cd5c0  security-framework-sys-2.15.0.crate

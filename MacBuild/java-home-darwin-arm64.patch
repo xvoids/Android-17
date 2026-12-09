@@ -1,0 +1,21 @@
+diff --git a/ui/build/config.go b/ui/build/config.go
+index d2431f3..e78cbb4 100644
+--- a/ui/build/config.go
++++ b/ui/build/config.go
+@@ -695,8 +695,14 @@ func (config *configImpl) updateSisoConfigVars(makeVars map[string]string) {
+ func ConfigJavaEnvironment(ctx Context, config *configImpl) {
+ 	// Configure Java-related variables, including adding it to $PATH
+ 	java8Home := filepath.Join("prebuilts/jdk/jdk8", config.HostPrebuiltTag())
+-	java21Home := filepath.Join("prebuilts/jdk/jdk21", config.HostPrebuiltTag())
+-	java25Home := filepath.Join("prebuilts/jdk/jdk25", config.HostPrebuiltTag())
++	javaTag := config.HostPrebuiltTag()
++	if runtime.GOOS == "darwin" && runtime.GOARCH == "arm64" {
++		// Build-tool directories use the legacy Darwin tag, but the JDK
++		// provides a distinct native Apple Silicon distribution.
++		javaTag = "darwin-arm64"
++	}
++	java21Home := filepath.Join("prebuilts/jdk/jdk21", javaTag)
++	java25Home := filepath.Join("prebuilts/jdk/jdk25", javaTag)
+ 	javaHome := func() string {
+ 		if override, ok := config.environ.Get("OVERRIDE_ANDROID_JAVA_HOME"); ok {
+ 			return override

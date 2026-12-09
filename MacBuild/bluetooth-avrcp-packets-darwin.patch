@@ -1,0 +1,17 @@
+diff --git a/system/packet/avrcp/Android.bp b/system/packet/avrcp/Android.bp
+index f303a65..028baf0 100644
+--- a/system/packet/avrcp/Android.bp
++++ b/system/packet/avrcp/Android.bp
+@@ -51,6 +51,12 @@ cc_library_static {
+         "libbluetooth_log",
+         "libchrome",
+     ],
++    target: {
++        darwin: {
++            exclude_static_libs: ["libchrome"],
++            generated_headers: ["libchrome-include"],
++        },
++    },
+     apex_available: ["com.android.bt"],
+     min_sdk_version: "36",
+ }

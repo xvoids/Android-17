@@ -1,0 +1,70 @@
+--- a/Android.bp
++++ b/Android.bp
+@@ -62,24 +62,29 @@
+         "-Wno-pointer-arith",
+         "-Wno-unused-parameter",
+         "-Wno-unused-function",
+-        "-DHAVE_FALLOCATE",
+-        "-DHAVE_LINUX_TYPES_H",
+-        "-DHAVE_LIBSELINUX",
+         "-DHAVE_LIBUUID",
+         "-DLZ4_ENABLED",
+         "-DLZ4HC_ENABLED",
+-        "-DWITH_ANDROID",
+-        "-DHAVE_MEMRCHR",
+         "-DHAVE_SYS_IOCTL_H",
+-        "-DHAVE_LLISTXATTR",
+-        "-DHAVE_LGETXATTR",
+         "-D_FILE_OFFSET_BITS=64",
+         "-DEROFS_MAX_BLOCK_SIZE=16384",
+         "-DHAVE_UTIMENSAT",
+         "-DHAVE_UNISTD_H",
+         "-DHAVE_SYSCONF",
+-        "-DEROFS_MT_ENABLED",
+-    ],
++    ] + select(os(), {
++        // Match the native EROFS configuration used by the Darwin packers.
++        "darwin": [],
++        default: [
++            "-DHAVE_FALLOCATE",
++            "-DHAVE_LINUX_TYPES_H",
++            "-DHAVE_LIBSELINUX",
++            "-DWITH_ANDROID",
++            "-DHAVE_MEMRCHR",
++            "-DHAVE_LLISTXATTR",
++            "-DHAVE_LGETXATTR",
++            "-DEROFS_MT_ENABLED",
++        ],
++    }),
+ }
+ 
+ cc_defaults {
+@@ -135,12 +140,6 @@
+         "lib/compressor_libzstd.c",
+     ],
+     export_include_dirs: ["include"],
+-
+-    target: {
+-        darwin: {
+-            enabled: false,
+-        },
+-    },
+ }
+ 
+ cc_defaults {
+diff --git a/lib/uuid.c b/lib/uuid.c
+index 3fb88a3..122b71b 100644
+--- a/lib/uuid.c
++++ b/lib/uuid.c
+@@ -11,7 +11,11 @@
+ #include "liberofs_uuid.h"
+ 
+ #ifdef HAVE_LIBUUID
++#ifdef __APPLE__
++#include <uuid/uuid.h>
++#else
+ #include <uuid.h>
++#endif
+ #else
+ 
+ #include <stdlib.h>

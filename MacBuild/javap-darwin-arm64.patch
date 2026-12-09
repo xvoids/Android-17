@@ -1,0 +1,43 @@
+diff --git a/Android.bp b/Android.bp
+index a1e9799..73b1936 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -45,7 +45,7 @@ prebuilt_build_tool {
+                 "linux-x86/conf/security/java.security",
+             ],
+         },
+-        darwin: {
++        darwin_x86_64: {
+             src: "darwin-x86/bin/javap",
+             deps: [
+                 "darwin-x86/lib/libjli.dylib",
+@@ -68,5 +68,29 @@ prebuilt_build_tool {
+                 "darwin-x86/conf/security/java.security",
+             ],
+         },
++        darwin_arm64: {
++            enabled: true,
++            src: "darwin-arm64/bin/javap",
++            deps: [
++                "darwin-arm64/lib/libjli.dylib",
++                "darwin-arm64/lib/jrt-fs.jar",
++                "darwin-arm64/lib/jvm.cfg",
++                "darwin-arm64/lib/server/libjvm.dylib",
++                "darwin-arm64/lib/libverify.dylib",
++                "darwin-arm64/lib/libjava.dylib",
++                "darwin-arm64/lib/libzip.dylib",
++                "darwin-arm64/lib/libjimage.dylib",
++                "darwin-arm64/lib/modules",
++                "darwin-arm64/lib/libnio.dylib",
++                "darwin-arm64/lib/libnet.dylib",
++                "darwin-arm64/lib/tzdb.dat",
++                "darwin-arm64/lib/libawt.dylib",
++                "darwin-arm64/lib/libjavajpeg.dylib",
++                "darwin-arm64/lib/liblcms.dylib",
++                "darwin-arm64/lib/libmanagement.dylib",
++                "darwin-arm64/lib/libmanagement_ext.dylib",
++                "darwin-arm64/conf/security/java.security",
++            ],
++        },
+     },
+ }

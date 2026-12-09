@@ -1,0 +1,12 @@
+diff --git a/Android.bp b/Android.bp
+index 72ee825..3fb7fff 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -744,6 +744,7 @@ cc_defaults {
+     target: {
+         darwin: {
+             cflags: ["-UANDROID"],
++            exclude_shared_libs: ["libbinder_ndk"],
+         },
+     },
+ }

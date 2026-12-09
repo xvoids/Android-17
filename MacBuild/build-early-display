@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Build the display JAR shipped in TEST's early userspace.
+set -euo pipefail
+aosp=$(cd "${1:?expected pinned AOSP checkout}" && pwd -P)
+dest=${2:?expected new JAR path}
+[[ $(uname -sm) == 'Darwin arm64' && ! -e $dest && ! -L $dest ]]
+port=$(cd "$(dirname "$0")/.." && pwd -P)
+jdk="$aosp/prebuilts/jdk/jdk21/darwin-arm64/bin"
+api="$aosp/prebuilts/sdk/35/public/android.jar"
+[[ $(git hash-object "$api") == 1c91b02611ddcf9aba606e01e28b0cdab9c57af1 ]]
+work=$(mktemp -d "$(dirname "$dest")/early-display.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+export TMPDIR="$work" TMP="$work" TEMP="$work"
+curl -fL --retry 3 https://dl.google.com/android/repository/build-tools_r35_macosx.zip -o "$work/tools.zip"
+(cd "$work" && echo '530cdbd1ec315e1477624d7ed2f0f2962108d69f36eddba5894cef9ea2cedb48  tools.zip' | shasum -a 256 -c -)
+unzip -p "$work/tools.zip" android-15/lib/d8.jar > "$work/d8.jar"
+arch -arm64 "$jdk/javac" -J-XX:-UsePerfData -J-Djava.io.tmpdir="$work" -source 8 -target 8 -cp "$api" -d "$work" "$port/board/early-init/display/K518Display.java"
+arch -arm64 "$jdk/java" -XX:-UsePerfData -Djava.io.tmpdir="$work" -cp "$work/d8.jar" com.android.tools.r8.D8 \
+    --min-api 33 --lib "$api" --output "$work/display.jar" "$work/K518Display.class"
+(cd "$work" && echo 'c7f0b5af36211884522a4e6eb74a5f398fd7980a8e9e1005f952437e38945551  display.jar' | shasum -a 256 -c -)
+mv "$work/display.jar" "$dest"

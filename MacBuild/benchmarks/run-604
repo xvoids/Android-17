@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+benchmarks=$(cd "$(dirname "$0")" && pwd -P)
+src=$(pwd -P)
+ninja=$1
+jobs=${MACBUILD_JOBS:-6}
+host_volume=/System/Volumes/Data
+minimum_free=${MACBUILD_MIN_FREE_BYTES:-5368709120}
+work=$(mktemp -d "$OUT_DIR/benchmark-604.XXXXXXXX")
+printf 'Benchmark logs: %s\n' "$work"
+export PATH="$src/prebuilts/build-tools/path/darwin-x86:$OUT_DIR/.path:$PATH"
+
+reference="$benchmarks/linux-armv7-ms.json"
+stock="$work/stock"
+replay="$work/replay"
+python3 "$benchmarks/prepare-exact-run.py" "$OUT_DIR" "$stock"
+targets=()
+while IFS= read -r target; do
+    targets+=("$target")
+done < "$stock/targets.txt"
+
+measure() {
+    local run=$1
+    shift
+    python3 "$benchmarks/time-build.py" --build-volume "$src" --host-volume "$host_volume" run \
+        "$run/.ninja_log" "$reference" \
+        python3 "$benchmarks/run-with-space-floor.py" --minimum-bytes "$minimum_free" \
+        "$host_volume" "$run/build.log" /usr/bin/arch -arm64 "$ninja" -j "$jobs" "$@" \
+        | tee "$run/timing.jsonl"
+    python3 "$benchmarks/time-build.py" snapshot "$run/.ninja_log" "$run/actions-ms.json"
+}
+
+measure "$stock" -d keepdepfile -f "$stock/graph.ninja" "${targets[@]}"
+/usr/bin/arch -arm64 "$ninja" -f "$stock/graph.ninja" -t commands -s "${targets[@]}" > "$work/commands.txt"
+/usr/bin/arch -arm64 "$ninja" -f "$stock/graph.ninja" -t graph "${targets[@]}" > "$work/graph.dot"
+python3 "$benchmarks/prepare-replay.py" "$stock/targets.txt" "$work/commands.txt" "$work/graph.dot" \
+    "$replay" --reuse verified-apex
+measure "$replay" -f "$replay/build.ninja" benchmark
+/usr/bin/shasum -c "$replay/before.sha256" > "$replay/output-check.log"
+
+python3 - "$reference" "$replay" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+reference, run = map(Path, sys.argv[1:])
+expected = json.loads(reference.read_text())
+actual = json.loads((run / "actions-ms.json").read_text())
+last = json.loads((run / "timing.jsonl").read_text().splitlines()[-1])
+if actual.keys() != expected.keys() or last["matched"] != len(expected):
+    raise SystemExit("Replay must freshly produce all 604 Linux reference outputs.")
+speedup = last["median_linux_over_mac"]
+print(f"Verified {len(expected)} byte-identical outputs. Linux/macOS median: {speedup:.3f}x")
+if speedup < 10:
+    raise SystemExit("Measured median below the 10x target.")
+PY

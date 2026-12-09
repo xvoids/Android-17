@@ -1,0 +1,15 @@
+--- a/build/blueprint/gotestrunner/gotestrunner.go
++++ b/build/blueprint/gotestrunner/gotestrunner.go
+@@ -73,6 +73,12 @@
+ 		}
+ 	}
+ 
++	// Ninja starts tests with a filtered environment. Use the package's own
++	// output directory so native Darwin tests can write inside the workspace.
++	if runtime.GOOS == "darwin" {
++		cmd.Env = append(cmd.Environ(), "TMPDIR="+filepath.Dir(test))
++	}
++
+ 	cmd.Stderr = os.Stderr
+ 	stdout, err := cmd.StdoutPipe()
+ 	if err != nil {

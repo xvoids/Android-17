@@ -1,0 +1,85 @@
+--- a/build/make/core/android_soong_config_vars.mk
++++ b/build/make/core/android_soong_config_vars.mk
+@@ -23,6 +23,10 @@
+ endif
+ 
+ $(call add_soong_config_namespace,ANDROID)
++
++ifeq ($(HOST_OS)-$(HOST_ARCH)-$(TARGET_PRODUCT),darwin-arm64-aosp_arm)
++$(call soong_config_set_bool,k518_macbuild,native_host,true)
++endif
+ 
+ # Add variables to the namespace below:
+ 
+--- a/bootable/recovery/tests/ota/Android.bp
++++ b/bootable/recovery/tests/ota/Android.bp
+@@ -45,6 +45,10 @@
+ 
+ genrule {
+     name: "sideload_test_ota_packages",
++    enabled: select(soong_config_variable("k518_macbuild", "native_host"), {
++        true: false,
++        default: true,
++    }),
+     tools: [
+         "delta_generator",
+         "gen_sideload_test_files",
+@@ -81,6 +85,10 @@
+ 
+ java_test_host {
+     name: "RecoveryOtaTest",
++    enabled: select(soong_config_variable("k518_macbuild", "native_host"), {
++        true: false,
++        default: true,
++    }),
+     team: "trendy_team_android_kernel",
+     srcs: [
+         "src/**/*.kt",
+--- a/art/test/Android.bp
++++ b/art/test/Android.bp
+@@ -2096,6 +2096,10 @@
+ 
+ test_suite_package {
+     name: "art-host-tests",
++    enabled: select(soong_config_variable("k518_macbuild", "native_host"), {
++        true: false,
++        default: true,
++    }),
+     include_host_shared_libs_in_main_zip: true,
+     art_data_zips: [
+         ":art_host_test_data",
+@@ -2225,6 +2229,10 @@
+ // dynamically loads these dependencies.
+ genrule {
+     name: "art_common_host_test_libs_zip",
++    enabled: select(soong_config_variable("k518_macbuild", "native_host"), {
++        true: false,
++        default: true,
++    }),
+     tools: ["merge_zips"],
+     host_first_srcs: [
+         ":art_common_host_test_first_arch_libs",
+--- a/art/libartbase/Android.bp
++++ b/art/libartbase/Android.bp
+@@ -448,6 +448,9 @@
+ 
+ cc_library_headers {
+     name: "art_libartbase_headers",
++    target: {
++        darwin_arm64: { enabled: true },
++    },
+     defaults: ["art_defaults"],
+     host_supported: true,
+     export_include_dirs: ["."],
+--- a/prebuilts/misc/common/robolectric/Android.bp
++++ b/prebuilts/misc/common/robolectric/Android.bp
+@@ -9,6 +9,9 @@
+ 
+ android_robolectric_runtimes {
+     name: "robolectric-android-all-prebuilts",
++    target: {
++        darwin: { enabled: false },
++    },
+     jars: ["android-all/*.jar"],
+     lib: "robolectric-host-android_all",
+ }

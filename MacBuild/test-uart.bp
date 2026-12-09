@@ -1,0 +1,21 @@
+cc_defaults {
+    name: "k518_uart_defaults",
+    local_include_dirs: ["include"],
+    system_ext_specific: true,
+    compile_multilib: "32",
+    stl: "none",
+    c_std: "gnu11",
+    cflags: ["-Wall", "-Wextra", "-Wpedantic", "-Werror"],
+}
+
+cc_binary {
+    name: "qw1-uart-guardian",
+    defaults: ["k518_uart_defaults"],
+    srcs: ["src/guardian.c", "src/device.c", "src/keeper_control.c", "src/local_peer.c"],
+}
+
+cc_binary {
+    name: "qw1-uart-cutover",
+    defaults: ["k518_uart_defaults"],
+    srcs: ["src/cutover.c", "src/device.c"],
+}

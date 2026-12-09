@@ -1,0 +1,922 @@
+--- a/art/libartbase/Android.bp
++++ b/art/libartbase/Android.bp
+@@ -296,6 +296,9 @@
+     ],
+ 
+     target: {
++        darwin_arm64: {
++            enabled: true,
++        },
+         windows: {
+             // Control the enabled property here rather than in
+             // libartbase_defaults, to ensure it overrides properties inherited
+--- a/art/libdexfile/Android.bp
++++ b/art/libdexfile/Android.bp
+@@ -238,6 +238,9 @@
+         "libdexfile_defaults",
+     ],
+     target: {
++        darwin_arm64: {
++            enabled: true,
++        },
+         android: {
+             shared_libs: [
+                 "libartbased",
+--- a/art/libprofile/Android.bp
++++ b/art/libprofile/Android.bp
+@@ -149,6 +149,9 @@
+         "libprofile_defaults",
+     ],
+     target: {
++        darwin_arm64: {
++            enabled: true,
++        },
+         android: {
+             shared_libs: [
+                 "libartbased",
+--- a/art/libprofile/profile/profile_compilation_info.cc
++++ b/art/libprofile/profile/profile_compilation_info.cc
+@@ -67,6 +67,14 @@
+ #endif
+ 
+ namespace art {
++
++#if defined(__APPLE__)
++// Darwin's lseek already takes and returns a 64-bit offset.
++static_assert(sizeof(off_t) == 8);
++static constexpr auto SeekProfileFile = ::lseek;
++#else
++static constexpr auto SeekProfileFile = ::lseek64;
++#endif
+ 
+ const uint8_t ProfileCompilationInfo::kProfileMagic[] = { 'p', 'r', 'o', '\0' };
+ // Last profile version: New extensible profile format.
+@@ -1212,7 +1220,7 @@
+   }
+ 
+   // Write section infos.
+-  if (lseek64(fd, sizeof(FileHeader), SEEK_SET) != sizeof(FileHeader)) {
++  if (SeekProfileFile(fd, sizeof(FileHeader), SEEK_SET) != sizeof(FileHeader)) {
+     return false;
+   }
+   SafeBuffer section_infos_buffer(section_index * sizeof(FileSectionInfo));
+@@ -1595,7 +1603,7 @@
+     mem_map_cur_ = offset;
+     return true;
+   } else {
+-    if (lseek64(fd_, offset, SEEK_SET) != offset) {
++    if (SeekProfileFile(fd_, offset, SEEK_SET) != offset) {
+       return false;
+     }
+     return true;
+--- a/art/profman/Android.bp
++++ b/art/profman/Android.bp
+@@ -178,6 +178,9 @@
+     export_include_dirs: ["include"],
+     host_supported: true,
+     target: {
++        darwin_arm64: {
++            enabled: true,
++        },
+         darwin: {
+             enabled: false,
+         },
+--- a/art/test/Android.bp
++++ b/art/test/Android.bp
+@@ -2207,6 +2207,7 @@
+     compile_multilib: "64",
+     out: ["art_common_host_test_first_arch_libs.zip"],
+     defaults: ["art_common_host_test_libs_zip_defaults"],
++    target: { darwin_arm64: { enabled: false, }, },
+ }
+ 
+ cc_genrule {
+--- a/build/make/core/config.mk
++++ b/build/make/core/config.mk
+@@ -628,7 +628,7 @@
+ endif
+ # Mac builds default to ALLOW_MISSING_DEPENDENCIES, at least until the host
+ # tools aren't enabled by default for Mac.
+-ifeq ($(HOST_OS),darwin)
++ifeq ($(HOST_OS)-$(HOST_ARCH),darwin-x86_64)
+   ALLOW_MISSING_DEPENDENCIES := true
+ endif
+ .KATI_READONLY := ALLOW_MISSING_DEPENDENCIES
+--- a/build/make/core/envsetup.mk
++++ b/build/make/core/envsetup.mk
+@@ -162,9 +162,11 @@
+     $(error Unsupported HOST_CROSS_OS $(HOST_CROSS_OS))
+   endif
+ else ifeq ($(HOST_OS),darwin)
+-  HOST_CROSS_OS := darwin
+-  HOST_CROSS_ARCH := arm64
+-  HOST_CROSS_2ND_ARCH :=
++  ifeq (,$(filter arm64,$(UNAME)))
++    HOST_CROSS_OS := darwin
++    HOST_CROSS_ARCH := arm64
++    HOST_CROSS_2ND_ARCH :=
++  endif
+ endif
+ 
+ ifeq ($(HOST_OS),)
+@@ -175,6 +177,9 @@
+ ifneq (,$(findstring x86_64,$(UNAME)))
+   HOST_ARCH := x86_64
+   HOST_2ND_ARCH := x86
++  HOST_IS_64_BIT := true
++else ifeq ($(HOST_OS)-$(filter arm64,$(UNAME)),darwin-arm64)
++  HOST_ARCH := arm64
+   HOST_IS_64_BIT := true
+ else
+ ifneq (,$(findstring i686,$(UNAME))$(findstring x86,$(UNAME)))
+@@ -383,7 +388,11 @@
+ .KATI_READONLY := SOONG_OUT_DIR HOST_OUT_ROOT
+ 
+ # We want to avoid two host bin directories in multilib build.
++ifeq ($(HOST_OS)-$(HOST_ARCH),darwin-arm64)
++HOST_OUT := $(HOST_OUT_ROOT)/darwin-arm64
++else
+ HOST_OUT := $(HOST_OUT_ROOT)/$(HOST_OS)-$(HOST_PREBUILT_ARCH)
++endif
+ 
+ # Soong now installs to the same directory as Make.
+ SOONG_HOST_OUT := $(HOST_OUT)
+--- a/build/make/core/main.mk
++++ b/build/make/core/main.mk
+@@ -250,7 +250,7 @@
+     build/make/target/board/android-info.mk
+ 
+ # Android.mk files are only used on Linux builds, Mac only supports Android.bp
+-ifeq ($(HOST_OS),linux)
++ifneq (,$(filter linux darwin,$(HOST_OS)))
+   ifeq ($(PRODUCT_IGNORE_ALL_ANDROIDMK),true)
+     allowed_androidmk_files :=
+     ifdef PRODUCT_ANDROIDMK_ALLOWLIST_FILE
+@@ -1054,8 +1054,8 @@
+ )
+ endef
+ 
+-ifeq ($(HOST_OS),darwin)
+-  # Target builds are not supported on Mac
++ifeq ($(HOST_OS)-$(HOST_ARCH),darwin-x86_64)
++  # Intel Mac builds are host-only.
+   product_target_FILES :=
+   product_host_FILES := $(call host-installed-files,$(INTERNAL_PRODUCT))
+ else ifdef FULL_BUILD
+@@ -1185,7 +1185,7 @@
+ # contains everything that's built during the current make, but it also further
+ # extends ALL_DEFAULT_INSTALLED_MODULES.
+ ALL_DEFAULT_INSTALLED_MODULES := $(modules_to_install)
+-ifeq ($(HOST_OS),linux)
++ifneq (,$(filter linux darwin,$(HOST_OS)))
+   include $(BUILD_SYSTEM)/Makefile
+ endif
+ modules_to_install := $(sort $(ALL_DEFAULT_INSTALLED_MODULES))
+--- a/build/soong/android/androidmk.go
++++ b/build/soong/android/androidmk.go
+@@ -830,7 +830,7 @@
+ 	// On Mac, only expose host darwin modules to Make, as that's all we claim to support.
+ 	// In reality, some of them depend on device-built (Java) modules, so we can't disable all
+ 	// device modules in Soong, but we can hide them from Make (and thus the build user interface)
+-	if runtime.GOOS == "darwin" && module.Os() != Darwin {
++	if runtime.GOOS == "darwin" && runtime.GOARCH != "arm64" && module.Os() != Darwin {
+ 		return false
+ 	}
+ 
+--- a/build/soong/android/arch.go
++++ b/build/soong/android/arch.go
+@@ -1739,6 +1739,8 @@
+ 			switch runtime.GOARCH {
+ 			case "amd64":
+ 				return X86_64
++			case "arm64":
++				return Arm64
+ 			default:
+ 				panic(fmt.Sprintf("unsupported arch: %s", runtime.GOARCH))
+ 			}
+--- a/build/soong/android/config.go
++++ b/build/soong/android/config.go
+@@ -1013,7 +1013,7 @@
+ // BlueprintToolLocation returns the directory containing build system tools
+ // from Blueprint, like soong_zip and merge_zips.
+ func (c *config) HostToolDir() string {
+-	return filepath.Join(c.outDir, "host", c.PrebuiltOS(), "bin")
++	return filepath.Join(c.outDir, "host", shared.HostOutputTag(c.PrebuiltOS()), "bin")
+ }
+ 
+ func (c *config) HostToolPath(ctx PathContext, tool string) Path {
+--- a/build/soong/android/rule_builder_test.go
++++ b/build/soong/android/rule_builder_test.go
+@@ -354,7 +354,7 @@
+ 			"command3 input3 out_local/soong/module/output2 out_local/soong/module/output3 input3 out_local/soong/module/output2",
+ 		}
+ 
+-		wantDepMergerCommand := "out_local/host/" + ctx.Config().PrebuiltOS() + "/bin/dep_fixer " +
++		wantDepMergerCommand := "out_local/host/" + shared.HostOutputTag(ctx.Config().PrebuiltOS()) + "/bin/dep_fixer " +
+ 			"out_local/soong/module/DepFile out_local/soong/module/depfile out_local/soong/module/ImplicitDepFile out_local/soong/module/depfile2"
+ 
+ 		AssertDeepEquals(t, "rule.Commands()", wantCommands, rule.Commands())
+@@ -592,7 +592,7 @@
+ 		rspFile := filepath.Join(outDir, "rsp")
+ 		rspFile2 := filepath.Join(outDir, "rsp2")
+ 		manifest := filepath.Join(outDir, "sbox.textproto")
+-		sbox := filepath.Join("out", "host", result.Config.PrebuiltOS(), "bin/sbox")
++		sbox := filepath.Join("out", "host", shared.HostOutputTag(result.Config.PrebuiltOS()), "bin/sbox")
+ 		sandboxPath := shared.TempDirForOutDir("out/soong")
+ 
+ 		cmd := sbox + ` --sandbox-path ` + sandboxPath + ` --output-dir ` + sboxOutDir + ` --manifest ` + manifest
+--- a/build/soong/cc/config/darwin_host.go
++++ b/build/soong/cc/config/darwin_host.go
+@@ -56,6 +56,7 @@
+ 		"14",
+ 		"15",
+ 		"26",
++		"27",
+ 	}
+ 
+ 	darwinAvailableLibraries = append(
+@@ -79,6 +80,9 @@
+ func init() {
+ 	if runtime.GOOS == "darwin" {
+ 		pctx.VariableFunc("macSdkRoot", func(ctx android.PackageVarContext) string {
++			if sdk := ctx.Config().Getenv("MACBUILD_DARWIN_SYSROOT"); sdk != "" {
++				return sdk
++			}
+ 			return getMacTools(ctx).sdkRoot
+ 		})
+ 		pctx.StaticVariable("macMinVersion", "10.14")
+--- a/build/soong/cmd/depfile_verifier/main.go
++++ b/build/soong/cmd/depfile_verifier/main.go
+@@ -71,7 +71,11 @@
+ 	fileListLines := strings.Split(strings.TrimSpace(string(fileListFile)), "\n")
+ 	expectedFiles := make(map[string]struct{})
+ 	for _, x := range fileListLines {
+-		expectedFiles[x] = struct{}{}
++		absolute, err := filepath.Abs(x)
++		if err != nil {
++			log.Fatal(err)
++		}
++		expectedFiles[absolute] = struct{}{}
+ 	}
+ 
+ 	var inputs []string
+@@ -88,6 +92,13 @@
+ 
+ 	hasFailures := false
+ 	for _, input := range inputs {
++		absolute, err := filepath.Abs(input)
++		if err != nil {
++			log.Fatal(err)
++		}
++		if _, ok := expectedFiles[absolute]; ok {
++			continue
++		}
+ 		if checkSuffixOnly != nil && *checkSuffixOnly {
+ 			found := false
+ 			for _, expectedFile := range fileListLines {
+@@ -101,10 +112,8 @@
+ 				hasFailures = true
+ 			}
+ 		} else {
+-			if _, ok := expectedFiles[input]; !ok {
+-				fmt.Fprintf(os.Stderr, "Command depended on %q, which was not listed as an input\n", input)
+-				hasFailures = true
+-			}
++			fmt.Fprintf(os.Stderr, "Command depended on %q, which was not listed as an input\n", input)
++			hasFailures = true
+ 		}
+ 	}
+ 
+--- a/build/soong/golang/Android.bp
++++ b/build/soong/golang/Android.bp
+@@ -11,6 +11,7 @@
+         "blueprint-bootstrap",
+         "soong",
+         "soong-android",
++        "soong-shared",
+     ],
+     srcs: [
+         "golang.go",
+--- a/build/soong/golang/golang_test.go
++++ b/build/soong/golang/golang_test.go
+@@ -19,6 +19,7 @@
+ 	"testing"
+ 
+ 	"android/soong/android"
++	"android/soong/shared"
+ 
+ 	"github.com/google/blueprint/bootstrap"
+ )
+@@ -48,7 +49,7 @@
+ 
+ 	bin := result.ModuleForTests(t, "gobin", result.Config.BuildOSTarget.String())
+ 
+-	expected := "^out/host/" + result.Config.PrebuiltOS() + "/bin/go/gobin/?[^/]*/pkg/gobin$"
++	expected := "^out/host/" + shared.HostOutputTag(result.Config.PrebuiltOS()) + "/bin/go/gobin/?[^/]*/pkg/gobin$"
+ 	actual := android.PathsRelativeToTop(bin.OutputFiles(result.TestContext, t, ""))
+ 	if len(actual) != 1 {
+ 		t.Fatalf("Expected 1 output file, got %v", actual)
+--- a/build/soong/rust/sanitize.go
++++ b/build/soong/rust/sanitize.go
+@@ -283,7 +283,11 @@
+ 		var deps []string
+ 
+ 		if mod.IsSanitizerEnabled(cc.Asan) {
+-			if mod.Host() {
++			if mctx.Os() == android.Darwin && mctx.Arch().ArchType == android.Arm64 {
++				variations = append(variations, blueprint.Variation{Mutator: "link", Variation: "shared"})
++				depTag = cc.SharedDepTag()
++				deps = []string{"libmacbuild_asan"}
++			} else if mod.Host() {
+ 				variations = append(variations,
+ 					blueprint.Variation{Mutator: "link", Variation: "static"})
+ 				depTag = cc.StaticDepTag(false)
+--- a/build/soong/rust/toolchain_library.go
++++ b/build/soong/rust/toolchain_library.go
+@@ -153,6 +153,7 @@
+ 		Linux_glibc_x86    hostPrebuiltTargetProps
+ 		Linux_musl_x86_64  hostPrebuiltTargetProps
+ 		Linux_musl_x86     hostPrebuiltTargetProps
++		Darwin_arm64       hostPrebuiltTargetProps
+ 		Darwin_x86_64      hostPrebuiltTargetProps
+ 	}
+ }
+@@ -180,7 +181,11 @@
+ 			p.Target.Linux_musl_x86_64.addPrebuiltToTarget(ctx, name, rustDir, "linux-musl-x86", "x86_64-unknown-linux-musl", rlib, solib)
+ 			p.Target.Linux_musl_x86.addPrebuiltToTarget(ctx, name, rustDir, "linux-musl-x86", "i686-unknown-linux-musl", rlib, solib)
+ 		} else if platform == "darwin" && ctx.Config().BuildOS == android.Darwin {
+-			p.Target.Darwin_x86_64.addPrebuiltToTarget(ctx, name, rustDir, "darwin-x86", "x86_64-apple-darwin", rlib, solib)
++			if ctx.Config().BuildArch == android.Arm64 {
++				p.Target.Darwin_arm64.addPrebuiltToTarget(ctx, name, rustDir, "darwin-arm64", "aarch64-apple-darwin", rlib, solib)
++			} else {
++				p.Target.Darwin_x86_64.addPrebuiltToTarget(ctx, name, rustDir, "darwin-x86", "x86_64-apple-darwin", rlib, solib)
++			}
+ 		} else {
+ 			p.Name = proptools.StringPtr("prebuilt_" + ctx.ModuleName() + "." + platform)
+ 		}
+--- a/build/soong/shared/paths.go
++++ b/build/soong/shared/paths.go
+@@ -18,7 +18,16 @@
+ 
+ import (
+ 	"path/filepath"
++	"runtime"
+ )
++
++// HostOutputTag names the installation directory for tools built on this host.
++func HostOutputTag(prebuiltTag string) string {
++	if runtime.GOOS == "darwin" && runtime.GOARCH == "arm64" {
++		return "darwin-arm64"
++	}
++	return prebuiltTag
++}
+ 
+ // Joins the path strings in the argument list, taking absolute paths into
+ // account. That is, if one of the strings is an absolute path, the ones before
+--- a/build/soong/ui/build/config.go
++++ b/build/soong/ui/build/config.go
+@@ -1424,7 +1424,7 @@
+ }
+ 
+ func (c *configImpl) HostToolDir() string {
+-	return filepath.Join(c.OutDir(), "host", c.PrebuiltOS(), "bin")
++	return filepath.Join(c.HostOut(), "bin")
+ }
+ 
+ func (c *configImpl) UsedEnvFile(tag string) string {
+@@ -2016,7 +2016,7 @@
+ }
+ 
+ func (c *configImpl) HostOut() string {
+-	return filepath.Join(c.hostOutRoot(), c.HostPrebuiltTag())
++	return filepath.Join(c.hostOutRoot(), shared.HostOutputTag(c.HostPrebuiltTag()))
+ }
+ 
+ // This probably needs to be multi-valued, so not exporting it for now
+--- a/build/soong/ui/build/path.go
++++ b/build/soong/ui/build/path.go
+@@ -21,7 +21,6 @@
+ 	"path/filepath"
+ 	"strings"
+ 
+-	"github.com/google/blueprint/microfactory"
+ 
+ 	"android/soong/ui/build/paths"
+ 	"android/soong/ui/metrics"
+@@ -135,12 +134,8 @@
+ 	myPath := filepath.Join(config.OutDir(), ".path")
+ 	interposer := myPath + "_interposer"
+ 
+-	// Bootstrap the path_interposer Go binary with microfactory.
+-	var cfg microfactory.Config
+-	cfg.Map("android/soong", "build/soong")
+-	cfg.TrimPath, _ = filepath.Abs(".")
+-	if _, err := microfactory.Build(&cfg, interposer, "android/soong/cmd/path_interposer"); err != nil {
+-		ctx.Fatalln("Failed to build path interposer:", err)
++	if _, err := os.Stat(interposer); err != nil {
++		ctx.Fatalln("Missing prebuilt Darwin path_interposer:", err)
+ 	}
+ 
+ 	// envsetup.sh can keep prepending paths across consecutive runs, causing
+--- a/external/aac/cpp/Android.bp
++++ b/external/aac/cpp/Android.bp
+@@ -91,4 +91,5 @@
+         cfi: true,
+     },
+     test_suites: ["device-tests"],
++    target: { darwin_arm64: { enabled: false, }, },
+ }
+--- a/external/aac/tests/AacDecBenchmark/Android.bp
++++ b/external/aac/tests/AacDecBenchmark/Android.bp
+@@ -30,4 +30,5 @@
+         "libgoogle-benchmark",
+     ],
+     test_suites: ["device-tests"],
++    target: { darwin_arm64: { enabled: false, }, },
+ }
+--- a/external/aac/tests/AacEncBenchmark/Android.bp
++++ b/external/aac/tests/AacEncBenchmark/Android.bp
+@@ -30,4 +30,5 @@
+         "libgoogle-benchmark",
+     ],
+     test_suites: ["device-tests"],
++    target: { darwin_arm64: { enabled: false, }, },
+ }
+--- a/external/bpftool/Android.bp
++++ b/external/bpftool/Android.bp
+@@ -34,6 +34,7 @@
+         "src/kernel/bpf"
+     ],
+     target: {
++        darwin_arm64: { enabled: false, },
+         // There is an unfortunate interaction between the bionic uapi headers
+         // (also used by musl) and the kernel headers distributed with bpftool.
+         // The bionic uapi headers include <linux/compiler_types.h>, which they
+--- a/external/erofs-utils/Android.bp
++++ b/external/erofs-utils/Android.bp
+@@ -53,6 +53,18 @@
+ 
+ cc_defaults {
+     name: "erofs-utils_export_defaults",
++
++    target: {
++        darwin: {
++            cflags: [
++                "-UHAVE_FALLOCATE",
++                "-UHAVE_LINUX_TYPES_H",
++                "-UHAVE_LLISTXATTR",
++                "-UHAVE_LGETXATTR",
++                "-UHAVE_MEMRCHR",
++            ],
++        },
++    },
+ 
+     cflags: [
+         "-Wall",
+@@ -136,11 +148,6 @@
+     ],
+     export_include_dirs: ["include"],
+ 
+-    target: {
+-        darwin: {
+-            enabled: false,
+-        },
+-    },
+ }
+ 
+ cc_defaults {
+@@ -155,11 +162,6 @@
+         "liberofs",
+     ],
+ 
+-    target: {
+-        darwin: {
+-            enabled: false,
+-        },
+-    },
+ }
+ 
+ cc_binary {
+@@ -191,11 +193,6 @@
+     name: "dump.erofs",
+     defaults: ["dump.erofs_defaults"],
+     host_supported: true,
+-    target: {
+-        darwin: {
+-            enabled: false,
+-        },
+-    },
+ }
+ 
+ cc_binary {
+@@ -220,11 +217,6 @@
+     name: "fsck.erofs",
+     defaults: ["fsck.erofs_defaults"],
+     host_supported: true,
+-    target: {
+-        darwin: {
+-            enabled: false,
+-        },
+-    },
+ }
+ 
+ cc_binary {
+--- a/external/grpc-grpc/Android.bp
++++ b/external/grpc-grpc/Android.bp
+@@ -744,6 +744,7 @@
+     target: {
+         darwin: {
+             cflags: ["-UANDROID"],
++            exclude_shared_libs: ["libbinder_ndk"],
+         },
+     },
+ }
+--- a/external/libbpf/Android.bp
++++ b/external/libbpf/Android.bp
+@@ -108,6 +108,7 @@
+     ],
+     min_sdk_version: "apex_inherit",
+     target: {
++        darwin_arm64: { enabled: false, },
+         android: {
+             static_libs: [
+                 "libelf",
+--- a/external/libopus/Android.bp
++++ b/external/libopus/Android.bp
+@@ -516,6 +516,7 @@
+ 
+ cc_binary {
+     name: "opus_demo",
++    target: { darwin: { enabled: false, }, },
+     host_supported: true,
+ 
+     local_include_dirs: [
+--- a/external/libpalmrejection/Android.bp
++++ b/external/libpalmrejection/Android.bp
+@@ -55,6 +55,7 @@
+     },
+     host_supported: true,
+     target: {
++        darwin_arm64: { enabled: false, },
+         host: {
+             cflags: [
+                 "-D__ANDROID_HOST__",
+@@ -94,6 +95,7 @@
+     },
+     host_supported: true,
+     target: {
++        darwin_arm64: { enabled: false, },
+         host: {
+             cflags: [
+                 "-D__ANDROID_HOST__",
+--- a/external/minijail/Android.bp
++++ b/external/minijail/Android.bp
+@@ -557,6 +557,7 @@
+ 
+ rust_bindgen {
+     name: "libminijail_bindings",
++    target: { darwin: { enabled: false } },
+     crate_name: "minijail_bindings",
+     source_stem: "libminijail",
+     wrapper_src: "libminijail.h",
+--- a/frameworks/av/services/audioflinger/timing/tests/Android.bp
++++ b/frameworks/av/services/audioflinger/timing/tests/Android.bp
+@@ -31,6 +31,7 @@
+         "-Werror",
+         "-Wextra",
+     ],
++    target: { darwin_arm64: { enabled: false, }, },
+ }
+ 
+ cc_test {
+@@ -77,4 +78,5 @@
+         "-Werror",
+         "-Wextra",
+     ],
++    target: { darwin_arm64: { enabled: false, }, },
+ }
+--- a/frameworks/base/tools/lock_agent/Android.bp
++++ b/frameworks/base/tools/lock_agent/Android.bp
+@@ -43,6 +43,7 @@
+         "libnativehelper_header_only",
+         "libopenjdkjvmti_headers",
+     ],
++    target: { darwin_arm64: { enabled: false, }, },
+ }
+ 
+ java_library {
+--- a/frameworks/libs/binary_translation/cpu_emulation/intrinsics/Android.bp
++++ b/frameworks/libs/binary_translation/cpu_emulation/intrinsics/Android.bp
+@@ -282,6 +282,7 @@
+     // That version does not need any internal headers, libraries or sources,
+     // thus we use conditional dependencies only on linux platform here.
+     target: {
++        darwin_arm64: { enabled: true },
+         darwin: {
+             enabled: true,
+             srcs: [":dummy_gen_text_asm_intrinsics_srcs"],
+--- a/frameworks/native/libs/binder/Android.bp
++++ b/frameworks/native/libs/binder/Android.bp
+@@ -531,6 +531,11 @@
+ 
+ cc_library_shared {
+     name: "libbinder_on_trusty_mock",
++    target: {
++        darwin_arm64: {
++            enabled: false,
++        },
++    },
+     defaults: [
+         "libbinder_common_defaults",
+         "trusty_mock_defaults",
+@@ -747,6 +752,11 @@
+ 
+ cc_library_host_shared {
+     name: "libbinder_sdk_single_threaded",
++    target: {
++        darwin_arm64: {
++            enabled: false,
++        },
++    },
+     defaults: ["libbinder_sdk_defaults"],
+     cflags: [
+         "-DBINDER_RPC_SINGLE_THREADED",
+--- a/frameworks/native/libs/binder/ndk/tests/Android.bp
++++ b/frameworks/native/libs/binder/ndk/tests/Android.bp
+@@ -106,6 +106,7 @@
+         "liblog",
+         "libutils",
+     ],
++    target: { darwin_arm64: { enabled: false, }, },
+ }
+ 
+ cc_test {
+--- a/frameworks/native/libs/binder/rust/Android.bp
++++ b/frameworks/native/libs/binder/rust/Android.bp
+@@ -11,6 +11,7 @@
+ // need the API level checks as rust has no support for it.
+ rust_bindgen {
+     name: "libbinder_ndk_compat_bindgen",
++    target: { darwin: { enabled: false } },
+     crate_name: "binder_ndk_compat_bindgen",
+     host_supported: true,
+     vendor_available: true,
+@@ -64,6 +65,7 @@
+ // need the API level checks as rust has no support for it.
+ cc_library_static {
+     name: "libbinder_rs_compat",
++    target: { darwin: { enabled: false } },
+     srcs: ["src/cpp/binder_rust.cpp"],
+     host_supported: true,
+     vendor_available: true,
+--- a/frameworks/native/libs/binder/rust/tests/parcel_fuzzer/random_parcel/Android.bp
++++ b/frameworks/native/libs/binder/rust/tests/parcel_fuzzer/random_parcel/Android.bp
+@@ -7,6 +7,7 @@
+     name: "libbinder_random_parcel_bindgen",
+     crate_name: "binder_random_parcel_bindgen",
+     host_supported: true,
++    target: { darwin_arm64: { enabled: false, }, },
+     wrapper_src: "wrappers/RandomParcelWrapper.hpp",
+     source_stem: "bindings",
+     visibility: [":__subpackages__"],
+@@ -29,6 +30,7 @@
+     name: "libbinder_random_parcel_rs",
+     crate_name: "binder_random_parcel_rs",
+     host_supported: true,
++    target: { darwin_arm64: { enabled: false, }, },
+     srcs: [
+         "src/lib.rs",
+     ],
+--- a/frameworks/native/libs/binder/tests/binder_sdk/Android.bp
++++ b/frameworks/native/libs/binder/tests/binder_sdk/Android.bp
+@@ -24,6 +24,7 @@
+ }
+ 
+ sh_test_host {
++    target: { darwin: { enabled: false } },
+     name: "binder_sdk_test",
+     src: "binder_sdk_test.sh",
+     test_suites: ["general-tests"],
+@@ -42,6 +43,7 @@
+ }
+ 
+ sh_test_host {
++    target: { darwin: { enabled: false } },
+     name: "binder_sdk_docker_test_gcc",
+     src: "binder_sdk_docker_test.sh",
+     test_suites: ["general-tests"],
+@@ -56,6 +58,7 @@
+ }
+ 
+ sh_test_host {
++    target: { darwin: { enabled: false } },
+     name: "binder_sdk_docker_test_clang",
+     src: "binder_sdk_docker_test.sh",
+     test_suites: ["general-tests"],
+@@ -70,6 +73,7 @@
+ }
+ 
+ sh_test_host {
++    target: { darwin: { enabled: false } },
+     name: "binder_sdk_docker_test_gnumake",
+     src: "binder_sdk_docker_test.sh",
+     test_suites: ["general-tests"],
+--- a/frameworks/native/libs/fakeservicemanager/Android.bp
++++ b/frameworks/native/libs/fakeservicemanager/Android.bp
+@@ -60,6 +60,7 @@
+         "libbinder",
+         "libfakeservicemanager",
+     ],
++    target: { darwin_arm64: { enabled: false, }, },
+ }
+ 
+ rust_library {
+@@ -78,4 +79,5 @@
+     ],
+     lints: "none",
+     clippy_lints: "none",
++    target: { darwin_arm64: { enabled: false, }, },
+ }
+--- a/frameworks/native/libs/input/Android.bp
++++ b/frameworks/native/libs/input/Android.bp
+@@ -187,6 +187,7 @@
+             "frameworks/native/libs/input",
+         ],
+     },
++    target: { darwin_arm64: { enabled: false, }, },
+ }
+ 
+ // Contains methods to help access C++ code from rust
+--- a/frameworks/proto_logging/stats/stats_log_api_gen/Android.bp
++++ b/frameworks/proto_logging/stats/stats_log_api_gen/Android.bp
+@@ -150,6 +150,7 @@
+ // ==========================================================
+ cc_test_host {
+     name: "stats-log-api-gen-test",
++    target: { darwin_arm64: { enabled: false, }, },
+     defaults: ["stats-log-api-gen-defaults"],
+     test_suites: [
+         "general-tests",
+@@ -228,6 +229,7 @@
+ 
+ cc_atomslog_library_static {
+     name: "libstatslog_test_external",
++    target: { darwin_arm64: { enabled: false, }, },
+     atoms_module: "test",
+     basename: "test_external_atoms",
+     namespace: "android::ExternalAtoms",
+@@ -368,6 +370,7 @@
+ 
+ rust_library {
+     name: "libstatslog_rust_header",
++    target: { darwin: { enabled: false } },
+     crate_name: "statslog_rust_header",
+     srcs: [
+         "rust_header_wrapper.rs",
+@@ -402,6 +405,7 @@
+ // a new libstatslog_<module>_rust library (e.g. libstatslog_dns_resolver_rust).
+ rust_library {
+     name: "libstatslog_rust",
++    target: { darwin: { enabled: false } },
+     crate_name: "statslog_rust",
+     srcs: [
+         "rust_wrapper.rs",
+--- a/packages/modules/Bluetooth/system/include/Android.bp
++++ b/packages/modules/Bluetooth/system/include/Android.bp
+@@ -15,8 +15,20 @@
+ 
+     // We need this in case some file outside of the Bluetooth project includes
+     // bluetooth.h but doesn't include libchrome which avrcp.h depends on.
+-    static_libs: ["libchrome"],
+-    export_static_lib_headers: ["libchrome"],
++    target: {
++        android: {
++            static_libs: ["libchrome"],
++            export_static_lib_headers: ["libchrome"],
++        },
++        linux_glibc: {
++            static_libs: ["libchrome"],
++            export_static_lib_headers: ["libchrome"],
++        },
++        darwin_arm64: {
++            generated_headers: ["libchrome-include"],
++            export_generated_headers: ["libchrome-include"],
++        },
++    },
+ 
+     vendor_available: true,
+     host_supported: true,
+--- a/packages/modules/Bluetooth/system/rust/src/le_audio/Android.bp
++++ b/packages/modules/Bluetooth/system/rust/src/le_audio/Android.bp
+@@ -94,4 +94,5 @@
+         "libgtest",
+         "liblog",
+     ],
++    target: { darwin_arm64: { enabled: false, }, },
+ }
+--- a/packages/services/display_safety/reference/audio/tinyalsa-rs/Android.bp
++++ b/packages/services/display_safety/reference/audio/tinyalsa-rs/Android.bp
+@@ -19,6 +19,7 @@
+ 
+ rust_defaults {
+     name: "libtinyalsa_rs_defaults",
++    target: { darwin: { enabled: false } },
+     crate_name: "tinyalsa_rs",
+     edition: "2021",
+     vendor_available: true,
+@@ -88,6 +89,7 @@
+ 
+ rust_bindgen {
+     name: "libtinyalsa_bindgen_har",
++    target: { darwin: { enabled: false } },
+     crate_name: "tinyalsa_bindgen_har",
+     vendor_available: true,
+     source_stem: "tinyalsa_bindings",
+--- a/system/core/libstats/pull_rust/Android.bp
++++ b/system/core/libstats/pull_rust/Android.bp
+@@ -20,6 +20,7 @@
+ 
+ rust_bindgen {
+     name: "libstatspull_bindgen",
++    target: { darwin: { enabled: false } },
+     wrapper_src: "statslog.h",
+     crate_name: "statspull_bindgen",
+     host_supported: true,
+--- a/system/core/libutils/Android.bp
++++ b/system/core/libutils/Android.bp
+@@ -325,6 +325,7 @@
+     ],
+ 
+     target: {
++        darwin_arm64: { enabled: false, },
+         android: {
+             srcs: [
+                 "SystemClock_test.cpp",
+--- a/system/librustutils/cap/Android.bp
++++ b/system/librustutils/cap/Android.bp
+@@ -51,6 +51,7 @@
+ 
+ rust_bindgen {
+     name: "libcap_bindgen",
++    target: { darwin: { enabled: false } },
+     crate_name: "cap_bindgen",
+     edition: "2024",
+     host_supported: true,
+--- a/system/media/audio_utils/tests/Android.bp
++++ b/system/media/audio_utils/tests/Android.bp
+@@ -52,6 +52,7 @@
+         "-Werror",
+         "-Wthread-safety",
+     ],
++    target: { darwin_arm64: { enabled: false, }, },
+ }
+ 
+ cc_test {
+@@ -105,6 +106,7 @@
+         "-Werror",
+         "-Wthread-safety",
+     ],
++    target: { darwin_arm64: { enabled: false, }, },
+ }
+ 
+ cc_test {
+@@ -306,6 +308,7 @@
+         "-Werror",
+         "-Wthread-safety",
+     ],
++    target: { darwin_arm64: { enabled: false, }, },
+ }
+ 
+ cc_test {
+--- a/system/security/hals/hal/Android.bp
++++ b/system/security/hals/hal/Android.bp
+@@ -18,6 +18,7 @@
+ 
+ rust_library {
+     name: "libhal_hal",
++    target: { darwin_arm64: { enabled: false, }, },
+     crate_name: "hal_hal",
+     srcs: ["src/lib.rs"],
+     host_supported: true,
+--- a/tools/test/desktop/mobly/tests/display/video_tester/Android.bp
++++ b/tools/test/desktop/mobly/tests/display/video_tester/Android.bp
+@@ -304,14 +304,10 @@
+         "py-display-utils",
+         "py-pasit-test",
+     ],
+-    target: {
+-        linux: {
+-            // Only build for 64 bit targets.
+-            enabled: select(soong_config_variable("ANDROID", "TARGET_SUPPORTS_64_BIT_APPS"), {
+-                true: true,
+-                default: false,
+-            }),
+-        },
+-    },
++    // The device test payload is available only on 64-bit targets.
++    enabled: select(soong_config_variable("ANDROID", "TARGET_SUPPORTS_64_BIT_APPS"), {
++        true: true,
++        default: false,
++    }),
+     pkg_path: "pasit/display/videotester",
+ }

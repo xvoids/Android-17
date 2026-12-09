@@ -1,0 +1,16 @@
+diff --git a/cc/compiler.go b/cc/compiler.go
+index ef3488e..0b9fbca 100644
+--- a/cc/compiler.go
++++ b/cc/compiler.go
+@@ -420,6 +420,11 @@ func (compiler *baseCompiler) compilerFlags(ctx ModuleContext, flags Flags, deps
+
+ 	cflags := compiler.Properties.Cflags.GetOrDefault(ctx, nil)
+ 	cppflags := compiler.Properties.Cppflags.GetOrDefault(ctx, nil)
++	// Cronet's generated host modules carry the GN x86 host baseline.
++	if ctx.Darwin() && ctx.Arch().ArchType == android.Arm64 && strings.HasPrefix(modulePath, "external/cronet/") {
++		_, cflags = android.RemoveFromList("-msse3", cflags)
++		_, cppflags = android.RemoveFromList("-msse3", cppflags)
++	}
+ 	vendorcflags := compiler.Properties.Target.Vendor.Cflags.GetOrDefault(ctx, nil)
+ 	productcflags := compiler.Properties.Target.Product.Cflags.GetOrDefault(ctx, nil)
+ 	CheckBadCompilerFlags(ctx, "cflags", cflags)

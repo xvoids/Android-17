@@ -1,0 +1,802 @@
+--- a/cts/tests/tests/neuralnetworks/Android.bp
++++ b/cts/tests/tests/neuralnetworks/Android.bp
+@@ -40,4 +40,5 @@
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             shared_libs: [
+--- a/frameworks/av/media/libaudiopermission/Android.bp
++++ b/frameworks/av/media/libaudiopermission/Android.bp
+@@ -87,4 +87,7 @@
+ cc_test {
+     name: "libaudiopermission_tests",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     host_supported: true,
+     defaults: [
+--- a/frameworks/av/media/libaudiousecasevalidation/Android.bp
++++ b/frameworks/av/media/libaudiousecasevalidation/Android.bp
+@@ -36,4 +36,7 @@
+ cc_test_host {
+     name: "libaudiousecasevalidation-test",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     srcs: [
+         "tests/UsecaseValidator-test.cpp",
+--- a/frameworks/av/services/camera/libcameraservice/tests/Android.bp
++++ b/frameworks/av/services/camera/libcameraservice/tests/Android.bp
+@@ -131,4 +131,7 @@
+ cc_test_host {
+     name: "cameraservice_test_host",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+ 
+     defaults: [
+--- a/frameworks/base/libs/androidfw/Android.bp
++++ b/frameworks/base/libs/androidfw/Android.bp
+@@ -258,4 +258,5 @@
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             srcs: [
+--- a/frameworks/native/libs/input/rust/Android.bp
++++ b/frameworks/native/libs/input/rust/Android.bp
+@@ -49,4 +49,7 @@
+ rust_test {
+     name: "libinput_rust_test",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: ["libinput_rust_defaults"],
+     test_options: {
+--- a/frameworks/native/libs/input/tests/Android.bp
++++ b/frameworks/native/libs/input/tests/Android.bp
+@@ -11,4 +11,7 @@
+ cc_test {
+     name: "libinput_tests",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     host_supported: true,
+     srcs: [
+--- a/frameworks/proto_logging/stats/stats_log_api_gen/Android.bp
++++ b/frameworks/proto_logging/stats/stats_log_api_gen/Android.bp
+@@ -255,4 +255,7 @@
+ rust_test_host {
+     name: "test_api_gen_vendor_rust",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     crate_name: "test_api_gen_vendor_rust",
+     crate_root: "test_api_gen_vendor.rs",
+--- a/hardware/interfaces/audio/aidl/common/Android.bp
++++ b/hardware/interfaces/audio/aidl/common/Android.bp
+@@ -61,4 +61,7 @@
+ cc_test {
+     name: "libaudioaidlcommon_test",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     host_supported: true,
+     vendor_available: true,
+--- a/hardware/interfaces/automotive/vehicle/aidl/impl/3/grpc/utils/proto_message_converter/Android.bp
++++ b/hardware/interfaces/automotive/vehicle/aidl/impl/3/grpc/utils/proto_message_converter/Android.bp
+@@ -45,4 +45,7 @@
+ cc_test_host {
+     name: "VehicleHalProtoMessageConverterTest-V3",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     team: "trendy_team_aaos_carframework_triage",
+     srcs: [
+--- a/hardware/interfaces/automotive/vehicle/aidl/impl/current/grpc/utils/proto_message_converter/Android.bp
++++ b/hardware/interfaces/automotive/vehicle/aidl/impl/current/grpc/utils/proto_message_converter/Android.bp
+@@ -45,4 +45,7 @@
+ cc_test_host {
+     name: "VehicleHalProtoMessageConverterTest",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     team: "trendy_team_aaos_carframework_triage",
+     srcs: [
+--- a/hardware/interfaces/neuralnetworks/aidl/utils/Android.bp
++++ b/hardware/interfaces/neuralnetworks/aidl/utils/Android.bp
+@@ -127,4 +127,5 @@
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             shared_libs: ["libnativewindow"],
+--- a/hardware/interfaces/neuralnetworks/aidl/vts/functional/Android.bp
++++ b/hardware/interfaces/neuralnetworks/aidl/vts/functional/Android.bp
+@@ -75,4 +75,5 @@
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             shared_libs: [
+--- a/packages/modules/Bluetooth/offload/a2dp/audio/Android.bp
++++ b/packages/modules/Bluetooth/offload/a2dp/audio/Android.bp
+@@ -63,4 +63,7 @@
+ rust_test {
+     name: "libbluetooth_offload_a2dp_audio_test",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: ["bluetooth_offload_a2dp_audio_defaults"],
+ }
+--- a/packages/modules/Bluetooth/offload/a2dp/hci/Android.bp
++++ b/packages/modules/Bluetooth/offload/a2dp/hci/Android.bp
+@@ -47,4 +47,5 @@
+     host_supported: true,
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             test_config_template: ":BluetoothRustTestConfigTemplate",
+--- a/packages/modules/Bluetooth/offload/leaudio/audio/Android.bp
++++ b/packages/modules/Bluetooth/offload/leaudio/audio/Android.bp
+@@ -65,4 +65,7 @@
+ rust_test {
+     name: "libbluetooth_offload_leaudio_audio_test",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: ["bluetooth_offload_leaudio_audio_defaults"],
+ }
+--- a/packages/modules/Bluetooth/system/audio_hal_interface/Android.bp
++++ b/packages/modules/Bluetooth/system/audio_hal_interface/Android.bp
+@@ -91,4 +91,7 @@
+ cc_test {
+     name: "bluetooth-test-audio-hal-a2dp",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     test_suites: ["general-tests"],
+     defaults: [
+@@ -239,4 +242,7 @@
+ cc_test {
+     name: "bluetooth-test-audio-hal-aidl-leaudio-utils",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     test_suites: ["general-tests"],
+     host_supported: true,
+@@ -291,4 +297,7 @@
+ cc_test {
+     name: "bluetooth-test-audio-hal-le-audio-software",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     test_suites: ["general-tests"],
+     host_supported: true,
+@@ -354,4 +363,5 @@
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         host: {
+             sanitize: {
+--- a/packages/modules/Bluetooth/system/bta/Android.bp
++++ b/packages/modules/Bluetooth/system/bta/Android.bp
+@@ -318,4 +318,5 @@
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             shared_libs: [
+@@ -334,4 +335,7 @@
+ cc_test {
+     name: "net_test_bta_gatt",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: [
+         "fluoride_bta_defaults",
+@@ -385,4 +389,7 @@
+ cc_test {
+     name: "net_test_bta_security",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: [
+         "fluoride_bta_defaults",
+@@ -484,4 +491,5 @@
+     },
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             static_libs: [
+@@ -495,4 +503,7 @@
+ cc_test {
+     name: "bluetooth_csis_test",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     test_suites: ["general-tests"],
+     defaults: [
+@@ -557,4 +568,7 @@
+ cc_test {
+     name: "bluetooth_groups_test",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     test_suites: ["general-tests"],
+     defaults: [
+@@ -605,4 +619,7 @@
+ cc_test {
+     name: "bluetooth_vc_test",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     test_suites: ["general-tests"],
+     defaults: [
+@@ -673,4 +690,7 @@
+ cc_test {
+     name: "bluetooth_mcp_test",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     test_suites: ["general-tests"],
+     defaults: [
+@@ -724,4 +744,7 @@
+ cc_test {
+     name: "bluetooth_ccp_test",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     test_suites: ["general-tests"],
+     defaults: [
+@@ -1144,4 +1167,5 @@
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             shared_libs: [
+@@ -1239,4 +1263,5 @@
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             shared_libs: [
+@@ -1267,4 +1292,7 @@
+ cc_test {
+     name: "bluetooth_test_broadcaster_state_machine",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     test_suites: ["general-tests"],
+     defaults: [
+@@ -1407,4 +1435,5 @@
+     },
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             sanitize: {
+@@ -1422,4 +1451,7 @@
+ cc_test {
+     name: "bluetooth_has_test",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     test_suites: ["general-tests"],
+     defaults: [
+@@ -1484,4 +1516,7 @@
+ cc_test {
+     name: "bluetooth_hearing_aid_test",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     test_suites: ["general-tests"],
+     defaults: [
+@@ -1548,4 +1583,7 @@
+ cc_test {
+     name: "bluetooth_hd_test",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     test_suites: ["general-tests"],
+     defaults: [
+@@ -1617,4 +1655,7 @@
+ cc_test {
+     name: "bluetooth_hh_test",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     test_suites: ["general-tests"],
+     defaults: [
+@@ -1689,4 +1730,7 @@
+ cc_test {
+     name: "net_test_bta_jv",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     test_suites: ["general-tests"],
+     defaults: [
+@@ -1753,4 +1797,7 @@
+ cc_test {
+     name: "sniff_offload_config_reader_test",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     srcs: [
+         "dm/sniff_offload/sniff_offload_config_reader.cc",
+@@ -1806,4 +1853,7 @@
+ cc_test {
+     name: "bluetooth_le_audio_server_test",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     test_suites: ["general-tests"],
+     defaults: [
+--- a/packages/modules/Bluetooth/system/btif/Android.bp
++++ b/packages/modules/Bluetooth/system/btif/Android.bp
+@@ -229,4 +229,5 @@
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             shared_libs: [
+@@ -288,4 +289,7 @@
+ cc_test {
+     name: "net_test_btif_avrcp_audio_track",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: [
+         "fluoride_defaults",
+@@ -359,4 +363,5 @@
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             shared_libs: ["libstatssocket"],
+@@ -368,4 +373,7 @@
+ cc_test {
+     name: "net_test_btif_hf_client_service",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: [
+         "fluoride_defaults",
+@@ -474,4 +482,5 @@
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             static_libs: [
+@@ -572,4 +581,5 @@
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             static_libs: [
+--- a/packages/modules/Bluetooth/system/common/Android.bp
++++ b/packages/modules/Bluetooth/system/common/Android.bp
+@@ -74,4 +74,5 @@
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             shared_libs: ["libstatssocket"],
+@@ -108,4 +109,7 @@
+ cc_test {
+     name: "net_test_performance",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: [
+         "fluoride_defaults",
+@@ -142,4 +146,7 @@
+ cc_benchmark {
+     name: "bluetooth_benchmark_thread_performance",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: [
+         "fluoride_defaults",
+--- a/packages/modules/Bluetooth/system/device/Android.bp
++++ b/packages/modules/Bluetooth/system/device/Android.bp
+@@ -43,4 +43,7 @@
+ cc_test {
+     name: "net_test_device",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     test_suites: ["general-tests"],
+     defaults: [
+--- a/packages/modules/Bluetooth/system/main/Android.bp
++++ b/packages/modules/Bluetooth/system/main/Android.bp
+@@ -128,4 +128,5 @@
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             static_libs: [
+--- a/packages/modules/Bluetooth/system/osi/Android.bp
++++ b/packages/modules/Bluetooth/system/osi/Android.bp
+@@ -146,4 +146,5 @@
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             shared_libs: [
+--- a/packages/modules/Bluetooth/system/packet/Android.bp
++++ b/packages/modules/Bluetooth/system/packet/Android.bp
+@@ -86,4 +86,5 @@
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             static_libs: [
+--- a/packages/modules/Bluetooth/system/profile/avrcp/Android.bp
++++ b/packages/modules/Bluetooth/system/profile/avrcp/Android.bp
+@@ -46,4 +46,7 @@
+ cc_test {
+     name: "net_test_avrcp",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     test_suites: ["general-tests"],
+     defaults: [
+--- a/packages/modules/Bluetooth/system/stack/Android.bp
++++ b/packages/modules/Bluetooth/system/stack/Android.bp
+@@ -768,4 +768,5 @@
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             shared_libs: [
+@@ -792,4 +793,7 @@
+ cc_test {
+     name: "net_test_stack_rfcomm",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: [
+         "fluoride_defaults",
+@@ -865,4 +869,7 @@
+ cc_test {
+     name: "net_test_stack_smp",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: [
+         "fluoride_defaults",
+@@ -958,4 +965,7 @@
+ cc_test {
+     name: "net_test_conn_multiplexing",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: [
+         "fluoride_defaults",
+@@ -1015,4 +1025,7 @@
+ cc_test {
+     name: "net_test_stack_gatt_native",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: [
+         "fluoride_defaults",
+@@ -1074,4 +1087,7 @@
+ cc_test {
+     name: "net_test_stack_avctp",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: [
+         "fluoride_defaults",
+@@ -1191,4 +1207,5 @@
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             sanitize: {
+@@ -1236,4 +1253,5 @@
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             test_config: "test/a2dp/AndroidTest.xml",
+@@ -1328,4 +1346,7 @@
+ cc_test {
+     name: "net_test_stack_gatt_sr_hash_native",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: [
+         "fluoride_defaults",
+@@ -1389,4 +1410,7 @@
+ cc_test {
+     name: "net_test_btm_iso",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     test_suites: ["general-tests"],
+     host_supported: true,
+@@ -1452,4 +1476,7 @@
+ cc_test {
+     name: "net_test_eatt",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     test_suites: ["general-tests"],
+     host_supported: true,
+@@ -1623,4 +1650,5 @@
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             sanitize: {
+@@ -1649,4 +1677,7 @@
+ cc_test {
+     name: "net_test_stack_hci",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     test_suites: ["general-tests"],
+     host_supported: true,
+@@ -1700,4 +1731,7 @@
+ cc_test {
+     name: "net_test_stack_hid",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     test_suites: ["general-tests"],
+     host_supported: true,
+@@ -1764,4 +1798,7 @@
+ cc_test {
+     name: "net_test_stack_btu",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     test_suites: ["general-tests"],
+     host_supported: true,
+@@ -1828,4 +1865,7 @@
+ cc_test {
+     name: "net_test_stack_gatt",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     test_suites: ["general-tests"],
+     host_supported: true,
+@@ -1918,4 +1958,7 @@
+ cc_test {
+     name: "net_test_stack_gatt_offload",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: [
+         "fluoride_defaults",
+@@ -2001,4 +2044,7 @@
+ cc_test {
+     name: "net_test_stack_gatt_subrate_manager",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     test_suites: ["general-tests"],
+     host_supported: true,
+@@ -2153,4 +2199,5 @@
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             static_libs: [
+@@ -2174,4 +2221,7 @@
+ cc_test {
+     name: "net_test_stack_acl",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     test_suites: ["general-tests"],
+     host_supported: true,
+@@ -2246,4 +2296,7 @@
+ cc_test {
+     name: "net_test_stack_rnr",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     test_suites: ["general-tests"],
+     host_supported: true,
+@@ -2325,4 +2378,7 @@
+ cc_test {
+     name: "net_test_stack_sdp",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     test_suites: ["general-tests"],
+     host_supported: true,
+--- a/packages/modules/NeuralNetworks/common/Android.bp
++++ b/packages/modules/NeuralNetworks/common/Android.bp
+@@ -406,4 +406,7 @@
+ cc_test {
+     name: "NeuralNetworksTest_operations",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: ["NeuralNetworksTest_common"],
+     local_include_dirs: ["types/operations/include"],
+@@ -424,4 +427,7 @@
+ cc_test {
+     name: "NeuralNetworksTest_utils",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: ["NeuralNetworksTest_common"],
+     srcs: [
+@@ -440,4 +446,7 @@
+ cc_test {
+     name: "NeuralNetworksTest_logtag",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: ["NeuralNetworksTest_common"],
+     srcs: [
+--- a/packages/modules/NeuralNetworks/runtime/test/Android.bp
++++ b/packages/modules/NeuralNetworks/runtime/test/Android.bp
+@@ -260,4 +260,5 @@
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             test_config: "AndroidTest_NeuralNetworksTest_static.xml",
+@@ -297,4 +298,5 @@
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             test_config: "AndroidTest_NeuralNetworksTest_v2_static.xml",
+@@ -359,4 +361,5 @@
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             shared_libs: [
+--- a/packages/modules/UprobeStats/daemon/core/Android.bp
++++ b/packages/modules/UprobeStats/daemon/core/Android.bp
+@@ -30,4 +30,7 @@
+ rust_test_host {
+     name: "uprobestats-core-test",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: ["uprobestats_core_defaults"],
+     rustlibs: ["libmockall"],
+--- a/system/chre/Android.bp
++++ b/system/chre/Android.bp
+@@ -569,4 +569,7 @@
+ cc_test_host {
+     name: "chre_hal_unit_tests",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     vendor: true,
+     srcs: [
+--- a/system/chre/data_flow/Android.bp
++++ b/system/chre/data_flow/Android.bp
+@@ -77,4 +77,7 @@
+ cc_test_host {
+     name: "contexthub_data_flow_unit_tests",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     srcs: [
+         "test/host/notification_manager_test.cc",
+--- a/system/chre/test/integration/location/lbs/contexthub/test_suite/integration/Android.bp
++++ b/system/chre/test/integration/location/lbs/contexthub/test_suite/integration/Android.bp
+@@ -106,4 +106,7 @@
+ cc_test_host {
+     name: "chre_integration_simulator_test",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     srcs: [
+         "platform/simulator_test_static_nanoapp.cc",
+--- a/system/chre/test/integration/location/lbs/contexthub/test_suite/integration/examples/codelab/count_aps/Android.bp
++++ b/system/chre/test/integration/location/lbs/contexthub/test_suite/integration/examples/codelab/count_aps/Android.bp
+@@ -17,4 +17,7 @@
+ cc_test_host {
+     name: "count_aps_nanoapp_test",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     srcs: [
+         "count_aps_nanoapp_test.cc",
+--- a/system/chre/test/integration/location/lbs/contexthub/test_suite/integration/examples/codelab/echo/Android.bp
++++ b/system/chre/test/integration/location/lbs/contexthub/test_suite/integration/examples/codelab/echo/Android.bp
+@@ -17,4 +17,7 @@
+ cc_test_host {
+     name: "echo_nanoapp_test",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     srcs: [
+         "echo_nanoapp_test.cc",
+--- a/system/chre/test/integration/location/lbs/contexthub/test_suite/integration/examples/codelab/find_2x/Android.bp
++++ b/system/chre/test/integration/location/lbs/contexthub/test_suite/integration/examples/codelab/find_2x/Android.bp
+@@ -17,4 +17,7 @@
+ cc_test_host {
+     name: "find_2x_nanoapp_test",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     srcs: [
+         "find_2x_nanoapp_test.cc",
+--- a/system/chre/test/integration/location/lbs/contexthub/test_suite/integration/examples/codelab/lat_lng_change/Android.bp
++++ b/system/chre/test/integration/location/lbs/contexthub/test_suite/integration/examples/codelab/lat_lng_change/Android.bp
+@@ -17,4 +17,7 @@
+ cc_test_host {
+     name: "lat_lng_change_test",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     srcs: [
+         "lat_lng_change_nanoapp.cc",
+--- a/system/libfmq/Android.bp
++++ b/system/libfmq/Android.bp
+@@ -190,4 +190,7 @@
+     host_supported: true,
+     name: "libfmq_bindgen_test",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     srcs: [":libfmq_bindgen"],
+     crate_name: "fmq_bindgen_test",
+@@ -231,4 +234,7 @@
+ rust_test {
+     name: "libfmq_rust_unit_test",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     test_suites: ["general-tests"],
+     defaults: ["libfmq_rust_defaults"],
+--- a/system/libfmq/tests/Android.bp
++++ b/system/libfmq/tests/Android.bp
+@@ -156,4 +156,7 @@
+ cc_test {
+     name: "fmq_unit_tests",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     host_supported: true,
+ 
+--- a/system/media/tests/Android.bp
++++ b/system/media/tests/Android.bp
+@@ -32,4 +32,7 @@
+ cc_test {
+     name: "elementwise_op_basic_tests",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     host_supported: true,
+     defaults: ["aidl_utils_test_defaults"],
+@@ -39,4 +42,7 @@
+ cc_test {
+     name: "elementwise_op_aidl_tests",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     host_supported: true,
+     defaults: ["aidl_utils_test_defaults"],
+--- a/trusty/user/desktop/app/finger_guard/Android.bp
++++ b/trusty/user/desktop/app/finger_guard/Android.bp
+@@ -63,4 +63,7 @@
+ rust_test_host {
+     name: "libdesktop_finger_guard_test",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: ["libdesktop_finger_guard_test_defaults"],
+ }
+@@ -68,4 +71,7 @@
+ rust_test_host {
+     name: "libdesktop_finger_guard_dev_test",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: ["libdesktop_finger_guard_test_defaults"],
+     features: ["dev_sdcp_pki"],

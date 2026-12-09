@@ -1,0 +1,38 @@
+diff --git a/apex/builder.go b/apex/builder.go
+index 7b261d8..3ea72f9 100644
+--- a/apex/builder.go
++++ b/apex/builder.go
+@@ -74,6 +74,17 @@ var createStorageInfo = []createStorageStruct{
+ 	{"flag.info", "create_aconfig_flag_info_file", "flag_info"},
+ }
+
++func erofsHostTool(name string) blueprint.HostTool {
++	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
++		return pctx.HostTool(name)
++	}
++	// Darwin uses a native prebuilt whose HostToolPath is an intermediate.
++	return pctx.HostToolFunc(func(ctx android.PathContext) blueprint.HostToolParams {
++		installed := ctx.Config().HostToolPath(ctx, name).String()
++		return blueprint.HostToolParams{Value: installed, Deps: []string{installed}}
++	})
++}
++
+ var (
+ 	apexer                         = pctx.HostTool("apexer")
+ 	apexer_with_DCLA_preprocessing = pctx.HostTool("apexer_with_DCLA_preprocessing")
+@@ -84,13 +95,13 @@ var (
+ 	sefcontext_compile             = pctx.HostTool("sefcontext_compile")
+ 	make_f2fs                      = pctx.HostTool("make_f2fs")
+ 	sload_f2fs                     = pctx.HostTool("sload_f2fs")
+-	make_erofs                     = pctx.HostTool("mkfs.erofs")
++	make_erofs                     = erofsHostTool("mkfs.erofs")
+ 	zipalign                       = pctx.HostTool("zipalign")
+ 	apex_elf_checker               = pctx.HostTool("apex_elf_checker")
+ 	host_apex_verifier             = pctx.HostTool("host_apex_verifier")
+ 	deapexer                       = pctx.HostTool("deapexer")
+ 	debugfs                        = pctx.HostTool("debugfs")
+-	fsck_erofs                     = pctx.HostTool("fsck.erofs")
++	fsck_erofs                     = erofsHostTool("fsck.erofs")
+ 	aconfigTool                    = aconfig.Aconfig
+ 	apex_ls                        = pctx.HostTool("apex-ls")
+ 	apex_sepolicy_tests            = pctx.HostTool("apex_sepolicy_tests")

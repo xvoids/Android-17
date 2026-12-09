@@ -1,0 +1,245 @@
+--- a/device/generic/trusty/custom_vm/launcher/Android.bp
++++ b/device/generic/trusty/custom_vm/launcher/Android.bp
+@@ -31,6 +31,9 @@
+ 
+ rust_library {
+     name: "libmemshare_launcher",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     crate_name: "memshare_launcher",
+     srcs: ["src/lib.rs"],
+     edition: "2021",
+--- a/frameworks/proto_logging/stats/stats_log_api_gen/Android.bp
++++ b/frameworks/proto_logging/stats/stats_log_api_gen/Android.bp
+@@ -301,6 +301,9 @@
+ 
+ rust_library {
+     name: "libtest_vendor_atoms_rust",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     crate_name: "test_vendor_atoms",
+     srcs: [":test_vendor_atoms.rs"],
+     edition: "2021",
+--- a/packages/modules/Bluetooth/system/audio/Android.bp
++++ b/packages/modules/Bluetooth/system/audio/Android.bp
+@@ -9,6 +9,9 @@
+ 
+ cc_library_static {
+     name: "libbt-audio-asrc",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: [],
+     srcs: [
+         "asrc/asrc_resampler.cc",
+@@ -46,6 +49,9 @@
+ 
+ cc_library_host_shared {
+     name: "libasrc_resampler_test",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: ["bluetooth_cflags"],
+     srcs: [
+         ":TestMockMainShimEntry",
+@@ -86,6 +92,9 @@
+ 
+ python_test_host {
+     name: "asrc_resampler_test",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     main: "asrc/asrc_resampler_test.py",
+     srcs: ["asrc/asrc_resampler_test.py"],
+     libs: ["mobly"],
+--- a/packages/modules/Bluetooth/system/audio_hal_interface/Android.bp
++++ b/packages/modules/Bluetooth/system/audio_hal_interface/Android.bp
+@@ -36,6 +36,7 @@
+         "libosi",
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             shared_libs: [
+                 "libbinder_ndk",
+--- a/packages/modules/Bluetooth/system/bta/Android.bp
++++ b/packages/modules/Bluetooth/system/bta/Android.bp
+@@ -216,6 +216,7 @@
+         "LeAudioSetConfigSchemas_h",
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             whole_static_libs: [
+                 "libPlatformProperties",
+@@ -1926,6 +1927,9 @@
+ 
+ cc_library_static {
+     name: "libbt-bta-mock",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: ["fluoride_bta_defaults"],
+     apex_available: ["com.android.bt"],
+     host_supported: true,
+--- a/packages/modules/Bluetooth/system/btif/Android.bp
++++ b/packages/modules/Bluetooth/system/btif/Android.bp
+@@ -20,6 +20,9 @@
+ 
+ cc_library_static {
+     name: "libbt-jni-thread",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: ["fluoride_defaults"],
+     host_supported: true,
+     include_dirs: [
+@@ -111,6 +114,7 @@
+         "include",
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             whole_static_libs: [
+                 "libPlatformProperties",
+--- a/packages/modules/Bluetooth/system/common/Android.bp
++++ b/packages/modules/Bluetooth/system/common/Android.bp
+@@ -9,6 +9,9 @@
+ 
+ cc_library_static {
+     name: "libbt-common",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: [
+         "fluoride_defaults",
+     ],
+--- a/packages/modules/Bluetooth/system/gd/Android.bp
++++ b/packages/modules/Bluetooth/system/gd/Android.bp
+@@ -162,6 +162,9 @@
+ 
+ cc_library_static {
+     name: "libbluetooth_gd_os",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: [
+         "libbluetooth_gd_os_defaults",
+     ],
+--- a/packages/modules/Bluetooth/system/main/Android.bp
++++ b/packages/modules/Bluetooth/system/main/Android.bp
+@@ -17,6 +17,9 @@
+ 
+ cc_library_static {
+     name: "libbte",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: ["fluoride_defaults"],
+     srcs: [
+         ":LibBluetoothSources",
+--- a/packages/modules/Bluetooth/system/stack/Android.bp
++++ b/packages/modules/Bluetooth/system/stack/Android.bp
+@@ -10,6 +10,9 @@
+ 
+ cc_library_static {
+     name: "libbt-btu-main-thread",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: ["fluoride_defaults"],
+     srcs: ["btu/main_thread.cc"],
+     include_dirs: [
+@@ -32,6 +35,9 @@
+ 
+ cc_library_static {
+     name: "libbt-stack",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: ["fluoride_defaults"],
+     local_include_dirs: [
+         "ais",
+--- a/packages/modules/NeuralNetworks/runtime/test/Android.bp
++++ b/packages/modules/NeuralNetworks/runtime/test/Android.bp
+@@ -664,6 +664,7 @@
+         "libneuralnetworks",
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             static_libs: [
+                 "libbase_ndk",
+--- a/packages/modules/Virtualization/guest/linux_vm_manager/Android.bp
++++ b/packages/modules/Virtualization/guest/linux_vm_manager/Android.bp
+@@ -6,6 +6,9 @@
+ //       when calling binder API.
+ rust_binary_host {
+     name: "linux_vm_manager",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     crate_name: "linux_vm_manager",
+     srcs: ["src/main.rs"],
+     edition: "2021",
+--- a/system/chre/test/integration/location/lbs/contexthub/test_suite/integration/Android.bp
++++ b/system/chre/test/integration/location/lbs/contexthub/test_suite/integration/Android.bp
+@@ -62,6 +62,9 @@
+ 
+ cc_library_static {
+     name: "chre_integration_lib",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     srcs: [
+         "chre_integration_lib.cc",
+         "platform/simulator.cc",
+--- a/system/core/trusty/storage/proxy/Android.bp
++++ b/system/core/trusty/storage/proxy/Android.bp
+@@ -83,5 +83,8 @@
+ 
+ cc_binary_host {
+     name: "storageproxyd_host",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: ["storageproxyd.defaults"],
+ }
+--- a/system/software_defined_vehicle/orchestration/common/Android.bp
++++ b/system/software_defined_vehicle/orchestration/common/Android.bp
+@@ -14,6 +14,9 @@
+ 
+ rust_library {
+     name: "libsdv_orchestration_common",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: ["sdv@rust_defaults"],
+     crate_name: "sdv_orchestration_common",
+     srcs: [
+--- a/trusty/user/app/storage/test/host_scripts/Android.bp
++++ b/trusty/user/app/storage/test/host_scripts/Android.bp
+@@ -100,6 +100,9 @@
+ 
+ sh_test_host {
+     name: "trusty_storage_tests_host",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     test_config: "trusty_storage_tests_host.xml",
+     src: "trusty_storage_tests_host.sh",
+     filename_from_src: true,
+--- a/trusty/user/desktop/app/finger_guard/Android.bp
++++ b/trusty/user/desktop/app/finger_guard/Android.bp
+@@ -56,6 +56,9 @@
+ 
+ rust_library {
+     name: "libdesktop_finger_guard",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: ["libdesktop_finger_guard_defaults"],
+     host_supported: true,
+ }

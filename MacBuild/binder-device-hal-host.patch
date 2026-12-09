@@ -1,0 +1,250 @@
+--- a/frameworks/av/media/libaudiopermission/Android.bp
++++ b/frameworks/av/media/libaudiopermission/Android.bp
+@@ -11,6 +11,9 @@
+ 
+ cc_library {
+     name: "libaudiopermission",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+ 
+     srcs: [
+         "AppOpsSession.cpp",
+--- a/frameworks/av/services/camera/libcameraservice/Android.bp
++++ b/frameworks/av/services/camera/libcameraservice/Android.bp
+@@ -282,6 +282,7 @@
+     ],
+ 
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             shared_libs: [
+                 "camera_platform_flags_c_lib",
+--- a/frameworks/native/libs/sensor/Android.bp
++++ b/frameworks/native/libs/sensor/Android.bp
+@@ -51,6 +51,9 @@
+ 
+ cc_library {
+     name: "libsensor",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+ 
+     host_supported: true,
+     cflags: [
+--- a/hardware/interfaces/audio/aidl/common/Android.bp
++++ b/hardware/interfaces/audio/aidl/common/Android.bp
+@@ -46,6 +46,9 @@
+ 
+ cc_library {
+     name: "libaudioaidlranges",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     host_supported: true,
+     vendor_available: true,
+     defaults: [
+--- a/hardware/interfaces/audio/aidl/default/Android.bp
++++ b/hardware/interfaces/audio/aidl/default/Android.bp
+@@ -169,6 +169,7 @@
+     vendor: true,
+     host_supported: true,
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             shared_libs: [
+                 "libapexsupport",
+@@ -393,6 +394,9 @@
+ 
+ cc_library_static {
+     name: "libaudioeffectaidlcommon",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     srcs: [
+         "EffectContext.cpp",
+         "EffectImpl.cpp",
+--- a/hardware/interfaces/bluetooth/audio/utils/Android.bp
++++ b/hardware/interfaces/bluetooth/audio/utils/Android.bp
+@@ -35,6 +35,9 @@
+ 
+ cc_library_shared {
+     name: "libbluetooth_audio_session_aidl",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     vendor_available: true,
+     host_supported: true,
+     srcs: [
+--- a/hardware/interfaces/neuralnetworks/aidl/utils/Android.bp
++++ b/hardware/interfaces/neuralnetworks/aidl/utils/Android.bp
+@@ -59,6 +59,9 @@
+ // Deprecated. Remove once all modules depending on this are migrated away.
+ cc_library_static {
+     name: "neuralnetworks_utils_hal_aidl_v1",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: ["neuralnetworks_utils_hal_aidl_defaults"],
+     shared_libs: [
+         "android.hardware.neuralnetworks-V1-ndk",
+@@ -67,6 +70,9 @@
+ 
+ cc_library_static {
+     name: "neuralnetworks_utils_hal_aidl",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: ["neuralnetworks_utils_hal_aidl_defaults"],
+     srcs: [
+         // Additional AIDL utils for the runtime.
+--- a/hardware/interfaces/neuralnetworks/utils/adapter/aidl/Android.bp
++++ b/hardware/interfaces/neuralnetworks/utils/adapter/aidl/Android.bp
+@@ -25,6 +25,9 @@
+ 
+ cc_library_static {
+     name: "neuralnetworks_utils_hal_adapter_aidl",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: [
+         "neuralnetworks_use_latest_utils_hal_aidl",
+         "neuralnetworks_utils_defaults",
+--- a/hardware/interfaces/neuralnetworks/utils/service/Android.bp
++++ b/hardware/interfaces/neuralnetworks/utils/service/Android.bp
+@@ -25,6 +25,9 @@
+ 
+ cc_library_static {
+     name: "neuralnetworks_utils_hal_service",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: [
+         "neuralnetworks_use_latest_utils_hal_aidl",
+         "neuralnetworks_utils_defaults",
+--- a/hardware/interfaces/sensors/aidl/convert/Android.bp
++++ b/hardware/interfaces/sensors/aidl/convert/Android.bp
+@@ -26,6 +26,9 @@
+ 
+ cc_library_static {
+     name: "android.hardware.sensors-V1-convert",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     vendor_available: true,
+     host_supported: true,
+     srcs: ["convert.cpp"],
+--- a/system/chre/Android.bp
++++ b/system/chre/Android.bp
+@@ -514,6 +514,9 @@
+ 
+ cc_library_static {
+     name: "event_logger",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     vendor: true,
+     host_supported: true,
+     srcs: [
+--- a/system/chre/data_flow/Android.bp
++++ b/system/chre/data_flow/Android.bp
+@@ -25,6 +25,9 @@
+  */
+ cc_library {
+     name: "contexthub_data_flow",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     vendor_available: true,
+     host_supported: true,
+     cpp_std: "c++20",
+--- a/system/libfmq/Android.bp
++++ b/system/libfmq/Android.bp
+@@ -81,6 +81,9 @@
+ 
+ cc_library {
+     name: "libfmq_erased",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     visibility: ["//visibility:private"],
+     shared_libs: [
+         "libbase",
+@@ -111,6 +114,9 @@
+ 
+ rust_bindgen {
+     name: "libfmq_bindgen",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     wrapper_src: "ErasedMessageQueue.hpp",
+     crate_name: "fmq_bindgen",
+     edition: "2021",
+@@ -228,6 +234,9 @@
+ 
+ rust_library {
+     name: "libfmq_rust",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: ["libfmq_rust_defaults"],
+ }
+ 
+--- a/system/libfmq/tests/Android.bp
++++ b/system/libfmq/tests/Android.bp
+@@ -135,6 +135,9 @@
+ // C++-usable FFI library so we can test the Rust wrapper against C++ clients
+ rust_ffi_static {
+     name: "libfmq_rust_test",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     host_supported: true,
+     crate_name: "fmq_rust_test",
+     srcs: ["fmq_test.rs"],
+--- a/system/libfmq/tests/aidl/default/Android.bp
++++ b/system/libfmq/tests/aidl/default/Android.bp
+@@ -21,6 +21,9 @@
+ rust_library {
+     edition: "2021",
+     name: "libfmq_test_service_rust_impl",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     srcs: ["TestAidlMsgQ.rs"],
+ 
+     rustlibs: [
+@@ -50,6 +53,9 @@
+ 
+ rust_binary {
+     name: "android.hardware.tests.msgq@1.0-rust-service-test",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     team: "trendy_team_android_kernel",
+     srcs: ["mq_test_service.rs"],
+     edition: "2021",
+--- a/packages/modules/Bluetooth/offload/a2dp/audio/Android.bp
++++ b/packages/modules/Bluetooth/offload/a2dp/audio/Android.bp
+@@ -52,6 +52,9 @@
+ 
+ rust_ffi {
+     name: "libbluetooth_offload_a2dp_audio",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: ["bluetooth_offload_a2dp_audio_defaults"],
+     vendor_available: true,
+     visibility: [
+--- a/packages/modules/Bluetooth/offload/leaudio/audio/Android.bp
++++ b/packages/modules/Bluetooth/offload/leaudio/audio/Android.bp
+@@ -54,6 +54,9 @@
+ 
+ rust_ffi {
+     name: "libbluetooth_offload_leaudio_audio",
++    target: {
++        darwin_arm64: { enabled: false },
++    },
+     defaults: ["bluetooth_offload_leaudio_audio_defaults"],
+     vendor_available: true,
+     visibility: [

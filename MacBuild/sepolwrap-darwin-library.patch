@@ -1,0 +1,14 @@
+diff --git a/tests/policy.py b/tests/policy.py
+index 3ae6481..c9c3b66 100644
+--- a/tests/policy.py
++++ b/tests/policy.py
+@@ -685,3 +685,3 @@ class TestPolicy:
+ def ReadLibsepolwrap(temp_dir):
+-    """Extracts libsepolwrap.so within the binary distribution.
++    """Extracts the host libsepolwrap from the binary distribution.
+
+@@ -696,2 +696,3 @@ def ReadLibsepolwrap(temp_dir):
+     """
+-    return utils.extract_data(temp_dir, 'libsepolwrap.so')
++    suffix = "dylib" if sys.platform == "darwin" else "so"
++    return utils.extract_data(temp_dir, f"libsepolwrap.{suffix}")

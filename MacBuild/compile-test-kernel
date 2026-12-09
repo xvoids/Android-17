@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Compile the TEST #17 sources in a prepared, case-sensitive Darwin workspace.
+set -euo pipefail
+[[ "$(uname -sm)" == 'Darwin arm64' ]]
+port=$(cd "$(dirname "$0")/.." && pwd -P)
+root=$(cd "${1:?expected a workspace with src, make and out/host-include/elf.h}" && pwd -P)
+src=$root/src
+obj=$root/out
+cd "$root"
+shasum -a 256 -c <<'HASH'
+a2ddc302935fcd3f92149d281d2be399bc60f0b1c41ba94b3a219f893a1f2666  make
+f8f6e7c6dd33d25948786204f91911371b719a5be00505c22ba9191d06102ba7  out/host-include/elf.h
+HASH
+for patch in "$port/kernel/build17-hevc-pps.patch" "$port/MacBuild/kernel-file2alias-darwin.patch" \
+             "$port/MacBuild/kernel-initramfs-test-darwin.patch" "$port/MacBuild/kernel-kheaders-test-darwin.patch"; do
+    (cd "$src" && git apply --no-index --reverse --check "$patch" 2>/dev/null || git apply --no-index "$patch")
+done
+export K518_ARCHIVE_HEADERS="$port/MacBuild/archive-kheaders.py"
+export ARCH=arm CROSS_COMPILE=arm-none-eabi-
+export KBUILD_BUILD_VERSION=17 KBUILD_BUILD_USER=root KBUILD_BUILD_HOST=lima-k518-android17
+export KBUILD_BUILD_TIMESTAMP='Tue Dec 1 02:58:31 MSK 2026' SOURCE_DATE_EPOCH=1796043004 TZ=UTC
+mkdir -p "$root/tmp"
+export TMPDIR="$root/tmp" TMP="$root/tmp" TEMP="$root/tmp" CLANG_MODULE_CACHE_PATH="$root/tmp/clang"
+cp "$port/kernel/config" "$obj/.config"
+"$src/scripts/config" --file "$obj/.config" --disable GCC_PLUGINS --disable STACKPROTECTOR_PER_TASK
+kbuild() {
+    arch -arm64 "$root/make" -C "$src" O="$obj" CC=arm-none-eabi-gcc \
+        HOSTCC=/usr/bin/clang HOSTCXX=/usr/bin/clang++ \
+        HOSTCFLAGS="-I$src/arch/arm/include/uapi -I$obj/arch/arm/include/generated/uapi -I$obj/host-include" "$@"
+}
+kbuild olddefconfig
+kbuild -j"${JOBS:-$(sysctl -n hw.ncpu)}" zImage modules
+test "$(cat "$obj/include/config/kernel.release")" = 5.10.275-k518-ro
+shasum -a 256 "$obj/arch/arm/boot/zImage"
+radio_commit=f1dd7c3a5b87478ab23c3dbb1f8f0d6b82f3f71c
+radio="$root/radio-src"
+if [[ ! -e $radio ]]; then
+    git init -q "$radio"
+    git -C "$radio" fetch --no-tags --depth=1 https://github.com/lwfinger/rtw88.git "$radio_commit"
+    git -C "$radio" checkout --detach -q FETCH_HEAD
+fi
+test "$(git -C "$radio" rev-parse HEAD)" = "$radio_commit"
+if ! git -C "$radio" apply --reverse --check "$port/radio/kernel-5.10.patch" 2>/dev/null; then
+    git -C "$radio" apply "$port/radio/kernel-5.10.patch"
+fi
+objects='obj-m := rtw_core.o rtw_8723d.o rtw_8723x.o rtw_sdio.o rtw_8723ds.o'
+grep -qxF "$objects" "$radio/Makefile" || echo "$objects" >> "$radio/Makefile"
+kbuild -j"${JOBS:-$(sysctl -n hw.ncpu)}" M="$radio" KCFLAGS="-ffile-prefix-map=$radio=rtw88" modules
+dest="$root/radio"
+mkdir -p "$dest/rtw88"
+for module in rtw_core rtw_8723d rtw_8723x rtw_sdio rtw_8723ds; do
+    install -m 644 "$radio/$module.ko" "$dest/$module.ko"
+done
+install -m 644 "$radio/firmware/rtw8723d_fw.bin" "$dest/rtw88/"
+(cd "$dest" && echo '9c64e079815a333a3f7b731be7cc0be65206ebc883891659dc8ff5ed36a5e2f5  rtw88/rtw8723d_fw.bin' | shasum -a 256 -c -)
+python3 -IB "$port/MacBuild/check-radio-abi.py" "$root"

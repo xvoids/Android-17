@@ -1,0 +1,74 @@
+diff --git a/Android.bp b/Android.bp
+index adee4ab7..acb0f0d3 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -542,6 +542,13 @@ cc_binary_host {
+         "-DGOOGLE_PROTOBUF_NO_RTTI",
+         "-DGOOGLE_PROTOBUF_NO_STATIC_INITIALIZER",
+     ],
++    target: {
++        darwin: {
++            host_ldlibs: [
++                "-framework CoreFoundation",
++            ],
++        },
++    },
+ }
+ 
+ // GN: //:libperfetto
+@@ -14539,6 +14546,13 @@ cc_binary_host {
+         "-DGOOGLE_PROTOBUF_NO_RTTI",
+         "-DGOOGLE_PROTOBUF_NO_STATIC_INITIALIZER",
+     ],
++    target: {
++        darwin: {
++            host_ldlibs: [
++                "-framework CoreFoundation",
++            ],
++        },
++    },
+ }
+ 
+ // GN: //src/protozero:protozero
+@@ -20410,6 +20424,13 @@ cc_binary_host {
+         "-DGOOGLE_PROTOBUF_NO_RTTI",
+         "-DGOOGLE_PROTOBUF_NO_STATIC_INITIALIZER",
+     ],
++    target: {
++        darwin: {
++            host_ldlibs: [
++                "-framework CoreFoundation",
++            ],
++        },
++    },
+ }
+ 
+ // GN: //src/trace_processor:trace_processor
+diff --git a/tools/gen_android_bp b/tools/gen_android_bp
+index 33ab59bc..880111fd 100755
+--- a/tools/gen_android_bp
++++ b/tools/gen_android_bp
+@@ -400,6 +400,7 @@ def enable_protobuf_lite(module):
+ def enable_protoc_lib(module):
+   if module.type == 'cc_binary_host':
+     module.static_libs.add('libprotoc')
++    module.darwin.host_ldlibs.add('-framework CoreFoundation')
+   else:
+     module.shared_libs.add('libprotoc')
+ 
+@@ -643,6 +644,7 @@ class Module(object):
+     self.tool_files: Optional[List[str]] = None
+     self.android = Target('android')
+     self.host = Target('host')
++    self.darwin = Target('darwin')
+     self.windows = Target('windows')
+     self.musl = Target('musl')
+     self.lto: Optional[bool] = None
+@@ -724,6 +726,7 @@ class Module(object):
+     target_out = []
+     self._output_field(target_out, 'android')
+     self._output_field(target_out, 'host')
++    self._output_field(target_out, 'darwin')
+     self._output_field(target_out, 'windows')
+     self._output_field(target_out, 'musl')
+     if target_out:

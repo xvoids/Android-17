@@ -1,0 +1,16 @@
+--- a/build/soong/scripts/jar-wrapper.sh
++++ b/build/soong/scripts/jar-wrapper.sh
+@@ -49,6 +49,13 @@
+ fi
+ 
+ declare -a javaOpts=()
++# The macOS JVM chooses the per-user system temp directory even inside sbox.
++if [[ $(uname -s) == Darwin ]]; then
++    case ${TMPDIR:-} in
++        /*) javaOpts+=("-Djava.io.tmpdir=$TMPDIR") ;;
++        *)  javaOpts+=("-Djava.io.tmpdir=$PWD") ;;
++    esac
++fi
+ while expr "x$1" : 'x-J' >/dev/null; do
+     opt=`expr "$1" : '-J-\{0,1\}\(.*\)'`
+     javaOpts+=("-${opt}")

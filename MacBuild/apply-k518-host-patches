@@ -1,0 +1,154 @@
+#!/usr/bin/env bash
+# Apply the host changes used by the reduced K518 macOS build.
+set -euo pipefail
+
+if (( $# != 1 )); then
+    echo "usage: MacBuild/apply-k518-host-patches AOSP_DIR" >&2
+    exit 2
+fi
+aosp=$(cd "$1" && pwd -P)
+here=$(cd "$(dirname "$0")" && pwd -P)
+test -f "$aosp/device/tcn/k518/vendor.mk"
+test -x "$aosp/external/erofs-utils/darwin-arm64/mkfs.erofs"
+test -x "$aosp/external/erofs-utils/darwin-arm64/fsck.erofs"
+
+apply_host_patch() {
+    local dir="$aosp/$1"
+    local patch="$here/$2.patch"
+    if (cd "$dir" && git apply --reverse --check "$patch") 2>/dev/null; then
+        printf 'Already applied %s\n' "$(basename "$patch")"
+        return
+    fi
+    (cd "$dir" && git apply "$patch")
+    printf 'Applied %s\n' "$(basename "$patch")"
+}
+
+apply_host_patch . rust-host
+apply_host_patch . darwin-sdk
+# Upgrade trees that previously enabled thin archives for just the stats generator.
+if (cd "$aosp" && git apply --reverse --check "$here/darwin-stats-thin.patch") 2>/dev/null; then
+    (cd "$aosp" && git apply --reverse "$here/darwin-stats-thin.patch")
+fi
+apply_host_patch . darwin-link-thin
+apply_host_patch . darwin-jar-tmp
+apply_host_patch . depfile-paths
+apply_host_patch . profman-darwin
+apply_host_patch tools/apksig apksig-local-signing
+apply_host_patch prebuilts/sdk sdk-renderscript-host
+apply_host_patch cts cts-host-without-deqp
+apply_host_patch test/vts-testcase/vndk vts-without-abi-golden
+apply_host_patch tools/test/desktop/mobly mobly-igt-linux-host
+apply_host_patch external/erofs-utils erofs-darwin-host
+apply_host_patch system/update_engine update-engine-without-erofs-fixtures
+apply_host_patch prebuilts/jdk/jdk21 javap-darwin-arm64
+apply_host_patch system/librustutils libcap-linux-host
+apply_host_patch prebuilts/build-tools parser-tools-darwin-arm64
+apply_host_patch system/core statspull-darwin-headers
+apply_host_patch frameworks/native inputflinger-linux-host
+apply_host_patch packages/services/display_safety display-safety-alsa-linux-host
+apply_host_patch frameworks/native binder-compat-linux-host
+apply_host_patch system/extras simpleperf-binutils-linux-host
+apply_host_patch platform_testing platform-tests-without-renderscript
+apply_host_patch system/software_defined_vehicle/platform sdv-status-darwin
+apply_host_patch external/grpc-grpc grpc-darwin-no-binder
+apply_host_patch external/minijail minijail-linux-host
+apply_host_patch frameworks/native binder-parcel-linux-host
+apply_host_patch frameworks/proto_logging statslog-test-linux-host
+apply_host_patch frameworks/native fake-service-manager-linux-host
+apply_host_patch . binder-host-darwin
+apply_host_patch . binder-ndk-consumers-linux-host
+apply_host_patch external/libopus opus-demo-linux-host
+apply_host_patch system/security security-hal-linux-host
+apply_host_patch packages/modules/Bluetooth bluetooth-avrcp-darwin-headers
+apply_host_patch external/libpalmrejection palmrejection-linux-host
+apply_host_patch system/zygote zygote-linux-host
+apply_host_patch . bpftool-linux-host
+apply_host_patch . libbpf-linux-host
+apply_host_patch . aac-tests-linux-host
+apply_host_patch packages/modules/Connectivity remoteauth-jni-linux-host
+apply_host_patch packages/services/Car car-parcel-jni-linux-host
+apply_host_patch . audio-utils-binder-linux-host
+apply_host_patch system/update_engine update-engine-headers-darwin
+apply_host_patch system/software_defined_vehicle/platform sdv-dice-sample-darwin
+apply_host_patch . clang-host-resources-darwin
+apply_host_patch art jvmti-headers-darwin
+"$here/setup-rust-keychain" "$aosp"
+apply_host_patch external/rust/android-crates-io rustls-native-certs-darwin
+apply_host_patch system/logging logd-linux-host
+apply_host_patch system/tools/aidl aidl-analyzer-linux-host
+apply_host_patch build/soong nsjail-test-linux-host
+apply_host_patch external/zucchini zucchini-linux-host
+apply_host_patch hardware/interfaces power-supply-bpf-test-linux-host
+apply_host_patch packages/modules/Bluetooth bluetooth-avrcp-packets-darwin
+apply_host_patch build/soong soong-select-os-default
+apply_host_patch packages/modules/Bluetooth aics-binder-linux-host
+apply_host_patch packages/modules/Bluetooth bluetooth-metrics-darwin
+apply_host_patch . audioflinger-timing-tests-linux-host
+apply_host_patch . libutils-tests-linux-host
+apply_host_patch system/core expresslog-statssocket-linux-host
+apply_host_patch frameworks/native attention-aidl-linux-host
+apply_host_patch frameworks/native gpu-stats-linux-host
+apply_host_patch frameworks/av mediautils-linux-host
+apply_host_patch system/media audioroute-alsa-linux-host
+apply_host_patch packages/modules/Bluetooth bluetooth-le-audio-darwin
+apply_host_patch frameworks/native inputflinger-service-linux-host
+apply_host_patch frameworks/av mediautils-tests-linux-host
+apply_host_patch build/soong darwin-common-install-path
+apply_host_patch system/fs/fs_mgr snapuserd-linux-host
+apply_host_patch packages/modules/Bluetooth bluetooth-private-gatt-linux-host
+apply_host_patch build/soong apex-erofs-prebuilt-darwin
+apply_host_patch build/make device-aconfig-android-only
+apply_host_patch build/soong bindgen-clang-darwin
+apply_host_patch system/libvintf libvintf-darwin-mtime
+apply_host_patch external/selinux checkpolicy-posix-network
+apply_host_patch system/core libcutils-fs-config-darwin
+apply_host_patch external/f2fs-tools f2fs-darwin-symlink-xattr
+apply_host_patch external/selinux libselinux-offline-darwin
+apply_host_patch system/core mkbootfs-darwin-devnum
+apply_host_patch system/sepolicy checkseapp-posix-options
+apply_host_patch system/sepolicy sepolwrap-darwin-library
+apply_host_patch build/soong java-home-darwin-arm64
+apply_host_patch system/apex libapex-darwin
+apply_host_patch system/core init-parser-darwin-uapi
+apply_host_patch system/core init-verifiers-darwin
+apply_host_patch build/soong system-prop-python3
+apply_host_patch build/make boot-profiles-darwin
+apply_host_patch external/erofs-utils liberofs-darwin
+apply_host_patch system/apex apex-ls-darwin
+apply_host_patch external/perfetto perfetto-protoc-darwin-framework
+apply_host_patch frameworks/base streaming-proto-darwin-framework
+apply_host_patch external/grpc-grpc-java grpc-java-plugin-darwin-framework
+apply_host_patch external/cronet cronet-histogram-python3
+apply_host_patch build/soong cronet-darwin-arm64-cflags
+apply_host_patch build/soong cronet-darwin-arm64-ldflags
+apply_host_patch external/cronet cronet-protoc-darwin-framework
+apply_host_patch frameworks/proto_logging statslog-darwin-framework
+apply_host_patch external/libchrome libchrome-include-python3
+apply_host_patch frameworks/proto_logging expresscatalog-prid64
+apply_host_patch frameworks/native keymap-parser-darwin
+apply_host_patch frameworks/base validatekeymaps-darwin
+apply_host_patch external/libchrome libchrome-jni-darwin-python
+
+apply_host_patch . wmediumd-linux-host
+apply_host_patch . binder-common-host
+apply_host_patch . bluetooth-stack-mock-host
+apply_host_patch . usb-auth-binder-host
+apply_host_patch . binder-tools-host
+apply_host_patch . k518-trusty-vm-host
+apply_host_patch . binder-stats-host
+apply_host_patch . rpcbinder-rust-host
+apply_host_patch . binder-trusty-mock-host
+apply_host_patch . binder-tls-packageinfo-host
+apply_host_patch . nn-common-hidl-host
+apply_host_patch . k518-platform-tests-host
+apply_host_patch . vehicle-interface-host
+apply_host_patch . nn-runtime-host
+apply_host_patch . binder-device-hal-host
+apply_host_patch . device-stack-host
+apply_host_patch . art-linux-test-archive
+apply_host_patch . device-framework-host
+apply_host_patch . k518-host-test-packages
+apply_host_patch . k518-java-host-test-runners
+apply_host_patch . test-package-product-root
+apply_host_patch . robolectric-host-jar
+apply_host_patch . platform-tests-root-canal-host

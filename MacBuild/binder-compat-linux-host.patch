@@ -1,0 +1,40 @@
+diff --git a/libs/binder/rust/Android.bp b/libs/binder/rust/Android.bp
+index cce6c58..e84adce 100644
+--- a/libs/binder/rust/Android.bp
++++ b/libs/binder/rust/Android.bp
+@@ -11,6 +11,11 @@ package {
+ // need the API level checks as rust has no support for it.
+ rust_bindgen {
+     name: "libbinder_ndk_compat_bindgen",
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     crate_name: "binder_ndk_compat_bindgen",
+     host_supported: true,
+     vendor_available: true,
+@@ -64,6 +69,11 @@ rust_bindgen {
+ // need the API level checks as rust has no support for it.
+ cc_library_static {
+     name: "libbinder_rs_compat",
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     srcs: ["src/cpp/binder_rust.cpp"],
+     host_supported: true,
+     vendor_available: true,
+@@ -345,6 +355,11 @@ rust_bindgen {
+
+ rust_bindgen {
+     name: "libbinder_ndk_bindgen_on_trusty_mock",
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     crate_name: "binder_ndk_bindgen",
+     wrapper_src: "sys/BinderBindings.hpp",
+     source_stem: "bindings",

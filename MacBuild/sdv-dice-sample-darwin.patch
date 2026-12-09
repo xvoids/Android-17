@@ -1,0 +1,18 @@
+diff --git a/tools/test_sdv_dice_handover_tool/Android.bp b/tools/test_sdv_dice_handover_tool/Android.bp
+index d125121..c9b3b25 100644
+--- a/tools/test_sdv_dice_handover_tool/Android.bp
++++ b/tools/test_sdv_dice_handover_tool/Android.bp
+@@ -23,9 +23,11 @@ rust_defaults {
+         "sdv@rust_defaults",
+     ],
+     proc_macros: ["libserde_derive"],
+-    rustlibs: [
++    rustlibs: select(os(), {
++        "darwin": [],
++        default: ["libbinder_rs"],
++    }) + [
+         "libanyhow",
+-        "libbinder_rs",
+         "libciborium",
+         "libcoset",
+         "libdice_chain_verifier",

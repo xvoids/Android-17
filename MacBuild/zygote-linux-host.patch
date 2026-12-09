@@ -1,0 +1,29 @@
+diff --git a/Android.bp b/Android.bp
+index 911c310..c44ca97 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -19,6 +19,11 @@ package {
+
+ rust_defaults {
+     name: "zygote_defaults",
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     host_supported: true,
+     edition: "2024",
+ }
+diff --git a/zygote-proc-macros/Android.bp b/zygote-proc-macros/Android.bp
+index 3a663d9..ecf2df7 100644
+--- a/zygote-proc-macros/Android.bp
++++ b/zygote-proc-macros/Android.bp
+@@ -22,7 +22,7 @@ rust_proc_macro {
+     name: "libzygote_proc_macros",
+     crate_name: "zygote_proc_macros",
+     cargo_env_compat: true,
+-    defaults: ["zygote_defaults"],
++    edition: "2024",
+     crate_root: "src/lib.rs",
+     rustlibs: [
+         "libheck",

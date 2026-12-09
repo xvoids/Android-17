@@ -1,0 +1,155 @@
+#!/usr/bin/env bash
+# Check the K518 Loader image lengths and run AOSP VINTF on Apple Silicon.
+set -euo pipefail
+
+if (( $# < 8 )); then
+    echo "usage: $0 AOSP OUT SYSTEM_IMG VENDOR1_IMG KERNEL_CONFIG FSCK_EROFS DEBUGFS EXT4TAR [checkvintf options]" >&2
+    exit 2
+fi
+root=$(cd "$(dirname "$0")/.." && pwd)
+aosp=$(cd "$1" && pwd)
+out=$(cd "$2" && pwd)
+system=$(realpath "$3")
+vendor=$(realpath "$4")
+kernel=$(realpath "$5")
+fsckerofs=$(realpath "$6")
+debugfs=$(realpath "$7")
+ext4tar=$(realpath "$8")
+shift 8
+
+host_tools="$out/host/darwin-arm64/bin"
+for tool in "$host_tools/aprotoc" "$host_tools/checkvintf" "$fsckerofs" "$debugfs" "$ext4tar"; do
+    file -b "$tool" | grep -q '^Mach-O 64-bit executable arm64' || {
+        echo "Apple Silicon executable required: $tool" >&2
+        exit 1
+    }
+done
+
+# The recorded TEST map uses 512-byte Linux LBAs. Rockchip Loader
+# addresses the same sectors with an 8192-sector displacement.
+loader_to_linux=8192
+data_start=2646016
+data_end=4939776
+factory_start=6041600
+factory_end=30535680
+for spec in "system.img:$system" "vendor1-prefix.img:$vendor"; do
+    name=${spec%%:*}
+    image=${spec#*:}
+    read -r start sectors < <(
+        awk -v name="\"images/$name\"," '$1 == "{" name {
+            sub(/,$/, "", $2)
+            sub(/},$/, "", $3)
+            print $2, $3
+        }' "$root/loader/k518-restore.c"
+    )
+    [[ $start =~ ^[0-9]+$ && $sectors =~ ^[0-9]+$ ]]
+    test "$sectors" -gt 0
+    loader_end=$((start + sectors))
+    linux_start=$((start + loader_to_linux))
+    linux_end=$((loader_end + loader_to_linux))
+    size=$(stat -f %z "$image")
+    limit=$((sectors * 512))
+    printf '%s %s / %s bytes, Loader LBA [%s, %s), Linux LBA [%s, %s)\n' \
+        "$name" "$size" "$limit" "$start" "$loader_end" "$linux_start" "$linux_end"
+    if (( size != limit )); then
+        echo "Image length differs from the K518 Loader write range" >&2
+        exit 1
+    fi
+    if (( linux_end > factory_end ||
+          (linux_start < data_end && data_start < linux_end) ||
+          (linux_start < factory_end && factory_start < linux_end) )); then
+        echo "Loader write range intersects protected TEST storage or exceeds eMMC capacity" >&2
+        exit 1
+    fi
+    case "$name" in
+        system.img) expected_start=745472; expected_end=$data_start ;;
+        vendor1-prefix.img) expected_start=5562368; expected_end=6021120 ;;
+    esac
+    if (( linux_start != expected_start || linux_end != expected_end )); then
+        echo "Loader write range differs from the recorded TEST image extent" >&2
+        exit 1
+    fi
+done
+printf 'Protected Linux LBA ranges /data [%s, %s), factory userdata [%s, %s)\n' \
+    "$data_start" "$data_end" "$factory_start" "$factory_end"
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/k518-vintf.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+touch "$work/CaseProbe"
+if [[ -e "$work/caseprobe" ]]; then
+    echo "Set TMPDIR to a case-sensitive filesystem for Android image extraction" >&2
+    exit 1
+fi
+rm "$work/CaseProbe"
+tools="$work/tools"
+mkdir -p "$work"/{system,vendor,apex,empty} "$tools"/{python,bin}
+
+# apexd_host and deapexer are AOSP Python tools. Generate their bindings
+# from the same protobuf source and native compiler as the platform build.
+protobuf="$aosp/external/protobuf"
+descriptor="$protobuf/src/google/protobuf/descriptor.proto"
+cp -R "$protobuf/python/google" "$tools/python/"
+"$host_tools/aprotoc" -I "$protobuf/src" --python_out="$tools/python" \
+    "$descriptor" "$protobuf/src/google/protobuf/any.proto"
+"$host_tools/aprotoc" -I "$protobuf/src" --edition_defaults_minimum PROTO2 \
+    --edition_defaults_maximum 2024 --edition_defaults_out "$tools/defaults.binpb" "$descriptor"
+"$host_tools/aprotoc" -I "$aosp/system/apex/proto" --python_out="$tools/python" \
+    "$aosp/system/apex/proto/apex_manifest.proto"
+python3 - "$tools" <<'PY'
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+internal = root / "python/google/protobuf/internal"
+template = (internal / "python_edition_defaults.py.template").read_text()
+escaped = "".join(f"\\{value:03o}" for value in (root / "defaults.binpb").read_bytes())
+(internal / "python_edition_defaults.py").write_text(
+    template.replace("DEFAULTS_VALUE", escaped)
+)
+PY
+
+ln -s "$(command -v python3)" "$tools/bin/python"
+ln -s "$debugfs" "$tools/bin/debugfs"
+ln -s "$fsckerofs" "$tools/bin/fsck.erofs"
+ln -s "$aosp/system/apex/tools/deapexer.py" "$tools/bin/deapexer"
+export PATH="$tools/bin:$PATH"
+export PYTHONPATH="$tools/python:$aosp/system/apex/apexer:$aosp/external/python/six"
+export TMPDIR="$work"
+
+"$fsckerofs" --extract="$work/system" --no-preserve "$system"
+"$ext4tar" "$vendor" | tar -xf - -C "$work/vendor" --no-same-owner
+platform="$work/system/system"
+if [[ ${K518_VERIFY_TEST_R6:-0} == 1 ]]; then
+    (cd "$platform/system_ext/etc/android17-mng" && shasum -a 256 -c "$root/MacBuild/test-mng-trust/SHA256SUMS")
+    for path in bin/mng-bootlog system_ext/bin/{android17-mng,qw1-tablet-boot,qw1-tablet-setup,qw1-uart-guardian,qw1-uart-cutover} \
+                system_ext/etc/init/{android17-mng.rc,mng-k518-boot-trace.rc,qw1-tablet.rc}; do
+        [[ -s "$platform/$path" ]] || { echo "Missing TEST component: $path" >&2; exit 1; }
+    done
+    python3 -IB -c 'import hashlib,json,sys
+report=json.load(open(sys.argv[1]))
+with open(sys.argv[2],"rb") as file:
+    if hashlib.sha256(file.read()).hexdigest() != report["sha256"]:
+        sys.exit("Tablet Client installer differs from the selected release")
+print("Verified Tablet Client", report["tag"], report["sha256"])' "$aosp/device/tcn/k518/test-tablet/tablet-package.json" "$platform/system_ext/bin/qw1-tablet-setup"
+    [[ $(grep -Ec '^[[:space:]]*capabilities .* BPF$' "$platform/etc/init/netd.rc") == 2 ]] || {
+        echo 'Expected both TEST netd services to have BPF capability' >&2; exit 1;
+    }
+fi
+product="$platform/product"
+test -d "$product" || product="$work/empty"
+test -d "$platform/etc/vintf"
+test -f "$work/vendor/etc/vintf/manifest.xml"
+python3 "$aosp/system/apex/tools/apexd_host.py" --tool_path "$tools" \
+    --apex_path "$work/apex" --system_path "$platform" --system_ext_path "$platform/system_ext" \
+    --product_path "$product" --vendor_path "$work/vendor"
+test -s "$work/apex/apex-info-list.xml"
+printf 'APEX activated: %s\n' "$(grep -c '<apex-info ' "$work/apex/apex-info-list.xml")"
+
+"$host_tools/checkvintf" --check-compat \
+    --dirmap "/system:$platform" --dirmap "/system_ext:$platform/system_ext" \
+    --dirmap "/product:$product" --dirmap "/apex:$work/apex" \
+    --dirmap "/odm:$work/empty" --dirmap "/vendor_dlkm:$work/empty" \
+    --dirmap "/vendor:$work/vendor" --property ro.product.first_api_level=25 \
+    --kernel "5.10.275:$kernel" "$@"
+
+shasum -a 256 "$system" "$vendor"

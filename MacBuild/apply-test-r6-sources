@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Apply TEST-specific source changes after the shared K518 platform overlay.
+set -euo pipefail
+aosp=$(cd "${1:?expected a prepared K518 AOSP tree}" && pwd -P)
+port=$(cd "$(dirname "$0")/.." && pwd -P)
+ref=17c3c43285f4dc0a473b7ad9bafdb7c6180dd046
+board="$aosp/device/tcn/k518"
+test -f "$board/vendor.mk"
+for component in manager bootlog; do
+    [[ ! -e "$board/$component" ]] || { echo "Target already exists: $board/$component" >&2; exit 1; }
+done
+scratch=$(mktemp -d "$aosp/.k518-test-src.XXXXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
+repo="$port"
+if ! git -C "$repo" cat-file -e "$ref^{commit}" 2>/dev/null; then
+    repo="$scratch/repo"
+    git init -q "$repo"
+    git -C "$repo" -c credential.helper= -c 'credential.https://github.com.helper=!gh auth git-credential' \
+        fetch --no-tags --depth=1 https://github.com/xvoids/Android-17.git "$ref"
+fi
+mkdir "$scratch/inputs"
+git -C "$repo" archive "$ref" aosp/new aosp/device/tcn/k518/{manager,bootlog} \
+    aosp/patches/{frameworks/base,system/core,packages/inputmethods/LatinIME}.patch |
+    tar -xf - -C "$scratch/inputs"
+inputs="$scratch/inputs/aosp"
+platform_patches() {
+    git -C "$aosp/system/netd" apply "$@" "$port/MacBuild/test-netd-bpf.patch"
+    git -C "$aosp/frameworks/base" apply "$@" --include='services/java/com/android/server/SystemServer.java' "$inputs/patches/frameworks/base.patch"
+    git -C "$aosp/system/core" apply "$@" --include='init/Android.bp' "$inputs/patches/system/core.patch"
+    git -C "$aosp/packages/inputmethods/LatinIME" apply "$@" "$inputs/patches/packages/inputmethods/LatinIME.patch"
+}
+platform_patches --check
+platform_patches
+for path in frameworks/base/services/core/java/com/android/server/K518ManagerGateway.java \
+            packages/inputmethods/LatinIME/java/res/xml/tablet_fields.xml \
+            packages/inputmethods/LatinIME/java/src/com/android/inputmethod/latin/{TabletFields,TabletEditor}.java; do
+    install -d "$aosp/$(dirname "$path")"
+    install -m 644 "$inputs/new/$path" "$aosp/$path"
+done
+cp -R "$inputs/device/tcn/k518/manager" "$inputs/device/tcn/k518/bootlog" "$board/"
+install -m 644 "$port/MacBuild/test-bootlog.bp" "$board/bootlog/Android.bp"
+printf '\nPRODUCT_PACKAGES += android17-mng mng-bootlog mng-k518-boot-trace.rc\nPRODUCT_ARTIFACT_PATH_REQUIREMENT_ALLOWED_LIST += system/bin/mng-bootlog\n' >> "$board/vendor.mk"
+mkdir "$board/test-vendor"
+cp "$port"/MacBuild/test-vendor/{media_*.xml,ueventd.rc} "$board/test-vendor/"
+for file in "$board"/test-vendor/*; do
+    name=${file##*/}
+    printf 'PRODUCT_COPY_FILES += device/tcn/k518/test-vendor/%s:$(TARGET_COPY_OUT_VENDOR)/etc/%s\n' \
+        "$name" "$name" >> "$board/vendor.mk"
+done
+grep -Fq 'K518ManagerGateway.registerOnBoot(context);' "$aosp/frameworks/base/services/java/com/android/server/SystemServer.java"
+trust="$port/MacBuild/test-mng-trust"
+(cd "$trust" && shasum -a 256 -c SHA256SUMS)
+mkdir "$board/test-mng-trust"
+while read -r digest name; do
+    install -m 644 "$trust/$name" "$board/test-mng-trust/$name"
+    printf 'PRODUCT_COPY_FILES += device/tcn/k518/test-mng-trust/%s:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/android17-mng/%s\n' \
+        "$name" "$name" >> "$board/vendor.mk"
+done < "$trust/SHA256SUMS"
+
+"$port/MacBuild/prepare-test-mng-services" "$board"

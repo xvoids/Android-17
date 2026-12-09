@@ -1,0 +1,13 @@
+diff --git a/tools/cts-tradefed/tests/Android.bp b/tools/cts-tradefed/tests/Android.bp
+index 5e1789fd..a162a647 100644
+--- a/tools/cts-tradefed/tests/Android.bp
++++ b/tools/cts-tradefed/tests/Android.bp
+@@ -25,8 +25,6 @@ java_library_host {
+         "tradefed",
+         "cts-tradefed",
+     ],
+-    // We ship the Deqp Runner tests with the CTS one to validate them.
+-    static_libs: ["CtsDeqpRunnerTests"],
+ }
+ 
+ // Provide a common loading test that can be reused in other suites

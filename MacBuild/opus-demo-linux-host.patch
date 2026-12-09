@@ -1,0 +1,16 @@
+diff --git a/Android.bp b/Android.bp
+index c9c3b32..4d4b21e 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -516,6 +516,11 @@ cc_binary {
+
+ cc_binary {
+     name: "opus_demo",
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     host_supported: true,
+
+     local_include_dirs: [

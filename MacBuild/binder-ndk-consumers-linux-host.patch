@@ -1,0 +1,24 @@
+--- a/frameworks/native/libs/binder/ndk/tests/Android.bp
++++ b/frameworks/native/libs/binder/ndk/tests/Android.bp
+@@ -88,6 +88,9 @@
+ 
+ cc_test_host {
+     name: "libbinder_ndk_unit_test_host",
++    target: {
++        darwin: { enabled: false },
++    },
+     defaults: ["test_libbinder_ndk_defaults"],
+     srcs: ["libbinder_ndk_unit_test_host.cpp"],
+     test_suites: [
+--- a/packages/services/Car/cpp/car_binder_lib/largeParcelable/Android.bp
++++ b/packages/services/Car/cpp/car_binder_lib/largeParcelable/Android.bp
+@@ -35,6 +35,9 @@
+ 
+ cc_library {
+     name: "android-automotive-large-parcelable-lib",
++    target: {
++        darwin: { enabled: false },
++    },
+     defaults: [
+         "android-automotive-large-parcelable-defaults",
+     ],

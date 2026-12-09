@@ -1,0 +1,63 @@
+--- a/build/soong/cc/builder.go
++++ b/build/soong/cc/builder.go
+@@ -883,10 +883,12 @@
+ // Generate a rule for compiling multiple .o files to a static library (.a)
+ func transformObjToStaticLib(ctx android.ModuleContext,
+ 	objFiles android.Paths, wholeStaticLibs android.Paths,
+-	flags builderFlags, outputFile android.ModuleOutPath, deps android.Paths, validations android.Paths) {
++	flags builderFlags, outputFile android.ModuleOutPath, deps android.Paths, validations android.Paths, thin bool) {
+ 
+ 	arFlags := ""
+-	if !ctx.Darwin() {
++	if thin {
++		arFlags = "T --format=gnu"
++	} else if !ctx.Darwin() {
+ 		arFlags += " --format=gnu"
+ 	}
+ 
+--- a/build/soong/cc/library.go
++++ b/build/soong/cc/library.go
+@@ -1127,21 +1127,29 @@
+ 		}
+ 	}
+ 
+-	transformObjToStaticLib(ctx, library.objects.objFiles, deps.WholeStaticLibsFromPrebuilts, builderFlags, outputFile, nil, objs.tidyDepFiles)
++	transformObjToStaticLib(ctx, library.objects.objFiles, deps.WholeStaticLibsFromPrebuilts, builderFlags, outputFile, nil, objs.tidyDepFiles, false)
+ 
+ 	library.coverageOutputFile = transformCoverageFilesToZip(ctx, library.objects, ctx.ModuleName())
+ 
+ 	ctx.CheckbuildFile(outputFile)
+ 
+ 	if library.static() {
++		linkArchive := outputFile
++		// Native links retain their object tree. Keep the public output portable for
++		// SDK installs, snapshots, version injection and non-link consumers.
++		if ctx.Config().BuildOS == android.Darwin && len(library.objects.objFiles) > 0 &&
++			len(deps.WholeStaticLibsFromPrebuilts) == 0 && !Bool(library.baseLinker.Properties.Use_version_lib) {
++			linkArchive = android.PathForModuleOut(ctx, "thin-link", fileName)
++			transformObjToStaticLib(ctx, library.objects.objFiles, nil, builderFlags, linkArchive, nil, objs.tidyDepFiles, true)
++		}
+ 		android.SetProvider(ctx, StaticLibraryInfoProvider, StaticLibraryInfo{
+-			StaticLibrary:                outputFile,
++			StaticLibrary:                linkArchive,
+ 			ReuseObjects:                 library.reuseObjects,
+ 			Objects:                      library.objects,
+ 			WholeStaticLibsFromPrebuilts: library.wholeStaticLibsFromPrebuilts,
+ 
+ 			TransitiveStaticLibrariesForOrdering: depset.NewBuilder[android.Path](depset.TOPOLOGICAL).
+-				Direct(outputFile).
++				Direct(linkArchive).
+ 				Transitive(deps.TranstiveStaticLibrariesForOrdering).
+ 				Build(),
+ 		})
+--- a/build/soong/cc/prebuilt.go
++++ b/build/soong/cc/prebuilt.go
+@@ -234,7 +234,7 @@
+ 		// header lib in LOCAL_STATIC_LIBRARIES, create an empty ar file as
+ 		// placeholder, just like non-prebuilt header modules do in linkStatic().
+ 		ph := android.PathForModuleOut(ctx, ctx.ModuleName()+staticLibraryExtension)
+-		transformObjToStaticLib(ctx, nil, nil, builderFlags{}, ph, nil, nil)
++		transformObjToStaticLib(ctx, nil, nil, builderFlags{}, ph, nil, nil, false)
+ 		return ph
+ 	}
+ 

@@ -1,0 +1,88 @@
+package {
+    default_applicable_licenses: ["macbuild_keychain_license"],
+}
+
+license {
+    name: "macbuild_keychain_license",
+    visibility: [":__subpackages__"],
+    license_kinds: [
+        "SPDX-license-identifier-Apache-2.0",
+        "SPDX-license-identifier-MIT",
+    ],
+    license_text: [
+        "core-foundation-0.10.1/LICENSE-APACHE",
+        "core-foundation-0.10.1/LICENSE-MIT",
+        "core-foundation-sys-0.8.7/LICENSE-APACHE",
+        "core-foundation-sys-0.8.7/LICENSE-MIT",
+        "security-framework-3.5.1/LICENSE-APACHE",
+        "security-framework-3.5.1/LICENSE-MIT",
+        "security-framework-sys-2.15.0/LICENSE-APACHE",
+        "security-framework-sys-2.15.0/LICENSE-MIT",
+    ],
+}
+
+rust_defaults {
+    name: "macbuild_keychain_defaults",
+    enabled: false,
+    target: {
+        darwin: {
+            enabled: true,
+        },
+    },
+}
+
+rust_library_host {
+    name: "libcore_foundation_sys",
+    defaults: ["macbuild_keychain_defaults"],
+    crate_name: "core_foundation_sys",
+    crate_root: "core-foundation-sys-0.8.7/src/lib.rs",
+    edition: "2018",
+    features: ["link"],
+}
+
+rust_library_host {
+    name: "libcore_foundation",
+    defaults: ["macbuild_keychain_defaults"],
+    crate_name: "core_foundation",
+    crate_root: "core-foundation-0.10.1/src/lib.rs",
+    edition: "2021",
+    features: ["link"],
+    rustlibs: [
+        "libcore_foundation_sys",
+        "liblibc",
+    ],
+}
+
+rust_library_host {
+    name: "libsecurity_framework_sys",
+    defaults: ["macbuild_keychain_defaults"],
+    crate_name: "security_framework_sys",
+    crate_root: "security-framework-sys-2.15.0/src/lib.rs",
+    edition: "2021",
+    features: [
+        "OSX_10_10",
+        "OSX_10_11",
+        "OSX_10_12",
+        "OSX_10_9",
+    ],
+    rustlibs: [
+        "libcore_foundation_sys",
+        "liblibc",
+    ],
+}
+
+rust_library_host {
+    name: "libsecurity_framework",
+    defaults: ["macbuild_keychain_defaults"],
+    crate_name: "security_framework",
+    crate_root: "security-framework-3.5.1/src/lib.rs",
+    edition: "2021",
+    features: ["OSX_10_12"],
+    rustlibs: [
+        "libbitflags",
+        "libcore_foundation",
+        "libcore_foundation_sys",
+        "liblibc",
+        "libsecurity_framework_sys",
+    ],
+}

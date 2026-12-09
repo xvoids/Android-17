@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Build the kernel, board resource and Wi-Fi that the platform packaging consumes.
+set -euo pipefail
+port=$(cd "$(dirname "$0")/.." && pwd -P)
+root=$(cd "${1:?expected an empty private case-sensitive workspace}" && pwd -P)
+dest=${2:?expected new output directory}
+aosp=$(cd "${3:?expected the prepared AOSP checkout}" && pwd -P)
+[[ ! -e $dest && ! -L $dest ]]
+"$port/MacBuild/prepare-test-kernel" "$root"
+"$port/MacBuild/compile-test-kernel" "$root"
+export TMPDIR="$root/tmp" TMP="$root/tmp" TEMP="$root/tmp"
+mkdir "$root/board-work"
+"$port/MacBuild/build-test-second" "$root/board-work"
+mkdir "$root/verified-boot"
+image="$root/verified-boot/boot.img"
+"$port/MacBuild/build-test-ramdisk" "$root" "$root/verified-boot/ramdisk.gz" "$aosp"
+python3 -IB "$port/MacBuild/pack-test-boot.py" --ramdisk "$root/verified-boot/ramdisk.gz" "$root/out/arch/arm/boot/zImage" "$root/board-work/second.bin" "$image"
+cp -R "$root/radio" "$root/verified-boot/radio"
+(cd "$root/verified-boot" && shasum -a 256 boot.img radio/*.ko radio/rtw88/*.bin > SHA256SUMS && shasum -a 256 -c SHA256SUMS)
+mkdir "$dest"
+cp -R "$root/verified-boot/." "$dest/"
+(cd "$dest" && shasum -a 256 -c SHA256SUMS)

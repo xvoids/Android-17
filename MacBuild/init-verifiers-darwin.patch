@@ -1,0 +1,241 @@
+diff --git a/init/Android.bp b/init/Android.bp
+index 2783c9b..370c367 100644
+--- a/init/Android.bp
++++ b/init/Android.bp
+@@ -723,7 +723,14 @@ cc_defaults {
+             enabled: false,
+         },
+         darwin: {
+-            enabled: false,
++            exclude_static_libs: ["libcap", "libfstab"],
++            exclude_shared_libs: ["libprocessgroup"],
++            exclude_srcs: [
++                "epoll.cpp",
++                "interprocess_fifo.cpp",
++                "keychords.cpp",
++                "service_utils.cpp",
++            ],
+         },
+     },
+     product_variables: {
+diff --git a/init/service.cpp b/init/service.cpp
+index d38b47a..0a0fdd0 100644
+--- a/init/service.cpp
++++ b/init/service.cpp
+@@ -16,13 +16,18 @@
+ 
+ #include "service.h"
+ 
++#if !defined(__APPLE__)
++#include <linux/securebits.h>
++#include <processgroup/processgroup.h>
++#include <sys/prctl.h>
++#include <sys/signalfd.h>
++#endif
++
+ #include <errno.h>
+ #include <fcntl.h>
+ #include <inttypes.h>
+-#include <linux/securebits.h>
+ #include <sched.h>
+ #include <signal.h>
+-#include <sys/prctl.h>
+ #include <sys/stat.h>
+ #include <sys/time.h>
+ #include <termios.h>
+@@ -37,9 +42,7 @@
+ #include <android-base/strings.h>
+ #include <cutils/android_get_control_file.h>
+ #include <cutils/sockets.h>
+-#include <processgroup/processgroup.h>
+ #include <selinux/selinux.h>
+-#include <sys/signalfd.h>
+ 
+ #include <string>
+ 
+@@ -79,6 +82,7 @@ using android::base::WriteStringToFile;
+ namespace android {
+ namespace init {
+ 
++#if !defined(__APPLE__)
+ static Result<std::string> ComputeContextFromExecutable(const std::string& service_path) {
+     std::string computed_context;
+ 
+@@ -156,6 +160,8 @@ static bool ExpandArgsAndExecv(const std::vector<std::string>& args, bool sigsto
+     return execv(c_strings[0], c_strings.data()) == 0;
+ }
+ 
++#endif
++
+ unsigned long Service::next_start_order_ = 1;
+ bool Service::is_exec_service_running_ = false;
+ 
+@@ -189,6 +195,7 @@ Service::Service(const std::string& name, unsigned flags, std::optional<uid_t> u
+       args_(args),
+       filename_(filename) {}
+ 
++#if !defined(__APPLE__)
+ void Service::NotifyStateChange(const std::string& new_state) const {
+     if ((flags_ & SVC_TEMPORARY) != 0) {
+         // Services created by 'exec' are temporary and don't have properties tracking their state.
+@@ -1021,6 +1028,8 @@ void Service::StopOrReset(int how) {
+     }
+ }
+ 
++#endif
++
+ Result<std::unique_ptr<Service>> Service::MakeTemporaryOneshotService(
+         const std::vector<std::string>& args) {
+     // Parse the arguments: exec [SECLABEL [UID [GID]*] --] COMMAND ARGS...
+diff --git a/init/service_list.cpp b/init/service_list.cpp
+index e6cc2c9..3808d9c 100644
+--- a/init/service_list.cpp
++++ b/init/service_list.cpp
+@@ -62,6 +62,7 @@ void ServiceList::RemoveService(const Service& svc) {
+     services_.erase(svc_it);
+ }
+ 
++#if !defined(__APPLE__)
+ void ServiceList::DumpState() const {
+     for (const auto& s : services_) {
+         s->DumpState();
+@@ -82,6 +83,8 @@ void ServiceList::StartDelayedServices() {
+     delayed_service_names_.clear();
+ }
+ 
++#endif
++
+ void ServiceList::DelayService(const Service& service) {
+     if (IsDefaultMountNamespaceReady()) {
+         LOG(ERROR) << "Cannot delay the start of service '" << service.name()
+diff --git a/init/service_parser.cpp b/init/service_parser.cpp
+index 8049762..82c4f9e 100644
+--- a/init/service_parser.cpp
++++ b/init/service_parser.cpp
+@@ -16,7 +16,9 @@
+ 
+ #include "service_parser.h"
+ 
++#if !defined(__APPLE__)
+ #include <linux/input.h>
++#endif
+ #include <stdlib.h>
+ #include <sys/socket.h>
+ 
+@@ -27,7 +29,6 @@
+ #include <android-base/parseint.h>
+ #include <android-base/properties.h>
+ #include <android-base/strings.h>
+-#include <processgroup/processgroup.h>
+ #include <system/thread_defs.h>
+ 
+ #include "lmkd_service.h"
+@@ -51,6 +52,14 @@ using android::base::StartsWith;
+ namespace android {
+ namespace init {
+ 
++#if defined(__APPLE__)
++// The offline parser interprets Linux keycodes and namespace flags.
++constexpr int KEY_MAX = 0x2ff;
++constexpr int CLONE_NEWNS = 0x00020000;
++constexpr int CLONE_NEWPID = 0x20000000;
++constexpr int CLONE_NEWNET = 0x40000000;
++#endif
++
+ #ifdef INIT_FULL_SOURCES
+ // on full sources, we have better information on device to
+ // make this decision
+diff --git a/init/subcontext.cpp b/init/subcontext.cpp
+index 37f9fad..f9227d5 100644
+--- a/init/subcontext.cpp
++++ b/init/subcontext.cpp
+@@ -193,6 +193,9 @@ int SubcontextMain(int argc, char** argv, const BuiltinFunctionMap* function_map
+ }
+ 
+ void Subcontext::Fork() {
++#if defined(__APPLE__)
++    LOG(FATAL) << "An offline verifier cannot launch an Android init subcontext";
++#else
+     unique_fd subcontext_socket;
+     if (!Socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, &socket_, &subcontext_socket)) {
+         LOG(FATAL) << "Could not create socket pair to communicate to subcontext";
+@@ -239,6 +242,7 @@ void Subcontext::Fork() {
+         pid_ = result;
+         LOG(INFO) << "Forked subcontext for '" << context_ << "' with pid " << pid_;
+     }
++#endif
+ }
+ 
+ void Subcontext::Restart() {
+diff --git a/init/util.cpp b/init/util.cpp
+index 6241b66..71630d5 100644
+--- a/init/util.cpp
++++ b/init/util.cpp
+@@ -94,6 +94,7 @@ Result<uid_t> DecodeUid(const std::string& name) {
+  * daemon. We communicate the file descriptor's value via the environment
+  * variable ANDROID_SOCKET_ENV_PREFIX<name> ("ANDROID_SOCKET_foo").
+  */
++#if !defined(__APPLE__)
+ Result<int> CreateSocket(const std::string& name, int type, bool passcred, bool should_listen,
+                          mode_t perm, uid_t uid, gid_t gid, const std::string& socketcon) {
+     if (!socketcon.empty()) {
+@@ -163,6 +164,8 @@ Result<int> CreateSocket(const std::string& name, int type, bool passcred, bool
+     return fd.release();
+ }
+ 
++#endif
++
+ Result<std::string> ReadFile(const std::string& path) {
+     android::base::unique_fd fd(
+         TEMP_FAILURE_RETRY(open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC)));
+@@ -187,6 +190,7 @@ Result<std::string> ReadFile(const std::string& path) {
+     return content;
+ }
+ 
++#if !defined(__APPLE__)
+ static int OpenFile(const std::string& path, int flags, mode_t mode) {
+     std::string secontext;
+     if (SelabelLookupFileContext(path, mode, &secontext) && !secontext.empty()) {
+@@ -231,6 +235,8 @@ bool mkdir_recursive(const std::string& path, mode_t mode) {
+     return true;
+ }
+ 
++#endif
++
+ int wait_for_file(const char* filename, std::chrono::nanoseconds timeout) {
+     android::base::Timer t;
+     while (t.duration() < timeout) {
+@@ -245,6 +251,7 @@ int wait_for_file(const char* filename, std::chrono::nanoseconds timeout) {
+     return -1;
+ }
+ 
++#if !defined(__APPLE__)
+ bool make_dir(const std::string& path, mode_t mode) {
+     std::string secontext;
+     if (SelabelLookupFileContext(path, mode, &secontext) && !secontext.empty()) {
+@@ -262,6 +269,8 @@ bool make_dir(const std::string& path, mode_t mode) {
+     return rc == 0;
+ }
+ 
++#endif
++
+ /*
+  * Returns true is pathname is a directory
+  */
+@@ -624,6 +633,7 @@ Result<std::string> ParseUmountAll(const std::vector<std::string>& args) {
+     return args[1];
+ }
+ 
++#if !defined(__APPLE__)
+ static void InitAborter(const char* abort_message) {
+     // When init forks, it continues to use this aborter for LOG(FATAL), but we want children to
+     // simply abort instead of trying to reboot the system.
+@@ -670,6 +680,8 @@ void InitKernelLogging(char** argv) {
+     android::base::InitLogging(argv, &android::base::KernelLogger, InitAborter);
+ }
+ 
++#endif
++
+ bool IsRecoveryMode() {
+     return access("/system/bin/recovery", F_OK) == 0;
+ }

@@ -1,0 +1,14 @@
+--- a/build/soong/ci_tests/ci_test_package_zip.go
++++ b/build/soong/ci_tests/ci_test_package_zip.go
+@@ -298,8 +298,9 @@
+ 			continue
+ 		}
+ 
+-		f := strings.TrimPrefix(installedFile.String(), productOut+"/")
+-		if strings.HasPrefix(f, "out") {
++		// Only device installations under this product belong in STAGING.
++		f, inProduct := strings.CutPrefix(installedFile.String(), productOut+"/")
++		if !inProduct {
+ 			continue
+ 		}
+ 		if strings.HasPrefix(f, "system/") {

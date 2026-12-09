@@ -1,0 +1,21 @@
+diff --git a/stats/express/expresscatalog-code-gen/codegen_java.cpp b/stats/express/expresscatalog-code-gen/codegen_java.cpp
+index e6a0b29..12a3123 100644
+--- a/stats/express/expresscatalog-code-gen/codegen_java.cpp
++++ b/stats/express/expresscatalog-code-gen/codegen_java.cpp
+@@ -17,6 +17,7 @@
+ #include "codegen_java.h"
+ 
+ #include <expresscatalog-utils.h>
++#include <inttypes.h>
+ #include <stdio.h>
+ 
+ namespace android {
+@@ -57,7 +58,7 @@ void writeJavaHashMapInitFunction(FILE* fd, const MetricInfoMap& metricsIds) {
+     for (const auto& metricInfo : metricsIds) {
+         const char* metricTypeString = getMetricTypeString(metricInfo.second.type);
+         if (metricTypeString != nullptr) {
+-            fprintf(fd, "    metricIds.put(\"%s\", new MetricInfo(%ldl, %s));\n",
++            fprintf(fd, "    metricIds.put(\"%s\", new MetricInfo(%" PRId64 "l, %s));\n",
+                     metricInfo.first.c_str(), metricInfo.second.hash, metricTypeString);
+         } else {
+             LOGE("Metric type is undefined for %s. Termination\n", metricInfo.first.c_str());

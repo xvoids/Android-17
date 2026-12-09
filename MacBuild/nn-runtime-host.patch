@@ -1,0 +1,50 @@
+--- a/packages/modules/NeuralNetworks/driver/sample/Android.bp
++++ b/packages/modules/NeuralNetworks/driver/sample/Android.bp
+@@ -39,6 +39,7 @@
+         "libbase",
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             shared_libs: [
+                 "libnativewindow",
+--- a/packages/modules/NeuralNetworks/driver/sample_hidl/Android.bp
++++ b/packages/modules/NeuralNetworks/driver/sample_hidl/Android.bp
+@@ -54,6 +54,7 @@
+         "libneuralnetworks_common",
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             shared_libs: [
+                 "libhardware",
+--- a/packages/modules/NeuralNetworks/runtime/Android.bp
++++ b/packages/modules/NeuralNetworks/runtime/Android.bp
+@@ -102,6 +102,7 @@
+         "TypeManager.cpp",
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             version_script: "libneuralnetworks.map.txt",
+             generated_sources: ["statslog_neuralnetworks.cpp"],
+--- a/packages/modules/NeuralNetworks/runtime/test/Android.bp
++++ b/packages/modules/NeuralNetworks/runtime/test/Android.bp
+@@ -533,6 +533,7 @@
+         "libneuralnetworks",
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             static_libs: [
+                 "libbase_ndk",
+--- a/packages/modules/NeuralNetworks/runtime/test/android_fuzzing/Android.bp
++++ b/packages/modules/NeuralNetworks/runtime/test/android_fuzzing/Android.bp
+@@ -58,6 +58,7 @@
+         "libprotobuf-mutator",
+     ],
+     target: {
++        darwin_arm64: { enabled: false },
+         android: {
+             shared_libs: [
+                 "libnativewindow",

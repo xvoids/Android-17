@@ -1,0 +1,19 @@
+diff --git a/genrule/Android.bp b/genrule/Android.bp
+index c417ec5..17223b3 100644
+--- a/genrule/Android.bp
++++ b/genrule/Android.bp
+@@ -62,12 +62,14 @@ genrule {
+
+ genrule {
+     name: "nsjail_genrule_test_gen_with_nsjail",
++    enabled: false,
+     defaults: ["nsjail_genrule_test_gen_defaults"],
+     use_nsjail: true,
+ }
+
+ genrule {
+     name: "nsjail_genrule_test",
++    enabled: false,
+     srcs: [
+         ":nsjail_genrule_test_gen_without_nsjail",
+         ":nsjail_genrule_test_gen_with_nsjail",

@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Package the raw AOSP system filesystem for the K518 Loader on macOS.
+set -euo pipefail
+
+if (( $# != 3 )); then
+    echo "usage: MacBuild/pack-system AOSP_SYSTEM_IMG RADIO_DIR OUTPUT_IMG" >&2
+    exit 2
+fi
+
+src=$(realpath "$1")
+radio=$(realpath "$2")
+out="$3"
+case "$out" in
+    /*) ;;
+    *) out="$PWD/$out" ;;
+esac
+test -f "$src"
+test -d "$radio"
+if [[ -L "$out" || -d "$out" || "$src" -ef "$out" ]]; then
+    echo "output must be a separate regular file" >&2
+    exit 2
+fi
+
+port=$(cd "$(dirname "$0")/.." && pwd -P)
+dir=$(dirname "$out")
+mkdir -p "$dir"
+work=$(mktemp -d "$dir/.k518-system.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+
+ext4tar "$src" |
+    TMPDIR="$work" overlay-tar "$radio" "$port/system" |
+    mkfs.erofs --quiet --tar=f -b4096 -zlz4hc,9 -T "${SOURCE_DATE_EPOCH:-1796072400}" \
+        -U 8ca70395-f432-4fe7-ad5a-8fbdce37b911 "$work/system.img"
+fsck.erofs --extract "$work/system.img"
+
+limit=973078528
+if (( $(stat -f %z "$work/system.img") > limit )); then
+    echo "system exceeds the 928 MiB K518 extent" >&2
+    exit 1
+fi
+truncate -s "$limit" "$work/system.img"
+chmod 644 "$work/system.img"
+mv -fh "$work/system.img" "$out"
+shasum -a 256 "$out"

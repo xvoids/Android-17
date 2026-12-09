@@ -1,0 +1,16 @@
+diff --git a/health/utils/libhealthloop/Android.bp b/health/utils/libhealthloop/Android.bp
+index e1b89d1..d4e7a6e 100644
+--- a/health/utils/libhealthloop/Android.bp
++++ b/health/utils/libhealthloop/Android.bp
+@@ -78,6 +78,11 @@ cc_genrule {
+
+ cc_test_host {
+     name: "filterPowerSupplyEventsTest",
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     team: "trendy_team_pixel_system_sw_storage",
+     srcs: [
+         "filterPowerSupplyEventsTest.cpp",

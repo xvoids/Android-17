@@ -1,0 +1,17 @@
+diff --git a/core/base_rules.mk b/core/base_rules.mk
+index f327872..78b8f6a 100644
+--- a/core/base_rules.mk
++++ b/core/base_rules.mk
+@@ -1078,10 +1078,12 @@ ifdef LOCAL_IS_HOST_MODULE
+ my_required_modules += $(LOCAL_REQUIRED_MODULES_$($(my_prefix)OS))
+ endif
+
++ifndef LOCAL_IS_HOST_MODULE
+ ifdef LOCAL_ACONFIG_FILES
+   ALL_MODULES.$(my_register_name).ACONFIG_FILES := \
+       $(ALL_MODULES.$(my_register_name).ACONFIG_FILES) $(LOCAL_ACONFIG_FILES)
+ endif
++endif
+
+ ifdef LOCAL_FILESYSTEM_FILELIST
+   ALL_MODULES.$(my_register_name).FILESYSTEM_FILELIST := \

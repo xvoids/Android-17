@@ -1,0 +1,86 @@
+on early-init
+ setprop debug.sf.nobootanimation 1
+ start k518watchdog
+
+on boot
+ write /sys/power/wake_lock K518_trading
+
+on post-fs-data
+ start k518usb
+
+on property:sys.boot_completed=1
+ start k518display
+ start k518usb
+
+service k518watchdog /system/bin/sh /vendor/etc/k518-watchdog.sh
+ class core
+ user shell
+ group shell log
+ seclabel u:r:shell:s0
+
+service k518touch /system/bin/sh /vendor/etc/k518-touch.sh
+ class main
+ user root
+ group root input
+ seclabel u:r:init:s0
+ disabled
+
+service k518display /system/bin/sh /vendor/etc/k518-power.sh
+ class main
+ user root
+ group root system
+ seclabel u:r:init:s0
+ disabled
+
+service k518usb /system/bin/sh /vendor/etc/k518-usb.sh
+ class main
+ user root
+ group root system
+ seclabel u:r:init:s0
+ disabled
+ oneshot
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+on property:bpf.progs_loaded=1
+ write /proc/sys/kernel/unprivileged_bpf_disabled 2

@@ -1,0 +1,16 @@
+diff --git a/openjdkjvmti/Android.bp b/openjdkjvmti/Android.bp
+index 3e9b179..ac031c5 100644
+--- a/openjdkjvmti/Android.bp
++++ b/openjdkjvmti/Android.bp
+@@ -47,6 +47,11 @@ license {
+ cc_library_headers {
+     name: "libopenjdkjvmti_headers",
+     defaults: ["art_defaults"],
++    target: {
++        darwin: {
++            enabled: true,
++        },
++    },
+     visibility: ["//visibility:public"],
+     header_libs: ["jni_headers"],
+     host_supported: true,

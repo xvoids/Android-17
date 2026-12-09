@@ -1,0 +1,109 @@
+diff --git a/prebuilts/clang/host/linux-x86/soong/clangprebuilts.go b/prebuilts/clang/host/linux-x86/soong/clangprebuilts.go
+index 4a7e3c7..3911c2b 100644
+--- a/prebuilts/clang/host/linux-x86/soong/clangprebuilts.go
++++ b/prebuilts/clang/host/linux-x86/soong/clangprebuilts.go
+@@ -402,6 +402,11 @@ func llvmPrebuiltBuildTool(ctx android.LoadHookContext) {
+ 				Src     *string
+ 				Deps    []string
+ 			}
++			Darwin struct {
++				Enabled *bool
++				Src     *string
++				Deps    []string
++			}
+ 		}
+ 	}
+ 	p := &props{}
+@@ -409,6 +414,11 @@ func llvmPrebuiltBuildTool(ctx android.LoadHookContext) {
+ 	p.Target.Linux.Enabled = proptools.BoolPtr(true)
+ 	p.Target.Linux.Src = &src
+ 	p.Target.Linux.Deps = deps
++	if ctx.Config().BuildOS == android.Darwin && hasDarwinClangPrebuilt(ctx) {
++		p.Target.Darwin.Enabled = proptools.BoolPtr(true)
++		p.Target.Darwin.Src = proptools.StringPtr(":" + name + "_darwin")
++		p.Target.Darwin.Deps = []string{":libc++_darwin"}
++	}
+ 	ctx.AppendProperties(p)
+ }
+
+@@ -551,6 +561,9 @@ func libClangRtPrebuiltLibraryStatic(ctx android.LoadHookContext, libProps *preb
+ 	p.Target.Linux_musl_x86_64.Srcs = []string{path.Join(libDir, "x86_64-unknown-linux-musl/lib/linux", name+"-x86_64"+suffix+".a")}
+ 	p.Target.Linux_musl_arm.Srcs = []string{path.Join(libDir, "arm-unknown-linux-musleabihf/lib/linux", name+"-armhf"+suffix+".a")}
+ 	p.Target.Linux_musl_arm64.Srcs = []string{path.Join(libDir, "aarch64-unknown-linux-musl/lib/linux", name+"-aarch64"+suffix+".a")}
++	if name == "libclang_rt.ubsan_minimal" && hasDarwinClangPrebuilt(ctx) {
++		p.Target.Darwin.Srcs = []string{":libclang_rt.ubsan_minimal_darwin"}
++	}
+ 	p.System_shared_libs = []string{}
+ 	p.No_libcrt = proptools.BoolPtr(true)
+ 	p.Stl = proptools.StringPtr("none")
+@@ -594,9 +607,14 @@ func libClangRtPrebuiltObject(ctx android.LoadHookContext) {
+ func llvmDarwinFileGroup(ctx android.LoadHookContext) {
+ 	clangDir := getClangPrebuiltDir(ctx)
+ 	moduleName := ctx.ModuleName()
++	dir := "lib"
+ 	var libName string
+
+ 	switch moduleName {
++	case "llvm-dwarfdump_darwin", "llvm-objcopy_darwin", "llvm-objdump_darwin",
++		"llvm-readobj_darwin", "llvm-strings_darwin", "llvm-symbolizer_darwin":
++		dir = "bin"
++		libName = strings.TrimSuffix(moduleName, "_darwin")
+ 	case "libclang-cpp_host_darwin":
+ 		libName = "libclang-cpp.dylib"
+ 	case "libLLVM_host_darwin":
+@@ -611,10 +629,18 @@ func llvmDarwinFileGroup(ctx android.LoadHookContext) {
+ 		libName = "libc++abi.a"
+ 	case "libsimpleperf_readelf_darwin":
+ 		libName = "libsimpleperf_readelf.a"
++	case "libclang_rt.ubsan_minimal_darwin":
++		if hasDarwinClangPrebuilt(ctx) {
++			dir := getDirectoryInClangShortVersionLibDir(ctx, "lib/darwin")
++			ctx.AppendProperties(&struct{ Srcs []string }{
++				Srcs: []string{path.Join(dir, "libclang_rt.ubsan_minimal_osx.a")},
++			})
++		}
++		return
+ 	default:
+ 		ctx.ModuleErrorf("unsupported host LLVM file group: " + moduleName)
+ 	}
+-	lib := path.Join(clangDir, "lib", libName)
++	lib := path.Join(clangDir, dir, libName)
+
+ 	if hasDarwinClangPrebuilt(ctx) {
+ 		type props struct {
+diff --git a/prebuilts/clang/host/darwin-x86/Android.bp b/prebuilts/clang/host/darwin-x86/Android.bp
+index a57ac4d..36a72b8 100644
+--- a/prebuilts/clang/host/darwin-x86/Android.bp
++++ b/prebuilts/clang/host/darwin-x86/Android.bp
+@@ -70,3 +70,31 @@ llvm_darwin_filegroup {
+ llvm_darwin_filegroup {
+     name: "libsimpleperf_readelf_darwin",
+ }
++
++llvm_darwin_filegroup {
++    name: "libclang_rt.ubsan_minimal_darwin",
++}
++
++llvm_darwin_filegroup {
++    name: "llvm-dwarfdump_darwin",
++}
++
++llvm_darwin_filegroup {
++    name: "llvm-objcopy_darwin",
++}
++
++llvm_darwin_filegroup {
++    name: "llvm-objdump_darwin",
++}
++
++llvm_darwin_filegroup {
++    name: "llvm-readobj_darwin",
++}
++
++llvm_darwin_filegroup {
++    name: "llvm-strings_darwin",
++}
++
++llvm_darwin_filegroup {
++    name: "llvm-symbolizer_darwin",
++}

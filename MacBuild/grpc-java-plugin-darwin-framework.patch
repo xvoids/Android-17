@@ -1,0 +1,16 @@
+diff --git a/compiler/Android.bp b/compiler/Android.bp
+index a51258032..83ab942e9 100644
+--- a/compiler/Android.bp
++++ b/compiler/Android.bp
+@@ -32,6 +32,11 @@ cc_binary_host {
+     static_libs: [
+         "libprotoc",
+     ],
++    target: {
++        darwin: {
++            host_ldlibs: ["-framework CoreFoundation"],
++        },
++    },
+     cflags: [
+         "-Wno-unused-parameter",
+         "-DFALLTHROUGH_INTENDED=[[fallthrough]]",

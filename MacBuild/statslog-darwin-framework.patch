@@ -1,0 +1,14 @@
+--- a/stats/stats_log_api_gen/Android.bp
++++ b/stats/stats_log_api_gen/Android.bp
+@@ -24,6 +24,11 @@
+
+ cc_defaults {
+     name: "stats-log-api-gen-defaults",
++    target: {
++        darwin: {
++            host_ldlibs: ["-framework CoreFoundation"],
++        },
++    },
+     srcs: [
+         "Collation.cpp",
+         "settings_provider.cpp",

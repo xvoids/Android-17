@@ -1,0 +1,28 @@
+diff --git a/libs/fakeservicemanager/Android.bp b/libs/fakeservicemanager/Android.bp
+index 3823393..e1728bb 100644
+--- a/libs/fakeservicemanager/Android.bp
++++ b/libs/fakeservicemanager/Android.bp
+@@ -44,6 +44,11 @@ cc_test_host {
+
+ rust_bindgen {
+     name: "libfakeservicemanager_bindgen",
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     crate_name: "fakeservicemanager_bindgen",
+     host_supported: true,
+     wrapper_src: "rust/wrappers/FakeServiceManagerWrapper.hpp",
+@@ -64,6 +69,11 @@ rust_bindgen {
+
+ rust_library {
+     name: "libfakeservicemanager_rs",
++    target: {
++        darwin: {
++            enabled: false,
++        },
++    },
+     crate_name: "fakeservicemanager_rs",
+     host_supported: true,
+     srcs: [

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-tools/fetch
+tools/fetch --asset system.img.zst --asset vendor.img.zst --asset resource.img.zst --asset zImage.zst
 mkdir -p out/images
 zstd -dfq .cache/system.img.zst -o out/images/system.img
 zstd -dfq .cache/vendor.img.zst -o out/images/vendor1-prefix.img

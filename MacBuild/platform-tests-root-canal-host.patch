@@ -1,0 +1,15 @@
+--- a/platform_testing/Android.bp
++++ b/platform_testing/Android.bp
+@@ -127,8 +127,10 @@
+     ],
+     host_tests: [
+         "perfetto_trace_processor_shell",
+-        "root-canal",
+-    ],
++    ] + select(soong_config_variable("k518_macbuild", "native_host"), {
++        true: [],
++        default: ["root-canal"],
++    }),
+     tests_if_exist_common: [
+         "AndroidAutoScenarioTests",
+         "BiometricsMicrobenchmark",

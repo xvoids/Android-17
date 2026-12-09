@@ -6,7 +6,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 src=$(realpath "${1:?pass AOSP tree}")
 tz="$src/system/timezone"
 out="$tz/output_data"
-work=$(mktemp -d)
+work=$(mktemp -d "${TMPDIR:-/tmp}/k518-timezone.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 cd "$work"
 mkdir rules compiled native db
@@ -21,26 +21,40 @@ sha256sum --check "$here/sources.sha256"
 tar -xzf tzcode2026f.tar.gz -C rules
 tar -xzf tzdata2026f.tar.gz -C rules
 test "$(cat rules/version)" = 2026f
-make -s -C rules zic
+if [[ $(uname -s) == Darwin ]]; then
+    make -s -C rules CFLAGS='-O2 -DHAVE_GETTEXT=0' zic
+else
+    make -s -C rules zic
+fi
 make -s -C rules NDATA= rearguard.zi
 rules/zic -b slim -R @4102444800 -d "$work/native" rules/rearguard.zi
 awk '$1 == "Link" {print "Link", $2, $3}' rules/rearguard.zi | sort -u > setup
 awk '$1 == "Link" {print "Zone", $3} $1 == "Zone" {print "Zone", $2}' rules/rearguard.zi | sort -u >> setup
-"${JAVA:-$src/prebuilts/jdk/jdk21/linux-x86/bin/java}" "$tz/input_tools/android/zone_compactor/main/java/ZoneCompactor.java" setup native db tzdata2026f
-echo "09eee3a3b5b95ee9404ae28fb936453027dab723a584e7337121ae724ee02b31  db/tzdata" | sha256sum --check
+java_host=linux-x86
+if [[ $(uname -s)/$(uname -m) == Darwin/arm64 ]]; then
+    java_host=darwin-arm64
+fi
+"${JAVA:-$src/prebuilts/jdk/jdk21/$java_host/bin/java}" "$tz/input_tools/android/zone_compactor/main/java/ZoneCompactor.java" setup native db tzdata2026f
+echo "09eee3a3b5b95ee9404ae28fb936453027dab723a584e7337121ae724ee02b31  db/tzdata" | sha256sum -c -
+genrb=genrb
+if [[ $(uname -s) == Darwin ]]; then
+    genrb="$(brew --prefix icu4c@78)/bin/genrb"
+fi
 for zone in metaZones timezoneTypes windowsZones zoneinfo64; do
-    genrb -d compiled "$zone.txt"
+    "$genrb" -d compiled "$zone.txt"
 done
 lookup="$out/android/tzlookup.xml"
 if ! grep -q 'ianaversion="2026f"' "$lookup"; then
-    patch --no-backup-if-mismatch -d "$tz" -p1 < "$here/lookup.patch"
+    git -C "$tz" apply "$here/lookup.patch"
 fi
-echo "53201a01a6cdafbf585a48fdb151af64125f512c680b87a49fcad21d2b9460ea  $lookup" | sha256sum --check
+echo "53201a01a6cdafbf585a48fdb151af64125f512c680b87a49fcad21d2b9460ea  $lookup" | sha256sum -c -
 install -m 644 db/tzdata "$out/iana/tzdata"
 install -m 644 compiled/*.res "$out/icu_overlay/"
 for file in "$out/version/tz_version" "$out"/versioned/{8,9}/version/tz_version; do
-    sed -i 's/2025c/2026f/g' "$file"
+    sed -i.bak 's/2025c/2026f/g' "$file"
+    unlink "$file.bak"
     grep -q '2026f' "$file"
 done
-sed -i 's/"version": 0$/"version": 370400000/' "$tz/apex/manifest.json"
+sed -i.bak 's/"version": 0$/"version": 370400000/' "$tz/apex/manifest.json"
+unlink "$tz/apex/manifest.json.bak"
 grep -q '"version": 370400000' "$tz/apex/manifest.json"

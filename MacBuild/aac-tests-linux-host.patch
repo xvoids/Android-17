@@ -1,0 +1,24 @@
+--- a/external/aac/cpp/Android.bp
++++ b/external/aac/cpp/Android.bp
+@@ -91,4 +91,5 @@
+         cfi: true,
+     },
+     test_suites: ["device-tests"],
++    target: { darwin_arm64: { enabled: false, }, },
+ }
+--- a/external/aac/tests/AacDecBenchmark/Android.bp
++++ b/external/aac/tests/AacDecBenchmark/Android.bp
+@@ -30,4 +30,5 @@
+         "libgoogle-benchmark",
+     ],
+     test_suites: ["device-tests"],
++    target: { darwin_arm64: { enabled: false, }, },
+ }
+--- a/external/aac/tests/AacEncBenchmark/Android.bp
++++ b/external/aac/tests/AacEncBenchmark/Android.bp
+@@ -30,4 +30,5 @@
+         "libgoogle-benchmark",
+     ],
+     test_suites: ["device-tests"],
++    target: { darwin_arm64: { enabled: false, }, },
+ }

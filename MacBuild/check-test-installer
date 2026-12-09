@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""Check the signed r90 inputs in a rebuilt TEST installer regardless of link layout."""
+import hashlib
+from pathlib import Path
+import struct
+import sys
+
+
+def check_installer(path):
+    elf = Path(path).read_bytes()
+    if elf[:7] != b"\x7fELF\x01\x01\x01" or struct.unpack_from("<HH", elf, 16) != (3, 40):
+        raise ValueError("expected an ARM32 little-endian PIE")
+    offset = struct.unpack_from("<I", elf, 28)[0]
+    stride, count = struct.unpack_from("<HH", elf, 42)
+    if stride != 32 or offset + stride * count > len(elf):
+        raise ValueError("invalid ELF program headers")
+    segments = []
+    for pos in range(offset, offset + stride * count, stride):
+        kind, start, _, _, size, _, flags, _ = struct.unpack_from("<8I", elf, pos)
+        if kind == 1 and flags & 4 and not flags & 2:
+            if start + size > len(elf):
+                raise ValueError("truncated read-only segment")
+            segments.append(elf[start:start + size])
+    # Each hash covers the entire object. The first includes the manifest,
+    # its RSA signature and every byte of the four signed payloads.
+    for name, prefix, size, digest in (
+        ("r90 signed bundle", b"TBLBND1\n", 573542, "dcbe011c70d6194d70c10a2a493458e587a5aaeff0ce52b20a6048a94e43bf12"),
+        ("public key", bytes.fromhex("308201a2"), 422, "1b6ce89dc6060566281686c249cd5d0f06a3a7ec0d4716afe4ad49677c8fea6b"),
+        ("setupVerifier.jar", b"PK\x03\x04", 4749, "f0a661fee7045b7301507c2a827fe54fc343fa58d9fa7411b56fe3fb5318224d"),
+    ):
+        for segment in segments:
+            start = segment.find(prefix)
+            while start != -1:
+                if hashlib.sha256(segment[start:start + size]).hexdigest() == digest:
+                    break
+                start = segment.find(prefix, start + 1)
+            if start != -1:
+                break
+        else:
+            raise ValueError(f"{name} missing or differs from TEST r90")
+        print(f"TEST installer {name}: {digest}")
+
+
+if __name__ == "__main__":
+    try:
+        check_installer(sys.argv[1])
+    except (IndexError, ValueError, OSError, struct.error) as error:
+        sys.exit(f"TEST installer: {error}")

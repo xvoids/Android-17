@@ -1,0 +1,10 @@
+--- a/external/bpftool/Android.bp
++++ b/external/bpftool/Android.bp
+@@ -34,6 +34,7 @@
+         "src/kernel/bpf"
+     ],
+     target: {
++        darwin_arm64: { enabled: false, },
+         // There is an unfortunate interaction between the bionic uapi headers
+         // (also used by musl) and the kernel headers distributed with bpftool.
+         // The bionic uapi headers include <linux/compiler_types.h>, which they

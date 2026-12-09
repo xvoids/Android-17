@@ -1,0 +1,208 @@
+{
+  "linux_entries": 120,
+  "mac_entries": 116,
+  "linux_only": [
+    "./framework/oat",
+    "./framework/oat/arm",
+    "./framework/oat/arm/k518-display.odex",
+    "./framework/oat/arm/k518-display.vdex"
+  ],
+  "mac_only": [],
+  "changed_fields": {
+    "sha256": 64
+  },
+  "changed_entries": {
+    "./bin/hw/android.hardware.graphics.allocator@2.0-service": [
+      "sha256"
+    ],
+    "./bin/hw/android.hardware.graphics.composer@2.1-service": [
+      "sha256"
+    ],
+    "./bin/hw/android.hardware.media.omx@1.0-service": [
+      "sha256"
+    ],
+    "./bin/hw/k518-thermal-service": [
+      "sha256"
+    ],
+    "./build.prop": [
+      "sha256"
+    ],
+    "./etc/NOTICE.xml.gz": [
+      "sha256"
+    ],
+    "./etc/selinux/plat_pub_versioned.cil": [
+      "sha256"
+    ],
+    "./etc/selinux/vendor_keystore2_key_contexts": [
+      "sha256"
+    ],
+    "./etc/selinux/vendor_property_contexts": [
+      "sha256"
+    ],
+    "./etc/selinux/vendor_sepolicy.cil": [
+      "sha256"
+    ],
+    "./etc/selinux/vendor_tee_service_contexts": [
+      "sha256"
+    ],
+    "./etc/selinux/vndservice_contexts": [
+      "sha256"
+    ],
+    "./lib/aconfig_libgui_flags_c_lib.so": [
+      "sha256"
+    ],
+    "./lib/android.hardware.common-V2-ndk.so": [
+      "sha256"
+    ],
+    "./lib/android.hardware.graphics.allocator-V2-ndk.so": [
+      "sha256"
+    ],
+    "./lib/android.hardware.graphics.allocator@2.0.so": [
+      "sha256"
+    ],
+    "./lib/android.hardware.graphics.allocator@3.0.so": [
+      "sha256"
+    ],
+    "./lib/android.hardware.graphics.allocator@4.0.so": [
+      "sha256"
+    ],
+    "./lib/android.hardware.graphics.bufferqueue@1.0.so": [
+      "sha256"
+    ],
+    "./lib/android.hardware.graphics.bufferqueue@2.0.so": [
+      "sha256"
+    ],
+    "./lib/android.hardware.graphics.common-V7-ndk.so": [
+      "sha256"
+    ],
+    "./lib/android.hardware.graphics.common@1.0.so": [
+      "sha256"
+    ],
+    "./lib/android.hardware.graphics.common@1.1.so": [
+      "sha256"
+    ],
+    "./lib/android.hardware.graphics.common@1.2.so": [
+      "sha256"
+    ],
+    "./lib/android.hardware.graphics.composer@2.1-resources.so": [
+      "sha256"
+    ],
+    "./lib/android.hardware.graphics.composer@2.1.so": [
+      "sha256"
+    ],
+    "./lib/android.hardware.graphics.mapper@2.0.so": [
+      "sha256"
+    ],
+    "./lib/android.hardware.graphics.mapper@2.1.so": [
+      "sha256"
+    ],
+    "./lib/android.hardware.graphics.mapper@3.0.so": [
+      "sha256"
+    ],
+    "./lib/android.hardware.graphics.mapper@4.0.so": [
+      "sha256"
+    ],
+    "./lib/android.hardware.media.omx@1.0.so": [
+      "sha256"
+    ],
+    "./lib/android.hardware.media@1.0.so": [
+      "sha256"
+    ],
+    "./lib/android.hardware.thermal@1.0.so": [
+      "sha256"
+    ],
+    "./lib/android.hidl.memory.token@1.0.so": [
+      "sha256"
+    ],
+    "./lib/android.hidl.memory@1.0.so": [
+      "sha256"
+    ],
+    "./lib/android.hidl.token@1.0-utils.so": [
+      "sha256"
+    ],
+    "./lib/android.hidl.token@1.0.so": [
+      "sha256"
+    ],
+    "./lib/libaconfig_storage_read_api_cc.so": [
+      "sha256"
+    ],
+    "./lib/libavservices_minijail.so": [
+      "sha256"
+    ],
+    "./lib/libbase.so": [
+      "sha256"
+    ],
+    "./lib/libbinder.so": [
+      "sha256"
+    ],
+    "./lib/libc++.so": [
+      "sha256"
+    ],
+    "./lib/libcap.so": [
+      "sha256"
+    ],
+    "./lib/libcutils.so": [
+      "sha256"
+    ],
+    "./lib/libexpat.so": [
+      "sha256"
+    ],
+    "./lib/libfmq.so": [
+      "sha256"
+    ],
+    "./lib/libgralloctypes.so": [
+      "sha256"
+    ],
+    "./lib/libgui.so": [
+      "sha256"
+    ],
+    "./lib/libhardware.so": [
+      "sha256"
+    ],
+    "./lib/libhidlbase.so": [
+      "sha256"
+    ],
+    "./lib/libhidlmemory.so": [
+      "sha256"
+    ],
+    "./lib/libhwc2on1adapter.so": [
+      "sha256"
+    ],
+    "./lib/libhwc2onfbadapter.so": [
+      "sha256"
+    ],
+    "./lib/libmedia_omx.so": [
+      "sha256"
+    ],
+    "./lib/libminijail.so": [
+      "sha256"
+    ],
+    "./lib/libstagefright_bufferqueue_helper.so": [
+      "sha256"
+    ],
+    "./lib/libstagefright_foundation.so": [
+      "sha256"
+    ],
+    "./lib/libstagefright_omx.so": [
+      "sha256"
+    ],
+    "./lib/libstagefright_omx_utils.so": [
+      "sha256"
+    ],
+    "./lib/libstagefright_xmlparser.so": [
+      "sha256"
+    ],
+    "./lib/libui.so": [
+      "sha256"
+    ],
+    "./lib/libutils.so": [
+      "sha256"
+    ],
+    "./odm_dlkm/etc/build.prop": [
+      "sha256"
+    ],
+    "./vendor_dlkm/etc/build.prop": [
+      "sha256"
+    ]
+  }
+}

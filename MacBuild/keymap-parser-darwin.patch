@@ -1,0 +1,477 @@
+diff --git a/include/input/Input.h b/include/input/Input.h
+index c6ebdf2..7917a33 100644
+--- a/include/input/Input.h
++++ b/include/input/Input.h
+@@ -23,6 +23,7 @@
+  */
+ 
+ #include <android/input.h>
++#include <input/KeyMapConstants.h>
+ #ifdef __linux__
+ #include <android/os/IInputConstants.h>
+ #include <android/os/MotionEventFlag.h>
+@@ -152,34 +153,6 @@ enum {
+     AINPUT_SOURCE_SWITCH = 0x80000000,
+ };
+ 
+-enum {
+-    /**
+-     * Constants for LEDs. Hidden from the API since we don't actually expose a way to interact
+-     * with LEDs to developers
+-     *
+-     * NOTE: If you add LEDs here, you must also add them to InputEventLabels.h
+-     */
+-
+-    ALED_NUM_LOCK = 0x00,
+-    ALED_CAPS_LOCK = 0x01,
+-    ALED_SCROLL_LOCK = 0x02,
+-    ALED_COMPOSE = 0x03,
+-    ALED_KANA = 0x04,
+-    ALED_SLEEP = 0x05,
+-    ALED_SUSPEND = 0x06,
+-    ALED_MUTE = 0x07,
+-    ALED_MISC = 0x08,
+-    ALED_MAIL = 0x09,
+-    ALED_CHARGING = 0x0a,
+-    ALED_CONTROLLER_1 = 0x10,
+-    ALED_CONTROLLER_2 = 0x11,
+-    ALED_CONTROLLER_3 = 0x12,
+-    ALED_CONTROLLER_4 = 0x13,
+-};
+-
+-/* Maximum number of controller LEDs we support */
+-#define MAX_CONTROLLER_LEDS 4
+-
+ /*
+  * Maximum number of pointers supported per motion event.
+  * Smallest number of pointers is 1.
+@@ -362,39 +335,6 @@ bool isMouseOrTouchpad(uint32_t sources);
+  * These flags are also defined in frameworks/base/core/java/android/view/WindowManagerPolicy.java.
+  */
+ enum {
+-    /* These flags originate in RawEvents and are generally set in the key map.
+-     * NOTE: If you want a flag to be able to set in a keylayout file, then you must add it to
+-     * InputEventLabels.h as well. */
+-
+-    // Indicates that the event should wake the device.
+-    POLICY_FLAG_WAKE = 0x00000001,
+-
+-    // Indicates that the key is virtual, such as a capacitive button, and should
+-    // generate haptic feedback.  Virtual keys may be suppressed for some time
+-    // after a recent touch to prevent accidental activation of virtual keys adjacent
+-    // to the touch screen during an edge swipe.
+-    POLICY_FLAG_VIRTUAL = 0x00000002,
+-
+-    // Indicates that the key is the special function modifier.
+-    POLICY_FLAG_FUNCTION = 0x00000004,
+-
+-    // Indicates that the key represents a special gesture that has been detected by
+-    // the touch firmware or driver.  Causes touch events from the same device to be canceled.
+-    // This policy flag prevents key events from changing touch mode state.
+-    POLICY_FLAG_GESTURE = 0x00000008,
+-
+-    // Indicates that key usage mapping represents a fallback mapping.
+-    // Fallback mappings cannot be used to definitively determine whether a device
+-    // supports a key code. For example, a HID device can report a key press
+-    // as a HID usage code if it is not mapped to any linux key code in the kernel.
+-    // However, we cannot know which HID usage codes that device supports from
+-    // userspace through the evdev. We can use fallback mappings to convert HID
+-    // usage codes to Android key codes without needing to know if a device can
+-    // actually report the usage code.
+-    POLICY_FLAG_FALLBACK_USAGE_MAPPING = 0x00000010,
+-
+-    POLICY_FLAG_RAW_MASK = 0x0000ffff,
+-
+     POLICY_FLAG_INJECTED_FROM_ACCESSIBILITY =
+             android::os::IInputConstants::POLICY_FLAG_INJECTED_FROM_ACCESSIBILITY,
+ 
+diff --git a/include/input/InputDevice.h b/include/input/InputDevice.h
+index 45baf15..f2d10bb 100644
+--- a/include/input/InputDevice.h
++++ b/include/input/InputDevice.h
+@@ -21,6 +21,7 @@
+ #include <ftl/mixins.h>
+ #include <input/Input.h>
+ #include <input/KeyCharacterMap.h>
++#include <input/KeyMapConstants.h>
+ #include <set>
+ #include <unordered_map>
+ #include <vector>
+@@ -94,30 +95,6 @@ struct InputDeviceViewBehavior {
+     std::optional<int32_t> primaryDirectionalMotionAxis;
+ };
+ 
+-/* Types of input device sensors. Keep sync with core/java/android/hardware/Sensor.java */
+-enum class InputDeviceSensorType : int32_t {
+-    ACCELEROMETER = ASENSOR_TYPE_ACCELEROMETER,
+-    MAGNETIC_FIELD = ASENSOR_TYPE_MAGNETIC_FIELD,
+-    ORIENTATION = 3,
+-    GYROSCOPE = ASENSOR_TYPE_GYROSCOPE,
+-    LIGHT = ASENSOR_TYPE_LIGHT,
+-    PRESSURE = ASENSOR_TYPE_PRESSURE,
+-    TEMPERATURE = 7,
+-    PROXIMITY = ASENSOR_TYPE_PROXIMITY,
+-    GRAVITY = ASENSOR_TYPE_GRAVITY,
+-    LINEAR_ACCELERATION = ASENSOR_TYPE_LINEAR_ACCELERATION,
+-    ROTATION_VECTOR = ASENSOR_TYPE_ROTATION_VECTOR,
+-    RELATIVE_HUMIDITY = ASENSOR_TYPE_RELATIVE_HUMIDITY,
+-    AMBIENT_TEMPERATURE = ASENSOR_TYPE_AMBIENT_TEMPERATURE,
+-    MAGNETIC_FIELD_UNCALIBRATED = ASENSOR_TYPE_MAGNETIC_FIELD_UNCALIBRATED,
+-    GAME_ROTATION_VECTOR = ASENSOR_TYPE_GAME_ROTATION_VECTOR,
+-    GYROSCOPE_UNCALIBRATED = ASENSOR_TYPE_GYROSCOPE_UNCALIBRATED,
+-    SIGNIFICANT_MOTION = ASENSOR_TYPE_SIGNIFICANT_MOTION,
+-
+-    ftl_first = ACCELEROMETER,
+-    ftl_last = SIGNIFICANT_MOTION
+-};
+-
+ enum class InputDeviceSensorAccuracy : int32_t {
+     NONE = 0,
+     LOW = 1,
+diff --git a/include/input/InputEventLabels.h b/include/input/InputEventLabels.h
+index 93e44e1..d9619e6 100644
+--- a/include/input/InputEventLabels.h
++++ b/include/input/InputEventLabels.h
+@@ -17,10 +17,16 @@
+ #pragma once
+ 
+ #include <android/keycodes.h>
++#ifndef INPUT_KEYMAP_PARSER_ONLY
+ #include <input/Input.h>
++#endif
++#include <android/input.h>
++#include <input/KeyMapConstants.h>
+ #include <optional>
++#include <string>
+ #include <string_view>
+ #include <unordered_map>
++#include <vector>
+ 
+ namespace android {
+ 
+diff --git a/include/input/KeyCharacterMap.h b/include/input/KeyCharacterMap.h
+index 325e163..14ec7c0 100644
+--- a/include/input/KeyCharacterMap.h
++++ b/include/input/KeyCharacterMap.h
+@@ -19,21 +19,29 @@
+ #include <stdint.h>
+ #include <list>
+ 
++#ifndef INPUT_KEYMAP_PARSER_ONLY
+ #include <binder/IBinder.h>
++#include <input/Input.h>
++#endif
+ 
+ #include <android-base/result.h>
+-#include <input/Input.h>
+ #include <utils/Errors.h>
+ #include <utils/Tokenizer.h>
++#include <utils/Timers.h>
++#include <utils/Vector.h>
+ #include <utils/Unicode.h>
+ #include <map>
+ #include <unordered_map>
++#include <vector>
+ 
+ // Maximum number of keys supported by KeyCharacterMaps
+ #define MAX_KEYS 8192
+ 
+ namespace android {
+ 
++class KeyEvent;
++class Parcel;
++
+ /**
+  * Describes a mapping from Android key codes to characters.
+  * Also specifies other functions of the keyboard such as the keyboard type
+diff --git a/include/input/KeyLayoutMap.h b/include/input/KeyLayoutMap.h
+index d313ff1..ef7a6b7 100644
+--- a/include/input/KeyLayoutMap.h
++++ b/include/input/KeyLayoutMap.h
+@@ -17,7 +17,10 @@
+ #pragma once
+ 
+ #include <android-base/result.h>
++#ifndef INPUT_KEYMAP_PARSER_ONLY
+ #include <input/InputDevice.h>
++#endif
++#include <input/KeyMapConstants.h>
+ 
+ #include <stdint.h>
+ #include <utils/Errors.h>
+diff --git a/include/input/VirtualKeyMap.h b/include/input/VirtualKeyMap.h
+index a4381ea..18dd0a4 100644
+--- a/include/input/VirtualKeyMap.h
++++ b/include/input/VirtualKeyMap.h
+@@ -18,7 +18,9 @@
+ 
+ #include <stdint.h>
+ 
++#ifndef INPUT_KEYMAP_PARSER_ONLY
+ #include <input/Input.h>
++#endif
+ #include <utils/Errors.h>
+ #include <utils/KeyedVector.h>
+ #include <utils/Tokenizer.h>
+diff --git a/libs/input/InputEventLabels.cpp b/libs/input/InputEventLabels.cpp
+index 281cf97..1f9248b 100644
+--- a/libs/input/InputEventLabels.cpp
++++ b/libs/input/InputEventLabels.cpp
+@@ -432,7 +432,7 @@ namespace android {
+     DEFINE_AXIS(GESTURE_PINCH_SCALE_FACTOR), \
+     DEFINE_AXIS(GESTURE_SWIPE_FINGER_COUNT)
+ 
+-// NOTE: If you add new LEDs here, you must also add them to Input.h
++// NOTE: If you add new LEDs here, you must also add them to KeyMapConstants.h
+ #define LEDS_SEQUENCE \
+     DEFINE_LED(NUM_LOCK), \
+     DEFINE_LED(CAPS_LOCK), \
+diff --git a/libs/input/KeyCharacterMap.cpp b/libs/input/KeyCharacterMap.cpp
+index ed3dfe6..4cd0589 100644
+--- a/libs/input/KeyCharacterMap.cpp
++++ b/libs/input/KeyCharacterMap.cpp
+@@ -20,11 +20,14 @@
+ #include <string.h>
+ 
+ #include <android/keycodes.h>
++#include <android/input.h>
++#ifndef INPUT_KEYMAP_PARSER_ONLY
+ #include <attestation/HmacKeyManager.h>
+ #include <binder/Parcel.h>
++#include <input/Keyboard.h>
++#endif
+ #include <input/InputEventLabels.h>
+ #include <input/KeyCharacterMap.h>
+-#include <input/Keyboard.h>
+ 
+ #include <utils/Errors.h>
+ #include <utils/Log.h>
+@@ -284,6 +287,7 @@ char16_t KeyCharacterMap::getMatch(int32_t keyCode, const char16_t* chars, size_
+     return result;
+ }
+ 
++#ifndef INPUT_KEYMAP_PARSER_ONLY
+ bool KeyCharacterMap::getEvents(int32_t deviceId, const char16_t* chars, size_t numChars,
+         Vector<KeyEvent>& outEvents) const {
+     nsecs_t now = systemTime(SYSTEM_TIME_MONOTONIC);
+@@ -317,6 +321,8 @@ bool KeyCharacterMap::getEvents(int32_t deviceId, const char16_t* chars, size_t
+     return true;
+ }
+ 
++#endif
++
+ void KeyCharacterMap::setKeyRemapping(const std::unordered_map<int32_t, int32_t>& keyRemapping) {
+     mKeyRemapping = keyRemapping;
+ }
+@@ -376,6 +382,7 @@ std::vector<int32_t> KeyCharacterMap::findKeyCodesMappedToKeyCode(int32_t toKeyC
+     return fromKeyCodes;
+ }
+ 
++#ifndef INPUT_KEYMAP_PARSER_ONLY
+ std::pair<int32_t, int32_t> KeyCharacterMap::applyKeyBehavior(int32_t fromKeyCode,
+                                                               int32_t fromMetaState) const {
+     int32_t toKeyCode = fromKeyCode;
+@@ -417,6 +424,7 @@ std::pair<int32_t, int32_t> KeyCharacterMap::applyKeyBehavior(int32_t fromKeyCod
+ #endif
+     return std::make_pair(toKeyCode, toMetaState);
+ }
++#endif
+ 
+ const KeyCharacterMap::Key* KeyCharacterMap::getKey(int32_t keyCode) const {
+     auto it = mKeys.find(keyCode);
+@@ -493,6 +501,7 @@ bool KeyCharacterMap::findKey(char16_t ch, int32_t* outKeyCode, int32_t* outMeta
+     return false;
+ }
+ 
++#ifndef INPUT_KEYMAP_PARSER_ONLY
+ void KeyCharacterMap::addKey(Vector<KeyEvent>& outEvents, int32_t deviceId, int32_t keyCode,
+                              int32_t metaState, bool down, nsecs_t time) {
+     outEvents.push();
+@@ -743,6 +752,8 @@ void KeyCharacterMap::writeToParcel(Parcel* parcel) const {
+     }
+ }
+ 
++#endif
++
+ // --- KeyCharacterMap::Parser ---
+ 
+ KeyCharacterMap::Parser::Parser(KeyCharacterMap* map, Tokenizer* tokenizer, Format format) :
+diff --git a/libs/input/KeyLayoutMap.cpp b/libs/input/KeyLayoutMap.cpp
+index 46bf5fc..bc2e070 100644
+--- a/libs/input/KeyLayoutMap.cpp
++++ b/libs/input/KeyLayoutMap.cpp
+@@ -21,14 +21,16 @@
+ #include <ftl/enum.h>
+ #include <input/InputEventLabels.h>
+ #include <input/KeyLayoutMap.h>
+-#include <input/Keyboard.h>
++#include <input/KeyMapConstants.h>
+ #include <log/log.h>
+ #include <utils/Errors.h>
+ #include <utils/Timers.h>
+ #include <utils/Tokenizer.h>
+ #if defined(__ANDROID__)
++#ifdef __ANDROID__
+ #include <vintf/KernelConfigs.h>
+ #endif
++#endif
+ 
+ #include <cstdlib>
+ #include <string_view>
+diff --git a/include/input/KeyMapConstants.h b/include/input/KeyMapConstants.h
+new file mode 100644
+index 0000000..263c2e5
+--- /dev/null
++++ b/include/input/KeyMapConstants.h
+@@ -0,0 +1,112 @@
++/*
++ * Copyright (C) 2010 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++#pragma once
++
++#include <android/sensor.h>
++#include <stdint.h>
++
++enum {
++    /**
++     * Constants for LEDs. Hidden from the API since we don't actually expose a way to interact
++     * with LEDs to developers
++     *
++     * NOTE: If you add LEDs here, you must also add them to InputEventLabels.h
++     */
++
++    ALED_NUM_LOCK = 0x00,
++    ALED_CAPS_LOCK = 0x01,
++    ALED_SCROLL_LOCK = 0x02,
++    ALED_COMPOSE = 0x03,
++    ALED_KANA = 0x04,
++    ALED_SLEEP = 0x05,
++    ALED_SUSPEND = 0x06,
++    ALED_MUTE = 0x07,
++    ALED_MISC = 0x08,
++    ALED_MAIL = 0x09,
++    ALED_CHARGING = 0x0a,
++    ALED_CONTROLLER_1 = 0x10,
++    ALED_CONTROLLER_2 = 0x11,
++    ALED_CONTROLLER_3 = 0x12,
++    ALED_CONTROLLER_4 = 0x13,
++};
++
++/* Maximum number of controller LEDs we support */
++#define MAX_CONTROLLER_LEDS 4
++
++namespace android {
++
++// Input policy flags represented in key layout files.
++enum {
++    /* These flags originate in RawEvents and are generally set in the key map.
++     * NOTE: If you want a flag to be able to set in a keylayout file, then you must add it to
++     * InputEventLabels.h as well. */
++
++    // Indicates that the event should wake the device.
++    POLICY_FLAG_WAKE = 0x00000001,
++
++    // Indicates that the key is virtual, such as a capacitive button, and should
++    // generate haptic feedback.  Virtual keys may be suppressed for some time
++    // after a recent touch to prevent accidental activation of virtual keys adjacent
++    // to the touch screen during an edge swipe.
++    POLICY_FLAG_VIRTUAL = 0x00000002,
++
++    // Indicates that the key is the special function modifier.
++    POLICY_FLAG_FUNCTION = 0x00000004,
++
++    // Indicates that the key represents a special gesture that has been detected by
++    // the touch firmware or driver.  Causes touch events from the same device to be canceled.
++    // This policy flag prevents key events from changing touch mode state.
++    POLICY_FLAG_GESTURE = 0x00000008,
++
++    // Indicates that key usage mapping represents a fallback mapping.
++    // Fallback mappings cannot be used to definitively determine whether a device
++    // supports a key code. For example, a HID device can report a key press
++    // as a HID usage code if it is not mapped to any linux key code in the kernel.
++    // However, we cannot know which HID usage codes that device supports from
++    // userspace through the evdev. We can use fallback mappings to convert HID
++    // usage codes to Android key codes without needing to know if a device can
++    // actually report the usage code.
++    POLICY_FLAG_FALLBACK_USAGE_MAPPING = 0x00000010,
++
++    POLICY_FLAG_RAW_MASK = 0x0000ffff,
++};
++
++/* Types of input device sensors. Keep sync with core/java/android/hardware/Sensor.java */
++enum class InputDeviceSensorType : int32_t {
++    ACCELEROMETER = ASENSOR_TYPE_ACCELEROMETER,
++    MAGNETIC_FIELD = ASENSOR_TYPE_MAGNETIC_FIELD,
++    ORIENTATION = 3,
++    GYROSCOPE = ASENSOR_TYPE_GYROSCOPE,
++    LIGHT = ASENSOR_TYPE_LIGHT,
++    PRESSURE = ASENSOR_TYPE_PRESSURE,
++    TEMPERATURE = 7,
++    PROXIMITY = ASENSOR_TYPE_PROXIMITY,
++    GRAVITY = ASENSOR_TYPE_GRAVITY,
++    LINEAR_ACCELERATION = ASENSOR_TYPE_LINEAR_ACCELERATION,
++    ROTATION_VECTOR = ASENSOR_TYPE_ROTATION_VECTOR,
++    RELATIVE_HUMIDITY = ASENSOR_TYPE_RELATIVE_HUMIDITY,
++    AMBIENT_TEMPERATURE = ASENSOR_TYPE_AMBIENT_TEMPERATURE,
++    MAGNETIC_FIELD_UNCALIBRATED = ASENSOR_TYPE_MAGNETIC_FIELD_UNCALIBRATED,
++    GAME_ROTATION_VECTOR = ASENSOR_TYPE_GAME_ROTATION_VECTOR,
++    GYROSCOPE_UNCALIBRATED = ASENSOR_TYPE_GYROSCOPE_UNCALIBRATED,
++    SIGNIFICANT_MOTION = ASENSOR_TYPE_SIGNIFICANT_MOTION,
++
++    ftl_first = ACCELEROMETER,
++    ftl_last = SIGNIFICANT_MOTION
++};
++
++} // namespace android
+diff --git a/libs/input/Android.bp b/libs/input/Android.bp
+index 7002998..f6bb7b0 100644
+--- a/libs/input/Android.bp
++++ b/libs/input/Android.bp
+@@ -216,6 +221,34 @@ cc_library_static {
+     ],
+ }
+ 
++// Darwin keymap validation only needs the original file parsers.
++cc_library_host_static {
++    name: "libinput_keymap_host",
++    enabled: false,
++    target: {
++        darwin: {
++            enabled: true,
++        },
++    },
++    srcs: [
++        "InputEventLabels.cpp",
++        "KeyCharacterMap.cpp",
++        "KeyLayoutMap.cpp",
++        "PropertyMap.cpp",
++        "VirtualKeyMap.cpp",
++    ],
++    cflags: ["-DINPUT_KEYMAP_PARSER_ONLY"],
++    header_libs: ["jni_headers", "native_headers"],
++    export_header_lib_headers: ["jni_headers", "native_headers"],
++    shared_libs: ["libbase", "liblog", "libutils"],
++    generated_headers: ["toolbox_input_labels"],
++    include_dirs: [
++        "bionic/libc/kernel/android/uapi",
++        "bionic/libc/kernel/uapi",
++        "bionic/libc/kernel/uapi/asm-arm",
++    ],
++}
++
+ cc_library {
+     name: "libinput",
+     host_supported: true,

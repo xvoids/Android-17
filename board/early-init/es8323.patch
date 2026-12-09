@@ -1,0 +1,113 @@
+--- a/es8323.c
++++ b/es8323.c
+@@ -17,0 +18,2 @@
++#include <linux/gpio/consumer.h>
++#include <linux/interrupt.h>
+@@ -89,0 +92,3 @@
++	struct gpio_desc *speaker, *headphones;
++	struct mutex amp_lock;
++	bool playing;
+@@ -206 +211 @@
+-	SOC_DOUBLE_R_TLV("PCM Volume", ES8323_DACCONTROL4, ES8323_DACCONTROL5,
++	SOC_DOUBLE_R_TLV("DAC Playback Volume", ES8323_DACCONTROL4, ES8323_DACCONTROL5,
+@@ -240,6 +244,0 @@
+-static const struct snd_kcontrol_new es8323_out1_switch =
+-	SOC_DAPM_SINGLE("Switch", SND_SOC_NOPM, 0, 1, 0);
+-
+-static const struct snd_kcontrol_new es8323_out2_switch =
+-	SOC_DAPM_SINGLE("Switch", SND_SOC_NOPM, 0, 1, 0);
+-
+@@ -294,3 +292,0 @@
+-
+-	SND_SOC_DAPM_SWITCH("OUT1", SND_SOC_NOPM, 0, 0, &es8323_out1_switch),
+-	SND_SOC_DAPM_SWITCH("OUT2", SND_SOC_NOPM, 0, 0, &es8323_out2_switch),
+@@ -352,2 +347,0 @@
+-	{"OUT1", "Switch", "Left Out 1"},
+-	{"LOUT1", NULL, "OUT1"},
+@@ -354,0 +349,2 @@
++	{"LOUT1", NULL, "Left Out 1"},
++
+@@ -356,2 +351,0 @@
+-	{"OUT1", "Switch", "Right Out 1"},
+-	{"ROUT1", NULL, "OUT1"},
+@@ -359,3 +353 @@
+-	{"Left Out 2", NULL, "Left Mixer"},
+-	{"OUT2", "Switch", "Left Out 2"},
+-	{"LOUT2", NULL, "OUT2"},
++	{"ROUT1", NULL, "Right Out 1"},
+@@ -362,0 +355,4 @@
++	{"Left Out 2", NULL, "Left Mixer"},
++
++	{"LOUT2", NULL, "Left Out 2"},
++
+@@ -364,2 +360,2 @@
+-	{"OUT2", "Switch", "Right Out 2"},
+-	{"ROUT2", NULL, "OUT2"},
++
++	{"ROUT2", NULL, "Right Out 2"},
+@@ -637 +633,8 @@
+-static int es8323_mute(struct snd_soc_dai *dai, int mute, int stream)
++/* GPIO descriptors apply the board's active-low polarity. */
++static void es8323_update_amp(struct es8323_priv *priv)
++{
++	int plugged = gpiod_get_value_cansleep(priv->headphones);
++	gpiod_set_value_cansleep(priv->speaker, priv->playing && plugged == 0);
++}
++
++static irqreturn_t es8323_jack_changed(int irq, void *data)
+@@ -639 +642,23 @@
+-	return 0;
++	struct es8323_priv *priv = data;
++	mutex_lock(&priv->amp_lock);
++	es8323_update_amp(priv);
++	mutex_unlock(&priv->amp_lock);
++	return IRQ_HANDLED;
++}
++
++static int es8323_mute(struct snd_soc_dai *dai, int mute, int stream)
++{
++	struct es8323_priv *priv = snd_soc_component_get_drvdata(dai->component);
++	int ret;
++	mutex_lock(&priv->amp_lock);
++	priv->playing = false;
++	gpiod_set_value_cansleep(priv->speaker, 0);
++	ret = regmap_update_bits(priv->regmap, ES8323_DACCONTROL3, 0x04,
++				 mute ? 0x04 : 0);
++	if (!mute && !ret) {
++		msleep(50);
++		priv->playing = true;
++		es8323_update_amp(priv);
++	}
++	mutex_unlock(&priv->amp_lock);
++	return ret;
+@@ -641,0 +667 @@
++
+@@ -811 +837 @@
+-	snd_soc_component_write(component, 0x35, 0xA0);
++
+@@ -886,0 +913,18 @@
++	mutex_init(&es8323->amp_lock);
++	es8323->speaker = devm_gpiod_get_from_of_node(&i2c->dev, i2c->dev.of_node,
++			"spk-con-gpio", 0, GPIOD_OUT_LOW, "K518 speaker");
++	if (IS_ERR(es8323->speaker))
++		return PTR_ERR(es8323->speaker);
++	es8323->headphones = devm_gpiod_get_from_of_node(&i2c->dev, i2c->dev.of_node,
++			"hp-det-gpio", 0, GPIOD_IN, "K518 headphones");
++	if (IS_ERR(es8323->headphones))
++		return PTR_ERR(es8323->headphones);
++	ret = gpiod_to_irq(es8323->headphones);
++	if (ret < 0)
++		return ret;
++	ret = devm_request_threaded_irq(&i2c->dev, ret, NULL, es8323_jack_changed,
++			IRQF_ONESHOT | IRQF_TRIGGER_RISING | IRQF_TRIGGER_FALLING,
++			"K518 headphone detect", es8323);
++	if (ret)
++		return ret;
++
+@@ -895 +939,5 @@
+-	snd_soc_unregister_component(&client->dev);
++	struct es8323_priv *priv = i2c_get_clientdata(client);
++	mutex_lock(&priv->amp_lock);
++	priv->playing = false;
++	gpiod_set_value_cansleep(priv->speaker, 0);
++	mutex_unlock(&priv->amp_lock);
