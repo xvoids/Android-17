@@ -2281,3 +2281,16 @@ inspected file. This is a material initialization difference, not evidence
 of equivalent behavior. Upstream Linux source plus a build-16 config cannot
 prove that the current TEST kernel has this helper or that MNG r18 uses it;
 no device runtime test was performed.
+
+A separate UBSan standalone diagnostic compiled 13 compiler-rt UBSan and C++
+ABI-related source files for ARM on native macOS. Initial linking failed on
+sanitizer termination functions; adding source-built `sanitizer_termination.cc`
+resolved those references. With existing diagnostic common/runtime objects,
+NDK sysroot and the **prebuilt reference** `libc++.so` as a link input, the
+probe linked and listed the same four `DT_NEEDED` names as the accepted UBSan.
+The reference exports 154 dynamic names; the diagnostic exports 164, with
+eight missing and 18 extra. Missing names include three ELF boundary names,
+two emulated-TLS functions and three map/unwind helper functions. This is a
+first link experiment only, not a source-only library, complete ABI comparison,
+clean build, or runtime test; the temporary visibility settings and C++ ABI
+configuration require further investigation.
