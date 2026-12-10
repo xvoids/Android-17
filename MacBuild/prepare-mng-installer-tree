@@ -1,0 +1,24 @@
+#!/bin/bash
+# Materialize the documented installer base and a separately verified bootstrap.
+set -euo pipefail
+if [[ $# != 4 ]]; then
+    echo 'Usage: prepare-mng-installer-tree CLIENT_REPO BASE_COMMIT BOOTSTRAP_COMMIT EMPTY_OUT' >&2
+    exit 2
+fi
+repo=$(cd "$1" && pwd -P)
+base=$2; overlay=$3; outarg=$4
+[[ $base =~ ^[0-9a-f]{40}$ && $overlay =~ ^[0-9a-f]{40}$ ]] || exit 2
+[[ -d $outarg && ! -L $outarg ]] || exit 2
+out=$(cd "$outarg" && pwd -P)
+[[ -z $(ls -A "$out") ]] || { echo 'Output directory must be empty' >&2; exit 2; }
+[[ $(git -C "$repo" rev-parse --verify "$base^{commit}") == "$base" ]] || exit 2
+[[ $(git -C "$repo" rev-parse --verify "$overlay^{commit}") == "$overlay" ]] || exit 2
+git -C "$repo" cat-file -e "$base:src/bootstrap.c"
+git -C "$repo" cat-file -e "$overlay:src/bootstrap.c"
+mkdir "$out/source"
+git -C "$repo" archive "$base" | tar -xf - -C "$out/source"
+[[ -f $out/source/src/bootstrap.c && ! -L $out/source/src/bootstrap.c ]] || exit 1
+git -C "$repo" show "$overlay:src/bootstrap.c" > "$out/source/src/bootstrap.c"
+printf 'base_commit=%s\nbootstrap_commit=%s\n' "$base" "$overlay" > "$out/provenance.txt"
+(cd "$out/source" && shasum -a 256 src/bootstrap.c) >> "$out/provenance.txt"
+echo 'Prepared source tree only; provenance and compatibility must be verified before use.'
