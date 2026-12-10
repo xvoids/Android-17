@@ -2419,3 +2419,19 @@ level/architecture tags, symbol versions, symbol types or the provider chosen
 by the linker. The AOSP `ndkstubgen` implementation in the existing tree is a
 Python tool; no generated source-only replacement or safe equivalence claim is
 established by this inventory.
+
+A limited stub-generation experiment selected the 133 previously inventoried
+undefined names from the Android 10 Bionic maps and generated three **link-only,
+nonfunctional** test shared objects. The source maps contain each imported
+version name; the three OBJECT imports (`stdin`, `stdout`, `stderr`) carry
+`var` tags, and the remaining 130 imports are FUNC. The diagnostic generator
+handles only the observed `LIBC`/`LIBC_O` blocks and selected names; it does
+not implement full AOSP API/architecture tag filtering and its input name list
+came from the earlier NDK-linked probe. Relinking the source-header libc++
+with those three explicit test stubs instead of NDK system-library stubs
+succeeded. Its versioned undefined names/types/bindings and `DT_NEEDED` names
+matched the NDK-linked diagnostic, and the resulting library was byte-identical
+(SHA-256 `7415797e76075a018975c0df232a6c1bbea1dee1eff4c9a3347cf65ac815fe46`).
+These test stubs must never be shipped or run. This demonstrates a path for
+removing NDK binary link inputs for this one experiment, not a complete or
+validated stub generator, ABI compatibility, or full firmware build.
