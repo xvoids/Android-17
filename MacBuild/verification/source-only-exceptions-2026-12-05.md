@@ -2737,3 +2737,14 @@ entries agree. This is a symbol-table comparison only: it does not compare
 C++ class layout, function semantics, unwinding, symbol interposition, source
 provenance or the complete VNDK/APEX. It is not approval to ship the diagnostic
 library or a substitute for building and validating the full VNDK from source.
+
+`MacBuild/experimental/compare-vndk-exports` makes this narrow check
+repeatable. It records exported name/version/type/binding/visibility tuples,
+OBJECT name/size pairs and SONAME, rejecting missing reference entries or a
+different SONAME. On the above libc++ pair it reported 2184 reference tuples,
+zero missing and 53 additional. As a negative test, the accepted VNDK v29
+`libui.so` compared with the current platform ARM32 `libui.so` produced 122
+missing export tuples and 18 missing OBJECT name/size pairs and was rejected.
+Tuple counts differ from earlier name-only counts because binding and visibility
+are included. The script does not check architecture, DT_NEEDED closure, C++
+layout or behavior and is diagnostic only, not a release acceptance test.
