@@ -5,7 +5,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd -P)
 ref=$(cat "$1")
 inputs=$("$here/select-mng-installer-inputs" "$ref")
-IFS=$'\t' read -r mng tag payload base overlay build_id digest <<< "$inputs"
+IFS=$'\t' read -r mng tag payload base overlay build_id digest < <(printf '%s\n' "$inputs")
 actual_tag=$(/usr/bin/plutil -extract tag raw -o - "$2")
 actual_revision=$(/usr/bin/plutil -extract source_commit raw -o - "$2")
 [[ $actual_tag == "$tag" && $actual_revision == "$payload" ]] || { echo 'Tablet Client provenance differs from MNG release' >&2; exit 1; }

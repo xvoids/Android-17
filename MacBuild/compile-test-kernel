@@ -7,10 +7,9 @@ root=$(cd "${1:?expected a workspace with src, make and out/host-include/elf.h}"
 src=$root/src
 obj=$root/out
 cd "$root"
-shasum -a 256 -c <<'HASH'
-a2ddc302935fcd3f92149d281d2be399bc60f0b1c41ba94b3a219f893a1f2666  make
-f8f6e7c6dd33d25948786204f91911371b719a5be00505c22ba9191d06102ba7  out/host-include/elf.h
-HASH
+printf '%s\n' \
+    'a2ddc302935fcd3f92149d281d2be399bc60f0b1c41ba94b3a219f893a1f2666  make' \
+    'f8f6e7c6dd33d25948786204f91911371b719a5be00505c22ba9191d06102ba7  out/host-include/elf.h' | shasum -a 256 -c
 for patch in "$port/kernel/build17-hevc-pps.patch" "$port/MacBuild/kernel-file2alias-darwin.patch" \
              "$port/MacBuild/kernel-initramfs-test-darwin.patch" "$port/MacBuild/kernel-kheaders-test-darwin.patch"; do
     (cd "$src" && git apply --no-index --reverse --check "$patch" 2>/dev/null || git apply --no-index "$patch")

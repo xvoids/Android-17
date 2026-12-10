@@ -1696,6 +1696,17 @@ its SHA-256 was unchanged, and no image CRC scan appeared. Filesystem checking
 and full-source builds were not proven by this small test; the already-running
 diagnostic was not interrupted or restarted.
 
+That local diagnostic completed the image CRC check and mounted the image,
+then failed at MNG installer provenance selection: macOS `/bin/bash` attempted
+to create a temporary here-document file outside the permitted write sandbox,
+even with `TMPDIR` inside it. A minimal sandbox reproduction showed the same
+failure for a here-string and success for a pipe. The three MNG provenance
+readers now use process substitution; the upcoming kernel checksum check was
+also changed from a here-document to a pipe. The actual r18 provenance record
+selected within the write sandbox matched the unsandboxed result. The failed
+diagnostic workspace and its log were retained; this does not prove subsequent
+build stages.
+
 The existing Tablet Client source builder has a separate parity gap. The
 previously selected signed package used source
 `30d9a4760a9f96ffaf29134bfe043e95fcade872`; r18's documentation identifies

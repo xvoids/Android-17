@@ -15,6 +15,6 @@ if [[ -z $matches ]]; then
     matches=$(printf '%s\t%s' "$1" "$raw")
 fi
 [[ -n $matches && $matches != *$'\n'* ]] || { echo 'No unique verified installer inputs for selected MNG release' >&2; exit 1; }
-IFS=$'\t' read -r mng tag payload base overlay build_id installer_hash extra <<< "$matches"
+IFS=$'\t' read -r mng tag payload base overlay build_id installer_hash extra < <(printf '%s\n' "$matches")
 [[ $mng == "$1" && $tag =~ ^tabletSetup[0-9]+-api37(-test)?$ && $payload =~ ^[0-9a-f]{40}$ && $base =~ ^[0-9a-f]{40}$ && $overlay =~ ^[0-9a-f]{40}$ && $build_id =~ ^[0-9a-f]{40}$ && $installer_hash =~ ^[0-9a-f]{64}$ && -z ${extra:-} ]] || { echo 'Invalid MNG installer provenance' >&2; exit 1; }
 printf '%s\n' "$matches"
