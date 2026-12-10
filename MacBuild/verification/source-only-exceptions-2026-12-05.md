@@ -1873,3 +1873,13 @@ The diagnostic JSON SHA-256 is
 `b81c90676853713bc443819cc4e6e0ed3d0b2bd5fbccd9fb67184b204cff538e`.
 The 77 reused states and graph provenance still require clean reconstruction;
 real-image VINTF and full firmware build remain unverified.
+
+The 77 reused development states were then independently replayed from the
+diagnostic graph: 75 API dumps and equality comparisons plus two exact constant
+rules. All 77 values matched the earlier tree. The complete set of 193 dynamic
+states was assembled separately; `generate-aidl-available-probe --states-only`
+used only those reconstructed values and produced the same 382-record JSON and
+SHA-256 as the preceding diagnostic result. With an empty state tree, the same
+mode correctly reported all 193 inputs missing and failed. The graph and source
+tree are still pre-existing diagnostic inputs, not a clean clone; this does not
+prove real-image VINTF or a complete native firmware build.
