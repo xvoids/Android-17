@@ -1829,3 +1829,12 @@ to the AIDL metadata probe, 271 records are available and 111 remain missing.
 The probe still returns failure and does not provide complete VINTF metadata.
 The graph, source tree and host objects are diagnostic inputs, not evidence
 of a clean release build.
+
+For `android.hardware.wifi.common`, the diagnostic source tree contains both
+frozen API version 2 and a previously generated dump. The native AIDL compiler
+also generated a fresh dump from the two source files using the flags and
+imports in the Soong graph. Both dumps compare equal to the frozen API. The
+replay `generate-aidl-wifi-state-probe` checks the expected graph rule and
+writes its resulting zero only into an isolated output directory. With this
+and the five constant states, the partial metadata probe produces 272 records
+and still reports 110 missing comparisons. No full VINTF result is claimed.

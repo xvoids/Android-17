@@ -1,0 +1,17 @@
+#!/bin/bash
+# TEST ONLY: replay wifi.common API dump and equality check from diagnostic graph.
+set -euo pipefail
+[[ $# == 4 && -d $1 && -f $2 && -x $3 && -d $4 && ! -L $4 && -z $(ls -A "$4") ]] || { echo 'Usage: generate-aidl-wifi-state-probe AOSP SOONG_NINJA AIDL EMPTY_OUTPUT' >&2; exit 2; }
+src=$(cd "$1" && pwd -P); graph=$2; aidl=$3; out=$(cd "$4" && pwd -P)
+mkdir "$out/tmp" "$out/dump"
+export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp"
+rule=$(rg -F -m 1 -A 1 'rule m.android.hardware.wifi.common_interface_.check_for_development' "$graph")
+[[ $rule == *'--checkapi=equal --stability vintf -Iframeworks/native/aidl/binder hardware/interfaces/wifi/common/aidl/aidl_api/android.hardware.wifi.common/2'* && $rule == *'&& echo 0 > out-macbuild/soong/.intermediates/hardware/interfaces/wifi/common/aidl/android.hardware.wifi.common_interface/has_development'* ]] || { echo 'Unexpected wifi.common Soong rule' >&2; exit 2; }
+api="$src/hardware/interfaces/wifi/common/aidl"; binder="$src/frameworks/native/aidl/binder"
+"$aidl" --dumpapi -I"$api" -I"$binder" --structured --stability vintf --out "$out/dump" \
+    "$api/android/hardware/wifi/common/DeauthenticationReasonCode.aidl" "$api/android/hardware/wifi/common/OuiKeyedData.aidl" > "$out/dump.log" 2>&1
+"$aidl" --checkapi=equal --stability vintf -I"$binder" "$api/aidl_api/android.hardware.wifi.common/2" "$out/dump" > "$out/check.log" 2>&1
+path=out-macbuild/soong/.intermediates/hardware/interfaces/wifi/common/aidl/android.hardware.wifi.common_interface/has_development
+mkdir -p "$out/$(dirname "$path")"
+printf '0\n' > "$out/$path"
+echo 'Replayed wifi.common state in isolated output; full AIDL metadata remains incomplete.'
