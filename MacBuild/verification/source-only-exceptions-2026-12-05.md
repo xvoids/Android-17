@@ -1720,3 +1720,22 @@ for image acceptance. Its source-tree inputs are from the existing diagnostic
 checkout, not a clean build. `MacBuild/experimental/link-checkvintf-probe`
 repeats this limited link. Full Soong-generated metadata, clean source build,
 real-image VINTF verification and source-only VNDK remain unresolved.
+
+### Soong interface metadata requirements
+
+The diagnostic AOSP tree's `system/tools/aidl/build/aidl_interface_metadata_singleton.go`
+collects exported AIDL interface modules and their types, versions, hashes and
+development state, then assembles `aidl_metadata.json`. The HIDL singleton in
+`system/tools/hidl/build/hidl_interface.go` combines exported inheritance
+hierarchies and additional prebuilt interface declarations into
+`hidl_inheritance_hierarchy.json`. The existing Soong Ninja graph refers to
+both outputs, but their JSON files have not been generated in this tree.
+
+These are not interchangeable with empty or synthetic lists: in the examined
+`system/libvintf/check_vintf.cpp`, `--check-compat` passes the HIDL list to
+`checkDeprecation`, and `--check-one` uses both lists to check missing HALs and
+matrix definitions. A successful diagnostic link therefore does not validate
+those checks. Next, produce the metadata through the selected source tree's
+Soong graph with native host tools, then compile it into the checker and compare
+real-image results against the verified Linux run. Full metadata generation,
+the clean native build, and the final VINTF result remain unverified.
