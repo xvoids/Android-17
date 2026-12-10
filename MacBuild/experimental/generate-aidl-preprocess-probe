@@ -1,0 +1,47 @@
+#!/bin/bash
+# TEST ONLY: replay a closed set of Soong AIDL preprocess rules without eval.
+set -euo pipefail
+[[ $# == 4 && -d $1 && -f $2 && -x $3 && -d $4 && ! -L $4 && -z $(ls -A "$4") ]] || { echo 'Usage: generate-aidl-preprocess-probe AOSP RULES_CAPTURE AIDL EMPTY_OUTPUT' >&2; exit 2; }
+src=$(cd "$1" && pwd -P); capture=$2; aidl=$3; out=$(cd "$4" && pwd -P)
+mkdir "$out/tmp" "$out/logs"
+export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp"
+awk '/^[[:space:]]*command = .*\/aidl --preprocess / {print $5}' "$capture" | LC_ALL=C sort -u > "$out/targets.txt"
+[[ -s $out/targets.txt ]] || { echo 'No preprocess rules' >&2; exit 2; }
+total=$(wc -l < "$out/targets.txt" | tr -d ' '); completed=0
+for ((pass=1; pass<=total; pass++)); do
+    progress=0
+    while IFS= read -r line; do
+        [[ $line == *'command = '*'/aidl --preprocess '* ]] || continue
+        line=${line#*command = }; line=${line%% # hash of input list:*}
+        read -r -a words <<< "$line"
+        [[ ${words[0]} == out-macbuild/host/darwin-arm64/bin/aidl && ${words[1]} == --preprocess ]] || exit 2
+        target=${words[2]}; case "$target" in out-macbuild/soong/.intermediates/*/preprocessed.aidl) ;; *) echo "Unexpected target: $target" >&2; exit 2;; esac
+        [[ $target != *'..'* ]] || exit 2
+        [[ ! -f $out/$target ]] || continue
+        args=(); ready=1
+        for ((i=3; i<${#words[@]}; i++)); do
+            word=${words[i]}
+            case "$word" in
+                --structured) args+=("$word");;
+                --stability) ((i+=1)); [[ ${words[i]} == vintf ]] || exit 2; args+=(--stability vintf);;
+                -I*) path=${word#-I}; [[ $path != /* && $path != *'..'* && -d $src/$path ]] || { echo "Missing import directory: $path" >&2; exit 2; }; args+=("-I$src/$path");;
+                -p*) path=${word#-p}; [[ $path == out-macbuild/soong/.intermediates/*/preprocessed.aidl && $path != *'..'* ]] || exit 2
+                    grep -Fxq "$path" "$out/targets.txt" || { echo "Rule set is not closed: $path" >&2; exit 2; }
+                    if [[ -f $out/$path ]]; then args+=("-p$out/$path"); else ready=0; fi;;
+                *.aidl) [[ $word != /* && $word != *'..'* && -f $src/$word ]] || { echo "Missing source: $word" >&2; exit 2; }; args+=("$src/$word");;
+                *) echo "Unexpected argument: $word" >&2; exit 2;;
+            esac
+        done
+        (( ready )) || continue
+        mkdir -p "$out/$(dirname "$target")"
+        id=$(printf '%s' "$target" | shasum -a 256 | cut -d ' ' -f1)
+        "$aidl" --preprocess "$out/$target" "${args[@]}" > "$out/logs/$id.log" 2>&1 || { echo "Failed target $target; see logs/$id.log" >&2; exit 1; }
+        [[ -s $out/$target ]] || { echo "Empty target: $target" >&2; exit 1; }
+        completed=$((completed+1)); progress=$((progress+1))
+    done < "$capture"
+    printf 'Preprocess pass %d: built %d, total %d/%d\n' "$pass" "$progress" "$completed" "$total"
+    (( completed == total )) && break
+    (( progress > 0 )) || { echo 'No further dependency progress' >&2; exit 1; }
+done
+(( completed == total )) || exit 1
+echo 'Diagnostic preprocessed imports generated; clean Soong equivalence remains unverified.'

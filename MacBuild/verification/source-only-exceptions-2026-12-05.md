@@ -1838,3 +1838,15 @@ replay `generate-aidl-wifi-state-probe` checks the expected graph rule and
 writes its resulting zero only into an isolated output directory. With this
 and the five constant states, the partial metadata probe produces 272 records
 and still reports 110 missing comparisons. No full VINTF result is claimed.
+
+For those 110 comparisons, the saved diagnostic graph provides all 110 dump
+rules. Their flags reference 35 distinct preprocessed imports; following those
+rules adds two transitive imports. `generate-aidl-preprocess-probe` replays the
+closed set of 37 Soong preprocess commands with the native AIDL compiler,
+orders dependencies, validates allowed arguments, and writes only in its own
+output tree. All 37 were generated in three passes. Eleven already existed in
+the diagnostic tree and were byte-identical to the generated files. The rule
+capture was produced from the graph by matching `command = .../aidl --preprocess`
+for the 35 imports and then the two transitive imports. This is diagnostic
+replay with an existing graph, not a clean build. The 110 API dumps and equality
+checks, complete AIDL metadata, VINTF and full firmware remain unverified.
