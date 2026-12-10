@@ -1361,3 +1361,13 @@ but it is outside the isolated source-build workspace and is not evidence that
 the standalone build can provide a permitted Ninja or Rust compiler. Do not
 disable or bypass macOS protections; investigate an accepted provenance or a
 fresh source build of the required host tools.
+
+A separate local experiment cloned Ninja source at
+`936d322f8da93e9fa3a9988f89c124044bac5521` and built ARM64 Ninja with Apple
+Clang and CMake using a locally installed Homebrew CMake. Configuring with
+`HAVE_FORK=0` and `HAVE_PIPE=0` omitted the optional Python-based browse
+implementation: a minimal Ninja graph ran successfully and `-t browse`
+reported unsupported. The binary returned `1.14.0.git`. This identifies a
+possible source-built replacement, but it has not been integrated into the
+standalone build, tested on the AOSP graph, or reproduced without Homebrew
+CMake. It does not resolve the Rust or VNDK source-build requirements.
