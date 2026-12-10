@@ -1351,3 +1351,13 @@ small C program compiled with Apple clang and the Command Line Tools SDK ran
 successfully. System policy logs around the test contain notarization errors,
 but their private paths prevent attributing them to these specific programs.
 The stalled diagnostic commands were interrupted; no image was compiled.
+
+Subsequent system-log inspection identified the paths: Apple System Policy
+logged that it would not allow the specific rustc processes and the saved
+Ninja process. The saved Ninja path was later absent from the writable shadow;
+the original base image was not modified. This does not establish a complete
+causal chain for every delay. The pre-existing Homebrew Ninja returned 1.13.2,
+but it is outside the isolated source-build workspace and is not evidence that
+the standalone build can provide a permitted Ninja or Rust compiler. Do not
+disable or bypass macOS protections; investigate an accepted provenance or a
+fresh source build of the required host tools.
