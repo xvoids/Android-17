@@ -2165,3 +2165,11 @@ supported for the target and that Makeinfo is unavailable; its full log is
 retained in the diagnostic output. This verifies header generation in this
 local environment, not a clean GCC checkout, a complete compiler build, or
 runtime ABI compatibility.
+
+`MacBuild/experimental/prepare-gcc-arm-headers-probe` now assembles the
+runtime header inputs directly from explicit GCC source, libgcc and generated
+configuration directories, recording hashes. A replay using those prepared
+headers compiled the ARM support objects and linked a diagnostic Scudo library
+identical to the previous generated-header result. GCC sources must still be
+verified as a coherent revision by the caller; this is not yet a clean-clone
+firmware build or runtime compatibility test.

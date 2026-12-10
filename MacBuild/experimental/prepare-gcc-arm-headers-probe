@@ -1,0 +1,14 @@
+#!/bin/bash
+# Diagnostic only: prepare headers from the GCC source and generated configuration.
+set -euo pipefail
+[[ $# == 4 && -d $1 && -d $2 && -d $3 && -d $4 && ! -L $4 && -z $(ls -A "$4") ]] || { echo 'Usage: prepare-gcc-arm-headers-probe GCC_SOURCE_ROOT GCC_LIBGCC CONFIG_OUTPUT EMPTY_OUTPUT' >&2; exit 2; }
+src=$(cd "$1" && pwd -P); libgcc=$(cd "$2" && pwd -P); config=$(cd "$3" && pwd -P); out=$(cd "$4" && pwd -P)
+for file in gcc/ginclude/unwind-arm-common.h gcc/tsystem.h include/filenames.h include/hashtab.h include/ansidecl.h; do [[ -f $src/$file ]] || { echo "Missing GCC source: $file" >&2; exit 2; }; done
+[[ -f $libgcc/config/arm/unwind-arm.h && -s $config/auto-host.h && -s $config/tconfig.h ]] || { echo 'Missing libgcc or generated configuration headers' >&2; exit 2; }
+cp "$libgcc/config/arm/unwind-arm.h" "$out/unwind.h"
+cp "$src/gcc/ginclude/unwind-arm-common.h" "$out/"
+cp "$src/gcc/tsystem.h" "$out/"
+for file in filenames.h hashtab.h ansidecl.h; do cp "$src/include/$file" "$out/"; done
+cp "$config/auto-host.h" "$config/tconfig.h" "$out/"
+(cd "$out" && shasum -a 256 ./*.h > SHA256SUMS)
+echo 'Diagnostic GCC headers prepared; ensure inputs originate from the same verified source revision.'
