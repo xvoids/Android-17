@@ -2458,3 +2458,13 @@ negative test confirmed an absent name is recorded and rejected. It supports
 only selected `LIBC` and `LIBC_O` blocks and does not implement the complete
 AOSP symbol-file grammar, section-tag semantics or general provider resolution.
 It is not a production stub generator or a firmware compatibility gate.
+
+The source-header libc++ diagnostic now has an optional `K518_BIONIC_MAPS`
+mode. It inventories names from newly compiled objects, generates the limited
+nonfunctional Bionic link stubs from the supplied source maps, then links with
+those explicit stubs. A fresh diagnostic replay matched the preceding library
+byte-for-byte without consuming NDK system-library stubs. The diagnostic
+output still contains the nonfunctional stub files and must not be used as a
+firmware package. The supplied support objects, source revisions, incomplete
+map grammar, NDK compiler/resource headers and runtime ABI remain unverified;
+this is not the complete native firmware build.

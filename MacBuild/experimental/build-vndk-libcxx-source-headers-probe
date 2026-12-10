@@ -32,5 +32,18 @@ while IFS= read -r f; do
 done < "$out/unwind-sources.txt"
 # Additional builtins are supplied by the caller; this step does not verify their provenance.
 arch -arm64 "$tool/bin/llvm-ar" crsT "$out/libunwind_llvm.a" "$out/unwind-objects/"*.o
-arch -arm64 "$tool/bin/clang++" -target armv7a-linux-androideabi29 --sysroot="$tool/sysroot" -shared -nostdlib++ -nostartfiles -nodefaultlibs -Wl,--no-undefined,-soname,libc++.so,--exclude-libs,libunwind_llvm.a "$out/objects/"*.o "$out/abi-objects/"*.o "$crt" "$builtins/"*.o "$out/libunwind_llvm.a" -lc -lm -ldl -o "$out/libcxx-test-only.so" > "$out/link.log" 2>&1 || { echo 'Diagnostic link failed; see link.log' >&2; exit 1; }
-echo 'Diagnostic libc++ linked with source headers; supplied objects, NDK link stubs and runtime ABI remain unverified.'
+link_libraries=(-lc -lm -ldl)
+if [[ -n ${K518_BIONIC_MAPS:-} ]]; then
+  maps=$(cd "$K518_BIONIC_MAPS" && pwd -P)
+  script_dir=$(cd "$(dirname "$0")" && pwd -P)
+  mkdir "$out/all-objects" "$out/dependencies" "$out/link-stubs"
+  for kind in objects abi-objects unwind-objects; do
+    for f in "$out/$kind/"*.o; do ln -s "$f" "$out/all-objects/$kind-${f##*/}"; done
+  done
+  "$script_dir/inspect-libcxx-object-dependencies" "$out/all-objects" "$builtins" "$crt" "$maps" "$ndk" "$out/dependencies" > "$out/dependency.log" 2>&1
+  [[ ! -s $out/dependencies/other-unresolved.txt ]] || { echo 'Unresolved names outside Bionic maps; see dependencies' >&2; exit 1; }
+  "$script_dir/build-bionic-link-stubs-probe" "$out/dependencies/bionic-names.txt" "$maps/libc-android10.map" "$maps/libm-android10.map" "$maps/libdl-android10.map" "$ndk" "$out/link-stubs" > "$out/stubs.log" 2>&1
+  link_libraries=("$out/link-stubs/libc.so" "$out/link-stubs/libm.so" "$out/link-stubs/libdl.so")
+fi
+arch -arm64 "$tool/bin/clang++" -target armv7a-linux-androideabi29 --sysroot="$tool/sysroot" -shared -nostdlib++ -nostartfiles -nodefaultlibs -Wl,--no-undefined,-soname,libc++.so,--exclude-libs,libunwind_llvm.a "$out/objects/"*.o "$out/abi-objects/"*.o "$crt" "$builtins/"*.o "$out/libunwind_llvm.a" "${link_libraries[@]}" -o "$out/libcxx-test-only.so" > "$out/link.log" 2>&1 || { echo 'Diagnostic link failed; see link.log' >&2; exit 1; }
+echo 'Diagnostic libc++ linked; supplied objects, link inputs and runtime ABI remain unverified.'
