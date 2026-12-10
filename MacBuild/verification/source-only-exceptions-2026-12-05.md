@@ -1583,3 +1583,14 @@ An unauthenticated request for the named artifact to the Android build API
 returned HTTP 403; the legacy internal endpoint returned 404. These responses
 do not prove that the artifact no longer exists or that access with suitable
 credentials would succeed. No exact source manifest has been obtained.
+
+### Public source-path inventory for VNDK 29
+
+The ARM snapshot at
+https://android.googlesource.com/platform/prebuilts/vndk/v29/+/2e659f04a7cde964415c82dd7507610769165408/arm/configs/module_paths.txt
+provides module-to-source-directory paths. Comparing names against the file
+inventory embedded in the accepted APEX build-info gave 252 of 252 library
+names matched, with 237 distinct source directories. The filtered 252 records
+are saved as `vndk29-module-paths-9076754.txt`. This is a source-location
+inventory only: it does not identify repository revisions, generated code,
+transitive build inputs or ABI compatibility and does not establish a build.
