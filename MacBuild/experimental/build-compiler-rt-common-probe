@@ -1,0 +1,37 @@
+#!/bin/bash
+# TEST ONLY: compile common sanitizer and interception sources for Android ARM.
+set -euo pipefail
+[[ $# == 4 && -d $1 && -d $2 && -d $3 && ! -L $3 && -z $(ls -A "$3") && $4 =~ ^[0-9]+$ ]] || { echo 'Usage: build-compiler-rt-common-probe COMPILER_RT NDK EMPTY_OUTPUT API_LEVEL' >&2; exit 2; }
+[[ $(uname -sm) == 'Darwin arm64' ]] || exit 2
+src=$(cd "$1" && pwd -P); ndk=$(cd "$2" && pwd -P); out=$(cd "$3" && pwd -P); api=$4
+tool="$ndk/toolchains/llvm/prebuilt/darwin-x86_64"; compiler="$tool/bin/clang++"
+[[ -x $compiler && -d $tool/sysroot ]] || exit 2
+/usr/bin/lipo -verify_arch arm64 "$compiler"
+mkdir "$out/tmp" "$out/objects" "$out/logs"
+export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp"
+awk '
+    /^set\(SANITIZER_(SOURCES_NOTERMINATION|LIBCDEP_SOURCES|COVERAGE_SOURCES|SYMBOLIZER_SOURCES)$/ {inside=1; next}
+    inside && /^[[:space:]]*\)/ {inside=0; next}
+    inside && /^[[:space:]]+[A-Za-z0-9_]+\.cc$/ {gsub(/^[[:space:]]+/, ""); print "sanitizer_common/" $0}
+' "$src/lib/sanitizer_common/CMakeLists.txt" > "$out/sources.txt"
+awk '
+    /^set\(INTERCEPTION_SOURCES$/ {inside=1; next}
+    inside && /^[[:space:]]*\)/ {inside=0; next}
+    inside && /^[[:space:]]+[A-Za-z0-9_]+\.cc$/ {gsub(/^[[:space:]]+/, ""); print "interception/" $0}
+' "$src/lib/interception/CMakeLists.txt" >> "$out/sources.txt"
+[[ -s $out/sources.txt ]] || exit 2
+total=0; failed=0
+while IFS= read -r path; do
+    case "$path" in sanitizer_common/*.cc|interception/*.cc) ;; *) exit 2;; esac
+    [[ $path != *'..'* && -f $src/lib/$path ]] || exit 2
+    total=$((total+1)); name=${path//\//_}
+    if arch -arm64 "$compiler" -target "armv7a-linux-androideabi$api" --sysroot="$tool/sysroot" -fPIC -fno-builtin -fno-exceptions -fno-rtti -funwind-tables -fno-stack-protector -fvisibility=hidden -fvisibility-inlines-hidden -fno-lto -std=c++14 \
+        -I"$src/lib" -I"$src/include" -c "$src/lib/$path" -o "$out/objects/$name.o" > "$out/logs/$name.log" 2>&1; then
+        file -b "$out/objects/$name.o" | grep -q '^ELF 32-bit LSB relocatable, ARM' || exit 1
+    else
+        printf '%s\n' "$path" >> "$out/failed.txt"; failed=$((failed+1))
+    fi
+done < "$out/sources.txt"
+printf 'Sanitizer common sources: %d; failed: %d\n' "$total" "$failed"
+echo 'Diagnostic compilation only; runtime linking and ABI validation remain unverified.'
+(( failed == 0 ))

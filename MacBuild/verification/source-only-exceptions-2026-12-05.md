@@ -1652,6 +1652,18 @@ no longer accepts `--src-root`, and the old configuration requires Python
 even with tests disabled. No Python was run. The matching LLVM source revision
 from the manifest was fetched for further native-toolchain investigation.
 
+`build-compiler-rt-common-probe` compiled 68 common sanitizer/interception
+translation units for ARM API 26 with the diagnostic NDK toolchain. With the
+relevant common objects and Scudo sources, `link-scudo-minimal-probe` linked
+an ARM shared-library experiment with no unresolved symbols. Using hidden
+visibility and the source CMake object groups reduced the dynamic export set
+from an initial 1,640 names to 49. All 49 appear in the accepted minimal
+Scudo library, but 62 of its 111 exported names remain missing in the probe,
+largely unwind and ARM support symbols; the probe also has a different dynamic
+dependency set. This name comparison is not ABI or runtime compatibility,
+and the linked file is TEST ONLY. Complete source-based runtime builds and
+the exact export/dependency contract are still unresolved.
+
 ### MNG installer verification in image checks
 
 The prior image check compared the custom MNG installer to the unrelated

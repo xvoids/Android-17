@@ -12,12 +12,12 @@ export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp"
 scudo=(scudo_allocator scudo_crc32 scudo_errors scudo_flags scudo_malloc scudo_termination scudo_tsd_exclusive scudo_tsd_shared scudo_utils scudo_new_delete)
 ubsan=(ubsan_diag ubsan_init ubsan_flags ubsan_handlers ubsan_monitor ubsan_value ubsan_diag_standalone ubsan_init_standalone ubsan_signals_standalone)
 for name in "${scudo[@]}"; do
-    arch -arm64 "$compiler" -target "armv7a-linux-androideabi$api" --sysroot="$tool/sysroot" -fPIC -fno-exceptions -fno-rtti -std=c++14 \
+    arch -arm64 "$compiler" -target "armv7a-linux-androideabi$api" --sysroot="$tool/sysroot" -fPIC -fno-exceptions -fno-rtti -funwind-tables -fno-stack-protector -fvisibility=hidden -fvisibility-inlines-hidden -fno-lto -std=c++14 \
         -I"$src/lib" -I"$src/include" -c "$src/lib/scudo/$name.cpp" -o "$out/objects/$name.o" 2>> "$out/build.log" || { echo "Failed: $name.cpp (see build.log)" >&2; exit 1; }
     file -b "$out/objects/$name.o" | grep -q '^ELF 32-bit LSB relocatable, ARM' || exit 1
 done
 for name in "${ubsan[@]}"; do
-    arch -arm64 "$compiler" -target "armv7a-linux-androideabi$api" --sysroot="$tool/sysroot" -fPIC -fno-exceptions -fno-rtti -std=c++14 \
+    arch -arm64 "$compiler" -target "armv7a-linux-androideabi$api" --sysroot="$tool/sysroot" -fPIC -fno-builtin -fno-exceptions -fno-rtti -funwind-tables -fno-stack-protector -fvisibility=hidden -fvisibility-inlines-hidden -fno-lto -std=c++14 \
         -I"$src/lib" -I"$src/include" -c "$src/lib/ubsan/$name.cc" -o "$out/objects/$name.o" 2>> "$out/build.log" || { echo "Failed: $name.cc (see build.log)" >&2; exit 1; }
     file -b "$out/objects/$name.o" | grep -q '^ELF 32-bit LSB relocatable, ARM' || exit 1
 done

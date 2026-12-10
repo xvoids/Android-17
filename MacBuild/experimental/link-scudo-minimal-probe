@@ -1,0 +1,23 @@
+#!/bin/bash
+# TEST ONLY: link a diagnostic Scudo minimal and compare exported names.
+set -euo pipefail
+[[ $# == 7 && -d $1 && -d $2 && -d $3 && -d $4 && -f $5 && -d $6 && ! -L $6 && -z $(ls -A "$6") && $7 =~ ^[0-9]+$ ]] || { echo 'Usage: link-scudo-minimal-probe COMPILER_RT NDK SCUDO_OBJECTS COMMON_OBJECTS REFERENCE EMPTY_OUTPUT API_LEVEL' >&2; exit 2; }
+src=$(cd "$1" && pwd -P); ndk=$(cd "$2" && pwd -P); scudo=$(cd "$3" && pwd -P); common=$(cd "$4" && pwd -P); reference=$5; out=$(cd "$6" && pwd -P); api=$7
+tool="$ndk/toolchains/llvm/prebuilt/darwin-x86_64"
+for executable in clang++ llvm-nm llvm-readelf; do [[ -x $tool/bin/$executable ]] || exit 2; /usr/bin/lipo -verify_arch arm64 "$tool/bin/$executable"; done
+mkdir "$out/tmp"
+export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp"
+awk '/^set\(SANITIZER_(SOURCES_NOTERMINATION|LIBCDEP_SOURCES)$/ {inside=1; next} inside && /^[[:space:]]*\)/ {inside=0; next} inside && /^[[:space:]]+[A-Za-z0-9_]+\.cc$/ {gsub(/^[[:space:]]+/, ""); print "sanitizer_common_" $0 ".o"}' "$src/lib/sanitizer_common/CMakeLists.txt" > "$out/common-list.txt"
+awk '/^set\(INTERCEPTION_SOURCES$/ {inside=1; next} inside && /^[[:space:]]*\)/ {inside=0; next} inside && /^[[:space:]]+[A-Za-z0-9_]+\.cc$/ {gsub(/^[[:space:]]+/, ""); print "interception_" $0 ".o"}' "$src/lib/interception/CMakeLists.txt" >> "$out/common-list.txt"
+args=(); while IFS= read -r n; do [[ -f $common/$n ]] || exit 2; args+=("$common/$n"); done < "$out/common-list.txt"
+arch -arm64 "$tool/bin/clang++" -target "armv7a-linux-androideabi$api" --sysroot="$tool/sysroot" -shared -nostdlib++ -Wl,--no-undefined -Wl,--gc-sections \
+    -Wl,-soname,libclang_rt.scudo_minimal-arm-android.so "$scudo/"scudo_*.o "${args[@]}" -ldl -llog -o "$out/scudo-minimal-test-only.so" > "$out/link.log" 2>&1
+for item in reference rebuilt; do
+    path=$reference; [[ $item == reference ]] || path="$out/scudo-minimal-test-only.so"
+    arch -arm64 "$tool/bin/llvm-nm" -D --defined-only --extern-only --format=posix "$path" | awk '{print $1}' | LC_ALL=C sort -u > "$out/$item-symbols.txt"
+    arch -arm64 "$tool/bin/llvm-readelf" -d "$path" > "$out/$item-dynamic.txt"
+done
+comm -23 "$out/reference-symbols.txt" "$out/rebuilt-symbols.txt" > "$out/missing-symbols.txt"
+comm -13 "$out/reference-symbols.txt" "$out/rebuilt-symbols.txt" > "$out/extra-symbols.txt"
+printf 'Reference exports: %d; rebuilt exports: %d; missing: %d; extra: %d\n' "$(wc -l < "$out/reference-symbols.txt")" "$(wc -l < "$out/rebuilt-symbols.txt")" "$(wc -l < "$out/missing-symbols.txt")" "$(wc -l < "$out/extra-symbols.txt")"
+echo 'TEST ONLY: a name comparison is not ABI or runtime compatibility validation.'
