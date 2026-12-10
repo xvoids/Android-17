@@ -1583,6 +1583,17 @@ workspace executable for this step. A timed pipe confirmed that `15%` appeared
 before the producer's three-second wait ended. This does not yet prove that
 the complete SMB build or its cleanup succeeds.
 
+A later execution preflight compiled a small ARM64 program inside the active
+case-sensitive APFS image backed by `/Volumes/NVMe`. It did not start within
+20 seconds; the same kind of program compiled in a local APFS image started
+immediately. A locally compiled copy placed on the NAS-backed image also did
+not start during the observation. The precise macOS/SMB cause is unconfirmed.
+The standalone script now tests execution on its working volume before source
+downloads and stops with a clear error if the probe stalls. The preflight was
+tested successfully on local APFS and rejected the NAS-backed image. This
+does not solve the NAS execution problem; a previously launched diagnostic
+download uses an older revision and does not include this check.
+
 The existing Tablet Client source builder has a separate parity gap. The
 previously selected signed package used source
 `30d9a4760a9f96ffaf29134bfe043e95fcade872`; r18's documentation identifies

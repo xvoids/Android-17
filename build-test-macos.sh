@@ -1,6 +1,36 @@
 #!/bin/bash
 # Standalone bootstrap for the source build of the installed TEST profile.
 set -euo pipefail
+host_exec_check() {
+    local parent=$1 probe_dir pid status=0 i
+    probe_dir=$(mktemp -d "$parent/.exec-check.XXXXXXXX") || return 1
+    if ! printf 'int main(void){return 0;}\n' | /usr/bin/clang -x c - -o "$probe_dir/probe" > "$probe_dir/build.log" 2>&1; then
+        cat "$probe_dir/build.log" >&2
+        status=1
+    else
+        "$probe_dir/probe" > "$probe_dir/run.log" 2>&1 &
+        pid=$!
+        for ((i=0; i<20; i++)); do
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 1
+        done
+        if kill -0 "$pid" 2>/dev/null; then
+            kill "$pid" 2>/dev/null || :
+            wait "$pid" 2>/dev/null || :
+            echo 'Нативная программа не запустилась за 20 секунд на рабочем томе.' >&2
+            status=1
+        elif ! wait "$pid"; then
+            cat "$probe_dir/run.log" >&2
+            echo 'Ошибка запуска нативной программы на рабочем томе.' >&2
+            status=1
+        fi
+    fi
+    [[ ! -e $probe_dir/probe ]] || unlink "$probe_dir/probe" || status=1
+    [[ ! -e $probe_dir/run.log ]] || unlink "$probe_dir/run.log" || status=1
+    unlink "$probe_dir/build.log" || status=1
+    rmdir "$probe_dir" || status=1
+    return "$status"
+}
 ref=
 color=0
 [[ -t 1 && -z ${NO_COLOR:-} ]] && color=1
@@ -96,6 +126,8 @@ build() {
     # Keep nested tool scratch on APFS when the image is hosted on SMB.
     mkdir "$mnt/tmp"
     export TMPDIR="$mnt/tmp" TMP="$mnt/tmp" TEMP="$mnt/tmp"
+    host_exec_check "$mnt/tmp" || { echo 'Сборка остановлена до загрузки: проверьте возможность запуска программ на выбранном томе.' >&2; exit 1; }
+    echo 'Нативные программы запускаются на рабочем томе.'
     local guard=(/usr/bin/sandbox-exec -D "WORK=$work" -p '(version 1)(allow default)(deny file-write*)(allow file-write* (subpath (param "WORK")) (literal "/dev/null") (literal "/dev/tty"))(deny process-exec (regex #".*/[Pp]ython[^/]*$"))')
     echo 'Режим без Python: проверка полного выпуска и VINTF ещё не завершена.'
     next 'Скачивание исходников Android и конфигурации TEST'
