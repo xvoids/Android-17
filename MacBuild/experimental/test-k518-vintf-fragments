@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Test exact fragment matching without Android images or device access.
+set -euo pipefail
+if (( $# != 1 )) || [[ -e $1 || -L $1 ]]; then
+    echo "usage: $0 NEW_WORK_DIRECTORY" >&2
+    exit 2
+fi
+root=$(cd "$(dirname "$0")/../.." && pwd -P)
+mkdir -p "$1/system/etc/vintf/manifest"
+work=$(cd "$1" && pwd -P)
+source_dir="$root/system"
+image="$work/system"
+matrix="$image/etc/vintf/compatibility_matrix.k518-legacy.xml"
+vndk="$image/etc/vintf/manifest/k518-vndk29.xml"
+check="$root/MacBuild/check-k518-vintf-fragments"
+cp "$source_dir/compatibility_matrix.k518-legacy.xml" "$matrix"
+cp "$source_dir/k518-vndk29.xml" "$vndk"
+"$check" "$source_dir" "$image"
+printf 'changed\n' >> "$matrix"
+if "$check" "$source_dir" "$image"; then echo 'Changed matrix was accepted' >&2; exit 1; fi
+cp "$source_dir/compatibility_matrix.k518-legacy.xml" "$matrix"
+unlink "$vndk"
+if "$check" "$source_dir" "$image"; then echo 'Missing fragment was accepted' >&2; exit 1; fi
+ln -s "$source_dir/k518-vndk29.xml" "$vndk"
+if "$check" "$source_dir" "$image"; then echo 'Symlink fragment was accepted' >&2; exit 1; fi
+echo 'K518 VINTF fragment checks passed'
