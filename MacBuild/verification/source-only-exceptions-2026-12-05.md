@@ -1707,6 +1707,14 @@ selected within the write sandbox matched the unsandboxed result. The failed
 diagnostic workspace and its log were retained; this does not prove subsequent
 build stages.
 
+During the resumed local diagnostic, fractional download percentages exposed a
+console formatting bug: `12.6%` could be read as `6%` by the outer progress
+bar. The standalone script now parses integer and decimal percentages. The
+actual formatter was exercised with `12.6%` and `99.9%` and after the end of
+stage 2; it displayed the correct 2/20 and 19/20 bar widths and stopped
+decorating later output. The already-running build uses the earlier formatter;
+this change does not affect its inputs or result.
+
 The existing Tablet Client source builder has a separate parity gap. The
 previously selected signed package used source
 `30d9a4760a9f96ffaf29134bfe043e95fcade872`; r18's documentation identifies

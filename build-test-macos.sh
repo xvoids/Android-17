@@ -282,7 +282,7 @@ finish() {
 # volume, including when the build workspace itself is on an SMB share.
 build 2>&1 | /usr/bin/tr -u '\r' '\n' | tee -a "$result/build.log" | awk -v color="$color" '
 { if ($0 ~ /^\[2\/7\]/) downloading=1; else if ($0 ~ /^Этап 2\/7 /) downloading=0;
-  if (downloading && match($0, /[0-9]+%/)) {
+  if (downloading && match($0, /[0-9]+([.][0-9]+)?%/)) {
     n=substr($0,RSTART,RLENGTH-1)+0; bar=""; for(i=0;i<20;i++) bar=bar (i<int(n/5)?"#":"-");
     $0="[" bar "] " $0
   }
