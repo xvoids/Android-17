@@ -1371,3 +1371,9 @@ reported unsupported. The binary returned `1.14.0.git`. This identifies a
 possible source-built replacement, but it has not been integrated into the
 standalone build, tested on the AOSP graph, or reproduced without Homebrew
 CMake. It does not resolve the Rust or VNDK source-build requirements.
+
+The source-built Ninja without Python browse support subsequently parsed the
+saved Android graph and returned both `systemimage` and `vendorimage` phony
+targets and their expected image paths. It warned that the saved Ninja log was
+an older version; the query ran against the disposable writable shadow. This
+checks graph parsing only, not a platform build or output compatibility.
