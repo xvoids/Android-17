@@ -1669,3 +1669,14 @@ include calls between these objects, C++ runtime and Android libraries. AOSP's
 `checkvintf` target also requires generated AIDL/HIDL metadata, libbase, liblog,
 libutils, libtinyxml2, libvintf_fcm_exclude, libkver and libkernelconfigs.
 No executable or real VINTF result is claimed.
+
+### Native AIDL and HIDL metadata parsers
+
+`MacBuild/experimental/build-vintf-metadata-parsers` compiled the AOSP AIDL
+and HIDL metadata parsers and jsoncpp from the existing diagnostic source tree
+with native Apple Silicon Xcode. Both executables passed ARM64 architecture
+checks. With synthetic nonempty interface JSON, each produced C++ which compiled
+against the corresponding AOSP metadata header; malformed JSON was rejected.
+The real complete Soong-generated AIDL/HIDL metadata JSON was not available in
+this diagnostic tree, and these fixtures must not be used to claim a VINTF
+compatibility result. Linking checkvintf and a clean source run remain open.
