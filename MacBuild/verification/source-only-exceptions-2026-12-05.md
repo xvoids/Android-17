@@ -1511,3 +1511,18 @@ installer hash; this observation does not isolate every source of differences.
 To reproduce the selected MNG release, the full builder needs authenticated
 release-specific payload provenance and must rebuild those components from
 matching source; it must not silently replace them with a newer signed release.
+
+### Rebuilding r18's signed client payloads
+
+The embedded r18 manifest, signature and trust anchor match the published
+Tablet Client release `tabletSetup90-api37-test`, whose source tag resolves to
+`e0e9d70dc5dda93f301f0e7197978069b8ee6e4d`. On native macOS ARM64, a first
+rebuild with the hard-coded Android API 29 failed byte comparison. The signed
+ELF Android identification notes specify API 28. After deriving and checking
+the API from all three signed native payloads, the four rebuilt components
+matched the authenticated r18 payloads byte for byte. The same changed builder
+also rebuilt and matched all four signed components of package 91. The MNG
+installer rebuilt with the authenticated, source-rebuilt package 90 has
+SHA-256 `123ab186353dbe535aa377767022a7feeb0036d3be147e76764b12d04352a909`,
+still different from the r18 installer. Runtime equivalence remains unproved;
+automatic MNG-specific package selection and full firmware build are pending.

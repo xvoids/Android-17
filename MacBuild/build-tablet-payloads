@@ -38,10 +38,19 @@ build_id() {
 id_client=$(build_id 1)
 id_input=$(build_id 3)
 id_supervisor=$(build_id 4)
+api_level() {
+    local bytes
+    bytes=$("$tools/llvm-readelf" -n "$expected/payload-$1" | awk '/description data:/ {print $3 $4 $5 $6; exit}')
+    [[ $bytes =~ ^[0-9a-f]{2}000000$ ]] || { echo "Invalid Android API note for payload $1" >&2; return 1; }
+    printf '%d' "$((16#${bytes:0:2}))"
+}
+api=$(api_level 1)
+[[ $api -ge 21 && $api -le 40 && $(api_level 3) == "$api" && $(api_level 4) == "$api" ]] || { echo 'Signed payloads disagree on Android API level' >&2; exit 1; }
+echo "Signed payload Android API: $api"
 echo 'Compiling Tablet Client ARM32 payloads from source.'
 cmake -G Ninja -S "$src" -B "$out/native" \
     -DFETCHCONTENT_SOURCE_DIR_MONGOOSE="$mongoose" -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
-    -DANDROID_ABI=armeabi-v7a -DANDROID_PLATFORM=android-29 -DCMAKE_BUILD_TYPE=Release \
+    -DANDROID_ABI=armeabi-v7a -DANDROID_PLATFORM="android-$api" -DCMAKE_BUILD_TYPE=Release \
     -DBUILD_TESTING=OFF -DTABLET_BUILD_TOOLS=OFF -DTABLET_SETUP_PAYLOAD_DIR= \
     -DTABLET_SOURCE_REVISION="$revision" -DTABLET_BUILD_API37_CAPTURE=ON \
     -DCMAKE_EXE_LINKER_FLAGS="-Wl,--build-id=0x$id_client"
