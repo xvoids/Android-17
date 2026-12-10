@@ -1526,3 +1526,17 @@ installer rebuilt with the authenticated, source-rebuilt package 90 has
 SHA-256 `123ab186353dbe535aa377767022a7feeb0036d3be147e76764b12d04352a909`,
 still different from the r18 installer. Runtime equivalence remains unproved;
 automatic MNG-specific package selection and full firmware build are pending.
+
+### Exact native reproduction of the r18 installer
+
+The API-28 source rebuild with the four authenticated package-90 payloads
+produced `.text`, `.rodata`, `.dynamic` and Android identification sections
+identical to r18. The remaining differences included the GNU build ID and a
+`.comment` section present only in the rebuilt file. Using the build ID read
+from the verified r18 installer (`15faf0dbf1b8ff83da2ff3f29d734fc4b9c46fba`)
+and removing `.comment`, a fresh invocation of `build-tablet-installer`
+produced a byte-for-byte identical installer: both SHA-256 values were
+`4c996446cca37bd4174c1654f226015b00d838f471f86bd79c3bdf8f511b89d5`.
+The build ID was supplied from the reference, not independently reproduced.
+Automatic authenticated selection of the matching package, source revisions
+and reference build ID is still required; no complete firmware was built.
