@@ -2406,3 +2406,16 @@ at link time. A fresh output directory produced a library byte-identical to
 the preceding manual source-header experiment. The script still accepts
 precompiled support objects, does not verify input provenance, and is not an
 ABI, runtime, clean-clone or complete-firmware verification.
+
+For the source-header libc++ diagnostic, all 133 distinct undefined dynamic
+symbol names occur in the public Android 10 Bionic `libc.map.txt`,
+`libm.map.txt`, or `libdl.map.txt` at revision
+`97d681690cf9f5f8ffd2cc121716be7f6a08d77a`. Their SHA-256 values are
+`3a6952ef51885679848602c27ec2cdec284f485a91dddb184b7341315a3b825f`,
+`576b156401a63f5243777cbf8ce8b0a56d1d83d3f8b994cc16bcf6b45757e727`, and
+`13c970343a3f10e3f0ecff1239d94b3ff0169602e0ddc2c494255bb66557da61`.
+This was a name-only inventory across the three maps: it did not evaluate API
+level/architecture tags, symbol versions, symbol types or the provider chosen
+by the linker. The AOSP `ndkstubgen` implementation in the existing tree is a
+Python tool; no generated source-only replacement or safe equivalence claim is
+established by this inventory.
