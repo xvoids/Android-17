@@ -1,0 +1,14 @@
+#!/bin/bash
+# Verify the installed MNG installer against release-specific source provenance.
+set -euo pipefail
+[[ $# == 3 && -f $1 && ! -L $1 && -f $2 && ! -L $2 && -f $3 && ! -L $3 ]] || { echo 'Usage: check-mng-installer-digest MNG_COMMIT_FILE PACKAGE_REPORT INSTALLER' >&2; exit 2; }
+here=$(cd "$(dirname "$0")" && pwd -P)
+ref=$(cat "$1")
+inputs=$("$here/select-mng-installer-inputs" "$ref")
+IFS=$'\t' read -r mng tag payload base overlay build_id digest <<< "$inputs"
+actual_tag=$(/usr/bin/plutil -extract tag raw -o - "$2")
+actual_revision=$(/usr/bin/plutil -extract source_commit raw -o - "$2")
+[[ $actual_tag == "$tag" && $actual_revision == "$payload" ]] || { echo 'Tablet Client provenance differs from MNG release' >&2; exit 1; }
+actual=$(/usr/bin/shasum -a 256 "$3"); actual=${actual%% *}
+[[ $actual == "$digest" ]] || { echo 'Installer differs from the verified MNG installer' >&2; exit 1; }
+printf 'Verified MNG installer %s %s\n' "$mng" "$digest"

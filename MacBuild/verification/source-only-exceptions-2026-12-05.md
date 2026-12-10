@@ -1607,3 +1607,15 @@ files, follow per-project manifest revision overrides, recover the original
 `qt-gsi-release` manifest, build modules, or establish ABI compatibility.
 An earlier malformed request batch was discarded and is not included in these
 counts. Source: https://android.googlesource.com/platform/manifest/+/e2d64991279f3accff110dbce234acf70a921918/default.xml .
+
+### MNG installer verification in image checks
+
+The prior image check compared the custom MNG installer to the unrelated
+standalone Tablet Client release installer hash; r18 legitimately differs.
+The source-built path now carries the selected MNG commit and checks the
+installer against that release's verified provenance, while independently
+requiring the Tablet Client tag and source commit to match the same record.
+On macOS ARM64, the real reproduced r18 installer passed; the ordinary package
+90 installer and a package 91 report were independently rejected. The existing
+synthetic image integration passed on case-sensitive APFS, but its VINTF checker
+and filesystems are test doubles; it does not prove real image VINTF validity.
