@@ -2173,3 +2173,17 @@ headers compiled the ARM support objects and linked a diagnostic Scudo library
 identical to the previous generated-header result. GCC sources must still be
 verified as a coherent revision by the caller; this is not yet a clean-clone
 firmware build or runtime compatibility test.
+
+A diagnostic visibility experiment rebuilt `sanitizer_flag_parser.cc` and
+`scudo_tsd_shared.cpp` without global hidden visibility. It recovered the
+three previously missing C++ data exports but introduced 18 additional C++
+exports. Explicit linker requests for `__bss_start`, `_edata` and `_end`
+caused lld to synthesize and export the remaining three boundary names. An
+anonymous export map derived from the reference library then limited the
+result to the reference's 111 dynamic names: zero missing and zero extra.
+For common names, ELF type, binding and visibility match; OBJECT sizes also
+match. These are exploratory linker settings and the map was derived from a
+reference binary. Name and metadata equality do not demonstrate equivalent
+boundary addresses, symbol versions, initialization, allocator operation,
+unwinding, signal behavior, or Android runtime compatibility. The result is
+not a source-only production build and is not included in firmware.
