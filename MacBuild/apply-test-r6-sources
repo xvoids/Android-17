@@ -41,11 +41,11 @@ platform_patches() {
 }
 platform_patches --check
 platform_patches
+"$port/MacBuild/apply-mng-new-files" "$port/aosp/new" "$inputs/new" "$aosp"
 for path in frameworks/base/services/core/java/com/android/server/K518ManagerGateway.java \
             packages/inputmethods/LatinIME/java/res/xml/tablet_fields.xml \
             packages/inputmethods/LatinIME/java/src/com/android/inputmethod/latin/{TabletFields,TabletEditor}.java; do
-    install -d "$aosp/$(dirname "$path")"
-    install -m 644 "$inputs/new/$path" "$aosp/$path"
+    [[ -s $aosp/$path ]] || { echo "Missing required MNG source: $path" >&2; exit 1; }
 done
 cp -R "$inputs/device/tcn/k518/manager" "$inputs/device/tcn/k518/bootlog" "$board/"
 install -m 644 "$port/MacBuild/test-bootlog.bp" "$board/bootlog/Android.bp"

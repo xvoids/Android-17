@@ -1,0 +1,40 @@
+#!/bin/bash
+# Merge MNG additions after the base AOSP overlay, with collision checks.
+set -euo pipefail
+[[ $# == 3 && -d $1 && -d $2 && -d $3 && ! -L $1 && ! -L $2 && ! -L $3 ]] || { echo 'Usage: apply-mng-new-files BASE_NEW MNG_NEW AOSP' >&2; exit 2; }
+base=$(cd "$1" && pwd -P)
+latest=$(cd "$2" && pwd -P)
+tree=$(cd "$3" && pwd -P)
+for root in "$base" "$latest"; do
+    [[ -z $(find "$root" ! -type d ! -type f -print -quit) ]] || { echo 'Unsupported MNG source entry' >&2; exit 1; }
+done
+find "$base" -type f -print0 | while IFS= read -r -d '' file; do
+    rel=${file#"$base"/}
+    [[ -f $latest/$rel && ! -L $latest/$rel ]] && cmp -s "$file" "$latest/$rel" || {
+        echo "MNG changed or removed a base overlay file: $rel" >&2; exit 1;
+    }
+    [[ -f $tree/$rel && ! -L $tree/$rel ]] && cmp -s "$file" "$tree/$rel" || {
+        echo "Base overlay file missing or changed in AOSP: $rel" >&2; exit 1;
+    }
+done
+find "$latest" -type f -print0 | while IFS= read -r -d '' file; do
+    rel=${file#"$latest"/}
+    [[ -f $base/$rel ]] && continue
+    case "$rel" in frameworks/base/*|packages/inputmethods/LatinIME/*) ;; *) echo "Unsupported new MNG path: $rel" >&2; exit 1;; esac
+    [[ ! -e $tree/$rel && ! -L $tree/$rel ]] || { echo "MNG target already exists: $rel" >&2; exit 1; }
+    parent=${rel%/*}
+    cursor=$tree
+    while [[ -n $parent ]]; do
+        component=${parent%%/*}
+        cursor=$cursor/$component
+        [[ ! -L $cursor && ( ! -e $cursor || -d $cursor ) ]] || { echo "Unsafe MNG target directory: $rel" >&2; exit 1; }
+        [[ $parent == */* ]] || break
+        parent=${parent#*/}
+    done
+done
+find "$latest" -type f -print0 | while IFS= read -r -d '' file; do
+    rel=${file#"$latest"/}
+    [[ -f $base/$rel ]] && continue
+    install -d "$tree/$(dirname "$rel")"
+    install -m 644 "$file" "$tree/$rel"
+done

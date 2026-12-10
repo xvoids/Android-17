@@ -1458,6 +1458,15 @@ patches passed this check; a synthetic new, unhandled section was rejected.
 This guards only those two patch files and does not establish full overlay
 coverage, successful image compilation, or release equivalence.
 
+The MNG `aosp/new` tree was previously imported using a fixed four-file list.
+`apply-mng-new-files` now checks that shared base files are identical in the
+selected MNG release and the prepared AOSP tree, and imports additional files
+under the supported framework and LatinIME paths. It refuses target collisions,
+symlinks, unsupported paths, and changed or removed shared files. On a mock
+tree populated with the base overlay, the real r18 archive installed all four
+additional files byte-for-byte; a repeated application rejected the existing
+destination. This test does not compile those files or prove full MNG parity.
+
 The existing Tablet Client source builder has a separate parity gap. The
 previously selected signed package used source
 `30d9a4760a9f96ffaf29134bfe043e95fcade872`; r18's documentation identifies
