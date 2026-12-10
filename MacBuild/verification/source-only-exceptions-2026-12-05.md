@@ -1598,6 +1598,15 @@ An additional probe was compiled and ad-hoc signed locally, verified with
 same verified file copied to the NAS-backed APFS image did not start within
 20 seconds. This rules out a missing ad-hoc signature in that test, but does
 not establish the underlying macOS or network cause.
+Swapping the backing location and mountpoint narrowed the observation:
+a small APFS image stored locally but mounted under the NAS workspace passed
+the execution probe; an image stored on NAS but mounted at a local path did
+not start within 20 seconds. The latter temporary image remained busy after
+the probe was killed; normal detach failed and an explicitly targeted forced
+detach succeeded. The build cleanup now retries normal detach and falls back
+only for the two mount paths created by that build. A mock checked the retry
+order and rejection of an unrelated path. The exact cause and a working
+NAS-backed full build remain unresolved.
 
 The existing Tablet Client source builder has a separate parity gap. The
 previously selected signed package used source

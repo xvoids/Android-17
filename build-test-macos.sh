@@ -31,6 +31,16 @@ host_exec_check() {
     rmdir "$probe_dir" || status=1
     return "$status"
 }
+detach_work_image() {
+    local path=$1 attempt
+    case "$path" in "$mnt"|"$source_mount") ;; *) echo 'Недопустимый путь тома сборки' >&2; return 1;; esac
+    for ((attempt=0; attempt<3; attempt++)); do
+        if hdiutil detach "$path"; then return 0; fi
+        sleep 1
+    done
+    echo 'Том сборки занят после завершения проверки; повторное принудительное отключение.' >&2
+    hdiutil detach -force "$path"
+}
 ref=
 color=0
 [[ -t 1 && -z ${NO_COLOR:-} ]] && color=1
@@ -247,10 +257,10 @@ finish() {
     cd "$launch"
     if [[ -n $port_pid ]]; then wait "$port_pid" || :; fi
     if [[ -d $source_mount && $(stat -f %d "$source_mount") != "$(stat -f %d "$work")" ]]; then
-        hdiutil detach "$source_mount" || { echo "Не удалось отключить $source_mount"; exit 1; }
+        detach_work_image "$source_mount" || { echo "Не удалось отключить $source_mount"; exit 1; }
     fi
     if [[ $(stat -f %d "$mnt") != "$(stat -f %d "$work")" ]]; then
-        hdiutil detach "$mnt" || { echo "Не удалось отключить $mnt"; exit 1; }
+        detach_work_image "$mnt" || { echo "Не удалось отключить $mnt"; exit 1; }
     fi
     if ((rc == 0)); then
         # Restrict deletion to the mktemp directory created in the launch folder.
