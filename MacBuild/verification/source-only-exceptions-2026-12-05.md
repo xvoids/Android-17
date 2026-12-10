@@ -2104,3 +2104,14 @@ directory found no direct imports matching the six names missing from the
 experimental Scudo build. This mixed set is not the installed r18 image pair;
 it excludes other directories, executables, and runtime `dlsym` lookups. It
 therefore cannot establish that the six exports are unnecessary.
+
+Two diagnostic scripts now reproduce the ARM support compilation and Scudo
+link from explicit source and object directories:
+`MacBuild/experimental/build-arm-rt-support-probe` and
+`MacBuild/experimental/link-scudo-source-runtime-probe`. A fresh output
+directory was used to compile the support sources and then link against the
+previously compiled Scudo/common objects; comparison returned the same six
+missing and four extra names as the prior manual probe. This check still uses
+existing source trees, a caller-supplied provisional GCC configuration, NDK
+sysroot link stubs and previously compiled Scudo/common objects. It is not a
+clean-clone build, runtime validation or a production firmware input.

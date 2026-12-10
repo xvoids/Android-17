@@ -1,0 +1,27 @@
+#!/bin/bash
+# Diagnostic only: compile ARM runtime support; configuration is caller-supplied.
+set -euo pipefail
+[[ $# == 6 && -d $1 && -d $2 && -d $3 && -d $4 && -d $5 && -d $6 && ! -L $6 && -z $(ls -A "$6") ]] || {
+  echo 'Usage: build-arm-rt-support-probe COMPILER_RT GCC_LIBGCC GCC_CONFIG_HEADERS BIONIC NDK EMPTY_OUTPUT' >&2; exit 2;
+}
+rt=$(cd "$1" && pwd -P); gcc=$(cd "$2" && pwd -P); headers=$(cd "$3" && pwd -P); bionic=$(cd "$4" && pwd -P); ndk=$(cd "$5" && pwd -P); out=$(cd "$6" && pwd -P)
+tool="$ndk/toolchains/llvm/prebuilt/darwin-x86_64"; compiler="$tool/bin/clang"
+[[ $(uname -sm) == 'Darwin arm64' && -x $compiler ]] || exit 2
+/usr/bin/lipo -verify_arch arm64 "$compiler"
+for f in unwind.h unwind-arm-common.h tconfig.h tsystem.h filenames.h hashtab.h ansidecl.h; do [[ -f $headers/$f ]] || { echo "Missing configuration header: $f" >&2; exit 2; }; done
+[[ -f $bionic/libc/arch-common/bionic/crtbegin_so.c ]] || exit 2
+mkdir "$out/tmp" "$out/unwind" "$out/builtins" "$out/divzero"
+export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp"
+flags=(-target armv7a-linux-androideabi26 --sysroot="$tool/sysroot" -fPIC)
+for src in unwind-arm.c pr-support.c libunwind.S; do
+  arch -arm64 "$compiler" "${flags[@]}" -I"$headers" -I"$gcc" -I"$gcc/config/arm" -c "$gcc/config/arm/$src" -o "$out/unwind/${src%.*}.o" >> "$out/build.log" 2>&1
+done
+arch -arm64 "$compiler" "${flags[@]}" -O2 -c "$bionic/libc/arch-common/bionic/crtbegin_so.c" -o "$out/unwind/crtbegin_so.o" >> "$out/build.log" 2>&1
+for src in ashldi3.c lshrdi3.c divdi3.c udivdi3.c udivmoddi4.c udivsi3.c divsi3.c udivmodsi4.c arm/aeabi_uidivmod.S arm/aeabi_uldivmod.S; do
+  name=${src//\//_}; arch -arm64 "$compiler" "${flags[@]}" -O2 -c "$rt/lib/builtins/$src" -o "$out/builtins/$name.o" >> "$out/build.log" 2>&1
+done
+arch -arm64 "$compiler" "${flags[@]}" -O2 -c "$gcc/config/arm/bpabi.c" -o "$out/builtins/bpabi.o" >> "$out/build.log" 2>&1
+script_dir=$(cd "$(dirname "$0")" && pwd -P)
+"$script_dir/build-gcc-arm-divzero-probe" "$gcc" "$ndk" "$out/divzero" >> "$out/build.log" 2>&1
+cp "$out/divzero/divzero.o" "$out/builtins/gcc-divzero.o"
+echo 'Diagnostic ARM support objects compiled; caller-provided GCC configuration and ABI remain unverified.'
