@@ -1594,3 +1594,16 @@ names matched, with 237 distinct source directories. The filtered 252 records
 are saved as `vndk29-module-paths-9076754.txt`. This is a source-location
 inventory only: it does not identify repository revisions, generated code,
 transitive build inputs or ABI compatibility and does not establish a build.
+
+### Public Android 10 source directory availability
+
+The public `android10-gsi` manifest at commit
+`e2d64991279f3accff110dbce234acf70a921918` lists projects whose path prefixes
+cover all 237 distinct source directories in the VNDK reference map. Direct
+Gitiles queries against those directories at `refs/heads/android10-gsi`
+returned HTTP 200 for 197 and HTTP 429 for 40. The latter are unverified, not
+absent. The checks tested directory existence only; they did not compare source
+files, follow per-project manifest revision overrides, recover the original
+`qt-gsi-release` manifest, build modules, or establish ABI compatibility.
+An earlier malformed request batch was discarded and is not included in these
+counts. Source: https://android.googlesource.com/platform/manifest/+/e2d64991279f3accff110dbce234acf70a921918/default.xml .
