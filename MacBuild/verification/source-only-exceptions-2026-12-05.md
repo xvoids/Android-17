@@ -2089,3 +2089,18 @@ compiler-rt handler with this object produced a link with 109 exported names,
 six missing and four extra. This is still a diagnostic and has not been run on
 Android; source provenance, target configuration, behavior under signals and
 full compatibility remain unverified. It must not be used as a release gate.
+
+`MacBuild/experimental/build-gcc-arm-divzero-probe` makes the GCC handler
+experiment repeatable: it accepts the GCC libgcc source and an ARM64-executable
+NDK compiler, refuses a nonempty output directory, reorders the two weak
+assembler directives only after matching the expected `L_dvmd_lnx` pattern,
+and verifies both weak default-visibility symbols and the `raise` relocation.
+Two independent output directories produced identical objects. It is still a
+diagnostic probe; source and toolchain provenance must be checked by the caller.
+
+A limited static scan of undefined dynamic names in the extracted r18 VNDK 29
+`lib` directory and the separately extracted Linux-candidate vendor `lib`
+directory found no direct imports matching the six names missing from the
+experimental Scudo build. This mixed set is not the installed r18 image pair;
+it excludes other directories, executables, and runtime `dlsym` lookups. It
+therefore cannot establish that the six exports are unnecessary.
