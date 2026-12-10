@@ -7,9 +7,19 @@ set -euo pipefail
 dest=$1
 ref=$2
 candidate=${3:-}
+reuse=${K518_DIAGNOSTIC_SOURCE_KIT_DIR:-}
 [[ $ref =~ ^[0-9a-f]{40}$ && -d $dest && ! -L $dest && -z $(ls -A "$dest") ]] || {
     echo 'Invalid port SHA or nonempty source-kit directory' >&2; exit 1;
 }
+if [[ -n $reuse ]]; then
+    [[ $candidate == --candidate && -d $reuse && ! -L $reuse ]] || {
+        echo 'Повторное использование разрешено только для диагностического комплекта' >&2; exit 1;
+    }
+    reuse=$(cd "$reuse" && pwd -P)
+    launch=$(pwd -P)
+    case "$reuse/" in "$launch/"*) ;; *) echo 'Диагностический комплект должен находиться внутри каталога запуска' >&2; exit 1 ;; esac
+    echo 'Локальные части будут сверены с актуальным списком SHA-256 из GitHub.'
+fi
 repo='repos/xvoids/Android-17'
 # This marker is separate from candidate-02's historical preparation-only
 # marker. It may be published only after boot, system, vendor and VINTF pass.
@@ -69,6 +79,19 @@ done < "$manifest"
 [[ $base == 1 && $count -gt 1 && $total -gt 0 ]] || { echo 'Неполный комплект исходников' >&2; exit 1; }
 fetch() {
     local name=$1 size=$2 sha=$3 asset=$4 attempt
+    if [[ -n $reuse ]]; then
+        [[ -f $reuse/$name && ! -L $reuse/$name ]] || { echo "Отсутствует локальная часть $name" >&2; return 1; }
+        # APFS clone keeps the input immutable from this guarded work tree and
+        # avoids a second physical copy of the large diagnostic source kit.
+        /bin/cp -c "$reuse/$name" "$dest/$name.part" || return 1
+        if [[ $(wc -c < "$dest/$name.part" | tr -d ' ') == "$size" && $(shasum -a 256 "$dest/$name.part" | cut -d ' ' -f 1) == "$sha" ]]; then
+            mv "$dest/$name.part" "$dest/$name"
+            return 0
+        fi
+        rm -f "$dest/$name.part"
+        echo "Локальная часть $name не прошла проверку SHA-256" >&2
+        return 1
+    fi
     for attempt in 1 2 3; do
         if gh api -H 'Accept: application/octet-stream' "$repo/releases/assets/$asset" > "$dest/$name.part" &&
             [[ $(wc -c < "$dest/$name.part" | tr -d ' ') == "$size" && $(shasum -a 256 "$dest/$name.part" | cut -d ' ' -f 1) == "$sha" ]]; then

@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if (( $# != 1 )) || [[ -e $1 || -L $1 ]]; then echo "usage: $0 NEW_WORK_DIRECTORY" >&2; exit 2; fi
+root=$(cd "$(dirname "$0")/../.." && pwd -P)
+mkdir -p "$1/launch/reuse" "$1/launch/ok" "$1/launch/bad" "$1/launch/prod" "$1/launch/external" "$1/outside" "$1/bin"
+work=$(cd "$1" && pwd -P)
+printf 'base image\n' > "$work/launch/reuse/platform.dmg"
+printf 'second part\n' > "$work/launch/reuse/platform.002.dmgpart"
+(cd "$work/launch/reuse" && shasum -a 256 platform.dmg platform.002.dmgpart > "$work/manifest")
+ref=0123456789abcdef0123456789abcdef01234567
+manifest_hash=$(shasum -a 256 "$work/manifest" | cut -d ' ' -f1)
+manifest_size=$(wc -c < "$work/manifest" | tr -d ' ')
+{
+    printf 'k518-verified-%s.sha256\t%s\tsha256:%s\t100\n' "$ref" "$manifest_size" "$manifest_hash"
+    while read -r sha name; do printf '%s\t%s\tsha256:%s\t101\n' "$name" "$(wc -c < "$work/launch/reuse/$name" | tr -d ' ')" "$sha"; done < "$work/manifest"
+} > "$work/assets"
+cat > "$work/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in
+  *'releases?per_page=100'*) printf '2026-01-01\t1\tk518-source-kit-fixture\n' ;;
+  *'releases/assets/100'*) cat "$MOCK_WORK/manifest" ;;
+  *'releases/1'*) cat "$MOCK_WORK/assets" ;;
+  *) exit 2 ;;
+esac
+EOF
+chmod +x "$work/bin/gh"
+export PATH="$work/bin:$PATH" MOCK_WORK="$work"
+cd "$work/launch"
+export K518_DIAGNOSTIC_SOURCE_KIT_DIR="$work/launch/reuse"
+"$root/MacBuild/fetch-verified-source-kit" "$work/launch/ok" "$ref" --candidate
+cmp "$work/launch/reuse/platform.dmg" "$work/launch/ok/platform.dmg"
+[[ $(stat -f %i "$work/launch/reuse/platform.dmg") != "$(stat -f %i "$work/launch/ok/platform.dmg")" ]]
+if "$root/MacBuild/fetch-verified-source-kit" "$work/launch/prod" "$ref"; then echo 'Production reuse accepted' >&2; exit 1; fi
+K518_DIAGNOSTIC_SOURCE_KIT_DIR="$work/outside" "$root/MacBuild/fetch-verified-source-kit" "$work/launch/external" "$ref" --candidate && { echo 'External reuse accepted' >&2; exit 1; }
+printf 'tampered\n' >> "$work/launch/reuse/platform.002.dmgpart"
+if "$root/MacBuild/fetch-verified-source-kit" "$work/launch/bad" "$ref" --candidate; then echo 'Tampered source accepted' >&2; exit 1; fi
+echo 'Diagnostic source-kit reuse checks passed'

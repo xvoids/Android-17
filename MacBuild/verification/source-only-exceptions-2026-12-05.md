@@ -1674,6 +1674,17 @@ later launches; the job remains running and system policy was not changed.
 The operator subsequently reported that no corresponding window was visible.
 The process was still alive without output; the downloaded source kit was kept.
 
+For the separately authorized diagnostic on the internal SSD, the fetcher can
+optionally reuse a source-kit directory inside the launch directory through
+`K518_DIAGNOSTIC_SOURCE_KIT_DIR`, only with the explicit candidate mode. It
+still selects the latest candidate through GitHub, retrieves and validates the
+release manifest and asset metadata, then APFS-clones and rehashes every part.
+It does not accept a missing, changed, symlinked or external part/directory;
+production mode rejects the option. Cloning was checked inside the build's
+write sandbox, and a fixture checked valid reuse, tampering, an external path
+and production rejection. This is diagnostic reuse, not a clean-download test
+or evidence that the source kit can produce a complete firmware image.
+
 The existing Tablet Client source builder has a separate parity gap. The
 previously selected signed package used source
 `30d9a4760a9f96ffaf29134bfe043e95fcade872`; r18's documentation identifies
