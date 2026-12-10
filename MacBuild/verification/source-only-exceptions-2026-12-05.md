@@ -1419,3 +1419,9 @@ be lost. The image was detached before removal. A disposable local Rust copy
 was also cleaned selectively: matching files were compared against the
 retained source tree before deletion; the two locally re-signed test files
 were recognized as diagnostic copies. Neither operation validates firmware.
+
+The user subsequently authorized removal of the detached old CAP100 build
+image, the experimental candidate-03 and source-image outputs, and the older
+candidate-01 parts and test-trim image, explicitly accepting possible loss of
+unpublished historical results. Their logs and manifests remain; the current
+Android17_MNG work and active build images were not included in that cleanup.
