@@ -9,6 +9,11 @@ case ${1:-} in
     --help|-h) echo 'Usage: ./build-test-macos.sh [--color]   Native source build of K518 TEST on Apple Silicon.'; exit ;;
 esac
 [[ $# == 0 ]] || exit 2
+case ${K518_SOURCE_KIT_CANDIDATE:-0} in
+    0) echo 'Выпуск заблокирован: VNDK v29 ещё не собран из исходников, VINTF без Python не проверен на полном образе. Для диагностики используйте K518_SOURCE_KIT_CANDIDATE=1.' >&2; exit 1 ;;
+    1) ;;
+    *) echo 'Недопустимое значение K518_SOURCE_KIT_CANDIDATE' >&2; exit 2 ;;
+esac
 launch=$(pwd -P)
 [[ $(uname -sm) == 'Darwin arm64' ]] || { echo 'Требуется macOS ARM64.' >&2; exit 1; }
 case "$launch" in *[[:space:]]*) echo 'AOSP требует каталог запуска без пробелов.' >&2; exit 1;; esac
@@ -22,7 +27,8 @@ aosp="$source_mount/platform"
 port_pid=
 mkdir "$mnt" "$work/tmp"
 export TMPDIR="$work/tmp" TMP="$work/tmp" TEMP="$work/tmp"
-export XDG_CACHE_HOME="$work/cache" CLANG_MODULE_CACHE_PATH="$work/clang-cache" PYTHONDONTWRITEBYTECODE=1
+export XDG_CACHE_HOME="$work/cache" CLANG_MODULE_CACHE_PATH="$work/clang-cache"
+export K518_EXPERIMENTAL_RUST_NO_PYTHON=1 K518_EXPERIMENTAL_C11_TEXT_PROCESSOR=1 K518_EXPERIMENTAL_C11_APEX=1
 export HOMEBREW_NO_AUTO_UPDATE=1 GH_NO_UPDATE_NOTIFIER=1 GIT_TERMINAL_PROMPT=0
 export MACBUILD_JOBS=${MACBUILD_JOBS:-$(sysctl -n hw.ncpu)}
 touch "$result/build.log"
@@ -90,14 +96,8 @@ build() {
     # Keep nested tool scratch on APFS when the image is hosted on SMB.
     mkdir "$mnt/tmp"
     export TMPDIR="$mnt/tmp" TMP="$mnt/tmp" TEMP="$mnt/tmp"
-    local guard=(/usr/bin/sandbox-exec -D "WORK=$work" -p '(version 1)(allow default)(deny file-write*)(allow file-write* (subpath (param "WORK")) (literal "/dev/null") (literal "/dev/tty"))')
-    if ! command -v python3 >/dev/null || ! python3 -IB -c 'import tarfile; assert hasattr(tarfile, "data_filter")' 2>/dev/null; then
-        mkdir "$mnt/bootstrap-python"
-        "${guard[@]}" gh api -H 'Accept: application/vnd.github.raw+json' "repos/xvoids/Android-17/contents/MacBuild/fetch-macos-python?ref=$ref" > "$mnt/fetch-macos-python"
-        "${guard[@]}" bash "$mnt/fetch-macos-python" "$mnt/bootstrap-python"
-        export PATH="$mnt/bootstrap-python/python/bin:$PATH"
-    fi
-    python3 -IB -c 'import tarfile; assert hasattr(tarfile, "data_filter")'
+    local guard=(/usr/bin/sandbox-exec -D "WORK=$work" -p '(version 1)(allow default)(deny file-write*)(allow file-write* (subpath (param "WORK")) (literal "/dev/null") (literal "/dev/tty"))(deny process-exec (regex #".*/[Pp]ython[^/]*$"))')
+    echo 'Режим без Python: проверка полного выпуска и VINTF ещё не завершена.'
     next 'Скачивание исходников Android и конфигурации TEST'
     (
         "${guard[@]}" git init -q "$port"
@@ -165,6 +165,10 @@ build() {
     "${guard[@]}" env K518_MACBUILD_WORKSPACE_GUARDED=1 "$port/MacBuild/macbuild" test-images "$aosp"
     "${guard[@]}" "$port/MacBuild/check-thin-archives" "$aosp/out-macbuild/soong/.intermediates" "$work/thin-archives.list"
     next 'Упаковка четырёх разделов, проверка VINTF и контрольных сумм'
+    if [[ ${K518_SOURCE_KIT_CANDIDATE:-0} != 1 ]]; then
+        echo 'Выпуск заблокирован: проверка VINTF без Python ещё не подтверждена на полном образе.' >&2
+        exit 1
+    fi
     "${guard[@]}" "$port/MacBuild/pack-test-kit" "$aosp" "$aosp/out-macbuild/target/product/generic" "$mnt/boot" \
         "$mnt/boot/kernel.config" "$mnt/image-tools/bin" "$mnt/kit"
     cp -R "$mnt/kit" "$work/publish"
@@ -201,7 +205,6 @@ finish() {
         hdiutil detach "$mnt" || { echo "Не удалось отключить $mnt"; exit 1; }
     fi
     if ((rc == 0)); then
-        # The private Python may have lived on the now-detached volume.
         # Restrict deletion to the mktemp directory created in the launch folder.
         case "$work" in "$launch"/.w.????????) ;; *) echo 'Недопустимый рабочий каталог' >&2; exit 1 ;; esac
         [[ -d $work && ! -L $work ]] || { echo 'Рабочий каталог недоступен или является ссылкой' >&2; exit 1; }

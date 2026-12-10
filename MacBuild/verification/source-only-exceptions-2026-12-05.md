@@ -1321,3 +1321,16 @@ The published PR branch was cloned separately at its verified head; all tracked
 files in the original worktree matched that head byte-for-byte. Untracked files
 and the 20 GB diagnostic shadow were retained. `/Volumes/NVMe` was not mounted
 and the internal SSD had about 9.6 GiB free at this inspection.
+
+On 2026-12-10 the root source-build script was changed to select the existing
+experimental Rust and C11 alternatives, remove its Python bootstrap and deny
+execution of Python-named programs in its build sandbox. A small compiled probe
+confirmed that this sandbox permitted a normal executable and denied one named
+python3. The default release now fails before downloads while VNDK v29 still
+lacks an approved source build and the no-Python VINTF path lacks full-image
+verification. Candidate mode remains diagnostic only. These checks do not prove
+that the complete AOSP build or VINTF validation works without Python.
+
+The saved base source image attached read-only successfully, but two attempts
+to attach its existing diagnostic shadow read-only failed. The shadow was left
+intact; its contents and recoverability have not been established.
