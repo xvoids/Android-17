@@ -1561,6 +1561,12 @@ rebuilt in the r18 installer diagnostic matched the r18 image SHA-256
 A synthetic PAX archive test confirmed that the modified overlay emits the
 verifier unchanged with mode 0444 and uid/gid 0. No complete source-built
 EROFS image or on-device installer test has yet verified this integration.
+The EROFS image check now extracts with `--preserve-perms` and without
+preserving ownership: under umask 077, the old `--no-preserve` extraction
+reported the actual r18 verifier's 0444 as 0400 and would reject a valid
+image, while the new options retained 0444. The synthetic check-images/APEX
+integration test also passed on a case-sensitive APFS workspace; it does not
+replace a full image VINTF test.
 The source-input gate additionally requires byte equality among the JAR fed
 to the installer build, the exported build artifact, and the board overlay.
 A synthetic input passed when all three matched and was rejected after the
