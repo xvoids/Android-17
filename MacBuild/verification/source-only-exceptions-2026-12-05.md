@@ -1593,6 +1593,11 @@ downloads and stops with a clear error if the probe stalls. The preflight was
 tested successfully on local APFS and rejected the NAS-backed image. This
 does not solve the NAS execution problem; a previously launched diagnostic
 download uses an older revision and does not include this check.
+An additional probe was compiled and ad-hoc signed locally, verified with
+`codesign --verify --strict`, and started successfully on local storage. The
+same verified file copied to the NAS-backed APFS image did not start within
+20 seconds. This rules out a missing ad-hoc signature in that test, but does
+not establish the underlying macOS or network cause.
 
 The existing Tablet Client source builder has a separate parity gap. The
 previously selected signed package used source
