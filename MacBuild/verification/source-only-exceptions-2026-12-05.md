@@ -2126,3 +2126,15 @@ compilation commands returned zero. This demonstrates repeatability with the
 existing local sources, compiler and provisional headers only. It is not a
 clean-clone test, a supported replacement runtime, a full Android image build,
 or a runtime behavior test.
+
+Investigation of the same GCC revision's `gcc/config.gcc`, `gcc/configure`,
+`gcc/Makefile.in` and `gcc/mkconfig.sh` found that a normal configuration
+for `arm-unknown-linux-androideabi` has no target-specific `xm_file` or
+`xm_defines` in `config.gcc`, but `configure` subsequently prepends
+`auto-host.h` and `ansidecl.h` to `xm_file`. `Makefile.in` passes the resulting
+`xm_include_list` to `mkconfig.sh` when producing `tconfig.h`. The provisional
+header used in the experiments above omitted both includes. In particular,
+`auto-host.h` is produced by GCC configuration for the build host and its
+actual macros have not yet been reproduced or compared. Therefore the matching
+output hash reported above proves repeatability only for the provisional
+configuration; it does not validate the proper GCC target/host configuration.
