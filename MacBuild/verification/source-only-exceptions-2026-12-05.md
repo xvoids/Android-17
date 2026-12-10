@@ -1450,6 +1450,14 @@ asset and tag/target mismatch rejection; the real
 release resolved to r18, and the required archive paths existed. Full overlay,
 compilation and runtime checks remain outstanding.
 
+The selected r18 installer provenance is retained in the port's verified
+compatibility table. For a future selected MNG commit absent from that table,
+the selector now accepts a six-field `MacBuild/mng-installer-provenance.tsv`
+from that exact commit, validates its fields, and otherwise fails closed.
+Fixtures verified the known r18 entry, a syntactically valid new-commit record,
+and rejection of malformed metadata. Later source and authenticated payload
+and installer digest checks remain mandatory; no later MNG release was tested.
+
 The TEST overlay applies selected sections of the MNG `frameworks/base` and
 `system/core` patches after applying the port's base overlay. It now compares
 the remaining patch sections against the base overlay and stops if a later MNG
