@@ -1799,3 +1799,12 @@ source files produced a dump equal to frozen API version 3. The extended
 `link-aidl-probe` repeats this test. Soong subsequently generates a `.hash`
 using `aidl_hash_tool`; this hash step and the other interfaces have not yet
 been reproduced, and this single example is not full AIDL metadata validation.
+
+For the same example, `MacBuild/experimental/hash-aidl-api-probe` reproduces
+the historical AOSP SHA-1 API hash calculation using native macOS tools. The
+frozen version 3 dump with previous version 2 produces
+`70d76c61eb0c82288e924862c10b910d1b7d8cf8`, matching the last line of its
+source `.hash`; modifying a copied AIDL file changes the result. The extended
+`link-aidl-probe` repeats both checks. This is a limited file-tree test, not
+an implementation of the complete Soong response-file parser or validation
+of all AIDL modules.

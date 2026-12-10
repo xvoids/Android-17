@@ -25,5 +25,11 @@ test_src="$src/system/tools/aidl/tests/versioned"
     "$test_src/android/aidl/versioned/tests/BazUnion.aidl" "$test_src/android/aidl/versioned/tests/Foo.aidl" \
     "$test_src/android/aidl/versioned/tests/IFooInterface.aidl" > "$out/dump.log" 2>&1
 "$out/aidl-test-only" --checkapi=equal "$api/3" "$out/generated-api" > "$out/generated-equal.log" 2>&1
+hash_tool="$(cd "$(dirname "$0")" && pwd -P)/hash-aidl-api-probe"
+expected=$(tail -1 "$api/3/.hash")
+actual=$("$hash_tool" "$api/3" 2)
+[[ $actual == "$expected" ]]
+printf '\n// diagnostic change\n' >> "$out/api-copy/android/aidl/versioned/tests/Foo.aidl"
+[[ $("$hash_tool" "$out/api-copy" 2) != "$expected" ]]
 printf '%s\n' 'TEST ONLY: uses existing diagnostic objects and source tree; not a clean release build.' > "$out/TEST-ONLY.txt"
-echo 'Diagnostic AIDL compiler generates and compares the test API; full metadata remains unverified.'
+echo 'Diagnostic AIDL compiler generates, compares and hashes the test API; full metadata remains unverified.'

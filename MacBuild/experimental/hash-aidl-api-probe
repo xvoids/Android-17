@@ -1,0 +1,13 @@
+#!/bin/bash
+# TEST ONLY: reproduce AOSP's historical AIDL API hash for a complete dump.
+set -euo pipefail
+[[ $# == 2 && -d $1 && $2 =~ ^[0-9]+$ ]] || { echo 'Usage: hash-aidl-api-probe API_DIR PREVIOUS_VERSION' >&2; exit 2; }
+api=$(cd "$1" && pwd -P); version=$2
+cd "$api"
+count=0
+while IFS= read -r -d '' path; do
+    case "$path" in *$'\n'*|*\\*) echo 'Unsupported AIDL filename' >&2; exit 2;; esac
+    count=$((count+1))
+done < <(find . -type f -name '*.aidl' -print0)
+(( count > 0 )) || { echo 'No AIDL files found' >&2; exit 2; }
+{ find . -type f -name '*.aidl' -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 1; printf '%s\n' "$version"; } | shasum -a 1 | awk '{print $1}'
