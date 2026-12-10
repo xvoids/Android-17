@@ -2282,6 +2282,16 @@ of equivalent behavior. Upstream Linux source plus a build-16 config cannot
 prove that the current TEST kernel has this helper or that MNG r18 uses it;
 no device runtime test was performed.
 
+A later read-only kernel configuration check on the USB-connected TEST
+reported Linux `5.10.275-k518-ro #17` and `CONFIG_KUSER_HELPERS=y`. A small
+temporary ARM executable, compiled on native macOS and removed from TEST
+afterward, read version **5** at the ARM kuser helper-page version address
+`0xffff0ffc`. Thus the currently running kernel satisfies the candidate GCC
+helper's version check. This does not test the compare-and-exchange operation,
+concurrent allocator behavior, the diagnostic runtime's ABI, or which boot
+image will accompany a future MNG release; the source-built library remains
+unapproved for release.
+
 A separate UBSan standalone diagnostic compiled 13 compiler-rt UBSan and C++
 ABI-related source files for ARM on native macOS. Initial linking failed on
 sanitizer termination functions; adding source-built `sanitizer_termination.cc`
