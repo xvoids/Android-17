@@ -1,0 +1,35 @@
+#!/bin/bash
+# Check MNG patch files not otherwise imported against the applied base port.
+set -euo pipefail
+[[ $# == 2 && -d $1 && -d $2 && ! -L $1 && ! -L $2 ]] || { echo 'Usage: check-mng-patch-inventory BASE_PATCHES MNG_PATCHES' >&2; exit 2; }
+base=$(cd "$1" && pwd -P)
+latest=$(cd "$2" && pwd -P)
+for root in "$base" "$latest"; do
+    [[ -z $(find "$root" ! -type d ! -type f -print -quit) ]] || { echo 'Unsupported patch entry' >&2; exit 1; }
+done
+if ! diff -u <({ cd "$base"; find . -type f -print; printf '%s\n' './packages/inputmethods/LatinIME.patch'; } | LC_ALL=C sort) \
+            <(cd "$latest"; find . -type f -print | LC_ALL=C sort); then
+    echo 'MNG patch inventory changed; inspect the new or missing patch before building.' >&2; exit 1
+fi
+while IFS= read -r -d '' file; do
+    rel=${file#"$base"/}
+    case "$rel" in frameworks/base.patch|system/core.patch|build/make.patch|system/sepolicy.patch) continue;; esac
+    cmp -s "$file" "$latest/$rel" || { echo "Unhandled MNG patch differs: $rel" >&2; exit 1; }
+done < <(find "$base" -type f -print0)
+# The port intentionally adds its board/vendor settings; omit those exact
+# additions before comparing with the MNG system-only release patch.
+if ! diff -u <(awk '
+    /^diff --git a\/target\/board\/generic\/BoardConfig.mk / {skip=1}
+    /^diff --git / && !/^diff --git a\/target\/board\/generic\/BoardConfig.mk / {skip=0}
+    !skip && !/^@@ / && !/^\+PRODUCT_BUILD_VENDOR_IMAGE := true$/ && !/^\+\$\(call inherit-product, device\/tcn\/k518\/vendor.mk\)$/ {print}
+' "$base/build/make.patch") <(awk '!/^@@ / {print}' "$latest/build/make.patch"); then
+    echo 'Unhandled MNG build/make changes' >&2; exit 1
+fi
+# The vendor thermal-service label is a port-only addition.
+if ! diff -u <(awk '
+    /^diff --git a\/vendor\/file_contexts / {skip=1}
+    /^diff --git / && !/^diff --git a\/vendor\/file_contexts / {skip=0}
+    !skip {print}
+' "$base/system/sepolicy.patch") "$latest/system/sepolicy.patch"; then
+    echo 'Unhandled MNG sepolicy changes' >&2; exit 1
+fi

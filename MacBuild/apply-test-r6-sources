@@ -23,10 +23,10 @@ if ! git -C "$repo" cat-file -e "$ref^{commit}" 2>/dev/null; then
         fetch --no-tags --depth=1 https://github.com/xvoids/Android-17.git "$ref"
 fi
 mkdir "$scratch/inputs"
-git -C "$repo" archive "$ref" aosp/new aosp/device/tcn/k518/{manager,bootlog} \
-    aosp/patches/{frameworks/base,system/core,packages/inputmethods/LatinIME}.patch |
+git -C "$repo" archive "$ref" aosp/new aosp/device/tcn/k518/{manager,bootlog} aosp/patches |
     tar -xf - -C "$scratch/inputs"
 inputs="$scratch/inputs/aosp"
+"$port/MacBuild/check-mng-patch-inventory" "$port/aosp/patches" "$inputs/patches"
 # The base overlay already applied all other sections. Refuse a new MNG
 # release if those ignored sections differ, instead of silently omitting it.
 "$port/MacBuild/check-mng-patch-coverage" "$port/aosp/patches/frameworks/base.patch" \

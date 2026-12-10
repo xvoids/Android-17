@@ -1458,6 +1458,15 @@ patches passed this check; a synthetic new, unhandled section was rejected.
 This guards only those two patch files and does not establish full overlay
 coverage, successful image compilation, or release equivalence.
 
+The overlay additionally checks the full MNG patch inventory, rather than
+archiving only three selected patches. Patches already applied by the base
+overlay must match; `build/make` and sepolicy comparisons account for the
+port's explicit board/vendor and thermal label additions. The real r18
+inventory passed, and a modified otherwise-unhandled `frameworks/av.patch`
+was rejected. New or removed patches also stop the preparation for review.
+This detects unexpected source changes; it does not prove complete device
+image parity or make the diagnostic source kit a release.
+
 The MNG `aosp/new` tree was previously imported using a fixed four-file list.
 `apply-mng-new-files` now checks that shared base files are identical in the
 selected MNG release and the prepared AOSP tree, and imports additional files
