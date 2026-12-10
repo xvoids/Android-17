@@ -1689,3 +1689,13 @@ objects from the diagnostic AOSP tree: the three `libkver` sources, the two
 Warnings are retained with the objects. This builds neither all of their link
 dependencies nor `checkvintf`; complete generated interface metadata and real
 image verification remain outstanding.
+
+### Native libbase and fmt compilation
+
+`MacBuild/experimental/build-libbase-objects-probe` compiled all 17 Darwin
+`libbase` source files declared by the diagnostic AOSP Android.bp and its
+`fmtlib` format source into 18 ARM64 Mach-O objects with the Xcode compiler.
+The script keeps separate warning/error logs. This is a compilation probe
+against an existing source tree, not a linked library or proof of a complete
+clean build. Remaining checkvintf dependencies and real metadata are not yet
+linked or verified.
