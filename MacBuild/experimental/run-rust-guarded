@@ -1,0 +1,11 @@
+#!/bin/bash
+# Use the existing full-build sandbox or create a private guard for standalone use.
+set -euo pipefail
+if (( $# < 2 )) || [[ ! -d $1 || -L $1 ]]; then echo 'Usage: run-rust-guarded WORK COMMAND [ARGS...]' >&2; exit 2; fi
+work=$(cd "$1" && pwd -P)
+shift
+case ${K518_MACBUILD_WORKSPACE_GUARDED:-0} in
+    1) exec "$@" ;;
+    0) exec /usr/bin/sandbox-exec -D "WORK=$work" -p '(version 1)(allow default)(deny file-write*)(allow file-write* (subpath (param "WORK")) (literal "/dev/null") (literal "/dev/tty"))(deny process-exec (regex #"/(python|python3)([.0-9]*)?$"))' "$@" ;;
+    *) echo 'Invalid workspace guard setting' >&2; exit 2 ;;
+esac

@@ -217,8 +217,8 @@ build() {
     echo 'Включены тонкие архивы LLVM для локальной линковки библиотек C/C++ хоста и Android.'
     "${guard[@]}" "$port/MacBuild/prepare-k518-test-graph" "$aosp"
     next 'Компиляция Rust для ARM64 и Android ARMv7'
-    "${guard[@]}" "$port/MacBuild/build-native-rust" "$mnt/rust" "$aosp"
-    "${guard[@]}" env K518_DISCARD_DOWNLOADS=1 "$port/MacBuild/build-armv7-rust" "$mnt/rust" "$aosp"
+    "${guard[@]}" env K518_MACBUILD_WORKSPACE_GUARDED=1 "$port/MacBuild/build-native-rust" "$mnt/rust" "$aosp"
+    "${guard[@]}" env K518_MACBUILD_WORKSPACE_GUARDED=1 K518_DISCARD_DOWNLOADS=1 "$port/MacBuild/build-armv7-rust" "$mnt/rust" "$aosp"
     "${guard[@]}" "$port/MacBuild/install-native-rust" "$mnt/rust" "$aosp"
     "${guard[@]}" "$port/MacBuild/setup-rustfmt" "$aosp" "$mnt/rust/downloads"
     "${guard[@]}" "$port/MacBuild/setup-rust-asan" "$aosp"

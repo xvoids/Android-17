@@ -1738,6 +1738,17 @@ The run then entered stage 4, building filesystem and host tools. This was not
 a clean client/source download, no image was flashed, and it does not validate
 system, vendor1, VINTF or a complete release.
 
+Stage 5 of that diagnostic built the native Rust bootstrap helper, then failed
+with `sandbox-exec: sandbox_apply: Operation not permitted`: the Rust runner
+tried to install a second sandbox inside the full build's existing sandbox.
+The runner now uses the full build's existing write/Python guard when invoked
+with the internal guarded-workspace flag; standalone use still creates its own
+guard. Fixture tests verified writes inside the permitted workspace and denied
+writes outside it in both modes. The full build's guard permits writes within
+its complete working directory, whereas the standalone guard is restricted to
+the Rust runner directory. The actual Rust compiler and complete build still
+need to be rerun and checked.
+
 During the resumed local diagnostic, fractional download percentages exposed a
 console formatting bug: `12.6%` could be read as `6%` by the outer progress
 bar. The standalone script now parses integer and decimal percentages. The

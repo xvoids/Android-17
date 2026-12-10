@@ -69,6 +69,7 @@ fi
 jobs=${MACBUILD_JOBS:-6}
 [[ $jobs =~ ^[1-9][0-9]*$ ]] || { echo 'Invalid MACBUILD_JOBS.' >&2; exit 2; }
 cd "$source_dir"
-# A denied write or attempted Python execution fails instead of touching the host.
-exec /usr/bin/sandbox-exec -D "WORK=$work" -p '(version 1)(allow default)(deny file-write*)(allow file-write* (subpath (param "WORK")) (literal "/dev/null") (literal "/dev/tty"))(deny process-exec (regex #"/(python|python3)([.0-9]*)?$"))' \
+# The full build already provides a write and Python execution guard. Standalone
+# invocation creates its own guard instead of nesting sandbox-exec on macOS.
+exec "$here/run-rust-guarded" "$work" \
     /usr/bin/arch -arm64 "$bootstrap" build --src "$source_dir" --build-dir "$work/build" --config "$work/config.toml" --stage 1 -j "$jobs" "$@" compiler/rustc library/std library/proc_macro src/tools/clippy
