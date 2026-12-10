@@ -1850,3 +1850,13 @@ capture was produced from the graph by matching `command = .../aidl --preprocess
 for the 35 imports and then the two transitive imports. This is diagnostic
 replay with an existing graph, not a clean build. The 110 API dumps and equality
 checks, complete AIDL metadata, VINTF and full firmware remain unverified.
+
+`extract-aidl-dump-rules-probe` now extracts and cross-checks the 110 missing
+dump rules from the diagnostic graph, including rules with inputs on the same
+line as `aidlDumpApiRule`. `generate-aidl-dumps-probe` replayed those rules
+with the 37 generated imports and the native AIDL compiler: all 110 completed,
+and the number of generated `.aidl` files matched each rule's source count.
+An initial shorter graph-context extraction produced incomplete source lists;
+its results were discarded, and the complete extraction and replay above were
+used instead. These dumps still need the graph's individual API equality checks;
+they do not establish complete metadata, VINTF, or clean-build equivalence.

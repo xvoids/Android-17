@@ -1,0 +1,22 @@
+#!/bin/bash
+# TEST ONLY: extract dump rule inputs from diagnostic Soong Ninja shards.
+set -euo pipefail
+[[ $# == 3 && -f $1 && -d $2 && -d $3 && ! -L $3 && -z $(ls -A "$3") ]] || { echo 'Usage: extract-aidl-dump-rules-probe MISSING_TSV SOONG_DIR EMPTY_OUTPUT' >&2; exit 2; }
+missing=$1; graph=$(cd "$2" && pwd -P); out=$(cd "$3" && pwd -P)
+awk -F '\t' 'NF==3 {p=$3; if(sub(/\/has_development$/, "/dump", p)!=1) exit 2; print "    outDir = " p; next} {exit 2}' "$missing" > "$out/patterns.txt"
+[[ -s $out/patterns.txt ]] || exit 2
+rg --no-filename -F -B 5000 -f "$out/patterns.txt" "$graph"/build.aosp_arm.*.ninja > "$out/context.txt"
+awk '
+    FNR==NR {line=$0; sub(/^    outDir = /,"",line); need[line]=1; next}
+    /^build / {indump=0; ininputs=0; files=""; imports=""; flags=""}
+    /g\.aidl\.aidlDumpApiRule/ {indump=1; ininputs=1; sub(/^.*g\.aidl\.aidlDumpApiRule/,"")}
+    indump && ininputs {line=$0; if(line ~ /(^|[[:space:]])\|/) {sub(/[[:space:]]*\|.*/,"",line); ininputs=0} gsub(/^[[:space:]]+|[[:space:]]+\$$/,"",line); if(line != "" && line != "$") files=files " " line}
+    indump && /^    imports = / {imports=substr($0,15)}
+    indump && /^    optionalFlags = / {flags=substr($0,21)}
+    indump && /^    outDir = / {dir=substr($0,14); if(dir in need) {if(dir in seen || files == "") exit 2; print dir "\t" files "\t" imports "\t" flags; seen[dir]=1}}
+    END {for(d in need) if(!(d in seen)) bad++; if(bad) exit 2}
+' "$out/patterns.txt" "$out/context.txt" > "$out/manifest.tsv"
+cut -f1 "$out/manifest.tsv" | LC_ALL=C sort > "$out/actual.txt"
+sed 's/^    outDir = //' "$out/patterns.txt" | LC_ALL=C sort > "$out/expected.txt"
+cmp "$out/actual.txt" "$out/expected.txt"
+echo 'Diagnostic AIDL dump rules extracted; source and graph provenance still require verification.'

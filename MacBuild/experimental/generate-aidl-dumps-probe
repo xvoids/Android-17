@@ -1,0 +1,42 @@
+#!/bin/bash
+# TEST ONLY: replay extracted Soong AIDL dump rules in an isolated output tree.
+set -euo pipefail
+[[ $# == 5 && -d $1 && -f $2 && -d $3 && -x $4 && -d $5 && ! -L $5 && -z $(ls -A "$5") ]] || { echo 'Usage: generate-aidl-dumps-probe AOSP DUMP_MANIFEST PREPROCESSED AIDL EMPTY_OUTPUT' >&2; exit 2; }
+src=$(cd "$1" && pwd -P); manifest=$2; prep=$(cd "$3" && pwd -P); aidl=$4; out=$(cd "$5" && pwd -P)
+mkdir "$out/tmp" "$out/logs"
+export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp"
+awk -F '\t' 'NF==4 {print $1 "\034" $2 "\034" $3 "\034" $4; next} {exit 2}' "$manifest" > "$out/rules.txt"
+[[ -s $out/rules.txt ]] || exit 2
+total=0; failed=0
+while IFS=$'\034' read -r target sources imports flags; do
+    case "$target" in out-macbuild/soong/.intermediates/*/dump) ;; *) echo "Unexpected target: $target" >&2; exit 2;; esac
+    [[ $target != *'..'* ]] || exit 2
+    args=(); read -r -a words <<< "$imports $flags"
+    for ((i=0; i<${#words[@]}; i++)); do
+        word=${words[i]}
+        case "$word" in
+            --structured|--no_license) args+=("$word");;
+            --stability) ((i+=1)); [[ ${words[i]} == vintf ]] || exit 2; args+=(--stability vintf);;
+            -I*) path=${word#-I}; [[ $path != /* && $path != *'..'* && -d $src/$path ]] || { echo "Missing import directory: $path" >&2; exit 2; }; args+=("-I$src/$path");;
+            -p*) path=${word#-p}; [[ $path == out-macbuild/soong/.intermediates/*/preprocessed.aidl && $path != *'..'* && -f $prep/$path ]] || { echo "Missing preprocessed input: $path" >&2; exit 2; }; args+=("-p$prep/$path");;
+            *) echo "Unexpected flag: $word" >&2; exit 2;;
+        esac
+    done
+    if [[ -n ${sources// /} ]]; then
+        read -r -a files <<< "$sources"
+        for path in "${files[@]}"; do
+            [[ $path == *.aidl && $path != /* && $path != *'..'* && -f $src/$path ]] || { echo "Missing source: $path" >&2; exit 2; }
+            args+=("$src/$path")
+        done
+    fi
+    total=$((total+1)); printf -v number '%04d' "$total"
+    mkdir -p "$out/$target"
+    printf '%s\t%s\n' "$number" "$target" >> "$out/dumps.tsv"
+    if ! "$aidl" --dumpapi --out "$out/$target" "${args[@]}" > "$out/logs/$number.log" 2>&1; then
+        printf '%s\t%s\n' "$number" "$target" >> "$out/failed.tsv"; failed=$((failed+1))
+    fi
+    if ((total % 25 == 0)); then echo "AIDL dumps processed: $total; failed: $failed"; fi
+done < "$out/rules.txt"
+printf 'AIDL dumps processed: %d; failed: %d\n' "$total" "$failed"
+echo 'Diagnostic replay only; Soong equivalence and VINTF remain unverified.'
+(( failed == 0 ))
