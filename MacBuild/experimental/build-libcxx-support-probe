@@ -1,0 +1,23 @@
+#!/bin/bash
+# Diagnostic only: compile the objects required by build-vndk-libcxx-probe.
+set -euo pipefail
+[[ $# == 5 && -d $1 && -d $2 && -d $3 && -d $4 && -d $5 && ! -L $5 && -z $(ls -A "$5") ]] || { echo 'Usage: build-libcxx-support-probe COMPILER_RT GCC_LIBGCC BIONIC NDK EMPTY_OUTPUT' >&2; exit 2; }
+[[ $(uname -sm) == 'Darwin arm64' ]] || exit 2
+rt=$(cd "$1" && pwd -P); gcc=$(cd "$2" && pwd -P); bionic=$(cd "$3" && pwd -P); ndk=$(cd "$4" && pwd -P); out=$(cd "$5" && pwd -P)
+tool="$ndk/toolchains/llvm/prebuilt/darwin-x86_64"; compiler="$tool/bin/clang"
+[[ -x $compiler ]] || exit 2; /usr/bin/lipo -verify_arch arm64 "$compiler"
+mkdir "$out/tmp" "$out/builtins" "$out/divzero"
+export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp"
+for f in ashldi3.c lshrdi3.c divdi3.c udivdi3.c udivmoddi4.c udivsi3.c divsi3.c udivmodsi4.c arm/aeabi_uidivmod.S arm/aeabi_uldivmod.S; do
+  name=${f//\//_}; arch -arm64 "$compiler" -target armv7a-linux-androideabi26 --sysroot="$tool/sysroot" -fPIC -O2 -c "$rt/lib/builtins/$f" -o "$out/builtins/$name.o" >> "$out/build.log" 2>&1 || { echo "Failed builtin: $f" >&2; exit 1; }
+done
+for f in arm/aeabi_ldivmod.S arm/aeabi_idivmod.S divmoddi4.c divmodsi4.c arm/aeabi_memcpy.S arm/aeabi_memmove.S arm/aeabi_memset.S; do
+  name=${f##*/}; case "$f" in arm/aeabi_ldivmod.S|arm/aeabi_idivmod.S) name=${f//\//_};; esac
+  arch -arm64 "$compiler" -target armv7a-linux-androideabi29 --sysroot="$tool/sysroot" -fPIC -O2 -c "$rt/lib/builtins/$f" -o "$out/builtins/$name.o" >> "$out/build.log" 2>&1 || { echo "Failed builtin: $f" >&2; exit 1; }
+done
+arch -arm64 "$compiler" -target armv7a-linux-androideabi26 --sysroot="$tool/sysroot" -fPIC -O2 -c "$gcc/config/arm/bpabi.c" -o "$out/builtins/bpabi.o" >> "$out/build.log" 2>&1
+arch -arm64 "$compiler" -target armv7a-linux-androideabi26 --sysroot="$tool/sysroot" -fPIC -O2 -ffunction-sections -fdata-sections -c "$bionic/libc/arch-common/bionic/crtbegin_so.c" -o "$out/crtbegin_so.o" >> "$out/build.log" 2>&1
+script_dir=$(cd "$(dirname "$0")" && pwd -P)
+"$script_dir/build-gcc-arm-divzero-probe" "$gcc" "$ndk" "$out/divzero" >> "$out/build.log" 2>&1
+cp "$out/divzero/divzero.o" "$out/builtins/gcc-divzero.o"
+echo 'Diagnostic libc++ support objects compiled; source provenance and runtime behavior remain unverified.'

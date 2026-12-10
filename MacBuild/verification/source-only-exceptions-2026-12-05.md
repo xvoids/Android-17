@@ -2358,3 +2358,13 @@ the earlier manually linked probe; byte identity with that probe is not
 claimed. The script accepts precompiled builtins and CRT objects, uses the NDK
 sysroot and deliberately changes a copied locale header. It is not a clean
 source-only firmware build, ABI validation, or Android runtime test.
+
+`MacBuild/experimental/build-libcxx-support-probe` now builds the diagnostic
+CRT and ARM builtins used by the libc++ probe from explicitly supplied bionic,
+compiler-rt and GCC libgcc source trees. All produced objects matched the
+previous manually prepared diagnostic inputs. Running the libc++ probe with
+these new objects reproduced the preceding diagnostic library byte-for-byte.
+This removes the need to manually prepare those object inputs for the probe;
+it does not verify the source revisions against the original build, the NDK
+sysroot, the temporary locale change, ABI or Android runtime behavior, and is
+not integrated as a production build step.
