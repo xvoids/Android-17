@@ -1727,6 +1727,17 @@ verifier digest is not independent release authentication. Diagnostic reuse
 does not establish a clean end-to-end build; the default path still rebuilds
 the client from source.
 
+With both diagnostic reuse options, local port commit
+`65cf611a4f340aa196486ab782431502ad4e1fb8` prepared the selected r18 inputs
+and source tree in 46 seconds, then built kernel, Wi-Fi modules, ramdisk and
+`boot.img` natively on Apple Silicon. Stage 3 reported 550 seconds including
+tool and kernel-source downloads. The resulting diagnostic boot SHA-256 was
+`d07ad9e3f167dcd4f3fddd4bf68945f8b71cfc039ff601720f980e8cb5b9018b`;
+its boot and radio checksums passed in the temporary output and after copying.
+The run then entered stage 4, building filesystem and host tools. This was not
+a clean client/source download, no image was flashed, and it does not validate
+system, vendor1, VINTF or a complete release.
+
 During the resumed local diagnostic, fractional download percentages exposed a
 console formatting bug: `12.6%` could be read as `6%` by the outer progress
 bar. The standalone script now parses integer and decimal percentages. The
