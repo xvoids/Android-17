@@ -1476,3 +1476,21 @@ changing its source revision without checking the signatures is not a solution.
 The source builder must select the compatible manager release dynamically and
 fail closed if it cannot resolve and verify the corresponding installer inputs.
 No r18 installer or complete firmware was rebuilt in this verification.
+
+### Native installer compilation using the r18 source combination
+
+On 2026-12-10, a workspace-contained macOS ARM64 run authenticated Tablet
+Client release `tabletSetup91-api37-test`, rebuilt its four payloads from the
+release sources and compared each byte with the signed payload. The normal
+installer compiled successfully. Separately, `build-tablet-installer` compiled
+with r18's documented `c077ca8edae7bd9140c051e5a24f2188420e78f7` base,
+`bootstrap.c` from `11fe18a90f4f6e340ba8646c8fd9450206f6767f`, API 28 and
+build-tools enabled. Its SHA-256 was
+`5bdd08e584659ed2b83dfb3eeedad47be8a039d07eae54fdf0141fe13ad7c662`.
+The documented installer used by the r18 image repack has SHA-256
+`4c996446cca37bd4174c1654f226015b00d838f471f86bd79c3bdf8f511b89d5`.
+They differ. The run used the latest authenticated package 91; the exact
+r18 signed payload and build inputs remain to be established. This result is
+not evidence of an equivalent installer, a full Android build, or device
+runtime validation. The source selection remains manual and is not integrated
+into the full build.
