@@ -2724,3 +2724,16 @@ The tested source-built library had SHA-256
 This verifies only loading and one function on the running TEST; it does not
 establish ABI equivalence, exception or threading correctness, or suitability
 of this diagnostic library for a firmware release.
+
+The diagnostic libc++ was also compared with the VNDK v29 `libc++.so` extracted
+from the accepted MNG r18 system. The reference SHA-256 is
+`bb88b783d1bb7d9bcf7e178fab3f7deb24ad1dbd9f4b5cc23d4541a34c1b3732`;
+the diagnostic SHA-256 is the one above. Using NDK r30 `llvm-readelf
+--dyn-syms --wide`, all 2184 reference externally visible defined symbol
+tuples (name including version, type, binding and visibility) occur in the
+diagnostic library, which additionally exports 53 tuples. For all 692 reference
+OBJECT name/size pairs a matching pair exists. The SONAME and three DT_NEEDED
+entries agree. This is a symbol-table comparison only: it does not compare
+C++ class layout, function semantics, unwinding, symbol interposition, source
+provenance or the complete VNDK/APEX. It is not approval to ship the diagnostic
+library or a substitute for building and validating the full VNDK from source.
