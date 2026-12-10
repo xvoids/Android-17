@@ -2014,3 +2014,21 @@ warnings about deprecated use of PC and LR in register lists. Compiling
 These are individual diagnostic objects, not a linked or tested unwinder, and
 neither their ABI nor provenance relative to the installed runtime is proven.
 No firmware was built or flashed in this experiment.
+
+A follow-up diagnostic retrieved GCC's original `tsystem.h`, `filenames.h`,
+`hashtab.h`, `ansidecl.h`, and `mkconfig.sh` from the same public source
+revision. Running `mkconfig.sh` with `USED_FOR_TARGET` and an empty target
+header list produced a **minimal experimental** `tconfig.h`; the correct
+configured Android GCC target header list has not yet been established. With
+that provisional configuration, native ARM64 macOS clang compiled
+`unwind-arm.c` for ARMv7 API 26, with one warning that `__noclone__` was ignored.
+
+The three unwinder objects define 42 of the initial 62 missing Scudo export
+names. An experimental link including them succeeds and exposes 91 of the
+reference's 111 dynamic names, with 20 missing and zero extra. The remaining
+names include ARM arithmetic helpers, three sanitizer/Scudo globals and linker
+boundary symbols. The diagnostic link still uses the NDK's default runtime
+and adds a `libm.so` dependency absent from the reference; it is therefore not
+a source-only solution and the export-name count is not an ABI or behavioral
+compatibility test. The provisional target configuration, source provenance,
+helper implementations and runtime behavior require further verification.
