@@ -1,8 +1,8 @@
 #!/bin/bash
 # Compose authenticated reference extraction, payload builds and installer build.
 set -euo pipefail
-if [[ $# != 8 ]]; then
-    echo 'Usage: build-tablet-client-source SRC MONGOOSE SDK JDK NDK VERIFIED_PACKAGE TRUST_ANCHOR EMPTY_OUT' >&2
+if [[ $# != 8 && $# != 11 ]]; then
+    echo 'Usage: build-tablet-client-source SRC MONGOOSE SDK JDK NDK VERIFIED_PACKAGE TRUST_ANCHOR EMPTY_OUT [BASE_COMMIT BOOTSTRAP_COMMIT BUILD_ID]' >&2
     exit 2
 fi
 src=$(cd "$1" && pwd -P); mongoose=$(cd "$2" && pwd -P)
@@ -15,7 +15,9 @@ mkdir "$out/tmp" "$out/expected" "$out/payload-build" "$out/installer-build"
 export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp"
 "$here/prepare-tablet-reference" "$src" "$package" "$anchor" "$out/expected"
 "$here/build-tablet-payloads" "$src" "$mongoose" "$sdk" "$jdk" "$ndk" "$out/expected" "$out/payload-build"
-"$here/build-tablet-installer" "$src" "$mongoose" "$sdk" "$jdk" "$ndk" "$out/payload-build/payloads" "$package/manifest.bin" "$package/manifest.sig" "$anchor" "$out/installer-build"
+installer_args=()
+if [[ $# == 11 ]]; then installer_args=("$9" "${10}" "${11}"); fi
+"$here/build-tablet-installer" "$src" "$mongoose" "$sdk" "$jdk" "$ndk" "$out/payload-build/payloads" "$package/manifest.bin" "$package/manifest.sig" "$anchor" "$out/installer-build" "${installer_args[@]}"
 cp "$out/installer-build/tabletSetup" "$out/tabletSetup"
 shasum -a 256 "$out/tabletSetup"
 echo 'Authenticated client rebuilt from source; Android runtime has not been tested.'

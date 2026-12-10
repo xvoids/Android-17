@@ -1,13 +1,20 @@
 #!/bin/bash
 # Select and authenticate the latest published Tablet Client API37 package.
 set -euo pipefail
-[[ $# == 2 && -d $1 && ! -L $1 && -f $2 && ! -L $2 ]] || { echo 'Usage: fetch-tablet-package EMPTY_DIRECTORY TRUST_ANCHOR' >&2; exit 2; }
+[[ ( $# == 2 || $# == 3 ) && -d $1 && ! -L $1 && -f $2 && ! -L $2 ]] || { echo 'Usage: fetch-tablet-package EMPTY_DIRECTORY TRUST_ANCHOR [RELEASE_TAG]' >&2; exit 2; }
 dest=$(cd "$1" && pwd -P)
 anchor=$2
 [[ -z $(ls -A "$dest") ]] || { echo 'Package directory must be empty' >&2; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd -P)
 api=repos/xvoids/Tablet_client
-release=$(gh api --paginate "$api/releases?per_page=100" --jq '.[] | select(.draft == false and .published_at != null and (.tag_name | test("^tabletSetup[0-9]+-api37(-test)?$"))) | [.tag_name,.published_at,(.id|tostring)] | @tsv' | LC_ALL=C sort -t $'\t' -k2,2 -k3,3n | tail -1)
+releases=$(gh api --paginate "$api/releases?per_page=100" --jq '.[] | select(.draft == false and .published_at != null and (.tag_name | test("^tabletSetup[0-9]+-api37(-test)?$"))) | [.tag_name,.published_at,(.id|tostring)] | @tsv')
+if [[ $# == 3 ]]; then
+    [[ $3 =~ ^tabletSetup[0-9]+-api37(-test)?$ ]] || exit 2
+    release=$(printf '%s\n' "$releases" | awk -F '\t' -v tag="$3" '$1 == tag { print }')
+    [[ -n $release && $release != *$'\n'* ]] || { echo 'Requested Tablet Client release missing or ambiguous' >&2; exit 1; }
+else
+    release=$(printf '%s\n' "$releases" | LC_ALL=C sort -t $'\t' -k2,2 -k3,3n | tail -1)
+fi
 IFS=$'\t' read -r tag published release_id < <(printf '%s\n' "$release")
 [[ $tag =~ ^tabletSetup[0-9]+-api37(-test)?$ && $published =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ && $release_id =~ ^[0-9]+$ ]] || { echo 'No valid published Tablet Client API37 release' >&2; exit 1; }
 echo "Tablet Client: $tag ($published)"

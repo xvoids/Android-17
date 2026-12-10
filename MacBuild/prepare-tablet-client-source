@@ -7,13 +7,16 @@ outarg=$1; out=$(cd "$outarg" && pwd -P); here=$(cd "$(dirname "$0")" && pwd -P)
 mkdir "$out/tmp" "$out/package" "$out/client" "$out/reference" "$out/mongoose" "$out/sdk" "$out/jdk" "$out/ndk" "$out/host" "$out/rebuilt"
 export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp" GIT_TERMINAL_PROMPT=0
 anchor="$here/test-mng-trust/tablet-client"
-echo 'Fetching and authenticating the latest Tablet Client release.'
-"$here/fetch-tablet-package" "$out/package" "$anchor"
+ref=$("$here/select-mng-source")
+inputs=$("$here/select-mng-installer-inputs" "$ref")
+IFS=$'\t' read -r mng tag payload base overlay build_id installer_hash <<< "$inputs"
+echo "Fetching the authenticated Tablet Client release associated with MNG: $tag"
+"$here/fetch-tablet-package" "$out/package" "$anchor" "$tag"
 revision=$(/usr/bin/plutil -extract source_commit raw -o - "$out/package/tablet-package.json")
-[[ $revision =~ ^[0-9a-f]{40}$ ]] || exit 1
+[[ $revision =~ ^[0-9a-f]{40}$ && $revision == "$payload" ]] || { echo 'Tablet Client release source differs from MNG provenance' >&2; exit 1; }
 git init -q "$out/client"
-git -C "$out/client" -c credential.helper= -c 'credential.https://github.com.helper=!gh auth git-credential' fetch --progress --no-tags --depth=1 https://github.com/xvoids/Tablet_client.git "$revision"
-git -C "$out/client" checkout -q --detach FETCH_HEAD
+git -C "$out/client" -c credential.helper= -c 'credential.https://github.com.helper=!gh auth git-credential' fetch --progress --no-tags --depth=1 https://github.com/xvoids/Tablet_client.git "$revision" "$base" "$overlay"
+git -C "$out/client" checkout -q --detach "$revision"
 [[ $(git -C "$out/client" rev-parse HEAD) == "$revision" && -z $(git -C "$out/client" status --porcelain) ]] || exit 1
 "$here/prepare-tablet-reference" "$out/client" "$out/package" "$anchor" "$out/reference"
 major=$(grep -Eo 'JDK[0-9]+' "$out/client/docs/architecture.md" | sort -u | sed 's/^JDK//')
@@ -26,8 +29,10 @@ major=$(grep -Eo 'JDK[0-9]+' "$out/client/docs/architecture.md" | sort -u | sed 
 jdk=$(cat "$out/jdk/jdk-home"); ndk=$(cat "$out/ndk/ndk-home")
 export PATH="$out/host/bin:$PATH" K518_BUILD_TOOLS_VERSION
 K518_BUILD_TOOLS_VERSION=$(cat "$out/sdk/build-tools-version")
-"$here/build-tablet-client-source" "$out/client" "$out/mongoose" "$out/sdk/sdk" "$jdk" "$ndk" "$out/package" "$anchor" "$out/rebuilt"
+"$here/build-tablet-client-source" "$out/client" "$out/mongoose" "$out/sdk/sdk" "$jdk" "$ndk" "$out/package" "$anchor" "$out/rebuilt" "$base" "$overlay" "$build_id"
+[[ $(shasum -a 256 "$out/rebuilt/tabletSetup" | cut -d ' ' -f1) == "$installer_hash" ]] || { echo 'Rebuilt installer does not match the selected MNG release' >&2; exit 1; }
 cp "$out/rebuilt/tabletSetup" "$out/tabletSetup"
 cp "$out/package/tablet-package.json" "$out/tablet-package.json"
+printf '%s\n' "$mng" > "$out/mng-commit"
 (cd "$out" && shasum -a 256 tabletSetup > tabletSetup.sha256 && shasum -a 256 -c tabletSetup.sha256)
 echo 'Tablet Client installer rebuilt from the selected signed release.'

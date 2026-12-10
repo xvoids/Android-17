@@ -1540,3 +1540,17 @@ produced a byte-for-byte identical installer: both SHA-256 values were
 The build ID was supplied from the reference, not independently reproduced.
 Automatic authenticated selection of the matching package, source revisions
 and reference build ID is still required; no complete firmware was built.
+
+### MNG-specific installer input selection
+
+The preparation path now selects the newest eligible MNG release, looks up
+verified installer provenance by that release commit, authenticates the
+associated Tablet Client release rather than choosing an unrelated newer one,
+and requires the rebuilt installer SHA-256 to match the reference. An unknown
+MNG commit stops preparation until provenance is verified. The platform overlay
+also requires the same MNG commit used for installer preparation. A real macOS
+ARM64 integration run downloaded and authenticated package 90, rebuilt its
+four payloads and the r18 installer, and matched the extracted r18 installer
+byte for byte. This run reused already prepared SDK/NDK and host tools; it is
+not a clean full firmware build. A fresh complete run and VNDK/VINTF remain
+unverified.

@@ -4,6 +4,9 @@ set -euo pipefail
 aosp=$(cd "${1:?expected a prepared K518 AOSP tree}" && pwd -P)
 port=$(cd "$(dirname "$0")/.." && pwd -P)
 ref=$("$port/MacBuild/select-mng-source")
+if [[ -n ${K518_SOURCE_TABLET_CLIENT_DIR:-} ]]; then
+    [[ -f $K518_SOURCE_TABLET_CLIENT_DIR/mng-commit && $(cat "$K518_SOURCE_TABLET_CLIENT_DIR/mng-commit") == "$ref" ]] || { echo 'MNG release changed after installer preparation' >&2; exit 1; }
+fi
 board="$aosp/device/tcn/k518"
 test -f "$board/vendor.mk"
 for component in manager bootlog; do

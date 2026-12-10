@@ -1,0 +1,10 @@
+#!/bin/bash
+# Resolve evidence-backed inputs for the selected MNG commit; unknowns fail closed.
+set -euo pipefail
+[[ $# == 1 && $1 =~ ^[0-9a-f]{40}$ ]] || { echo 'Usage: select-mng-installer-inputs MNG_COMMIT' >&2; exit 2; }
+here=$(cd "$(dirname "$0")" && pwd -P)
+matches=$(awk -F '\t' -v ref="$1" '$1 == ref { print }' "$here/mng-installer-inputs.tsv")
+[[ -n $matches && $matches != *$'\n'* ]] || { echo 'No unique verified installer inputs for selected MNG release' >&2; exit 1; }
+IFS=$'\t' read -r mng tag payload base overlay build_id installer_hash extra <<< "$matches"
+[[ $mng == "$1" && $tag =~ ^tabletSetup[0-9]+-api37(-test)?$ && $payload =~ ^[0-9a-f]{40}$ && $base =~ ^[0-9a-f]{40}$ && $overlay =~ ^[0-9a-f]{40}$ && $build_id =~ ^[0-9a-f]{40}$ && $installer_hash =~ ^[0-9a-f]{64}$ && -z ${extra:-} ]] || { echo 'Invalid MNG installer provenance' >&2; exit 1; }
+printf '%s\n' "$matches"
