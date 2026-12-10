@@ -14,7 +14,7 @@ else
 fi
 [[ -x $cc && -d $sdk ]] || exit 1
 inc=(system/libbase/include system/logging/liblog/include system/core/libcutils/include
-     system/core/libutils/include system/core/libsystem/include external/fmtlib/include)
+     system/core/libutils/include system/core/libutils/binder/include system/core/libsystem/include external/fmtlib/include)
 args=(); for d in "${inc[@]}"; do [[ -d $src/$d ]] || exit 1; args+=("-I$src/$d"); done
 paths=(system/logging/liblog/log_event_list.cpp system/logging/liblog/log_event_write.cpp
        system/logging/liblog/logger_name.cpp system/logging/liblog/logger_read.cpp
@@ -23,7 +23,11 @@ paths=(system/logging/liblog/log_event_list.cpp system/logging/liblog/log_event_
        system/core/libutils/FileMap.cpp system/core/libutils/JenkinsHash.cpp system/core/libutils/LightRefBase.cpp
        system/core/libutils/NativeHandle.cpp system/core/libutils/Printer.cpp system/core/libutils/StopWatch.cpp
        system/core/libutils/SystemClock.cpp system/core/libutils/Threads.cpp system/core/libutils/Timers.cpp
-       system/core/libutils/Tokenizer.cpp system/core/libutils/misc.cpp)
+       system/core/libutils/Tokenizer.cpp system/core/libutils/misc.cpp
+       system/core/libutils/binder/Errors.cpp system/core/libutils/binder/RefBase.cpp
+       system/core/libutils/binder/SharedBuffer.cpp system/core/libutils/binder/String16.cpp
+       system/core/libutils/binder/String8.cpp system/core/libutils/binder/StrongPointer.cpp
+       system/core/libutils/binder/Unicode.cpp system/core/libutils/binder/VectorImpl.cpp)
 failed=0
 for path in "${paths[@]}"; do
     name=${path//\//_}

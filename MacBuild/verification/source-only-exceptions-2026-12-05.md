@@ -1708,3 +1708,15 @@ diagnostic AOSP tree into ARM64 Mach-O objects using the native Xcode compiler.
 The script records compiler warnings. It does not yet include or validate the
 `libutils_binder` whole-static dependency, link `checkvintf`, provide generated
 interface metadata, or perform a VINTF compatibility check.
+
+### Native diagnostic checkvintf link
+
+Eight libutils_binder sources compile on native macOS ARM64. Together with the
+previous libvintf, libbase, liblog, libutils, fmt, TinyXML, kernel and FCM
+objects, one libcutils native-handle object and the SDK zlib, a diagnostic
+checkvintf executable linked and printed its help. The executable contains
+synthetic AIDL/HIDL metadata and is explicitly TEST ONLY: it must not be used
+for image acceptance. Its source-tree inputs are from the existing diagnostic
+checkout, not a clean build. `MacBuild/experimental/link-checkvintf-probe`
+repeats this limited link. Full Soong-generated metadata, clean source build,
+real-image VINTF verification and source-only VNDK remain unresolved.
