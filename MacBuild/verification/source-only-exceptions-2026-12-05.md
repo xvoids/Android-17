@@ -1622,6 +1622,23 @@ identify the exact compiler-rt revisions or prove that either tree can rebuild
 the three binaries. The original 2022 snapshot manifest, full source-only
 rebuild, ABI equivalence and VNDK APEX remain unverified.
 
+The three runtime binaries extracted from the accepted MNG r18 VNDK 29 APEX
+contain the Clang build identifier `6052599` and revision `r353983c1`. Each
+was compared byte-for-byte with the corresponding public prebuilt in
+`platform/prebuilts/clang/host/linux-x86` commit
+`f3bab93ac0f11f0c348b278a657c4c7ac425d628`: all three matched. Their SHA-256
+values are, respectively, `423768008c83c466497b30176c8b14030eb4b378b0c3ce2f8bf07ce2f960dd7a`
+(scudo), `33971732974d2ba9821ea810679f306aa71185dd31fcbb014fac5a093b3ce48d`
+(scudo minimal), and `99f8bf8bee1629cb9cf24b37fab4fea69e63bf646322092cf10e88fcbdac2777`
+(ubsan standalone). The public toolchain build manifest
+[`manifest_6052599.xml`](https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+/f3bab93ac0f11f0c348b278a657c4c7ac425d628/clang-r353983c1/manifest_6052599.xml)
+(SHA-256 `f46f2b9d08fbe217167975a10b48cc1dbbb7d2f8fda45c4de6e65191c9dd6c92`)
+identifies `toolchain/compiler-rt` source revision
+`339339a0401a5c13211e93775ab9364e5c5aad24`; that revision and its scudo and
+ubsan source directories are publicly accessible. This identifies the source
+manifest associated with the matching prebuilt toolchain, not a successful
+native rebuild or byte/ABI equivalence of newly built runtimes.
+
 ### MNG installer verification in image checks
 
 The prior image check compared the custom MNG installer to the unrelated
@@ -1935,3 +1952,16 @@ C11 APEX path and retains the native VINTF log. A negative test confirmed that
 a missing reference image is rejected before the checker runs. The positive
 end-to-end comparison remains pending while the matching system image is being
 downloaded; this script is not a release acceptance gate.
+
+The matching Linux candidate system and vendor images were subsequently
+downloaded and verified against the published release SHA-256 manifest. The
+diagnostic native checker, with the C11 APEX activator and the same kernel
+configuration, activated 44 APEXes and returned `COMPATIBLE`, matching the
+published Linux result on that image pair. The sanitized native log is
+`MacBuild/verification/native-vintf-linux-candidate-mac.log` (SHA-256
+`e5b2b7ee154cc9257e009ef7f0e03b091062a3b6eef67a51bf7a463e1027e2cd`);
+the unsanitized local log SHA-256 is
+`3119d7a27fb3e8284a62b76648a8fe616de925aa4a3c1811458f3c904ac642d4`.
+This comparison used a pre-existing source graph and diagnostic tools; it is
+not proof of a clean native firmware build or compatibility of the installed
+MNG r18 system/vendor pair.
