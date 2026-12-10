@@ -1607,6 +1607,11 @@ detach succeeded. The build cleanup now retries normal detach and falls back
 only for the two mount paths created by that build. A mock checked the retry
 order and rejection of an unrelated path. The exact cause and a working
 NAS-backed full build remain unresolved.
+The same probe was repeated with a 100 MiB writable single-file UDIF APFS
+image stored on the NAS and mounted at a local path. It also failed to start
+within 20 seconds; normal detach again required a targeted forced fallback.
+Changing only sparsebundle to this image format therefore did not resolve the
+observed issue. The temporary test image was removed.
 
 The existing Tablet Client source builder has a separate parity gap. The
 previously selected signed package used source
