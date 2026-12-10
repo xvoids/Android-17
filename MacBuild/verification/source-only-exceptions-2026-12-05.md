@@ -2306,3 +2306,15 @@ both missing emulated-TLS functions; the candidate compiler-rt `emutls.c`
 contains `__emutls_get_address` but not `__emutls_register_common`. Correct
 source configuration, visibility, emutls semantics, linkage and runtime tests
 remain unresolved; this object compilation is not a full runtime rebuild.
+
+A diagnostic compiled GCC `libgcc/emutls.c` for ARMv5 using the generated
+GCC configuration and the GCC POSIX threading header. It defines both missing
+emulated-TLS functions and references pthread primitives. Three sanitizer
+unwind pointer variables were given explicit default visibility in a temporary
+source copy. Linking UBSan with those objects, source-built ARM atomic helpers,
+existing diagnostic objects and the prebuilt reference `libc++.so` succeeded.
+All 154 reference dynamic export names are present; 14 additional names
+remain. This experiment uses a selected GCC threading configuration and
+kernel helper implementation whose provenance and behavior on TEST are not
+established. It is not a clean, source-only build or a validation of TLS,
+allocator, error reporting or concurrent execution.
