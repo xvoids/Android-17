@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Prepare a workspace-local host genrb matching the AOSP ICU major version.
+set -euo pipefail
+if [[ $# != 2 || ! -d $1 || ! -d $2 || -L $2 || -n $(ls -A "$2") ]]; then
+    echo 'Usage: prepare-private-icu AOSP EMPTY_WORK_DIRECTORY' >&2; exit 2
+fi
+aosp=$(cd "$1" && pwd -P)
+work=$(cd "$2" && pwd -P)
+here=$(cd "$(dirname "$0")" && pwd -P)
+header="$aosp/external/icu/icu4c/source/common/unicode/uvernum.h"
+[[ -f $header && ! -L $header ]] || { echo 'Missing AOSP ICU version header' >&2; exit 1; }
+major=$(awk '$1 == "#define" && $2 == "U_ICU_VERSION_MAJOR_NUM" {print $3}' "$header")
+[[ $major =~ ^[0-9]+$ ]] || { echo 'Ambiguous ICU major version' >&2; exit 1; }
+formula="icu4c@$major"
+"$here/experimental/fetch-homebrew-bottles" "$work" "$formula"
+"$here/experimental/relocate-homebrew-bottles" "$work"
+root=$(awk -F '\t' -v name="$formula" '$1 == name {print $4; count++} END {if (count != 1) exit 1}' "$work/receipt.tsv")
+[[ $root == "$formula/"* && $root != *$'\n'* && -x $work/cellar/$root/bin/genrb ]] || { echo 'Missing workspace genrb' >&2; exit 1; }
+genrb="$work/cellar/$root/bin/genrb"
+lipo -verify_arch arm64 "$genrb"
+version=$("$genrb" --version 2>&1 || :)
+[[ $version == *"ICU version $major."* ]] || { echo 'genrb ICU major differs from AOSP' >&2; exit 1; }
+printf '%s\n' "$genrb" > "$work/genrb-path"
+printf 'Workspace genrb uses ICU %s.\n' "$major"

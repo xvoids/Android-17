@@ -226,7 +226,11 @@ build() {
     # Release its bulky bootstrap and LLVM objects before compiling the platform.
     "${guard[@]}" "$port/MacBuild/clean-rust-scratch" "$mnt" "$("$port/MacBuild/aosp-rust-version" "$aosp")"
     next 'Компиляция платформы Android, system и vendor'
-    "${guard[@]}" "$port/system/timezone/build" "$aosp"
+    mkdir "$mnt/icu"
+    "${guard[@]}" "$port/MacBuild/prepare-private-icu" "$aosp" "$mnt/icu"
+    export K518_GENRB
+    K518_GENRB=$(cat "$mnt/icu/genrb-path")
+    "${guard[@]}" env JAVA_TOOL_OPTIONS="-XX:-UsePerfData -Djava.io.tmpdir=$mnt/tmp" "$port/system/timezone/build" "$aosp"
     "${guard[@]}" env K518_MACBUILD_WORKSPACE_GUARDED=1 "$port/MacBuild/macbuild" test-images "$aosp"
     "${guard[@]}" "$port/MacBuild/check-thin-archives" "$aosp/out-macbuild/soong/.intermediates" "$work/thin-archives.list"
     next 'Упаковка четырёх разделов, проверка VINTF и контрольных сумм'

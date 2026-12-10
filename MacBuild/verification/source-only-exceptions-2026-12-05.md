@@ -1779,6 +1779,15 @@ show about 39 GiB free; deleting files inside the mounted sparsebundle did not
 immediately increase that reported free space. These checks do not prove a
 complete clean-source firmware build.
 
+The timezone generation step previously resolved `genrb` through an existing
+Homebrew installation on the Mac. The full-build path now reads the ICU major
+from AOSP's own version header, downloads the current matching ICU host bottle
+into its guarded workspace, verifies and relocates it, and passes its native
+ARM64 `genrb` explicitly. With the actual diagnostic source tree, ICU 78 was
+prepared and the timezone step completed inside the write sandbox; its input
+and generated tzdata/lookup checksums passed. This checks that step only and
+does not establish the whole platform build or a clean machine end-to-end run.
+
 During the resumed local diagnostic, fractional download percentages exposed a
 console formatting bug: `12.6%` could be read as `6%` by the outer progress
 bar. The standalone script now parses integer and decimal percentages. The

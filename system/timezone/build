@@ -36,9 +36,11 @@ if [[ $(uname -s)/$(uname -m) == Darwin/arm64 ]]; then
 fi
 "${JAVA:-$src/prebuilts/jdk/jdk21/$java_host/bin/java}" "$tz/input_tools/android/zone_compactor/main/java/ZoneCompactor.java" setup native db tzdata2026f
 echo "09eee3a3b5b95ee9404ae28fb936453027dab723a584e7337121ae724ee02b31  db/tzdata" | sha256sum -c -
-genrb=genrb
-if [[ $(uname -s) == Darwin ]]; then
-    genrb="$(brew --prefix icu4c@78)/bin/genrb"
+if [[ -n ${K518_GENRB:-} ]]; then
+    genrb=$K518_GENRB
+    [[ -x $genrb ]] || { echo 'Workspace genrb unavailable' >&2; exit 1; }
+else
+    genrb=$(command -v genrb) || { echo 'genrb unavailable' >&2; exit 1; }
 fi
 for zone in metaZones timezoneTypes windowsZones zoneinfo64; do
     "$genrb" -d compiled "$zone.txt"
