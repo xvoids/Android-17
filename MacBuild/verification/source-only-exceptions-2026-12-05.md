@@ -1990,3 +1990,27 @@ the unsanitized local log SHA-256 is
 This comparison used a pre-existing source graph and diagnostic tools; it is
 not proof of a clean native firmware build or compatibility of the installed
 MNG r18 system/vendor pair.
+
+### ARM unwinder source investigation
+
+The accepted v29 Scudo runtime identifies NDK r16b in its Android note, but
+that note does not by itself establish the exact source revision of every
+linked component. As a candidate, the public Android GCC `ndk-release-r16`
+branch at `0c5a656a1322e137fa4a251f2ccc6c4022918c0a` contains ARM libgcc
+unwinder sources. The Gitiles `gcc-4.9/libgcc.tar.gz` archive downloaded at
+this revision has SHA-256
+`7058fa10b37bd14f1da5d2fa4d4829d84c86b53d42a6115c88c0658f20c22cb1`.
+The associated `gcc-4.9/gcc/ginclude/unwind-arm-common.h` supplies the GCC ARM
+unwinder types; using the current NDK's different `unwind.h` fails to compile
+these sources.
+
+A diagnostic ARMv7 API 26 compile on native macOS ARM64 using NDK clang built
+`config/arm/pr-support.c` and `config/arm/libunwind.S` from those sources. The
+objects define, among others, `__gnu_unwind_execute` and ARM VFP unwind
+symbols missing from the initial source-built Scudo probe. The assembler emitted
+warnings about deprecated use of PC and LR in register lists. Compiling
+`config/arm/unwind-arm.c` stopped at missing generated GCC build header
+`tconfig.h`; the correct generated configuration still needs to be reproduced.
+These are individual diagnostic objects, not a linked or tested unwinder, and
+neither their ABI nor provenance relative to the installed runtime is proven.
+No firmware was built or flashed in this experiment.
