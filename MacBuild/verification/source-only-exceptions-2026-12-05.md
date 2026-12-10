@@ -1759,6 +1759,17 @@ This resumed diagnostic verifies the host Rust tools only. Android ARMv7
 target libraries, an uninterrupted full-script run and the firmware images
 remain unverified.
 
+The saved workspace was then used for the Android ARMv7 Rust target diagnostic.
+The selected NDK archive passed its metadata checksum and its separately
+recorded SHA-256 was
+`753611f410d002cfcd3f3dc2ef49aad532089d3180b436c060a90bf0fcb64df2`.
+The guarded runner completed with status 0, and a compiled `cfg_if`/standard
+library test produced an ELF32 ARM shared object exporting `k518_threads` and
+depending on `libc.so`. This is a static output check, not execution on TEST.
+It also uses prebuilt NDK/sysroot and toolchain runtime inputs for the
+diagnostic; it does not prove a fully source-built VNDK, a clean full-script
+run, or firmware compatibility.
+
 During the resumed local diagnostic, fractional download percentages exposed a
 console formatting bug: `12.6%` could be read as `6%` by the outer progress
 bar. The standalone script now parses integer and decimal percentages. The
