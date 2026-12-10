@@ -1,13 +1,14 @@
 #!/bin/bash
 # Assemble the signed source-built payload and compile its installer on macOS.
 set -euo pipefail
-if [[ $# != 10 ]]; then
-    echo 'Usage: build-tablet-installer CLIENT_SRC MONGOOSE SDK JDK NDK PAYLOADS MANIFEST SIGNATURE TRUST_ANCHOR EMPTY_OUT' >&2
+if [[ $# != 10 && $# != 12 ]]; then
+    echo 'Usage: build-tablet-installer CLIENT_SRC MONGOOSE SDK JDK NDK PAYLOADS MANIFEST SIGNATURE TRUST_ANCHOR EMPTY_OUT [BASE_COMMIT BOOTSTRAP_COMMIT]' >&2
     exit 2
 fi
 src=$(cd "$1" && pwd -P); mongoose=$(cd "$2" && pwd -P)
 sdk=$(cd "$3" && pwd -P); jdk=$(cd "$4" && pwd -P); ndk=$(cd "$5" && pwd -P)
 payloads=$(cd "$6" && pwd -P); manifest=$7; signature=$8; anchor=$9; shift 9; outarg=$1
+base=${2:-}; bootstrap=${3:-}; original_src=$src
 out=$(cd "$outarg" && pwd -P)
 [[ -z $(ls -A "$out") && ! -L $outarg ]] || { echo 'Output directory must be empty and not a symlink' >&2; exit 2; }
 [[ $(uname -sm) == 'Darwin arm64' ]] || exit 2
@@ -23,6 +24,16 @@ done
 mkdir "$out/tmp" "$out/input" "$out/verifier" "$out/build"
 export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp"
 export JAVA_HOME="$jdk" PATH="$jdk/bin:$PATH" JAVA_TOOL_OPTIONS="-XX:-UsePerfData -Djava.io.tmpdir=$out/tmp"
+platform=android-29; build_tools=OFF
+if [[ -n $base || -n $bootstrap ]]; then
+    [[ $base =~ ^[0-9a-f]{40}$ && $bootstrap =~ ^[0-9a-f]{40}$ ]] || exit 2
+    mkdir "$out/installer-source"
+    here=$(cd "$(dirname "$0")" && pwd -P)
+    "$here/prepare-mng-installer-tree" "$original_src" "$base" "$bootstrap" "$out/installer-source"
+    src="$out/installer-source/source"
+    revision=$base
+    platform=android-28; build_tools=ON
+fi
 openssl pkey -pubin -inform DER -in "$anchor" -out "$out/tmp/anchor.pem"
 openssl dgst -sha256 -verify "$out/tmp/anchor.pem" -signature "$signature" "$manifest"
 hex_at() { dd if="$manifest" bs=1 skip="$1" count="$2" 2>/dev/null | od -An -tx1 | tr -d ' \n'; }
@@ -40,11 +51,12 @@ ANDROID_SDK_ROOT="$sdk" ANDROID_BUILD_TOOLS="$K518_BUILD_TOOLS_VERSION" TABLET_S
 cp "$out/verifier/setupVerifier.jar" "$out/input/setupVerifier.jar"
 cmake -G Ninja -S "$src" -B "$out/build" -DFETCHCONTENT_SOURCE_DIR_MONGOOSE="$mongoose" \
     -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" -DANDROID_ABI=armeabi-v7a \
-    -DANDROID_PLATFORM=android-29 -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DTABLET_BUILD_TOOLS=OFF \
+    -DANDROID_PLATFORM="$platform" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DTABLET_BUILD_TOOLS="$build_tools" \
     -DTABLET_SETUP_PAYLOAD_DIR="$out/input" -DTABLET_SOURCE_REVISION="$revision" -DTABLET_BUILD_API37_CAPTURE=ON
 cmake --build "$out/build" --parallel "${MACBUILD_JOBS:-2}" --target tabletSetup
 "$tools/llvm-strip" --strip-unneeded "$out/build/tabletSetup"
 cp "$out/build/tabletSetup" "$out/tabletSetup"
-[[ $(git -C "$src" rev-parse HEAD) == "$revision" && -z $(git -C "$src" status --porcelain) ]] || exit 1
+[[ -z $(git -C "$original_src" status --porcelain) ]] || exit 1
+if [[ -z $base ]]; then [[ $(git -C "$original_src" rev-parse HEAD) == "$revision" ]] || exit 1; fi
 shasum -a 256 "$out/tabletSetup"
 echo 'Source-built installer ready; Android runtime has not been tested.'
