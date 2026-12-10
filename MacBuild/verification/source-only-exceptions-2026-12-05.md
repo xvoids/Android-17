@@ -1770,6 +1770,15 @@ It also uses prebuilt NDK/sysroot and toolchain runtime inputs for the
 diagnostic; it does not prove a fully source-built VNDK, a clean full-script
 run, or firmware compatibility.
 
+In the same resumed diagnostic, the stage1 toolchain was installed into the
+workspace's AOSP tree; rustc, Clippy, rustfmt and the host ASan redzone test
+passed, and both host and ARMv7 `libstd` archives were present. After removing
+the Rust scratch tree through the scoped cleanup script, rustc and Clippy still
+ran and both target libraries remained present. The host volume continued to
+show about 39 GiB free; deleting files inside the mounted sparsebundle did not
+immediately increase that reported free space. These checks do not prove a
+complete clean-source firmware build.
+
 During the resumed local diagnostic, fractional download percentages exposed a
 console formatting bug: `12.6%` could be read as `6%` by the outer progress
 bar. The standalone script now parses integer and decimal percentages. The
