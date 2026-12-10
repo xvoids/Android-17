@@ -2048,3 +2048,25 @@ lists as a dependency; the resulting dependency list thus still differs. The
 link continues to use NDK default runtime components. These observations are
 not proof of a source-only, ABI-compatible, or working replacement and no
 firmware was produced or installed.
+
+With `-nodefaultlibs`, the previous diagnostic initially failed on
+`__aeabi_idiv` and `__udivmodsi4`. Compiling compiler-rt's `divsi3.c` and
+`udivmodsi4.c` for ARMv7 API 26 resolved those references. An explicit link
+against Android sysroot `libdl`, `liblog` and `libc` then succeeded without
+clang's default runtime library; the `DT_NEEDED` names match the reference
+(their order differs). It exports 107 names: eight reference names are missing
+and four additional helper names are exported. The sysroot libraries used in
+this diagnostic are NDK link inputs; their replacement by source-built platform
+artifacts remains to be demonstrated.
+
+The driver was still inserting NDK `crtbegin_so.o` and `crtend_so.o`. Adding
+`-nostartfiles` exposed an unresolved `atexit`. Compiling the existing AOSP
+bionic `libc/arch-common/bionic/crtbegin_so.c` from source and linking that
+object resolved it. This source came from the existing non-clean diagnostic
+bionic tree at commit `6ea1784ada98b812c1ee7b4879d1a7ca95e55b94`; the four
+used source/header files were unchanged according to Git. The resulting probe
+again linked with the same 107/111 name count. This is a source-built startup
+object experiment, not evidence that omitting the original `crtend_so.o` is
+semantically equivalent, nor proof that the old runtime's ABI, unwinding,
+allocator behavior, or Android image are correct. Independent clean-source
+reproduction and runtime tests remain necessary.
