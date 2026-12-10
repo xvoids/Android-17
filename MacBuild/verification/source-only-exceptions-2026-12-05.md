@@ -2751,3 +2751,13 @@ machine and flags, and records DT_NEEDED differences. A copy with only its ELF
 machine field altered was rejected even though its exports and SONAME were
 identical. This does not check DT_NEEDED closure, C++ layout or behavior; the
 script is diagnostic only, not a release acceptance test.
+
+For source-build planning, `inspect-vndk-dependencies` was run on all 252
+shared libraries in the accepted MNG r18 VNDK v29 APEX. It found 1414 unique
+internal direct `DT_NEEDED` edges and produced a complete topological order
+without an internal cycle. External names included Bionic libraries, `liblog`,
+graphics libraries and other platform libraries. This is a dependency inventory,
+not a sufficient build graph: it omits build-time dependencies, dynamic loads,
+linker namespace resolution, ABI and behavior. It does not justify removing
+any VNDK component or shipping the accepted prebuilt libraries in a source-only
+build.
