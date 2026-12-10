@@ -1494,3 +1494,20 @@ r18 signed payload and build inputs remain to be established. This result is
 not evidence of an equivalent installer, a full Android build, or device
 runtime validation. The source selection remains manual and is not integrated
 into the full build.
+
+### r18 embedded payload identity
+
+The published r18 compressed image and raw image matched their published
+SHA-256 values. A source-built macOS EROFS tool extracted the image on a
+case-sensitive APFS volume. Its `qw1-tablet-setup` matched the r18 repack
+script's SHA-256 `4c996446cca37bd4174c1654f226015b00d838f471f86bd79c3bdf8f511b89d5`.
+The embedded manifest signature verified with the project trust anchor; all
+four extracted payload SHA-256 values matched that signed manifest. The
+manifest version field is 90, while the newest separately published package
+selected in the diagnostic build is 91. Payloads 1, 3 and 4 differ; payload 2
+is identical. Thus choosing the newest signed client package does not preserve
+the contents embedded in r18. Different compiler settings may also affect the
+installer hash; this observation does not isolate every source of differences.
+To reproduce the selected MNG release, the full builder needs authenticated
+release-specific payload provenance and must rebuild those components from
+matching source; it must not silently replace them with a newer signed release.
