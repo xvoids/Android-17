@@ -1508,6 +1508,22 @@ candidate. This is only a necessary presence check: it does not compile the
 policy or prove access, neverallow compliance, or behavioral equivalence.
 Source-based policy integration and full validation remain unresolved.
 
+`MacBuild/experimental/build-native-secilc-probe` builds a diagnostic ARM64
+macOS `secilc` from 64 AOSP libsepol sources plus `secilc.c`; it was replayed
+successfully using external/selinux revision
+`a8c5e74f85f869bf236a01ba24181b78f5e39a52`. The native compiler accepted the
+extracted r18 platform/system_ext/product policies together with read-only
+policy inputs from the currently running TEST vendor (version 29.0) when
+Android's runtime `-N` option disabled neverallow checks. Platform CIL SHA-256
+was `49e18d85f62fd69416a2927d9eb756eb086bf4f674788690a43859d38829e6e1`,
+TEST vendor CIL `838e4e1b764a5593639a87c857c4227cd5f140a094090866163936763ffacba5`,
+and TEST versioned public CIL `f8e3a556124db52a555ff0748519f26b1e404382c6b12877dadc11685c91f6e6`.
+With neverallow checks enabled the same input reported 671 violations and
+failed compilation. This is the existing accepted-image/vendor pair, not a
+successful source build or evidence that these violations were introduced by
+the new recipe. Policy integration and investigation of the violations remain
+open; the TEST vendor inputs were not published or installed.
+
 The r18 installer source requires `/system_ext/framework/qw1-setup-verifier.jar`
 to be root-owned, mode 0444, and byte-identical to its embedded verifier. The
 previous source-build recipe generated the verifier while building the

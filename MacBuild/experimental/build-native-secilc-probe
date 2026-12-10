@@ -1,0 +1,30 @@
+#!/bin/bash
+# Experimental native compiler; not a substitute for the full Soong build.
+set -euo pipefail
+[[ $# == 2 && -d $1/external/selinux && -d $2 && ! -L $2 && -z $(ls -A "$2") ]] || { echo 'Usage: build-native-secilc-probe AOSP EMPTY_OUTPUT' >&2; exit 2; }
+[[ $(uname -sm) == 'Darwin arm64' ]] || exit 2
+src=$(cd "$1/external/selinux" && pwd -P)
+out=$(cd "$2" && pwd -P)
+mkdir "$out/objects" "$out/tmp" "$out/headers"
+export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp"
+awk '/^[[:space:]]*"src\/assertion.c"/ {inlist=1} inlist && /"(src|cil\/src)\// {gsub(/[",]/, ""); print $1; if ($1=="cil/src/cil_write_ast.c") {ended=1; exit}} END {if(!ended)exit 1}' "$src/libsepol/Android.bp" > "$out/sources.txt"
+[[ $(wc -l < "$out/sources.txt") -ge 60 ]] || { echo 'Unexpected libsepol source list' >&2; exit 1; }
+awk -F/ '{v=$NF; sub(/\.[^.]*$/, "",v);print v}' "$out/sources.txt" | LC_ALL=C sort | uniq -d > "$out/duplicate-objects.txt"
+[[ ! -s $out/duplicate-objects.txt ]] || { echo 'Duplicate object basenames' >&2; exit 1; }
+flex -o "$out/cil_lexer.c" "$src/libsepol/cil/src/cil_lexer.l"
+while IFS= read -r file; do
+    case "$file" in *.l) input="$out/cil_lexer.c";; *) input="$src/libsepol/$file";; esac
+    obj="$out/objects/$(basename "${file%.*}").o"
+    /usr/bin/clang -D_GNU_SOURCE -I"$src/libsepol/include" -I"$src/libsepol/cil/include" \
+        -I"$src/libsepol/src" -I"$src/libsepol/cil/src" -O2 -c "$input" -o "$obj" >> "$out/build.log" 2>&1 || {
+        echo "Failed libsepol source: $file; see build.log" >&2; exit 1;
+    }
+done < "$out/sources.txt"
+mkdir "$out/headers/sepol"
+cp -R "$src/libsepol/cil/include/cil" "$out/headers/sepol/"
+/usr/bin/clang -D_GNU_SOURCE -I"$src/libsepol/include" -I"$out/headers" -O2 \
+    "$src/secilc/secilc.c" "$out/objects/"*.o -o "$out/secilc" >> "$out/build.log" 2>&1
+/usr/bin/lipo -verify_arch arm64 "$out/secilc"
+"$out/secilc" --help > "$out/help.log" 2>&1 || :
+grep -q '^Usage:' "$out/help.log"
+echo 'Diagnostic secilc built; policy validation and full Soong integration remain required.'
