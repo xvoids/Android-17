@@ -2187,3 +2187,14 @@ reference binary. Name and metadata equality do not demonstrate equivalent
 boundary addresses, symbol versions, initialization, allocator operation,
 unwinding, signal behavior, or Android runtime compatibility. The result is
 not a source-only production build and is not included in firmware.
+
+ELF inspection showed that the unoptimized diagnostic has a `.bss` size of
+`0x2db59`, versus `0x407c` in the reference, with large sanitizer allocator
+objects present only in the former. Recompiling the Scudo and sanitizer-common
+sources with `-O2 -ffunction-sections -fdata-sections` and retaining the
+existing section garbage collection reduced the diagnostic `.bss` to `0x407d`;
+its `.data` is `0x201c`, versus `0x2020` in the reference. The diagnostic
+still used an export map derived from the reference, and its 111 dynamic names
+matched. The reference additionally has `DF_1_GLOBAL`, absent from this probe.
+These observations identify build-setting differences; similar section sizes
+and exports do not demonstrate equivalent runtime memory layout or behavior.
