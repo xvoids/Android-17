@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if (( $# != 2 )); then
+    echo "usage: $0 SOURCE_SYSTEM_DIR EXTRACTED_SYSTEM_DIR" >&2
+    exit 2
+fi
+source_dir=$1
+platform=$2
+for spec in \
+    'compatibility_matrix.k518-legacy.xml:etc/vintf/compatibility_matrix.k518-legacy.xml' \
+    'k518-vndk29.xml:etc/vintf/manifest/k518-vndk29.xml'; do
+    source_file="$source_dir/${spec%%:*}"
+    image_file="$platform/${spec#*:}"
+    if [[ ! -f $source_file || -L $source_file || ! -f $image_file || -L $image_file ]] || ! cmp -s "$source_file" "$image_file"; then
+        echo "Missing or different K518 VINTF fragment: ${spec#*:}" >&2
+        exit 1
+    fi
+done
+echo 'K518 VINTF fragments match the build inputs'
