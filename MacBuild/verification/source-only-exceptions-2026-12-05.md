@@ -2504,3 +2504,16 @@ The selected-name inventory includes weak and linker-defined names, and the
 `liblog` step is not yet a general source-map generator. All stubs are
 nonfunctional and must never be shipped or run. Runtime compatibility,
 provenance and full firmware build remain unverified.
+
+A later isolated TEST smoke check used
+`MacBuild/experimental/libcxx-device-smoke-probe.c` to load the diagnostic
+source-built `libcxx-source-map-replay/libcxx-test-only.so` with `RTLD_NOW`.
+Only that library and the test executable were copied to `/data/local/tmp`;
+the nonfunctional link stubs were not copied or loaded. The device's normal
+libraries satisfied the runtime dependencies, and `__cxa_demangle` returned
+`foo()` with status zero for `_Z3foov`. Both temporary files were removed.
+The tested source-built library had SHA-256
+`7415797e76075a018975c0df232a6c1bbea1dee1eff4c9a3347cf65ac815fe46`.
+This verifies only loading and one function on the running TEST; it does not
+establish ABI equivalence, exception or threading correctness, or suitability
+of this diagnostic library for a firmware release.
