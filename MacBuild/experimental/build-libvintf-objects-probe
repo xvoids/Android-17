@@ -1,0 +1,36 @@
+#!/bin/bash
+# Compile libvintf objects for diagnostic linking, not a compatibility check.
+set -euo pipefail
+[[ $# == 3 && -d $1 && -d $2 && -d $3 && ! -L $3 && -z $(ls -A "$3") ]] || { echo 'Usage: build-libvintf-objects-probe AOSP GENERATED_DIR EMPTY_OUTPUT' >&2; exit 2; }
+[[ $(uname -sm) == 'Darwin arm64' ]] || exit 2
+src=$(cd "$1" && pwd -P); generated=$(cd "$2" && pwd -P); out=$(cd "$3" && pwd -P)
+mkdir "$out/tmp" "$out/objects"
+export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp" CLANG_MODULE_CACHE_PATH="$out/tmp/cache"
+developer=$(/usr/bin/xcode-select -p)
+if [[ -x $developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang++ ]]; then
+    cc="$developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang++"; sdk="$developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
+else
+    cc="$developer/usr/bin/clang++"; sdk="$developer/SDKs/MacOSX.sdk"
+fi
+[[ -x $cc && -d $sdk && -f $generated/include/com_android_apex.h ]] || exit 1
+inc=(hardware/interfaces/compatibility_matrices/exclude/include packages/modules/Gki/libkver/include
+     system/tools/aidl/metadata/include system/tools/hidl/metadata/include system/libbase/include
+     system/libvintf/include system/libvintf/include-host system/libvintf/include/vintf system/libvintf
+     system/logging/liblog/include system/core/libutils/include system/core/libsystem/include
+     external/tinyxml2 external/fmtlib/include)
+args=("-I$generated/include"); for d in "${inc[@]}"; do [[ -d $src/$d ]] || exit 1; args+=("-I$src/$d"); done
+files=(parse_string.cpp parse_xml.cpp Apex.cpp CompatibilityMatrix.cpp FileSystem.cpp FQName.cpp FqInstance.cpp
+       HalManifest.cpp HalInterface.cpp KernelConfigTypedValue.cpp KernelInfo.cpp RuntimeInfo.cpp ManifestHal.cpp
+       ManifestInstance.cpp MatrixHal.cpp MatrixInstance.cpp MatrixKernel.cpp PropertyFetcher.cpp Regex.cpp
+       SystemSdk.cpp TransportArch.cpp VintfObject.cpp XmlFile.cpp utils.cpp RuntimeInfo-host.cpp
+       VintfObjectRecovery.cpp HostFileSystem.cpp)
+for f in "${files[@]}"; do
+    "$cc" -isysroot "$sdk" -std=c++20 -c "${args[@]}" "$src/system/libvintf/$f" -o "$out/objects/$f.o" 2>> "$out/warnings.log"
+    /usr/bin/lipo -verify_arch arm64 "$out/objects/$f.o"
+done
+for f in com_android_apex.cpp com_android_apex_enums.cpp; do
+    [[ -f $generated/$f ]] || exit 1
+    "$cc" -isysroot "$sdk" -std=c++20 -c "${args[@]}" "$generated/$f" -o "$out/objects/$f.o" 2>> "$out/warnings.log"
+    /usr/bin/lipo -verify_arch arm64 "$out/objects/$f.o"
+done
+echo 'Diagnostic objects compiled; no executable was linked or images checked.'

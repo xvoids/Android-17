@@ -1657,3 +1657,15 @@ syntax checks. This is not a linked executable or a VINTF compatibility test;
 input trees were not fetched by the new helper and full clean build remains
 unverified. `MacBuild/experimental/generate-apex-schema-probe` reproduces the
 generation when supplied the source trees and native JDK.
+
+### Native libvintf object compilation
+
+`MacBuild/experimental/build-libvintf-objects-probe` compiled 27 host source
+files plus both generated APEX binding sources into 29 Mach-O ARM64 objects
+with the native Xcode compiler and AOSP headers. Warnings are retained in the
+probe output. This used an existing diagnostic tree and generated bindings,
+not a clean download. The objects were not linked: their references still
+include calls between these objects, C++ runtime and Android libraries. AOSP's
+`checkvintf` target also requires generated AIDL/HIDL metadata, libbase, liblog,
+libutils, libtinyxml2, libvintf_fcm_exclude, libkver and libkernelconfigs.
+No executable or real VINTF result is claimed.
