@@ -1567,3 +1567,19 @@ not advertise `refs/heads/qt-gsi-release`; requesting that branch's
 `default.xml` returned HTTP 404. The exact manifest and reproducible source
 build therefore remain unresolved. The prebuilt snapshot remains a reference,
 not an authorized source-only build input.
+
+### Exact snapshot manifest artifact
+
+The public AOSP snapshot updater for `android13-gsi` requests the artifact
+`manifest_9076754.xml` for target `vndk` and branch `qt-gsi-release`, using
+Google's internal `fetch_artifact`; it places that manifest in a temporary
+directory for license checks and removes the directory afterwards. Source:
+https://android.googlesource.com/platform/development/+/refs/heads/android13-gsi/vndk/snapshot/update.py
+and https://android.googlesource.com/platform/development/+/refs/heads/android13-gsi/vndk/snapshot/utils.py .
+The public `frameworks/native` remote has `android10-gsi` but does not
+advertise `qt-gsi-release`; its android10-gsi head is dated January 2021,
+so it cannot be assumed to reproduce the September 2022 snapshot.
+An unauthenticated request for the named artifact to the Android build API
+returned HTTP 403; the legacy internal endpoint returned 404. These responses
+do not prove that the artifact no longer exists or that access with suitable
+credentials would succeed. No exact source manifest has been obtained.
