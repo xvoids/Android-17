@@ -48,6 +48,7 @@ for path in frameworks/base/services/core/java/com/android/server/K518ManagerGat
     [[ -s $aosp/$path ]] || { echo "Missing required MNG source: $path" >&2; exit 1; }
 done
 cp -R "$inputs/device/tcn/k518/manager" "$inputs/device/tcn/k518/bootlog" "$board/"
+"$port/MacBuild/apply-mng-init-parity" "$board/manager/android17-mng.rc"
 install -m 644 "$port/MacBuild/test-bootlog.bp" "$board/bootlog/Android.bp"
 printf '\nPRODUCT_PACKAGES += android17-mng mng-bootlog mng-k518-boot-trace.rc\nPRODUCT_ARTIFACT_PATH_REQUIREMENT_ALLOWED_LIST += system/bin/mng-bootlog\n' >> "$board/vendor.mk"
 mkdir "$board/test-vendor"

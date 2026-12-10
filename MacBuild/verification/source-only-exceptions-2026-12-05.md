@@ -1488,6 +1488,16 @@ tree populated with the base overlay, the real r18 archive installed all four
 additional files byte-for-byte; a repeated application rejected the existing
 destination. This test does not compile those files or prove full MNG parity.
 
+The selected r18 source `android17-mng.rc` omitted three commands that r7/r17
+repacking added to the installed image. `apply-mng-init-parity` restores the
+`/data/qw1-tablet` and `/data/tabletSetup.lock` preparation in
+`post-fs-data`, and rejects partial, conflicting or misplaced commands. The
+result matched the r18 image's init file byte-for-byte; repeat application
+was idempotent and a conflicting lock-directory mode was rejected. The image
+check now compares the packaged init file with the prepared source. These
+commands alone do not provide the required MNG SELinux policy; integrating
+and validating that policy remains necessary.
+
 The r18 installer source requires `/system_ext/framework/qw1-setup-verifier.jar`
 to be root-owned, mode 0444, and byte-identical to its embedded verifier. The
 previous source-build recipe generated the verifier while building the
