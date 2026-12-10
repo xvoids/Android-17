@@ -2070,3 +2070,22 @@ object experiment, not evidence that omitting the original `crtend_so.o` is
 semantically equivalent, nor proof that the old runtime's ABI, unwinding,
 allocator behavior, or Android image are correct. Independent clean-source
 reproduction and runtime tests remain necessary.
+
+A dynamic-symbol comparison found 103 names shared by the reference and the
+source-CRT probe with matching ELF type, binding and visibility; sizes also
+matched for shared OBJECT symbols. This is a limited metadata comparison,
+not an ABI or behavioral test.
+
+A material behavioral difference was found by disassembly: the reference's
+weak `__aeabi_idiv0` and `__aeabi_ldiv0` share a handler that calls
+`raise(8)` (SIGFPE); the compiler-rt ARM source used in the initial probe
+instead returns its argument and hides both symbols. The public GCC Android
+`config/arm/lib1funcs.S` `L_dvmd_lnx` handler implements the signal behavior.
+Clang's integrated assembler rejected its original weak/global directive order;
+a temporary diagnostic copy reorders those directives and compiles with
+warnings. Its emitted instructions and weak default-visibility symbol metadata
+match the relevant reference handler, before relocation. Replacing the
+compiler-rt handler with this object produced a link with 109 exported names,
+six missing and four extra. This is still a diagnostic and has not been run on
+Android; source provenance, target configuration, behavior under signals and
+full compatibility remain unverified. It must not be used as a release gate.
