@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Apply TEST-specific source changes after the shared K518 platform overlay.
+# Apply source changes from the latest published TEST MNG release.
 set -euo pipefail
 aosp=$(cd "${1:?expected a prepared K518 AOSP tree}" && pwd -P)
 port=$(cd "$(dirname "$0")/.." && pwd -P)
-ref=17c3c43285f4dc0a473b7ad9bafdb7c6180dd046
+ref=$("$port/MacBuild/select-mng-source")
 board="$aosp/device/tcn/k518"
 test -f "$board/vendor.mk"
 for component in manager bootlog; do

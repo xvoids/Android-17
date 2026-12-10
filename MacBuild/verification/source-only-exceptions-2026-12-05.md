@@ -1437,3 +1437,25 @@ at the previously published source commit `30d9a4760a9f96ffaf29134bfe043e95fcade
 The active Android17_MNG work and stored signing material were excluded. At
 the final check the internal SSD had about 120 GiB free and the NVMe share
 about 543 GiB free. This is a cleanup observation, not a clean-build result.
+
+The user designated the latest Android17_MNG version as the target. On
+2026-12-10, the published r18 release tag resolved to Android-17 commit
+`c16db4e2af34b27afdffe38fe3bea816c13ba2d2`. Compared with the prior r6 source
+used by this port, the imported MNG paths have nine changed files, including
+the manager gateway, policy and service profiles. `select-mng-source` now
+chooses the highest numbered matching release, refuses a newer draft or missing
+uploaded image/checksum metadata, and requires the resolved tag commit to match
+the release target. Fixture tests covered numeric selection, draft, missing
+asset and tag/target mismatch rejection; the real
+release resolved to r18, and the required archive paths existed. Full overlay,
+compilation and runtime checks remain outstanding.
+
+The existing Tablet Client source builder has a separate parity gap. The
+previously selected signed package used source
+`30d9a4760a9f96ffaf29134bfe043e95fcade872`; r18's documentation identifies
+the `bootstrap.c` ownership/mode ordering fix from
+`11fe18a90f4f6e340ba8646c8fd9450206f6767f`, which is later than that package.
+The documented r18 installer also used Android API 28 and different build
+options from the current source builder. Selecting the MNG commit alone does
+not reproduce r18. Installer source provenance, payload signatures, build
+configuration and complete image verification must be resolved before release.
