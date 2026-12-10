@@ -1860,3 +1860,16 @@ An initial shorter graph-context extraction produced incomplete source lists;
 its results were discarded, and the complete extraction and replay above were
 used instead. These dumps still need the graph's individual API equality checks;
 they do not establish complete metadata, VINTF, or clean-build equivalence.
+
+`compare-aidl-api-probe` replayed the remaining 110 AIDL equality checks with
+the native compiler and generated dumps/imports. It produced 107 equal states
+and three different states for interfaces explicitly marked `frozen: false`;
+the latter logs contained actual equality/type differences, and unexpected
+errors remain unresolved rather than being assigned a state. Together with the
+five constant states, the separately checked Wi-Fi state and 77 states already
+present in the diagnostic tree, all 382 AIDL metadata records were generated.
+The AOSP metadata parser accepted them, and its C++ output compiled for ARM64.
+The diagnostic JSON SHA-256 is
+`b81c90676853713bc443819cc4e6e0ed3d0b2bd5fbccd9fb67184b204cff538e`.
+The 77 reused states and graph provenance still require clean reconstruction;
+real-image VINTF and full firmware build remain unverified.
