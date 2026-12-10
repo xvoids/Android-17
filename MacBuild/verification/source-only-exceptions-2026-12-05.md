@@ -1615,6 +1615,13 @@ in the inspected Finder window. Similar symptoms have been reported in
 report does not establish the cause on this Mac. The preflight error now asks
 the operator to check for a system prompt or use a local volume. It does not
 change system security settings or automatically approve software.
+As a control, the Apple-signed `/usr/bin/true` was copied to the same
+NAS-backed APFS workspace, its signature was verified, and it executed
+successfully. Thus execution from the workspace is not universally blocked;
+the behavior differs for this Apple-signed control and the ad-hoc-signed
+locally built probes. `security find-identity -v -p codesigning` reported zero
+valid code-signing identities available to the current user. This does not
+prove a general signing workaround or authorize changing Gatekeeper settings.
 The same probe was repeated with a 100 MiB writable single-file UDIF APFS
 image stored on the NAS and mounted at a local path. It also failed to start
 within 20 seconds; normal detach again required a targeted forced fallback.
