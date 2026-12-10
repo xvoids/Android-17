@@ -2294,3 +2294,15 @@ two emulated-TLS functions and three map/unwind helper functions. This is a
 first link experiment only, not a source-only library, complete ABI comparison,
 clean build, or runtime test; the temporary visibility settings and C++ ABI
 configuration require further investigation.
+
+`MacBuild/experimental/build-ubsan-objects-probe` reproduces the 13 UBSan
+and one sanitizer-termination diagnostic objects in an empty directory; all
+14 matched the preceding manual compilation byte-for-byte. The three missing
+`acquire_my_map_info_list`, `release_my_map_info_list`, and
+`unwind_backtrace_signal_arch` exports are four-byte OBJECTs in the reference,
+not functions: candidate sanitizer source defines them as function-pointer
+variables, hidden in the current diagnostic. GCC `libgcc/emutls.c` contains
+both missing emulated-TLS functions; the candidate compiler-rt `emutls.c`
+contains `__emutls_get_address` but not `__emutls_register_common`. Correct
+source configuration, visibility, emutls semantics, linkage and runtime tests
+remain unresolved; this object compilation is not a full runtime rebuild.
