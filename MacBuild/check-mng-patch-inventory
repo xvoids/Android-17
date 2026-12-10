@@ -4,11 +4,14 @@ set -euo pipefail
 [[ $# == 2 && -d $1 && -d $2 && ! -L $1 && ! -L $2 ]] || { echo 'Usage: check-mng-patch-inventory BASE_PATCHES MNG_PATCHES' >&2; exit 2; }
 base=$(cd "$1" && pwd -P)
 latest=$(cd "$2" && pwd -P)
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/k518-mng-inventory.XXXXXXXX")
+trap 'rm -rf -- "$tmp"' EXIT
 for root in "$base" "$latest"; do
     [[ -z $(find "$root" ! -type d ! -type f -print -quit) ]] || { echo 'Unsupported patch entry' >&2; exit 1; }
 done
-if ! diff -u <({ cd "$base"; find . -type f -print; printf '%s\n' './packages/inputmethods/LatinIME.patch'; } | LC_ALL=C sort) \
-            <(cd "$latest"; find . -type f -print | LC_ALL=C sort); then
+{ cd "$base"; find . -type f -print; printf '%s\n' './packages/inputmethods/LatinIME.patch'; } | LC_ALL=C sort > "$tmp/base"
+(cd "$latest"; find . -type f -print | LC_ALL=C sort) > "$tmp/latest"
+if ! diff -u "$tmp/base" "$tmp/latest"; then
     echo 'MNG patch inventory changed; inspect the new or missing patch before building.' >&2; exit 1
 fi
 while IFS= read -r -d '' file; do
@@ -18,18 +21,21 @@ while IFS= read -r -d '' file; do
 done < <(find "$base" -type f -print0)
 # The port intentionally adds its board/vendor settings; omit those exact
 # additions before comparing with the MNG system-only release patch.
-if ! diff -u <(awk '
+awk '
     /^diff --git a\/target\/board\/generic\/BoardConfig.mk / {skip=1}
     /^diff --git / && !/^diff --git a\/target\/board\/generic\/BoardConfig.mk / {skip=0}
     !skip && !/^@@ / && !/^\+PRODUCT_BUILD_VENDOR_IMAGE := true$/ && !/^\+\$\(call inherit-product, device\/tcn\/k518\/vendor.mk\)$/ {print}
-' "$base/build/make.patch") <(awk '!/^@@ / {print}' "$latest/build/make.patch"); then
+' "$base/build/make.patch" > "$tmp/base"
+awk '!/^@@ / {print}' "$latest/build/make.patch" > "$tmp/latest"
+if ! diff -u "$tmp/base" "$tmp/latest"; then
     echo 'Unhandled MNG build/make changes' >&2; exit 1
 fi
 # The vendor thermal-service label is a port-only addition.
-if ! diff -u <(awk '
+awk '
     /^diff --git a\/vendor\/file_contexts / {skip=1}
     /^diff --git / && !/^diff --git a\/vendor\/file_contexts / {skip=0}
     !skip {print}
-' "$base/system/sepolicy.patch") "$latest/system/sepolicy.patch"; then
+' "$base/system/sepolicy.patch" > "$tmp/base"
+if ! diff -u "$tmp/base" "$latest/system/sepolicy.patch"; then
     echo 'Unhandled MNG sepolicy changes' >&2; exit 1
 fi

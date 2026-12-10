@@ -20,7 +20,11 @@ filter() {
         !omit { print }
     ' "$1"
 }
-if ! diff -u <(filter "$base") <(filter "$latest"); then
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/k518-mng-coverage.XXXXXXXX")
+trap 'rm -rf -- "$tmp"' EXIT
+filter "$base" > "$tmp/base"
+filter "$latest" > "$tmp/latest"
+if ! diff -u "$tmp/base" "$tmp/latest"; then
     echo 'MNG changes outside the explicitly applied patch sections; update the overlay before building.' >&2
     exit 1
 fi

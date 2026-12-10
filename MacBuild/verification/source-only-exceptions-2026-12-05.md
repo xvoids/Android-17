@@ -1707,6 +1707,15 @@ selected within the write sandbox matched the unsandboxed result. The failed
 diagnostic workspace and its log were retained; this does not prove subsequent
 build stages.
 
+The next local run rebuilt the selected signed Tablet Client installer from
+source and matched its expected SHA-256, then stopped at the MNG patch inventory
+check: system `diff` could not open process-substitution `/dev/fd` paths inside
+the write sandbox. Inventory and coverage checks now write their filtered
+inputs to private temporary files under `TMPDIR` and remove them afterwards.
+The actual MNG r18 patch inventory and the coverage fixture passed in that
+sandbox; an added unexpected patch was rejected. The later kernel and platform
+stages remain unverified.
+
 During the resumed local diagnostic, fractional download percentages exposed a
 console formatting bug: `12.6%` could be read as `6%` by the outer progress
 bar. The standalone script now parses integer and decimal percentages. The
