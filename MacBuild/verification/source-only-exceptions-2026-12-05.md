@@ -2032,3 +2032,19 @@ and adds a `libm.so` dependency absent from the reference; it is therefore not
 a source-only solution and the export-name count is not an ABI or behavioral
 compatibility test. The provisional target configuration, source provenance,
 helper implementations and runtime behavior require further verification.
+
+A further experimental link compiled ARM arithmetic functions from the same
+compiler-rt source tree and GCC `bpabi.c` on macOS ARM64. It exports 104 of
+111 reference names, with eight missing and one extra (`__udivmoddi4`). The
+three missing C++ globals and two weak divide-by-zero functions exist in the
+objects but have hidden visibility, whereas the reference exports them; the
+other missing names are linker boundaries `__bss_start`, `_edata`, and `_end`.
+This observation does not establish that simply changing visibility or adding
+names preserves ABI or functionality.
+
+The NDK clang driver also adds `libm.so` to the experimental link. Enabling
+`--as-needed` removes it, but also removes `liblog.so`, which the reference
+lists as a dependency; the resulting dependency list thus still differs. The
+link continues to use NDK default runtime components. These observations are
+not proof of a source-only, ABI-compatible, or working replacement and no
+firmware was produced or installed.
