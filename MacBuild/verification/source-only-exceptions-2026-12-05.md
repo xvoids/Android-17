@@ -1427,3 +1427,13 @@ unpublished historical results. Their logs and manifests remain; the current
 Android17_MNG work and active build images were not included in that cleanup.
 The user also authorized removal of the old test-trim kit, benchmark image,
 and the r17/r18 system images with the same explicit risk acknowledgement.
+
+The user later authorized deleting the old `k17-src` test sparsebundle even
+though its complete publication was not proven, and clarified that old
+unpublished work may be discarded and redone under the rule that new results
+are published. The old local tablet-source test workspace and downloaded
+toolchains were removed; its two temporary Tablet Client checkouts were clean
+at the previously published source commit `30d9a4760a9f96ffaf29134bfe043e95fcade872`.
+The active Android17_MNG work and stored signing material were excluded. At
+the final check the internal SSD had about 120 GiB free and the NVMe share
+about 543 GiB free. This is a cleanup observation, not a clean-build result.
