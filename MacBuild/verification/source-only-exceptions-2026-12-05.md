@@ -1715,6 +1715,15 @@ stage 2; it displayed the correct 2/20 and 19/20 bar widths and stopped
 decorating later output. The already-running build uses the earlier formatter;
 this change does not affect its inputs or result.
 
+During native toolchain relocation, the `/usr/bin/install_name_tool` shim
+repeatedly tried to create an `xcrun` cache outside the guarded workspace;
+the sandbox denied those writes while the actual tool continued. Relocation now
+uses the `install_name_tool` belonging to the selected Xcode or Command Line
+Tools installation directly. A synthetic ARM64 dylib was relocated and signed
+inside the write sandbox without the external-cache error. This validates the
+fixture, not all downloaded bottles or the complete build. The in-flight build
+continues with its original script.
+
 The existing Tablet Client source builder has a separate parity gap. The
 previously selected signed package used source
 `30d9a4760a9f96ffaf29134bfe043e95fcade872`; r18's documentation identifies
