@@ -1685,6 +1685,17 @@ write sandbox, and a fixture checked valid reuse, tampering, an external path
 and production rejection. This is diagnostic reuse, not a clean-download test
 or evidence that the source kit can produce a complete firmware image.
 
+The internal-SSD diagnostic independently verified all 40 downloaded parts
+against the GitHub manifest, then revalidated the APFS-cloned working copies;
+native executables passed the local volume preflight. Its original `hdiutil
+attach` started a long, single-core image CRC scan after those SHA-256 checks.
+For subsequent runs, the script now uses `-noverify` only when attaching that
+already SHA-256-verified source image. A small compressed APFS image attached
+and detached successfully with the same shadow and explicit mountpoint options,
+its SHA-256 was unchanged, and no image CRC scan appeared. Filesystem checking
+and full-source builds were not proven by this small test; the already-running
+diagnostic was not interrupted or restarted.
+
 The existing Tablet Client source builder has a separate parity gap. The
 previously selected signed package used source
 `30d9a4760a9f96ffaf29134bfe043e95fcade872`; r18's documentation identifies

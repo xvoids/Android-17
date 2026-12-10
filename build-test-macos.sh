@@ -161,7 +161,9 @@ build() {
     esac
     wait "$port_pid"
     port_pid=
-    hdiutil attach -nobrowse -owners on -shadow "$work/source.shadow" -mountpoint "$source_mount" "$work/download/platform.dmg"
+    # Every split image part has already been checked against the GitHub
+    # SHA-256 manifest. Avoid hdiutil's redundant, single-threaded image CRC.
+    hdiutil attach -noverify -nobrowse -owners on -shadow "$work/source.shadow" -mountpoint "$source_mount" "$work/download/platform.dmg"
     mkdir "$mnt/client-source-build"
     "${guard[@]}" "$port/MacBuild/prepare-tablet-client-source" "$mnt/client-source-build"
     export K518_SOURCE_TABLET_CLIENT_DIR="$mnt/client-source-build"
