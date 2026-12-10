@@ -1746,3 +1746,10 @@ JSON inputs; all 622 are missing from that tree. The experimental
 that rule and rejects a missing or truncated rule. It was checked with the
 diagnostic graph and small present/missing/malformed examples. It is an input
 audit, not a way to generate metadata or establish VINTF compatibility.
+
+`MacBuild/experimental/build-hidl-gen-objects-probe` compiled 38 sources
+declared by the HIDL generator and its HIDL helper libraries to native ARM64
+objects with Xcode, using the existing diagnostic source tree. No generated
+lexer/parser or generator was linked in this test. The macOS system Bison 2.3
+rejects the AOSP grammar at `%define parse.error`; a suitable source-built
+Bison and the remaining generator dependencies are still required.
