@@ -2154,3 +2154,14 @@ observed configuration difference for this local experiment, but the incomplete
 configure, target source provenance, clean reproduction and runtime behavior
 still require validation. The GCC source subtree archive used for the test had
 SHA-256 `6264760308f98607b2d87b9a3b3430d3394de10cc3dde624bd594900f4a61512`.
+
+After adding the upstream `mkinstalldirs` file to the partial GCC source
+checkout, a fresh `gcc/configure` completed with status zero and its own
+`make tconfig.h` generated the same headers as the previous experiment. The
+repeatable diagnostic `MacBuild/experimental/configure-gcc-arm-probe` ran the
+same configure and make steps in another empty directory; both generated
+headers matched byte-for-byte. Configure warned that decimal float is not
+supported for the target and that Makeinfo is unavailable; its full log is
+retained in the diagnostic output. This verifies header generation in this
+local environment, not a clean GCC checkout, a complete compiler build, or
+runtime ABI compatibility.
