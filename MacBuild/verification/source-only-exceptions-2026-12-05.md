@@ -1540,6 +1540,15 @@ causes are identical. These results establish a substantial pre-existing
 baseline and differences that require separate analysis; they do not justify
 disabling checks or claim that either policy passes.
 
+`MacBuild/experimental/compare-neverallow-reports` also compares each
+reported neverallow statement paired with its conflicting allow statement,
+ignoring file paths and line numbers. On the same two reports it found 912
+baseline pairs, 918 r18 pairs, 909 shared, three baseline-only and nine
+r18-only; eight of the latter mention Tablet Client or MNG types. The tool
+rejected a malformed non-report fixture. This text-level comparison narrows
+the review but does not establish semantic equivalence, complete provenance,
+or whether any particular conflict should be allowed.
+
 A diagnostic unified diff between the published Linux candidate's platform
 CIL and accepted r18's platform CIL was 266,070 bytes in 76 hunks. Applying it
 to the extracted candidate CIL reproduced the r18 CIL byte-for-byte. The diff

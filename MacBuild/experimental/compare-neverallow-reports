@@ -1,0 +1,20 @@
+#!/bin/bash
+# Compare reported rule/allow text pairs; this is not a policy acceptance test.
+set -euo pipefail
+[[ $# == 3 && -s $1 && -s $2 && -d $3 && ! -L $3 && -z $(ls -A "$3") ]] || { echo 'Usage: compare-neverallow-reports BASE_LOG CANDIDATE_LOG EMPTY_OUTPUT' >&2; exit 2; }
+out=$(cd "$3" && pwd -P)
+for spec in "base:$1" "candidate:$2"; do
+    name=${spec%%:*}; file=${spec#*:}
+    awk '
+      /^neverallow check failed/ {if (getline <= 0 || $0 !~ /^[[:space:]]*\(neverallow /) exit 2; rule=$0; reports++; next}
+      /^[[:space:]]+\(allowx? / {if (!rule) exit 2; print rule "\t" $0; pairs++}
+      END {if (!reports || !pairs) exit 2}
+    ' "$file" | LC_ALL=C sort > "$out/$name.pairs"
+done
+comm -12 "$out/base.pairs" "$out/candidate.pairs" > "$out/common.pairs"
+comm -23 "$out/base.pairs" "$out/candidate.pairs" > "$out/base-only.pairs"
+comm -13 "$out/base.pairs" "$out/candidate.pairs" > "$out/candidate-only.pairs"
+for name in base candidate common base-only candidate-only; do
+    printf '%s_pairs=%s\n' "$name" "$(wc -l < "$out/$name.pairs" | tr -d ' ')"
+done
+echo 'Diagnostic text comparison only; policy equivalence and safety require further checks.'
