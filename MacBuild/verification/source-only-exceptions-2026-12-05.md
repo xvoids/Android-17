@@ -1534,6 +1534,15 @@ causes are identical. These results establish a substantial pre-existing
 baseline and differences that require separate analysis; they do not justify
 disabling checks or claim that either policy passes.
 
+A diagnostic unified diff between the published Linux candidate's platform
+CIL and accepted r18's platform CIL was 266,070 bytes in 76 hunks. Applying it
+to the extracted candidate CIL reproduced the r18 CIL byte-for-byte. The diff
+contains changes to generated attributes and neverallow statements as well as
+MNG rules, so it is not an independently reviewed source policy and has not
+been included in the release build. A clean generated platform policy has not
+yet been shown to match this candidate baseline, and source-level reconstruction
+and validation against the actual vendor remain required.
+
 The r18 installer source requires `/system_ext/framework/qw1-setup-verifier.jar`
 to be root-owned, mode 0444, and byte-identical to its embedded verifier. The
 previous source-build recipe generated the verifier while building the
