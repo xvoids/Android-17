@@ -1,0 +1,21 @@
+#!/bin/bash
+# Ensure the overlay does not silently ignore changes in MNG patch sections.
+set -euo pipefail
+[[ $# -ge 3 && -f $1 && -f $2 ]] || { echo 'Usage: check-mng-patch-coverage BASE_PATCH MNG_PATCH SELECTED_PATH...' >&2; exit 2; }
+base=$1
+latest=$2
+shift 2
+excluded=$(printf '%s\n' "$@")
+filter() {
+    awk -v excluded="$excluded" '
+        BEGIN { n=split(excluded,a,"\n"); for (i=1;i<=n;i++) skip[a[i]]=1 }
+        /^diff --git a\// {
+            path=$3; sub(/^a\//,"",path); omit=(path in skip)
+        }
+        !omit { print }
+    ' "$1"
+}
+if ! diff -u <(filter "$base") <(filter "$latest"); then
+    echo 'MNG changes outside the explicitly applied patch sections; update the overlay before building.' >&2
+    exit 1
+fi

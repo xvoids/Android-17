@@ -1,0 +1,37 @@
+#!/bin/bash
+set -euo pipefail
+[[ $# == 1 && -d $1 && ! -L $1 && -z $(ls -A "$1") ]] || { echo 'Usage: test-mng-patch-coverage EMPTY_DIRECTORY' >&2; exit 2; }
+out=$(cd "$1" && pwd -P)
+check=$(cd "$(dirname "$0")/.." && pwd -P)/check-mng-patch-coverage
+cat > "$out/base" <<'EOF'
+diff --git a/kept b/kept
+--- a/kept
++++ b/kept
+@@ -1 +1 @@
+-a
++b
+EOF
+cp "$out/base" "$out/selected"
+cat >> "$out/selected" <<'EOF'
+diff --git a/selected b/selected
+--- a/selected
++++ b/selected
+@@ -1 +1 @@
+-a
++c
+EOF
+"$check" "$out/base" "$out/selected" selected
+cp "$out/selected" "$out/unhandled"
+cat >> "$out/unhandled" <<'EOF'
+diff --git a/unhandled b/unhandled
+--- a/unhandled
++++ b/unhandled
+@@ -1 +1 @@
+-x
++y
+EOF
+if "$check" "$out/base" "$out/unhandled" selected > "$out/rejected.log" 2>&1; then
+    echo 'Unhandled patch change accepted' >&2; exit 1
+fi
+grep -q 'outside the explicitly applied patch sections' "$out/rejected.log"
+echo 'Selected section accepted; unhandled section rejected.'

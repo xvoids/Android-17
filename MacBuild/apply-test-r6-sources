@@ -27,6 +27,12 @@ git -C "$repo" archive "$ref" aosp/new aosp/device/tcn/k518/{manager,bootlog} \
     aosp/patches/{frameworks/base,system/core,packages/inputmethods/LatinIME}.patch |
     tar -xf - -C "$scratch/inputs"
 inputs="$scratch/inputs/aosp"
+# The base overlay already applied all other sections. Refuse a new MNG
+# release if those ignored sections differ, instead of silently omitting it.
+"$port/MacBuild/check-mng-patch-coverage" "$port/aosp/patches/frameworks/base.patch" \
+    "$inputs/patches/frameworks/base.patch" services/java/com/android/server/SystemServer.java
+"$port/MacBuild/check-mng-patch-coverage" "$port/aosp/patches/system/core.patch" \
+    "$inputs/patches/system/core.patch" init/Android.bp
 platform_patches() {
     git --git-dir="$scratch/apply.git" --work-tree="$aosp/system/netd" -C "$aosp/system/netd" apply "$@" "$port/MacBuild/test-netd-bpf.patch"
     git --git-dir="$scratch/apply.git" --work-tree="$aosp/frameworks/base" -C "$aosp/frameworks/base" apply "$@" --include='services/java/com/android/server/SystemServer.java' "$inputs/patches/frameworks/base.patch"

@@ -1450,6 +1450,14 @@ asset and tag/target mismatch rejection; the real
 release resolved to r18, and the required archive paths existed. Full overlay,
 compilation and runtime checks remain outstanding.
 
+The TEST overlay applies selected sections of the MNG `frameworks/base` and
+`system/core` patches after applying the port's base overlay. It now compares
+the remaining patch sections against the base overlay and stops if a later MNG
+release changes sections that it would otherwise ignore. The published r18
+patches passed this check; a synthetic new, unhandled section was rejected.
+This guards only those two patch files and does not establish full overlay
+coverage, successful image compilation, or release equivalence.
+
 The existing Tablet Client source builder has a separate parity gap. The
 previously selected signed package used source
 `30d9a4760a9f96ffaf29134bfe043e95fcade872`; r18's documentation identifies
