@@ -1498,6 +1498,16 @@ check now compares the packaged init file with the prepared source. These
 commands alone do not provide the required MNG SELinux policy; integrating
 and validating that policy remains necessary.
 
+Comparison of the accepted r18 image with the independently extracted Linux
+source-candidate image confirmed that the latter lacks the `android17_mng`
+policy type. The source recipe previously copied MNG CIL fragments without
+integrating them into the platform policy. `check-mng-policy-presence` is now
+a mandatory TEST-image gate for key MNG and Tablet Client types and the setup
+lock label. It passed on the extracted r18 image and rejected the Linux source
+candidate. This is only a necessary presence check: it does not compile the
+policy or prove access, neverallow compliance, or behavioral equivalence.
+Source-based policy integration and full validation remain unresolved.
+
 The r18 installer source requires `/system_ext/framework/qw1-setup-verifier.jar`
 to be root-owned, mode 0444, and byte-identical to its embedded verifier. The
 previous source-build recipe generated the verifier while building the

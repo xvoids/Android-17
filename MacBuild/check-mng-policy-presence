@@ -1,0 +1,15 @@
+#!/bin/bash
+# Necessary but not sufficient checks for MNG policy in an extracted system.
+set -euo pipefail
+[[ $# == 1 && -d $1 && ! -L $1 ]] || { echo 'Usage: check-mng-policy-presence EXTRACTED_SYSTEM' >&2; exit 2; }
+selinux="$1/etc/selinux"
+policy="$selinux/plat_sepolicy.cil"
+contexts="$selinux/plat_file_contexts"
+[[ -f $policy && ! -L $policy && -f $contexts && ! -L $contexts ]] || { echo 'Missing platform SELinux policy or contexts' >&2; exit 1; }
+for type in android17_mng qw1_tablet qw1_tablet_setup_lock; do
+    grep -Fxq "(type $type)" "$policy" || { echo "Missing MNG SELinux type: $type" >&2; exit 1; }
+done
+grep -Fxq '/data/tabletSetup\.lock u:object_r:qw1_tablet_setup_lock:s0' "$contexts" || {
+    echo 'Missing MNG setup lock file context' >&2; exit 1;
+}
+echo 'MNG policy presence checks passed; policy compilation and access checks are still required.'
