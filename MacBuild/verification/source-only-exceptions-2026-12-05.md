@@ -2266,3 +2266,18 @@ configuration only; it does not establish that the currently installed MNG
 kernel has the relevant helper enabled or that the helper behaves correctly
 under concurrent use. Neither the transformation nor the runtime was tested
 on Android.
+
+The published r18 release contains a `system` image only; its release and
+r18 report do not establish the paired boot image or the configuration of the
+currently installed kernel. In the upstream Linux v5.10.275 ARM
+`arch/arm/kernel/entry-armv.S` (SHA-256
+`a27463d0f031c0d5cc709b0b8ae669c2e0a2a2387cacb2ce6febf8b91641decd`),
+`CONFIG_KUSER_HELPERS` includes `__kuser_cmpxchg64` at `0xffff0f60`, with a
+`CONFIG_CPU_32v6K` implementation. The repository build-16 config enables both
+options. GCC's candidate 64-bit helper source checks the kernel helper page
+version at load and aborts if it is below 5. The ARMv5 diagnostic ELF includes
+that initializer; the reference ELF's `.init_array` entry is zero in the
+inspected file. This is a material initialization difference, not evidence
+of equivalent behavior. Upstream Linux source plus a build-16 config cannot
+prove that the current TEST kernel has this helper or that MNG r18 uses it;
+no device runtime test was performed.
