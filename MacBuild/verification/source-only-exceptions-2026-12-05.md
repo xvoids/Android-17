@@ -1632,3 +1632,15 @@ an undeclared dependency on the installed Homebrew fmt headers; the probe now
 specifies the AOSP fmt headers explicitly. This is one object only, using an
 existing diagnostic source tree: dependencies, generated metadata, linking,
 full executable and VINTF checks are not yet verified.
+
+### libvintf source compilation inventory
+
+On 2026-12-10, `MacBuild/experimental/scan-libvintf-syntax` checked the 27
+host-relevant source files listed in `system/libvintf/Android.bp` with the
+native Xcode compiler and headers from the existing diagnostic AOSP tree.
+Twenty-six passed syntax checking. `Apex.cpp` stopped at missing generated
+`com_android_apex.h`; `apex-info-list-tinyxml` generates it from
+`system/apex/apexd/ApexInfoList.xsd` using `xsdc`. The scan deliberately
+returns failure and leaves individual compiler logs. It does not compile an
+executable, establish a complete dependency graph or perform a VINTF check.
+The diagnostic source tree is not a clean clone and output was not installed.
