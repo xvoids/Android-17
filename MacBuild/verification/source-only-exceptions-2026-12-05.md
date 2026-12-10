@@ -1488,6 +1488,19 @@ tree populated with the base overlay, the real r18 archive installed all four
 additional files byte-for-byte; a repeated application rejected the existing
 destination. This test does not compile those files or prove full MNG parity.
 
+The r18 installer source requires `/system_ext/framework/qw1-setup-verifier.jar`
+to be root-owned, mode 0444, and byte-identical to its embedded verifier. The
+previous source-build recipe generated the verifier while building the
+installer but failed to install it into the system image. The recipe now
+passes that same generated JAR into the AOSP product, the EROFS tar overlay
+sets mode 0444 and uid/gid 0 while preserving its existing security label,
+and the image check compares its bytes and extracted mode. The JAR previously
+rebuilt in the r18 installer diagnostic matched the r18 image SHA-256
+`f0a661fee7045b7301507c2a827fe54fc343fa58d9fa7411b56fe3fb5318224d`.
+A synthetic PAX archive test confirmed that the modified overlay emits the
+verifier unchanged with mode 0444 and uid/gid 0. No complete source-built
+EROFS image or on-device installer test has yet verified this integration.
+
 An actual diagnostic `build-test-macos.sh` launch from `/Volumes/NVMe`
 started fetching the source kit but produced no console output or log. The
 workspace-built `stream` executable remained at `_dyld_start` on the SMB

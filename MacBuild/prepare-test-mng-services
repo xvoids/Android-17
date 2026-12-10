@@ -23,7 +23,7 @@ import_files UART-PTY-Bridge acced4385c7afc5f0ccde7b19c53c0211e893346 "$work/uar
 mkdir "$work/package"
 if [[ -n ${K518_SOURCE_TABLET_CLIENT_DIR:-} ]]; then
     client=$(cd "$K518_SOURCE_TABLET_CLIENT_DIR" && pwd -P)
-    [[ -f $client/tabletSetup && ! -L $client/tabletSetup && -f $client/tabletSetup.sha256 && ! -L $client/tabletSetup.sha256 && -f $client/tablet-package.json && ! -L $client/tablet-package.json && -f $client/mng-commit && ! -L $client/mng-commit ]] || exit 1
+    [[ -f $client/tabletSetup && ! -L $client/tabletSetup && -s $client/qw1-setup-verifier.jar && ! -L $client/qw1-setup-verifier.jar && -f $client/tabletSetup.sha256 && ! -L $client/tabletSetup.sha256 && -f $client/tablet-package.json && ! -L $client/tablet-package.json && -f $client/mng-commit && ! -L $client/mng-commit ]] || exit 1
     expected=$(awk 'NR == 1 && NF == 2 && $2 == "tabletSetup" {print $1}' "$client/tabletSetup.sha256")
     [[ $expected =~ ^[0-9a-f]{64}$ && $(shasum -a 256 "$client/tabletSetup" | cut -d ' ' -f1) == "$expected" ]] || exit 1
     cp "$client/tablet-package.json" "$work/package/tablet-package.json"
@@ -39,6 +39,7 @@ install -m 755 "$work/package/tabletSetup" "$work/tablet/android17/native/tablet
 if [[ -n ${K518_SOURCE_TABLET_CLIENT_DIR:-} ]]; then
     printf '%s\n' "$expected" > "$work/tablet/android17/native/tabletSetup.source-sha256"
     install -m 644 "$client/mng-commit" "$work/tablet/android17/native/mng-commit"
+    install -m 644 "$client/qw1-setup-verifier.jar" "$work/tablet/android17/native/qw1-setup-verifier.jar"
 fi
 install -m 644 "$work/package/tablet-package.json" "$work/tablet/android17/native/tablet-package.json"
 install -m 644 "$here/test-uart.bp" "$work/uart/Android.bp"
@@ -47,3 +48,6 @@ install -m 644 "$here/test-tablet.rc" "$work/tablet/android17/native/qw1-tablet.
 mv "$work/uart" "$board/test-uart"
 mv "$work/tablet/android17/native" "$board/test-tablet"
 printf '\nPRODUCT_PACKAGES += qw1-uart-guardian qw1-uart-cutover qw1-tablet-boot qw1-tablet-setup\n' >> "$board/vendor.mk"
+if [[ -n ${K518_SOURCE_TABLET_CLIENT_DIR:-} ]]; then
+    printf 'PRODUCT_COPY_FILES += device/tcn/k518/test-tablet/qw1-setup-verifier.jar:$(TARGET_COPY_OUT_SYSTEM_EXT)/framework/qw1-setup-verifier.jar\n' >> "$board/vendor.mk"
+fi

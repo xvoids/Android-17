@@ -32,6 +32,8 @@ K518_BUILD_TOOLS_VERSION=$(cat "$out/sdk/build-tools-version")
 "$here/build-tablet-client-source" "$out/client" "$out/mongoose" "$out/sdk/sdk" "$jdk" "$ndk" "$out/package" "$anchor" "$out/rebuilt" "$base" "$overlay" "$build_id"
 [[ $(shasum -a 256 "$out/rebuilt/tabletSetup" | cut -d ' ' -f1) == "$installer_hash" ]] || { echo 'Rebuilt installer does not match the selected MNG release' >&2; exit 1; }
 cp "$out/rebuilt/tabletSetup" "$out/tabletSetup"
+[[ -s $out/rebuilt/installer-build/input/setupVerifier.jar && ! -L $out/rebuilt/installer-build/input/setupVerifier.jar ]] || { echo 'Missing source-built installer verifier' >&2; exit 1; }
+cp "$out/rebuilt/installer-build/input/setupVerifier.jar" "$out/qw1-setup-verifier.jar"
 cp "$out/package/tablet-package.json" "$out/tablet-package.json"
 printf '%s\n' "$mng" > "$out/mng-commit"
 (cd "$out" && shasum -a 256 tabletSetup > tabletSetup.sha256 && shasum -a 256 -c tabletSetup.sha256)

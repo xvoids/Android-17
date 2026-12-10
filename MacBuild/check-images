@@ -137,6 +137,10 @@ if [[ ${K518_VERIFY_TEST_R6:-0} == 1 ]]; then
         [[ -s "$platform/$path" ]] || { echo "Missing TEST component: $path" >&2; exit 1; }
     done
     tablet="$aosp/device/tcn/k518/test-tablet"
+    verifier="$platform/system_ext/framework/qw1-setup-verifier.jar"
+    [[ -f $verifier && ! -L $verifier && -f $tablet/qw1-setup-verifier.jar && ! -L $tablet/qw1-setup-verifier.jar ]] || { echo 'Missing source-built MNG verifier' >&2; exit 1; }
+    cmp "$tablet/qw1-setup-verifier.jar" "$verifier" || { echo 'MNG verifier differs from source build' >&2; exit 1; }
+    [[ $(stat -f %Lp "$verifier") == 444 ]] || { echo 'MNG verifier mode must be 0444' >&2; exit 1; }
     if [[ -f $tablet/mng-commit && ! -L $tablet/mng-commit ]]; then
         "$root/MacBuild/check-mng-installer-digest" "$tablet/mng-commit" "$tablet/tablet-package.json" "$platform/system_ext/bin/qw1-tablet-setup"
     else

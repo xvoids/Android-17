@@ -253,6 +253,7 @@ int main(int argc, char **argv) {
     void *label = NULL;
     size_t label_size = 0;
     int found_props = 0;
+    int found_verifier = 0;
     struct archive_entry *entry;
     int status;
     while ((status = archive_read_next_header(in, &entry)) == ARCHIVE_OK) {
@@ -263,6 +264,17 @@ int main(int argc, char **argv) {
         for (size_t i = 0; i < sizeof(additions) / sizeof(*additions); i++) {
             if (strlen(additions[i].path) == length && strncmp(path, additions[i].path, length) == 0)
                 errx(1, "duplicate overlay path %s", path);
+        }
+        if (strcmp(path, "system/system_ext/framework/qw1-setup-verifier.jar") == 0) {
+            if (found_verifier++ || archive_entry_filetype(entry) != AE_IFREG ||
+                archive_entry_hardlink(entry) || archive_entry_symlink(entry))
+                errx(1, "invalid verifier entry %s", path);
+            /* tabletSetup requires a root-owned regular file with mode 0444. */
+            archive_entry_set_perm(entry, 0444);
+            archive_entry_set_uid(entry, 0);
+            archive_entry_set_gid(entry, 0);
+            archive_entry_set_uname(entry, NULL);
+            archive_entry_set_gname(entry, NULL);
         }
         int compressed_apex = remember_apex(&apex_names, path);
         if (strcmp(path, "system/etc/ueventd.rc") == 0) {
