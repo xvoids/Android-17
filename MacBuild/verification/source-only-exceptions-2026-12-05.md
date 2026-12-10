@@ -1403,3 +1403,12 @@ now prepares this candidate and checks that it runs at the actual build path
 before replacing the existing Ninja, keeping the previous tool in the workspace.
 The helper was tested with an already installed Homebrew CMake; the integrated
 clean run and the NAS execution policy issue remain unverified.
+
+On 2026-12-10, the user requested cleanup and separately authorized deletion of
+two inaccessible diagnostic shadows (approximately 51 GiB and 19 GiB), after
+being informed that unrecovered results could be lost. They were not mounted
+when removed. A subsequently created local Time Machine snapshot was removed
+under the user's earlier authorization to free space. Published source-kit
+parts were checked against GitHub release digests before local copies were
+removed. Older archives with unverified contents and other projects remain
+outside this verified cleanup. Cleanup does not establish a successful build.
