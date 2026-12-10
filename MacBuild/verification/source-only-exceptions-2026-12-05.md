@@ -2435,3 +2435,15 @@ matched the NDK-linked diagnostic, and the resulting library was byte-identical
 These test stubs must never be shipped or run. This demonstrates a path for
 removing NDK binary link inputs for this one experiment, not a complete or
 validated stub generator, ABI compatibility, or full firmware build.
+
+`MacBuild/experimental/inspect-libcxx-object-dependencies` inventories
+undefined and externally defined names directly from the compiled libc++,
+libc++abi, unwinder, CRT and builtin objects. On the existing diagnostic
+inputs, subtracting defined names gave exactly the same 133 Bionic names as
+the earlier linked-library inventory and no other unresolved names. Building
+the limited experimental map-based stubs from this object-derived list
+reproduced the previous three test stubs byte-for-byte. This avoids extracting
+the selected names from the NDK-linked library for this experiment, but the
+inventory does not implement linker archive extraction, weak resolution,
+provider selection, versions or API/architecture tag semantics. It is not a
+production stub generator or a correctness gate for firmware.

@@ -1,0 +1,19 @@
+#!/bin/bash
+# Diagnostic only: inventory object dependencies; not a symbol-map tag parser.
+set -euo pipefail
+[[ $# == 6 && -d $1 && -d $2 && -f $3 && -d $4 && -d $5 && -d $6 && ! -L $6 && -z $(ls -A "$6") ]] || { echo 'Usage: inspect-libcxx-object-dependencies OBJECTS BUILTINS CRT MAPS NDK EMPTY_OUTPUT' >&2; exit 2; }
+[[ $(uname -sm) == 'Darwin arm64' ]] || exit 2
+objects=$(cd "$1" && pwd -P); builtins=$(cd "$2" && pwd -P); crt=$3; maps=$(cd "$4" && pwd -P); ndk=$(cd "$5" && pwd -P); out=$(cd "$6" && pwd -P)
+tool="$ndk/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-nm"; [[ -x $tool ]] || exit 2; /usr/bin/lipo -verify_arch arm64 "$tool"
+for f in libc-android10.map libm-android10.map libdl-android10.map; do [[ -f $maps/$f ]] || exit 2; done
+shopt -s nullglob
+input=("$objects/"*.o "$builtins/"*.o "$crt")
+(( ${#input[@]} > 1 )) || exit 2
+arch -arm64 "$tool" -A --undefined-only --format=posix "${input[@]}" | awk 'NF>=3 {print $2}' | LC_ALL=C sort -u > "$out/undefined.txt"
+arch -arm64 "$tool" -A --defined-only --extern-only --format=posix "${input[@]}" | awk 'NF>=3 {print $2}' | LC_ALL=C sort -u > "$out/defined.txt"
+comm -23 "$out/undefined.txt" "$out/defined.txt" > "$out/unresolved.txt"
+awk '/^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*;/ {n=$1; sub(/;.*/,"",n); print n}' "$maps/libc-android10.map" "$maps/libm-android10.map" "$maps/libdl-android10.map" | LC_ALL=C sort -u > "$out/map-names.txt"
+comm -12 "$out/unresolved.txt" "$out/map-names.txt" > "$out/bionic-names.txt"
+comm -23 "$out/unresolved.txt" "$out/map-names.txt" > "$out/other-unresolved.txt"
+printf 'Bionic names: %s; other unresolved: %s\n' "$(wc -l < "$out/bionic-names.txt" | tr -d ' ')" "$(wc -l < "$out/other-unresolved.txt" | tr -d ' ')"
+echo 'Diagnostic name inventory only; provider, version, API, architecture and symbol types require independent validation.'
