@@ -1,0 +1,27 @@
+#!/bin/bash
+# TEST ONLY: compare the native diagnostic checker with a published Linux pair.
+set -euo pipefail
+[[ $# == 6 && -d $1 && -d $2 && -x $3 && -x $4 && -x $5 && -d $6 && ! -L $6 && -z $(ls -A "$6") ]] || { echo 'Usage: compare-linux-vintf-probe AOSP LINUX_REFERENCE CHECKVINTF FSCK_EROFS EXT4TAR EMPTY_CASE_SENSITIVE_OUTPUT' >&2; exit 2; }
+root=$(cd "$(dirname "$0")/../.." && pwd -P)
+aosp=$(cd "$1" && pwd -P); reference=$(cd "$2" && pwd -P)
+checker=$(cd "$(dirname "$3")" && pwd -P)/$(basename "$3")
+fsck=$(cd "$(dirname "$4")" && pwd -P)/$(basename "$4")
+ext4tar=$(cd "$(dirname "$5")" && pwd -P)/$(basename "$5")
+out=$(cd "$6" && pwd -P)
+mkdir -p "$out/tmp" "$out/host/host/darwin-arm64/bin"
+export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp"
+touch "$out/tmp/CaseProbe"
+[[ ! -e $out/tmp/caseprobe ]] || { echo 'Output filesystem must be case-sensitive' >&2; exit 2; }
+rm "$out/tmp/CaseProbe"
+[[ -f $reference/release-SHA256SUMS && -f $reference/checkvintf.log && -f $reference/README.md ]] || exit 2
+(cd "$reference" && shasum -a 256 -c release-SHA256SUMS) > "$out/input-checks.log" 2>&1
+kernel_hash=$(shasum -a 256 "$root/kernel/config" | awk '{print $1}')
+grep -Fq "$kernel_hash" "$reference/README.md" || { echo 'Kernel config does not match Linux reference' >&2; exit 1; }
+grep -qx 'COMPATIBLE' "$reference/checkvintf.log" || { echo 'Linux reference result is not COMPATIBLE' >&2; exit 1; }
+cp "$checker" "$out/host/host/darwin-arm64/bin/checkvintf"
+printf '%s\n' 'TEST ONLY: diagnostic metadata and existing source tree; no release acceptance.' > "$out/TEST-ONLY.txt"
+K518_EXPERIMENTAL_C11_APEX=1 "$root/MacBuild/check-images" "$aosp" "$out/host" "$reference/system.img" "$reference/vendor1-prefix.img" \
+    "$root/kernel/config" "$fsck" unused "$ext4tar" > "$out/native-vintf.log" 2>&1
+grep -qx 'COMPATIBLE' "$out/native-vintf.log"
+echo 'Diagnostic native VINTF result matches Linux COMPATIBLE on the verified image pair.'
+echo 'A clean source build and release acceptance remain unverified.'

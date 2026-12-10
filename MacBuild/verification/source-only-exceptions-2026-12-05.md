@@ -1913,3 +1913,11 @@ directory and intentionally corrupted the manifest. The original returned zero;
 the malformed copy was rejected with an ill-formed manifest error. This checks
 the system-side error path only and does not establish full-image VINTF or a
 release-ready checker.
+
+`compare-linux-vintf-probe` prepares a diagnostic comparison against the
+published Linux reference: it checks release SHA-256 values and the kernel
+configuration, requires a case-sensitive output filesystem, runs the existing
+C11 APEX path and retains the native VINTF log. A negative test confirmed that
+a missing reference image is rejected before the checker runs. The positive
+end-to-end comparison remains pending while the matching system image is being
+downloaded; this script is not a release acceptance gate.
