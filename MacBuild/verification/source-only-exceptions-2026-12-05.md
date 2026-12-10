@@ -1671,6 +1671,8 @@ waiting for a response for the `prepare-tablet-client-source` path. The Finder
 window did not show that prompt. This confirms what the policy service reported,
 not whether the prompt is visible elsewhere or whether approval would solve all
 later launches; the job remains running and system policy was not changed.
+The operator subsequently reported that no corresponding window was visible.
+The process was still alive without output; the downloaded source kit was kept.
 
 The existing Tablet Client source builder has a separate parity gap. The
 previously selected signed package used source
