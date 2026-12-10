@@ -1808,3 +1808,15 @@ source `.hash`; modifying a copied AIDL file changes the result. The extended
 `link-aidl-probe` repeats both checks. This is a limited file-tree test, not
 an implementation of the complete Soong response-file parser or validation
 of all AIDL modules.
+
+`MacBuild/experimental/generate-aidl-available-probe` reads the existing
+diagnostic Soong graph without evaluating its command text. It checks that all
+382 parsed AIDL rules match the graph's aggregate input list, reads available
+development-state and source `.hash` files, and refuses to invent missing
+states. In this tree all 490 distinct hash files are present, but only 77 of
+193 dynamic development-state files exist. The probe generated 266 available
+records and identified 116 missing states; a second run produced the same
+missing list and returned failure as intended. AOSP's metadata parser accepted
+the partial array and its generated C++ compiled for ARM64. This is diagnostic
+partial data and must not be used for VINTF acceptance; generating the remaining
+states, a clean Soong build and real-image validation remain open.

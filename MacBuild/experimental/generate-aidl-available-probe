@@ -1,0 +1,54 @@
+#!/bin/bash
+# TEST ONLY: materialize AIDL metadata only where all graph inputs exist.
+set -euo pipefail
+[[ $# == 3 && -d $1 && -f $2 && -d $3 && ! -L $3 && -z $(ls -A "$3") ]] || { echo 'Usage: generate-aidl-available-probe AOSP SOONG_NINJA EMPTY_OUTPUT' >&2; exit 2; }
+src=$(cd "$1" && pwd -P); graph=$2; out=$(cd "$3" && pwd -P)
+mkdir "$out/tmp" "$out/json"
+export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp"
+rg -F -m 1 -A 15000 'm.aidl_metadata_json_.moduleDesc =' "$graph" |
+    awk '
+        /^# Module:/ {done=1}
+        !done && /^    has_development = / {h=substr($0,23)}
+        !done && /^    hashes = / {hs=substr($0,14)}
+        !done && /^    name = / {n=substr($0,12)}
+        !done && /^    stability = / {s=substr($0,17)}
+        !done && /^    types = / {t=substr($0,13)}
+        !done && /^    use_unfrozen = / {u=substr($0,20)}
+        !done && /^    versions = / {v=substr($0,16); print h "\034" hs "\034" n "\034" s "\034" t "\034" u "\034" v; count++}
+        END {if(!count) exit 2}
+    ' > "$out/rules.txt"
+rg -F -m 1 -A 2000 'out-macbuild/soong/.intermediates/system/tools/aidl/build/aidl_metadata_json/aidl_metadata.json:' "$graph" |
+    awk '/^    tags =/ {done=1} !done && /\/metadata_[^[:space:]]+/ {line=$0; sub(/^.*\/metadata_/, "", line); sub(/[[:space:]].*$/, "", line); print line; count++} END {if(!done || !count) exit 2}' |
+    LC_ALL=C sort > "$out/graph-names.txt"
+cut -d $'\034' -f3 "$out/rules.txt" | LC_ALL=C sort > "$out/rule-names.txt"
+cmp "$out/graph-names.txt" "$out/rule-names.txt" || { echo 'AIDL graph input list does not match parsed rules' >&2; exit 2; }
+total=0; missing=0
+while IFS=$'\034' read -r dev hashes name stability types unfrozen versions; do
+    total=$((total+1)); printf -v number '%04d' "$total"
+    case "$dev" in
+        true|false) ;;
+        *'cat '*'/has_development)'*)
+            path=${dev#*cat }; path=${path%%)*}
+            case "$path" in out-macbuild/soong/.intermediates/*/has_development) ;; *) echo "Unexpected path: $path" >&2; exit 2;; esac
+            if [[ ! -f $src/$path ]]; then printf '%s\t%s\t%s\n' "$number" "$name" "$path" >> "$out/missing.tsv"; missing=$((missing+1)); continue; fi
+            value=$(cat "$src/$path"); case "$value" in 0) dev=false;; 1) dev=true;; *) echo "Unexpected development value for $name" >&2; exit 2;; esac ;;
+        *) echo "Unexpected development expression for $name" >&2; exit 2;;
+    esac
+    : > "$out/tmp/hashes"
+    if [[ -n $hashes ]]; then
+        paths=$(printf '%s\n' "$hashes" | grep -oE '[A-Za-z0-9_./@-]+/\.hash' || true)
+        [[ -n $paths ]] || { echo "Unexpected hash expression for $name" >&2; exit 2; }
+        while IFS= read -r path; do
+            [[ $path != /* && $path != *'..'* && -f $src/$path ]] || { echo "Missing or unsafe hash path: $path" >&2; exit 2; }
+            cat "$src/$path" >> "$out/tmp/hashes"
+        done <<< "$paths"
+    fi
+    hash_json=$(jq -R -s 'split("\n") | map(select(length > 0))' "$out/tmp/hashes")
+    types=$(printf '%s' "$types" | sed 's/\\"/"/g')
+    jq -cn --arg name "$name" --arg stability "$stability" --argjson types "[$types]" --argjson hashes "$hash_json" \
+        --argjson has_development "$dev" --argjson use_unfrozen "$unfrozen" --argjson versions "[$versions]" \
+        '{name:$name,stability:$stability,types:$types,hashes:$hashes,has_development:$has_development,use_unfrozen:$use_unfrozen,versions:$versions}' > "$out/json/$number.json"
+done < "$out/rules.txt"
+printf 'AIDL rules: %d; unavailable development inputs: %d\n' "$total" "$missing"
+echo 'Diagnostic partial metadata only; no VINTF acceptance.'
+(( missing == 0 ))
