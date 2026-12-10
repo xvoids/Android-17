@@ -1385,3 +1385,11 @@ the system log reported that Apple System Policy would not allow the process.
 The host reported zero available valid code-signing identities. Consequently,
 simply building Ninja from source and placing it on this mounted image is not
 yet a verified standalone solution. No system security settings were changed.
+
+A further control compiled a minimal C executable directly on that shadow with
+Apple Clang and the Command Line Tools SDK. Its launch was also killed with
+signal 9. This rules out the copied Ninja alone as the complete explanation;
+it does not establish a general cause for all executables. The internal SSD
+reported approximately 2.4 GiB free, and `tmutil` reported no local Time
+Machine snapshots at this check. A local test copy of Rust was retained after
+the automated command review rejected its removal.
