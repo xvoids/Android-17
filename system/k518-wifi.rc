@@ -1,5 +1,4 @@
 on early-init && property:ro.hardware=rk30board
-    write /sys/module/firmware_class/parameters/path /system/etc/k518-wifi
     insmod /system/etc/k518-wifi/rtw_core.ko
     insmod /system/etc/k518-wifi/rtw_8723x.ko
     insmod /system/etc/k518-wifi/rtw_8723d.ko
