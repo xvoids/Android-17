@@ -2241,3 +2241,16 @@ support sources. The final link failed on five atomic helpers:
 `__sync_synchronize`. Their required implementation and behavior remain to be
 investigated. This is not a working ARMv5 runtime and neither variant has
 been validated on Android.
+
+The GCC ARM Linux `linux-atomic.c` and `linux-atomic-64bit.c` sources define
+all five helpers missing from the ARMv5 diagnostic. Clang rejected the original
+`__sync_*` definitions as builtin redeclarations. For a test only, source
+copies were compiled with a temporary prefix, then their defined symbol names
+were restored with `llvm-objcopy`; the 64-bit source required an explicit
+`unistd.h` include for its `write` declaration. Linking those objects resolved
+the five errors and produced an ELF advertising ARM v5TE with the same 111
+exported names as the reference. These routines use Linux ARM kernel helper
+addresses, including the 64-bit compare-and-exchange helper at `0xffff0f60`.
+Their availability and behavior on TEST's kernel, the safety of the name
+transformation, and allocator/concurrency correctness were not tested. This
+is not an approved runtime replacement or proof of a complete source build.
