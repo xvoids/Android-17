@@ -1639,6 +1639,19 @@ ubsan source directories are publicly accessible. This identifies the source
 manifest associated with the matching prebuilt toolchain, not a successful
 native rebuild or byte/ABI equivalence of newly built runtimes.
 
+The public `toolchain/compiler-rt` revision above was fetched and verified.
+Using the ARM64 slice of an existing Android NDK r30 compiler on macOS,
+`build-compiler-rt-objects-probe` compiled ten Scudo and nine UBSan source
+files to 32-bit ARM objects at API 26, matching the API field in the three
+accepted runtime binaries' Android notes. This is an object compilation probe:
+it uses an existing newer NDK, does not include all sanitizer dependencies,
+does not link the three libraries and does not establish their ABI or byte
+equivalence. The old standalone CMake configuration also requires adaptation:
+current CMake needs an explicit compatibility policy, current `llvm-config`
+no longer accepts `--src-root`, and the old configuration requires Python
+even with tests disabled. No Python was run. The matching LLVM source revision
+from the manifest was fetched for further native-toolchain investigation.
+
 ### MNG installer verification in image checks
 
 The prior image check compared the custom MNG installer to the unrelated
