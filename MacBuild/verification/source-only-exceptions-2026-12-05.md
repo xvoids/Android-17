@@ -1305,3 +1305,19 @@ Python and Homebrew reads denied downloaded and verified LLVM 23.1.7, built
 and ran the Rust allocation/redzone check, applied the ASan build definitions,
 and completed with exit 0. Graph analysis was started again; full image and
 VINTF verification remain pending.
+
+After the interrupted session was resumed on 2026-12-10, the saved local SSD
+`graph-asan.log` was inspected. It contains `[100% 59/59] analyzing Android.bp`,
+Make packaging rule generation, and Ninja query output identifying the
+`systemimage` and `vendorimage` phony targets and their image paths. The original
+process handle and exit status were no longer available, so the overall exit
+code cannot be independently confirmed. The log contains warnings from missing
+unrelated Google device overlay paths; it is not evidence that images were
+compiled, that VINTF passed, or that the source-only input policy was satisfied.
+This was a diagnostic tree using prepared inputs, not a clean independent clone.
+
+The original worktree's Git administrative directory was absent at resumption.
+The published PR branch was cloned separately at its verified head; all tracked
+files in the original worktree matched that head byte-for-byte. Untracked files
+and the 20 GB diagnostic shadow were retained. `/Volumes/NVMe` was not mounted
+and the internal SSD had about 9.6 GiB free at this inspection.
