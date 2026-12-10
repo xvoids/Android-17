@@ -1425,3 +1425,5 @@ image, the experimental candidate-03 and source-image outputs, and the older
 candidate-01 parts and test-trim image, explicitly accepting possible loss of
 unpublished historical results. Their logs and manifests remain; the current
 Android17_MNG work and active build images were not included in that cleanup.
+The user also authorized removal of the old test-trim kit, benchmark image,
+and the r17/r18 system images with the same explicit risk acknowledgement.
