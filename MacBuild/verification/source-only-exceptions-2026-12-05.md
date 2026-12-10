@@ -2138,3 +2138,19 @@ header used in the experiments above omitted both includes. In particular,
 actual macros have not yet been reproduced or compared. Therefore the matching
 output hash reported above proves repeatability only for the provisional
 configuration; it does not validate the proper GCC target/host configuration.
+
+A native macOS ARM64 diagnostic ran GCC's `gcc/configure` at the candidate
+source revision with explicit build/host `aarch64-apple-darwin` and target
+`arm-unknown-linux-androideabi`. It generated `auto-host.h` and a Makefile
+whose `xm_include_list` is `auto-host.h ansidecl.h`. This was a partial source
+checkout; `config.status` reported missing `mkinstalldirs` during dependency
+directory setup, so it is not a clean, complete GCC configuration. Using the
+observed header list and GCC's `mkconfig.sh` generated a new `tconfig.h`
+(SHA-256 `156e462ce8c02c07825e53bd5ba3dd2ff107f46cd45159e7ceb4dd492be1b56b`)
+including the generated `auto-host.h`. Recompiling the diagnostic ARM support
+and linking Scudo with these headers succeeded; `unwind-arm.o` and the final
+library were byte-identical to the provisional-header replay. This narrows the
+observed configuration difference for this local experiment, but the incomplete
+configure, target source provenance, clean reproduction and runtime behavior
+still require validation. The GCC source subtree archive used for the test had
+SHA-256 `6264760308f98607b2d87b9a3b3430d3394de10cc3dde624bd594900f4a61512`.
