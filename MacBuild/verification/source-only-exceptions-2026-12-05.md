@@ -2318,3 +2318,23 @@ remain. This experiment uses a selected GCC threading configuration and
 kernel helper implementation whose provenance and behavior on TEST are not
 established. It is not a clean, source-only build or a validation of TLS,
 allocator, error reporting or concurrent execution.
+
+A diagnostic fetched public `android10-gsi` source revisions
+`platform/external/libcxx` `0f4aeb2943403014a7ef0b949ef2280dba573799`,
+`platform/external/libcxxabi` `b599c4d59ebf8d589c82a1d5fd98a6c0a955fe7b`,
+and `platform/external/libunwind_llvm` `c84e52d2279c3ba0017511b64515ea56c18e327d`.
+Their downloaded archive SHA-256 values were respectively
+`22c3ee5df93b2a588a4f070ea079eb6317d51e3660f2766f46431ba2fedd0e62`,
+`f8990bfcb972ad67e0be0b73564666d3cb9b75dce7ac3847fac94a0ebc7a155d`, and
+`30fa724dda1f857fe2fbf6cdb2979d8a5c214531ff81e393b51292dcee185404`.
+The old libc++ locale fallback conflicts with NDK 30 headers; removing its
+include **in a temporary header copy** permitted all 30 listed libc++ files,
+19 libc++abi files and seven LLVM unwinder files to compile on macOS ARM64.
+After adding seven source-built ARM division and memory helpers, a diagnostic
+`libc++.so` linked against NDK sysroot libraries. It has all 2184 reference
+export names plus 95 extra, and the same three `DT_NEEDED` names. The UBSan
+probe also linked when this diagnostic `libc++.so` replaced the reference
+prebuilt as the link input. The public branch revisions are candidate inputs,
+not the proven original VNDK build revisions; the temporary locale change,
+extra exports, API/ABI, linker options and runtime behavior are unvalidated.
+This does not establish a production-ready library or full source-only image.
