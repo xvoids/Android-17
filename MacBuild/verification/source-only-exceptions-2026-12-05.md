@@ -2292,6 +2292,16 @@ concurrent allocator behavior, the diagnostic runtime's ABI, or which boot
 image will accompany a future MNG release; the source-built library remains
 unapproved for release.
 
+`MacBuild/experimental/kuser-atomic-runtime-probe.c` was then linked on native
+macOS with the two objects produced by `build-gcc-armv5-atomics-probe`, and
+run as a temporary executable on that same TEST. Four concurrent threads each
+performed 20,000 increments through the source-built 32-bit and 64-bit GCC
+helpers; both totals were 80,000. The 64-bit compare-and-swap returned 80,000
+and changed the value to 80,001. `llvm-nm` confirmed the tested helpers were
+defined in the executable. The executable was removed afterward. This is a
+limited functional test on the current kernel, not an exhaustive concurrency,
+memory-ordering, library ABI, or complete firmware validation.
+
 A separate UBSan standalone diagnostic compiled 13 compiler-rt UBSan and C++
 ABI-related source files for ARM on native macOS. Initial linking failed on
 sanitizer termination functions; adding source-built `sanitizer_termination.cc`
