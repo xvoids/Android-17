@@ -1554,3 +1554,16 @@ four payloads and the r18 installer, and matched the extracted r18 installer
 byte for byte. This run reused already prepared SDK/NDK and host tools; it is
 not a clean full firmware build. A fresh complete run and VNDK/VINTF remain
 unverified.
+
+### Origin branch for VNDK snapshot 9076754
+
+The public Android Gerrit change
+https://android-review.googlesource.com/c/platform/prebuilts/vndk/v29/+/2229018
+states that VNDK v29 snapshot build 9076754 was taken from the
+`qt-gsi-release` branch. This narrows the source search beyond the generic
+Android 10 GSI branch, but does not identify a source manifest or prove any
+specific commit. On 2026-12-10, the public `platform/manifest` repository did
+not advertise `refs/heads/qt-gsi-release`; requesting that branch's
+`default.xml` returned HTTP 404. The exact manifest and reproducible source
+build therefore remain unresolved. The prebuilt snapshot remains a reference,
+not an authorized source-only build input.
