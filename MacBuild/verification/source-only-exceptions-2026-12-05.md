@@ -2368,3 +2368,19 @@ This removes the need to manually prepare those object inputs for the probe;
 it does not verify the source revisions against the original build, the NDK
 sysroot, the temporary locale change, ABI or Android runtime behavior, and is
 not integrated as a production build step.
+
+A diagnostic used unmodified `android10-gsi` libc++ headers with Bionic source
+headers from `platform/bionic` revision
+`97d681690cf9f5f8ffd2cc121716be7f6a08d77a`. Source header archives for
+`libc/include` and `libc/kernel/uapi` had SHA-256
+`ceac397b95c879575613037db29e1b60649e3a96d21253253b495d18f15159d2` and
+`c756bc3e14a10658e93ee937c089fb10312e89fe5040ef7409bf16548b2efda7`.
+The NDK 30 headers were still used as a fallback for missing headers, including
+`linux/compiler_types.h`. With this mixed header set all 30 libc++, 19 libc++abi
+and seven unwinder sources compiled without deleting the locale fallback.
+The diagnostic library linked with NDK system-library stubs, retained all 2184
+reference export names and had 53 additional names. Its SHA-256 was
+`7415797e76075a018975c0df232a6c1bbea1dee1eff4c9a3347cf65ac815fe46`.
+This suggests a path away from the earlier locale modification, but the mixed
+headers, fallback selection, ABI, runtime behavior and exact reference-source
+provenance remain unverified. It is not a clean source-only firmware build.
