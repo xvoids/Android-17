@@ -1782,3 +1782,13 @@ This reconstructs results from an existing diagnostic graph and does not prove
 equivalence to a clean Soong build; AIDL metadata and real-image VINTF remain
 open. Inspection of the AIDL metadata rule found dynamic development-state and
 hash inputs, which also require their generating build steps.
+
+For AIDL, `MacBuild/experimental/build-aidl-objects-probe` generated the
+lexer/parser using the locally source-built Bison and system flex, then compiled
+35 AOSP AIDL objects for ARM64 with the SDK version 37 read from the diagnostic
+Soong variables. `MacBuild/experimental/link-aidl-probe` additionally builds
+gtest from the source tree, links the earlier native base/log objects, and checks
+`--checkapi=equal`: two copies of version 3 compare equal, while versions 1 and
+3 of `aidl-test-versioned-interface` do not. This checks the compiler needed
+for development-state generation; it does not generate all AIDL metadata or
+validate a clean Soong build or VINTF.
