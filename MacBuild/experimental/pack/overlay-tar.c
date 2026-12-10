@@ -173,13 +173,15 @@ static const struct overlay additions[] = {
     {"system/etc/vintf/compatibility_matrix.k518-legacy.xml", "compatibility_matrix.k518-legacy.xml", 0},
     {"system/etc/vintf/manifest/k518-vndk29.xml", "k518-vndk29.xml", 0},
     {"system/etc/k518-wifi", NULL, 0},
-    {"system/etc/k518-wifi/rtw88", NULL, 0},
     {"system/etc/k518-wifi/rtw_core.ko", "rtw_core.ko", 1},
     {"system/etc/k518-wifi/rtw_8723d.ko", "rtw_8723d.ko", 1},
     {"system/etc/k518-wifi/rtw_8723x.ko", "rtw_8723x.ko", 1},
     {"system/etc/k518-wifi/rtw_sdio.ko", "rtw_sdio.ko", 1},
     {"system/etc/k518-wifi/rtw_8723ds.ko", "rtw_8723ds.ko", 1},
-    {"system/etc/k518-wifi/rtw88/rtw8723d_fw.bin", "rtw88/rtw8723d_fw.bin", 1},
+    {"lib", NULL, 0},
+    {"lib/firmware", NULL, 0},
+    {"lib/firmware/rtw88", NULL, 0},
+    {"lib/firmware/rtw88/rtw8723d_fw.bin", "rtw88/rtw8723d_fw.bin", 1},
     {"system/etc/init/k518-wifi.rc", "k518-wifi.rc", 0},
 };
 

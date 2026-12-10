@@ -12,7 +12,7 @@ from xml.etree import ElementTree as ET
 
 radio, init_rc = map(Path, sys.argv[1:])
 network_files = ["rtw_core.ko", "rtw_8723d.ko", "rtw_8723x.ko", "rtw_sdio.ko",
-                 "rtw_8723ds.ko", "rtw88/rtw8723d_fw.bin"]
+                 "rtw_8723ds.ko"]
 matrix = "system/etc/vintf/compatibility_matrix.device.xml"
 manifest = "system/etc/vintf/manifest.xml"
 ueventd = "system/etc/ueventd.rc"
@@ -96,6 +96,8 @@ with tarfile.open(fileobj=sys.stdin.buffer, mode="r|", errors="surrogateescape")
             with path.open("rb") as f: dest.addfile(member, f)
     prefix = "system/etc/k518-wifi"
     add(prefix)
-    add(prefix+"/rtw88")
     for n in network_files: add(prefix+"/"+n,radio/n)
+    for directory in ("lib", "lib/firmware", "lib/firmware/rtw88"):
+        add(directory)
+    add("lib/firmware/rtw88/rtw8723d_fw.bin", radio / "rtw88/rtw8723d_fw.bin")
     add("system/etc/init/k518-wifi.rc",init_rc)

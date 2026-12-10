@@ -47,9 +47,12 @@ lines = [line for line in path.read_text().splitlines() if not line.startswith(k
 path.write_text("\n".join([*lines, key + "true", ""]))
 
 dest = etc / "k518-wifi"
-for directory in (dest, dest / "rtw88"):
+# The kernel searches /lib/firmware directly during SDIO probe.
+firmware = root / "lib/firmware/rtw88"
+for directory in (dest, root / "lib", firmware.parent, firmware):
     directory.mkdir(exist_ok=True)
     set_metadata(directory, etc / "ueventd.rc")
-for name in ["rtw_core.ko", "rtw_8723d.ko", "rtw_8723x.ko", "rtw_sdio.ko", "rtw_8723ds.ko", "rtw88/rtw8723d_fw.bin"]:
+for name in ["rtw_core.ko", "rtw_8723d.ko", "rtw_8723x.ko", "rtw_sdio.ko", "rtw_8723ds.ko"]:
     install(radio / name, dest / name)
+install(radio / "rtw88/rtw8723d_fw.bin", firmware / "rtw8723d_fw.bin")
 install(Path(__file__).with_name("k518-wifi.rc"), etc / "init/k518-wifi.rc")
