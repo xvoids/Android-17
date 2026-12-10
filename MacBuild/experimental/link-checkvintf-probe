@@ -1,7 +1,7 @@
 #!/bin/bash
-# TEST ONLY: links provided objects and synthetic metadata; never validate images with it.
+# TEST ONLY: links caller-provided objects; provenance is not established.
 set -euo pipefail
-[[ $# == 9 ]] || { echo 'Usage: link-checkvintf-probe AOSP VINTF_OBJS DEPS_OBJS BASE_OBJS UTILS_OBJS MAIN_OBJ AIDL_FIXTURE_OBJ HIDL_FIXTURE_OBJ EMPTY_OUTPUT' >&2; exit 2; }
+[[ $# == 9 ]] || { echo 'Usage: link-checkvintf-probe AOSP VINTF_OBJS DEPS_OBJS BASE_OBJS UTILS_OBJS MAIN_OBJ AIDL_OBJ HIDL_OBJ EMPTY_OUTPUT' >&2; exit 2; }
 [[ $(uname -sm) == 'Darwin arm64' && -d $9 && ! -L $9 && -z $(ls -A "$9") ]] || exit 2
 src=$(cd "$1" && pwd -P); v=$(cd "$2" && pwd -P); d=$(cd "$3" && pwd -P); b=$(cd "$4" && pwd -P); u=$(cd "$5" && pwd -P)
 main=$6; aidl=$7; hidl=$8; out=$(cd "$9" && pwd -P)
@@ -15,7 +15,7 @@ else
     cc="$developer/usr/bin/clang++"; sdk="$developer/SDKs/MacOSX.sdk"
 fi
 [[ -x $cc && -d $sdk ]] || exit 1
-printf '%s\n' 'TEST ONLY: synthetic interface metadata; never use for VINTF acceptance.' > "$out/TEST-ONLY.txt"
+printf '%s\n' 'TEST ONLY: caller-provided metadata provenance is not established; never use for VINTF acceptance.' > "$out/TEST-ONLY.txt"
 "$cc" -isysroot "$sdk" -std=gnu++23 -I"$src/system/core/libcutils/include" -I"$src/system/core/libsystem/include" \
     -I"$src/system/logging/liblog/include" -I"$src/system/libbase/include" -I"$src/external/fmtlib/include" \
     -c "$src/system/core/libcutils/native_handle.cpp" -o "$out/native_handle.o" 2> "$out/build.log"
@@ -23,4 +23,4 @@ printf '%s\n' 'TEST ONLY: synthetic interface metadata; never use for VINTF acce
 /usr/bin/lipo -verify_arch arm64 "$out/checkvintf-test-only"
 "$out/checkvintf-test-only" --help > "$out/help.log" 2>&1 || true
 grep -q -- '--check-compat' "$out/help.log"
-echo 'Diagnostic checker linked with synthetic metadata; image acceptance is prohibited.'
+echo 'Diagnostic checker linked with caller-provided metadata; image acceptance is prohibited.'

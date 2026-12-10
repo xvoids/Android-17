@@ -1883,3 +1883,14 @@ SHA-256 as the preceding diagnostic result. With an empty state tree, the same
 mode correctly reported all 193 inputs missing and failed. The graph and source
 tree are still pre-existing diagnostic inputs, not a clean clone; this does not
 prove real-image VINTF or a complete native firmware build.
+
+The diagnostic native `checkvintf` was linked with the reconstructed AIDL and
+HIDL metadata objects and ran `--check-one` on the extracted MNG r18 system
+partition with exit status 0. This checks system-side VINTF definitions only;
+it does not check the matching vendor image, activated APEXes, or kernel and
+does not establish full compatibility. The link helper now accurately labels
+its inputs as caller-provided metadata of unverified provenance; it remains
+TEST ONLY and must not be used for release acceptance. For an end-to-end
+comparison, the published Linux candidate's verification archive and vendor
+image were downloaded and their SHA-256 values matched the release manifest;
+its matching system image and subsequent comparison remain pending.
