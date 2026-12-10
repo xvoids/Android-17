@@ -1457,6 +1457,8 @@ release changes sections that it would otherwise ignore. The published r18
 patches passed this check; a synthetic new, unhandled section was rejected.
 This guards only those two patch files and does not establish full overlay
 coverage, successful image compilation, or release equivalence.
+The check also requires each explicitly selected section to occur exactly once;
+the actual r18 sections passed and a missing-section fixture was rejected.
 
 The overlay additionally checks the full MNG patch inventory, rather than
 archiving only three selected patches. Patches already applied by the base

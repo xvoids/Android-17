@@ -5,6 +5,11 @@ set -euo pipefail
 base=$1
 latest=$2
 shift 2
+for path in "$@"; do
+    case "$path" in ''|/*|*' '*|*'..'*) echo 'Invalid selected patch path' >&2; exit 2;; esac
+    count=$(grep -Fxc "diff --git a/$path b/$path" "$latest" || true)
+    [[ $count == 1 ]] || { echo "Missing or duplicated selected MNG patch section: $path" >&2; exit 1; }
+done
 excluded=$(printf '%s\n' "$@")
 filter() {
     awk -v excluded="$excluded" '

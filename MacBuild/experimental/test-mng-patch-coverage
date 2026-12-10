@@ -21,6 +21,10 @@ diff --git a/selected b/selected
 +c
 EOF
 "$check" "$out/base" "$out/selected" selected
+if "$check" "$out/base" "$out/base" selected > "$out/missing.log" 2>&1; then
+    echo 'Missing selected patch section accepted' >&2; exit 1
+fi
+grep -q 'Missing or duplicated selected MNG patch section' "$out/missing.log"
 cp "$out/selected" "$out/unhandled"
 cat >> "$out/unhandled" <<'EOF'
 diff --git a/unhandled b/unhandled
@@ -34,4 +38,4 @@ if "$check" "$out/base" "$out/unhandled" selected > "$out/rejected.log" 2>&1; th
     echo 'Unhandled patch change accepted' >&2; exit 1
 fi
 grep -q 'outside the explicitly applied patch sections' "$out/rejected.log"
-echo 'Selected section accepted; unhandled section rejected.'
+echo 'Selected section accepted; missing and unhandled sections rejected.'
