@@ -1739,3 +1739,10 @@ those checks. Next, produce the metadata through the selected source tree's
 Soong graph with native host tools, then compile it into the checker and compare
 real-image results against the verified Linux run. Full metadata generation,
 the clean native build, and the final VINTF result remain unverified.
+
+In the existing diagnostic graph, the HIDL aggregation rule has 622 hierarchy
+JSON inputs; all 622 are missing from that tree. The experimental
+`audit-hidl-metadata-inputs` reports present and missing inputs directly from
+that rule and rejects a missing or truncated rule. It was checked with the
+diagnostic graph and small present/missing/malformed examples. It is an input
+audit, not a way to generate metadata or establish VINTF compatibility.

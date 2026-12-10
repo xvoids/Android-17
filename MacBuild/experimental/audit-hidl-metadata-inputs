@@ -1,0 +1,27 @@
+#!/bin/bash
+# Audit the inputs of Soong's HIDL metadata rule. This is not a VINTF check.
+set -euo pipefail
+[[ $# == 2 && -f $1 && -d $2 ]] || { echo 'Usage: audit-hidl-metadata-inputs SOONG_NINJA AOSP_ROOT' >&2; exit 2; }
+graph=$1; root=$2
+[[ -x $(command -v rg) ]] || { echo 'ripgrep (rg) is required' >&2; exit 2; }
+list=$(rg -F -m 1 -A 10000 'build out-macbuild/soong/.intermediates/hidl_inheritance_hierarchy.json:' "$graph" |
+    awk '
+        NR == 1 { found = 1; next }
+        /^[[:space:]]+extras =/ { finished = 1 }
+        !finished && /_inheritance_hierarchy\.json/ {
+            gsub(/^[[:space:]]+|[[:space:]]+\$$/, "")
+            print
+        }
+        END { if (!found || !finished) exit 2 }
+    ') || { echo 'Could not parse the complete HIDL metadata rule' >&2; exit 2; }
+[[ -n $list ]] || { echo 'No HIDL metadata inputs found' >&2; exit 2; }
+present=0; missing=0
+while IFS= read -r path; do
+    case "$path" in
+        out-macbuild/soong/.intermediates/*_inheritance_hierarchy.json) ;;
+        *) echo "Unexpected input: $path" >&2; exit 2 ;;
+    esac
+    if [[ -f $root/$path ]]; then present=$((present+1)); else missing=$((missing+1)); fi
+done <<< "$list"
+printf 'HIDL hierarchy inputs: %d present, %d missing\n' "$present" "$missing"
+(( missing == 0 ))
