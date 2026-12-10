@@ -1792,3 +1792,10 @@ gtest from the source tree, links the earlier native base/log objects, and check
 3 of `aidl-test-versioned-interface` do not. This checks the compiler needed
 for development-state generation; it does not generate all AIDL metadata or
 validate a clean Soong build or VINTF.
+
+The diagnostic AIDL compiler also reproduced the Soong `--dumpapi` and
+`--checkapi=equal` steps for `aidl-test-versioned-interface`: its three current
+source files produced a dump equal to frozen API version 3. The extended
+`link-aidl-probe` repeats this test. Soong subsequently generates a `.hash`
+using `aidl_hash_tool`; this hash step and the other interfaces have not yet
+been reproduced, and this single example is not full AIDL metadata validation.

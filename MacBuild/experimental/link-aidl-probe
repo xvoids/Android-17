@@ -4,7 +4,7 @@ set -euo pipefail
 [[ $# == 5 && -d $1 && -d $2 && -d $3 && -d $4 && -d $5 && ! -L $5 && -z $(ls -A "$5") ]] || { echo 'Usage: link-aidl-probe AOSP AIDL_OBJECTS BASE_OBJECTS LOG_OBJECTS EMPTY_OUTPUT' >&2; exit 2; }
 [[ $(uname -sm) == 'Darwin arm64' ]] || exit 2
 src=$(cd "$1" && pwd -P); aidl=$(cd "$2" && pwd -P); base=$(cd "$3" && pwd -P); log=$(cd "$4" && pwd -P); out=$(cd "$5" && pwd -P)
-mkdir "$out/tmp" "$out/api-copy"
+mkdir "$out/tmp" "$out/api-copy" "$out/generated-api"
 export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp" CLANG_MODULE_CACHE_PATH="$out/tmp/cache"
 developer=$(/usr/bin/xcode-select -p)
 if [[ -x $developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang++ ]]; then
@@ -20,5 +20,10 @@ api="$src/system/tools/aidl/aidl_api/aidl-test-versioned-interface"
 cp -R "$api/3/." "$out/api-copy/"
 "$out/aidl-test-only" --checkapi=equal "$api/3" "$out/api-copy" > "$out/equal.log" 2>&1
 if "$out/aidl-test-only" --checkapi=equal "$api/1" "$out/api-copy" > "$out/different.log" 2>&1; then echo 'Unequal APIs unexpectedly compared equal' >&2; exit 1; fi
+test_src="$src/system/tools/aidl/tests/versioned"
+"$out/aidl-test-only" --dumpapi -I"$test_src" --structured --out "$out/generated-api" \
+    "$test_src/android/aidl/versioned/tests/BazUnion.aidl" "$test_src/android/aidl/versioned/tests/Foo.aidl" \
+    "$test_src/android/aidl/versioned/tests/IFooInterface.aidl" > "$out/dump.log" 2>&1
+"$out/aidl-test-only" --checkapi=equal "$api/3" "$out/generated-api" > "$out/generated-equal.log" 2>&1
 printf '%s\n' 'TEST ONLY: uses existing diagnostic objects and source tree; not a clean release build.' > "$out/TEST-ONLY.txt"
-echo 'Diagnostic AIDL compiler distinguishes identical and different source APIs.'
+echo 'Diagnostic AIDL compiler generates and compares the test API; full metadata remains unverified.'
