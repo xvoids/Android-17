@@ -1,0 +1,26 @@
+#!/bin/bash
+# Compile one checkvintf translation unit; this does not link or verify VINTF.
+set -euo pipefail
+[[ $# == 2 && -d $1 && -d $2 && ! -L $2 && -z $(ls -A "$2") ]] || { echo 'Usage: build-checkvintf-object-probe AOSP EMPTY_OUTPUT' >&2; exit 2; }
+[[ $(uname -sm) == 'Darwin arm64' ]] || exit 2
+src=$(cd "$1" && pwd -P); out=$(cd "$2" && pwd -P)
+mkdir "$out/tmp"
+export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp" CLANG_MODULE_CACHE_PATH="$out/tmp/clang-cache"
+includes=(hardware/interfaces/compatibility_matrices/exclude/include packages/modules/Gki/libkver/include
+          system/tools/aidl/metadata/include system/tools/hidl/metadata/include system/libbase/include
+          system/libvintf/include system/libvintf/include-host system/libvintf
+          system/logging/liblog/include system/core/libutils/include system/core/libsystem/include
+          external/tinyxml2 external/fmtlib/include)
+args=()
+for path in "${includes[@]}"; do [[ -d $src/$path ]] || { echo "Missing source directory: $path" >&2; exit 1; }; args+=("-I$src/$path"); done
+developer=$(/usr/bin/xcode-select -p)
+if [[ -x $developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang++ ]]; then
+    cc="$developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang++"; sdk="$developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
+else
+    cc="$developer/usr/bin/clang++"; sdk="$developer/SDKs/MacOSX.sdk"
+fi
+[[ -x $cc && -d $sdk ]] || exit 1
+"$cc" -isysroot "$sdk" -std=c++20 -c "${args[@]}" "$src/system/libvintf/check_vintf.cpp" -o "$out/check_vintf.o" 2> "$out/warnings.log"
+/usr/bin/lipo -verify_arch arm64 "$out/check_vintf.o"
+shasum -a 256 "$out/check_vintf.o"
+echo 'Diagnostic object only: checkvintf is not linked and VINTF has not been checked.'

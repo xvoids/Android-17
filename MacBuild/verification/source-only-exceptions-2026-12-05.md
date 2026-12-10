@@ -1619,3 +1619,16 @@ On macOS ARM64, the real reproduced r18 installer passed; the ordinary package
 90 installer and a package 91 report were independently rejected. The existing
 synthetic image integration passed on case-sensitive APFS, but its VINTF checker
 and filesystems are test doubles; it does not prove real image VINTF validity.
+
+### Native checkvintf compilation probe
+
+`MacBuild/experimental/build-checkvintf-object-probe` compiles the AOSP
+`check_vintf.cpp` translation unit with the Apple Silicon Xcode compiler and
+source-tree AIDL, HIDL, libkver, FCM exclusion, libbase, libvintf and fmt
+headers. The 2026-12-10 probe produced a Mach-O ARM64 object with SHA-256
+`9fda701549753cc9b9ce7453709deb42e56a3830875321fe50cd4847eb508183`.
+Warnings remain in the probe log. An initial direct compiler invocation exposed
+an undeclared dependency on the installed Homebrew fmt headers; the probe now
+specifies the AOSP fmt headers explicitly. This is one object only, using an
+existing diagnostic source tree: dependencies, generated metadata, linking,
+full executable and VINTF checks are not yet verified.
