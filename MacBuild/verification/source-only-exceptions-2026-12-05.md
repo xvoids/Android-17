@@ -1820,3 +1820,12 @@ missing list and returned failure as intended. AOSP's metadata parser accepted
 the partial array and its generated C++ compiled for ARM64. This is diagnostic
 partial data and must not be used for VINTF acceptance; generating the remaining
 states, a clean Soong build and real-image validation remain open.
+
+The 116 missing states were matched to 116 `check_for_development` rules in
+the diagnostic graph: 111 invoke AIDL API comparison and five are exact
+no-input `echo 1` rules. `extract-constant-aidl-states-probe` reproduces only
+those exact constant rules in a separate output tree; with that tree supplied
+to the AIDL metadata probe, 271 records are available and 111 remain missing.
+The probe still returns failure and does not provide complete VINTF metadata.
+The graph, source tree and host objects are diagnostic inputs, not evidence
+of a clean release build.

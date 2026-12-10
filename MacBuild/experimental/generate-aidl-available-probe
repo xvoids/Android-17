@@ -1,8 +1,9 @@
 #!/bin/bash
 # TEST ONLY: materialize AIDL metadata only where all graph inputs exist.
 set -euo pipefail
-[[ $# == 3 && -d $1 && -f $2 && -d $3 && ! -L $3 && -z $(ls -A "$3") ]] || { echo 'Usage: generate-aidl-available-probe AOSP SOONG_NINJA EMPTY_OUTPUT' >&2; exit 2; }
+[[ ( $# == 3 || $# == 4 ) && -d $1 && -f $2 && -d $3 && ! -L $3 && -z $(ls -A "$3") && ( $# == 3 || -d $4 ) ]] || { echo 'Usage: generate-aidl-available-probe AOSP SOONG_NINJA EMPTY_OUTPUT [GENERATED_STATES]' >&2; exit 2; }
 src=$(cd "$1" && pwd -P); graph=$2; out=$(cd "$3" && pwd -P)
+states=; if [[ $# == 4 ]]; then states=$(cd "$4" && pwd -P); fi
 mkdir "$out/tmp" "$out/json"
 export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp"
 rg -F -m 1 -A 15000 'm.aidl_metadata_json_.moduleDesc =' "$graph" |
@@ -30,8 +31,10 @@ while IFS=$'\034' read -r dev hashes name stability types unfrozen versions; do
         *'cat '*'/has_development)'*)
             path=${dev#*cat }; path=${path%%)*}
             case "$path" in out-macbuild/soong/.intermediates/*/has_development) ;; *) echo "Unexpected path: $path" >&2; exit 2;; esac
-            if [[ ! -f $src/$path ]]; then printf '%s\t%s\t%s\n' "$number" "$name" "$path" >> "$out/missing.tsv"; missing=$((missing+1)); continue; fi
-            value=$(cat "$src/$path"); case "$value" in 0) dev=false;; 1) dev=true;; *) echo "Unexpected development value for $name" >&2; exit 2;; esac ;;
+            state_path="$src/$path"
+            if [[ ! -f $state_path && -n $states ]]; then state_path="$states/$path"; fi
+            if [[ ! -f $state_path ]]; then printf '%s\t%s\t%s\n' "$number" "$name" "$path" >> "$out/missing.tsv"; missing=$((missing+1)); continue; fi
+            value=$(cat "$state_path"); case "$value" in 0) dev=false;; 1) dev=true;; *) echo "Unexpected development value for $name" >&2; exit 2;; esac ;;
         *) echo "Unexpected development expression for $name" >&2; exit 2;;
     esac
     : > "$out/tmp/hashes"

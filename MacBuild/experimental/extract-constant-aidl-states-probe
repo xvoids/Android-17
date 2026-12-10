@@ -1,0 +1,20 @@
+#!/bin/bash
+# TEST ONLY: reproduce exact no-input `echo 1` Soong rules into an isolated tree.
+set -euo pipefail
+[[ $# == 3 && -f $1 && -f $2 && -d $3 && ! -L $3 && -z $(ls -A "$3") ]] || { echo 'Usage: extract-constant-aidl-states-probe RULES_CAPTURE MISSING_TSV EMPTY_OUTPUT' >&2; exit 2; }
+capture=$1; missing=$2; out=$(cd "$3" && pwd -P)
+awk '
+    /command = / {
+        line=$0; sub(/^.*command = /, "", line); n=split(line,a," ")
+        if (n >= 8 && a[1]=="rm" && a[2]=="-f" && a[4]=="&&" && a[5]=="echo" && a[6]=="1" && a[7]==">" && a[3]==a[8] && (n==8 || a[9]=="#")) print a[3]
+    }
+' "$capture" | LC_ALL=C sort -u > "$out/paths.txt"
+[[ -s $out/paths.txt ]] || { echo 'No exact constant rules found' >&2; exit 2; }
+while IFS= read -r path; do
+    case "$path" in out-macbuild/soong/.intermediates/*/has_development) ;; *) echo "Unsafe output: $path" >&2; exit 2;; esac
+    [[ $path != *'..'* ]] || exit 2
+    cut -f3 "$missing" | grep -Fxq "$path" || { echo "Not in missing list: $path" >&2; exit 2; }
+    mkdir -p "$out/$(dirname "$path")"
+    printf '1\n' > "$out/$path"
+done < "$out/paths.txt"
+printf 'Reproduced %s exact constant states in isolated tree.\n' "$(wc -l < "$out/paths.txt" | tr -d ' ')"
