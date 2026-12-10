@@ -2348,3 +2348,13 @@ visibility and OBJECT sizes match the reference. This comparison does not
 cover C++ class layout, calling conventions, exceptions, locale correctness,
 threading or actual runtime operation. The build remains diagnostic and uses
 the temporary NDK locale adaptation and NDK sysroot inputs.
+
+`MacBuild/experimental/build-vndk-libcxx-probe` now reproduces the diagnostic
+compilation and thin-unwinder archive link from explicit input directories.
+Two independent empty output directories produced identical libraries,
+SHA-256 `b31b4e9f5dfdbaa123f3ce1e22cc6f2b5882dc613706e2d81e622dbda10f1f1d`,
+with zero missing and 53 extra reference export names. Their hash differs from
+the earlier manually linked probe; byte identity with that probe is not
+claimed. The script accepts precompiled builtins and CRT objects, uses the NDK
+sysroot and deliberately changes a copied locale header. It is not a clean
+source-only firmware build, ABI validation, or Android runtime test.

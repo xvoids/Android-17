@@ -1,0 +1,38 @@
+#!/bin/bash
+# Diagnostic only: builds candidate VNDK libc++ with a temporary NDK header adaptation.
+set -euo pipefail
+[[ $# == 7 && -d $1 && -d $2 && -d $3 && -d $4 && -d $5 && -f $6 && -d $7 && ! -L $7 && -z $(ls -A "$7") ]] || { echo 'Usage: build-vndk-libcxx-probe LIBCXX LIBCXXABI LIBUNWIND NDK BUILTIN_OBJECTS CRT_OBJECT EMPTY_OUTPUT' >&2; exit 2; }
+[[ $(uname -sm) == 'Darwin arm64' ]] || exit 2
+cxx=$(cd "$1" && pwd -P); abi=$(cd "$2" && pwd -P); unwind=$(cd "$3" && pwd -P); ndk=$(cd "$4" && pwd -P); builtins=$(cd "$5" && pwd -P); crt=$6; out=$(cd "$7" && pwd -P)
+tool="$ndk/toolchains/llvm/prebuilt/darwin-x86_64"
+for exe in clang clang++ llvm-ar; do [[ -x $tool/bin/$exe ]] || exit 2; /usr/bin/lipo -verify_arch arm64 "$tool/bin/$exe"; done
+mkdir "$out/tmp" "$out/objects" "$out/abi-objects" "$out/unwind-objects" "$out/extra-builtins" "$out/logs"
+export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp"
+cp -R "$cxx/include" "$out/include"
+header="$out/include/support/android/locale_bionic.h"
+[[ $(grep -c '^#include <support/xlocale/__posix_l_fallback.h>$' "$header") == 1 ]] || { echo 'Unexpected locale fallback header' >&2; exit 1; }
+sed -i '' '/^#include <support\/xlocale\/__posix_l_fallback.h>$/d' "$header"
+extract_sources() {
+  awk -v name="$1" 'index($0,"name: \"" name "\"") {found=1} found && /srcs: \[/ {inlist=1; next} inlist && /\]/ {exit} inlist {gsub(/[", ]/,""); if ($0 ~ /^src\/.*\.cpp$/) print}' "$2"
+}
+extract_sources 'libc++_static' "$cxx/Android.bp" > "$out/libcxx-sources.txt"
+extract_sources 'libc++abi' "$abi/Android.bp" > "$out/libcxxabi-sources.txt"
+awk '/^LIBUNWIND_SRC_FILES = \[/ {inside=1; next} inside && /\]/ {exit} inside {gsub(/[", ]/,""); if ($0 ~ /^src\//) print}' "$unwind/Android.bp" > "$out/unwind-sources.txt"
+for list in libcxx libcxxabi unwind; do [[ -s $out/$list-sources.txt ]] || exit 1; done
+flags=(-target armv7a-linux-androideabi29 --sysroot="$tool/sysroot" -nostdinc++ -I"$out/include" -I"$abi/include" -I"$unwind/include" -fPIC -O2)
+while IFS= read -r f; do
+  case "$f" in src/*.cpp) ;; *) exit 2;; esac; name=${f##*/}
+  arch -arm64 "$tool/bin/clang++" "${flags[@]}" -std=c++14 -fexceptions -D_LIBCPP_BUILDING_LIBRARY -DLIBCXX_BUILDING_LIBCXXABI -c "$cxx/$f" -o "$out/objects/$name.o" > "$out/logs/libcxx-$name.log" 2>&1 || { echo "Failed libc++: $f" >&2; exit 1; }
+done < "$out/libcxx-sources.txt"
+while IFS= read -r f; do
+  case "$f" in src/*.cpp) ;; *) exit 2;; esac; name=${f##*/}
+  arch -arm64 "$tool/bin/clang++" "${flags[@]}" -std=c++14 -fexceptions -frtti -DLIBCXXABI_USE_LLVM_UNWINDER=1 -DHAVE___CXA_THREAD_ATEXIT_IMPL -c "$abi/$f" -o "$out/abi-objects/$name.o" > "$out/logs/abi-$name.log" 2>&1 || { echo "Failed libc++abi: $f" >&2; exit 1; }
+done < "$out/libcxxabi-sources.txt"
+while IFS= read -r f; do
+  case "$f" in src/*.cpp) compiler=clang++;; src/*.c|src/*.S) compiler=clang;; *) exit 2;; esac; name=${f##*/}
+  arch -arm64 "$tool/bin/$compiler" "${flags[@]}" -fexceptions -c "$unwind/$f" -o "$out/unwind-objects/$name.o" > "$out/logs/unwind-$name.log" 2>&1 || { echo "Failed unwind: $f" >&2; exit 1; }
+done < "$out/unwind-sources.txt"
+# Additional builtins are supplied by the caller; this step does not verify their provenance.
+arch -arm64 "$tool/bin/llvm-ar" crsT "$out/libunwind_llvm.a" "$out/unwind-objects/"*.o
+arch -arm64 "$tool/bin/clang++" -target armv7a-linux-androideabi29 --sysroot="$tool/sysroot" -shared -nostdlib++ -nostartfiles -nodefaultlibs -Wl,--no-undefined,-soname,libc++.so,--exclude-libs,libunwind_llvm.a "$out/objects/"*.o "$out/abi-objects/"*.o "$crt" "$builtins/"*.o "$out/libunwind_llvm.a" -lc -lm -ldl -o "$out/libcxx-test-only.so" > "$out/link.log" 2>&1 || { echo 'Diagnostic link failed; see link.log' >&2; exit 1; }
+echo 'Diagnostic libc++ linked; temporary locale change, supplied objects and runtime ABI remain unverified.'
