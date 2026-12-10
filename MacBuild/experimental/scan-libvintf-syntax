@@ -1,7 +1,7 @@
 #!/bin/bash
 # Compile-check the ungenerated libvintf sources; not a linked VINTF checker.
 set -euo pipefail
-[[ $# == 2 && -d $1 && -d $2 && ! -L $2 && -z $(ls -A "$2") ]] || { echo 'Usage: scan-libvintf-syntax AOSP EMPTY_OUTPUT' >&2; exit 2; }
+[[ ( $# == 2 || $# == 3 ) && -d $1 && -d $2 && ! -L $2 && -z $(ls -A "$2") ]] || { echo 'Usage: scan-libvintf-syntax AOSP EMPTY_OUTPUT [GENERATED_INCLUDE]' >&2; exit 2; }
 [[ $(uname -sm) == 'Darwin arm64' ]] || exit 2
 src=$(cd "$1" && pwd -P); out=$(cd "$2" && pwd -P)
 mkdir "$out/tmp"
@@ -19,6 +19,7 @@ inc=(hardware/interfaces/compatibility_matrices/exclude/include packages/modules
      system/logging/liblog/include system/core/libutils/include system/core/libsystem/include
      external/tinyxml2 external/fmtlib/include)
 args=(); for d in "${inc[@]}"; do [[ -d $src/$d ]] || { echo "Missing directory: $d" >&2; exit 1; }; args+=("-I$src/$d"); done
+if [[ $# == 3 ]]; then [[ -d $3 && ! -L $3 ]] || exit 2; args+=("-I$(cd "$3" && pwd -P)"); fi
 files=(parse_string.cpp parse_xml.cpp Apex.cpp CompatibilityMatrix.cpp FileSystem.cpp FQName.cpp FqInstance.cpp
        HalManifest.cpp HalInterface.cpp KernelConfigTypedValue.cpp KernelInfo.cpp RuntimeInfo.cpp ManifestHal.cpp
        ManifestInstance.cpp MatrixHal.cpp MatrixInstance.cpp MatrixKernel.cpp PropertyFetcher.cpp Regex.cpp

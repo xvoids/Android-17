@@ -1644,3 +1644,16 @@ Twenty-six passed syntax checking. `Apex.cpp` stopped at missing generated
 returns failure and leaves individual compiler logs. It does not compile an
 executable, establish a complete dependency graph or perform a VINTF check.
 The diagnostic source tree is not a clean clone and output was not installed.
+
+### Generate APEX schema bindings from source
+
+On 2026-12-10, native ARM64 JDK compiled `xsdc` source from diagnostic AOSP
+commit `f1f0c793dc404e716ac73beb1a8bef9cef97a40d`, together with Apache
+Commons CLI 1.2 source at `636fac44643c497373b747097bd46b457bddbc8e`.
+The resulting generator produced APEX TinyXML bindings from the AOSP XSD.
+Two independent invocations generated identical files. Supplying the generated
+headers to `scan-libvintf-syntax` allowed all 27 host source files to pass
+syntax checks. This is not a linked executable or a VINTF compatibility test;
+input trees were not fetched by the new helper and full clean build remains
+unverified. `MacBuild/experimental/generate-apex-schema-probe` reproduces the
+generation when supplied the source trees and native JDK.

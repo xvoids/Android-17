@@ -1,0 +1,17 @@
+#!/bin/bash
+# Build xsdc from source and generate APEX XML bindings; diagnostic only.
+set -euo pipefail
+[[ $# == 4 && -d $1 && -d $2 && -d $3 && -d $4 && ! -L $4 && -z $(ls -A "$4") ]] || { echo 'Usage: generate-apex-schema-probe AOSP COMMONS_CLI_SOURCE JDK EMPTY_OUTPUT' >&2; exit 2; }
+[[ $(uname -sm) == 'Darwin arm64' ]] || exit 2
+src=$(cd "$1" && pwd -P); commons=$(cd "$2" && pwd -P); jdk=$(cd "$3" && pwd -P); out=$(cd "$4" && pwd -P)
+[[ -d $commons/src/java && -d $src/system/tools/xsdc/src/main/java && -f $src/system/apex/apexd/ApexInfoList.xsd ]] || exit 1
+for binary in "$jdk/bin/java" "$jdk/bin/javac"; do [[ -x $binary ]] && /usr/bin/lipo -verify_arch arm64 "$binary" || exit 1; done
+mkdir "$out/classes" "$out/generated" "$out/tmp"
+export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp" JAVA_TOOL_OPTIONS="-XX:-UsePerfData -Djava.io.tmpdir=$out/tmp"
+find "$commons/src/java" "$src/system/tools/xsdc/src/main/java" -name '*.java' -type f > "$out/sources.txt"
+[[ -s $out/sources.txt ]] || exit 1
+"$jdk/bin/javac" --release 8 -d "$out/classes" @"$out/sources.txt" 2> "$out/javac.log"
+"$jdk/bin/java" -cp "$out/classes" com.android.xsdc.Main -c -t -w -p com.android.apex -r apex-info-list -o "$out/generated" "$src/system/apex/apexd/ApexInfoList.xsd"
+for path in com_android_apex.cpp com_android_apex_enums.cpp include/com_android_apex.h include/com_android_apex_enums.h; do [[ -s $out/generated/$path ]] || exit 1; done
+(cd "$out/generated" && shasum -a 256 com_android_apex.cpp com_android_apex_enums.cpp include/com_android_apex.h include/com_android_apex_enums.h > "$out/SHA256SUMS")
+echo 'Generated APEX bindings from source; this is not a VINTF compatibility check.'
