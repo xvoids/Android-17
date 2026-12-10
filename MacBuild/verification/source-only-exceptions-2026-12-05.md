@@ -1334,3 +1334,20 @@ that the complete AOSP build or VINTF validation works without Python.
 The saved base source image attached read-only successfully, but two attempts
 to attach its existing diagnostic shadow read-only failed. The shadow was left
 intact; its contents and recoverability have not been established.
+
+Later on 2026-12-10, the NAS share was reconnected and a separate earlier
+105 GiB build sparsebundle was attached with a new shadow on the share. APFS
+checking completed. The tree contains the prior boot output and partial
+platform objects; the last saved compilation log reaches 38,702 of 137,176
+actions but does not show a complete image build. This is diagnostic evidence,
+not a clean build. The physical NAS share had 201 GiB free even though the
+virtual filesystem reported 351 GiB free.
+
+Launching the saved ARM64 rustc with `--version` did not finish, including
+from an independently copied local sysroot and after re-signing that disposable
+copy. Sampling one stalled process showed only `_dyld_start`; the exact cause
+is not established. The saved Ninja also did not return its version. A fresh
+small C program compiled with Apple clang and the Command Line Tools SDK ran
+successfully. System policy logs around the test contain notarization errors,
+but their private paths prevent attributing them to these specific programs.
+The stalled diagnostic commands were interrupted; no image was compiled.
