@@ -1680,3 +1680,12 @@ against the corresponding AOSP metadata header; malformed JSON was rejected.
 The real complete Soong-generated AIDL/HIDL metadata JSON was not available in
 this diagnostic tree, and these fixtures must not be used to claim a VINTF
 compatibility result. Linking checkvintf and a clean source run remain open.
+
+### Additional native checkvintf dependencies
+
+`MacBuild/experimental/build-vintf-deps-probe` compiled seven Mach-O ARM64
+objects from the diagnostic AOSP tree: the three `libkver` sources, the two
+`libkernelconfigs` sources, `libvintf_fcm_exclude`, and `tinyxml2.cpp`.
+Warnings are retained with the objects. This builds neither all of their link
+dependencies nor `checkvintf`; complete generated interface metadata and real
+image verification remain outstanding.
