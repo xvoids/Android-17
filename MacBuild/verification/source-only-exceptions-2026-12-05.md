@@ -2225,3 +2225,19 @@ the reference comparison, not established as original upstream build rules.
 They are not integrated into the product script and do not prove ABI or
 behavioral compatibility. In particular the runtime and boundary semantics
 remain untested.
+
+The reference ELF advertises ARM v5TE/Thumb-1/VFPv2, while the initial
+source diagnostic advertises ARM v7/Thumb-2/VFPv3/NEON. Both are ELF32
+little-endian ARM shared objects with matching EABI flags. Their load-segment
+and RELRO layouts differ; this comparison does not determine loader or runtime
+compatibility. The intended RK3288 is ARMv7, but the original v5 attribute
+should not be silently treated as equivalent for other devices.
+
+A diagnostic recompilation with `-march=armv5te -mfpu=vfp` succeeded for the
+selected Scudo sources, all 68 sanitizer-common/interception sources and the
+support sources. The final link failed on five atomic helpers:
+`__sync_fetch_and_add_4`, `__sync_fetch_and_or_8`,
+`__sync_val_compare_and_swap_8`, `__sync_lock_test_and_set_1`, and
+`__sync_synchronize`. Their required implementation and behavior remain to be
+investigated. This is not a working ARMv5 runtime and neither variant has
+been validated on Android.
