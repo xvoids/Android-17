@@ -1497,6 +1497,12 @@ was idempotent and a conflicting lock-directory mode was rejected. The image
 check now compares the packaged init file with the prepared source. These
 commands alone do not provide the required MNG SELinux policy; integrating
 and validating that policy remains necessary.
+The recipe's Tablet Client init file also matched the extracted r18 image
+byte-for-byte (SHA-256 `d66b439c9bd8b558ce8fc268c07c33cea2aa03f89b3e978ded0c55dd21965b6a`),
+as did the r18 boot-trace init source
+(`737631cc946163adb01f65c98468d0046a656663158854c5d7cf900696ac470e`).
+The image check now compares both with the prepared source as well. This does
+not establish that their services work in a newly built image.
 
 Comparison of the accepted r18 image with the independently extracted Linux
 source-candidate image confirmed that the latter lacks the `android17_mng`

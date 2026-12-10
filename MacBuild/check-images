@@ -142,6 +142,13 @@ if [[ ${K518_VERIFY_TEST_R6:-0} == 1 ]]; then
     [[ -f $mng_rc && ! -L $mng_rc ]] && cmp -s "$mng_rc" "$platform/system_ext/etc/init/android17-mng.rc" || {
         echo 'MNG init file differs from prepared source' >&2; exit 1;
     }
+    for pair in 'test-tablet/qw1-tablet.rc qw1-tablet.rc' 'bootlog/mng-k518-boot-trace.rc mng-k518-boot-trace.rc'; do
+        source_rc=${pair%% *}; image_rc=${pair#* }
+        source_rc="$aosp/device/tcn/k518/$source_rc"
+        [[ -f $source_rc && ! -L $source_rc ]] && cmp -s "$source_rc" "$platform/system_ext/etc/init/$image_rc" || {
+            echo "MNG service init differs from prepared source: $image_rc" >&2; exit 1;
+        }
+    done
     verifier="$platform/system_ext/framework/qw1-setup-verifier.jar"
     [[ -f $verifier && ! -L $verifier && -f $tablet/qw1-setup-verifier.jar && ! -L $tablet/qw1-setup-verifier.jar ]] || { echo 'Missing source-built MNG verifier' >&2; exit 1; }
     cmp "$tablet/qw1-setup-verifier.jar" "$verifier" || { echo 'MNG verifier differs from source build' >&2; exit 1; }
