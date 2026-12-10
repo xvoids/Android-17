@@ -234,21 +234,9 @@ finish() {
     if ((rc == 0)); then echo "Готово: $result/kit"; fi
     exit "$rc"
 }
-# Stream each chunk immediately, including carriage-return progress updates.
-# This is built inside the workspace before the build and removed with it.
-developer=$(/usr/bin/xcode-select -p)
-if [[ -x "$developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang" ]]; then
-    stream_cc="$developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang"
-    stream_sdk="$developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
-else
-    stream_cc="$developer/usr/bin/clang"
-    stream_sdk="$developer/SDKs/MacOSX.sdk"
-fi
-printf '%s\n' '#include <unistd.h>' '#include <errno.h>' \
-    'int main(void){char b[4096];ssize_t n,i,w;while((n=read(0,b,sizeof b))>0){for(i=0;i<n;i++)if(b[i]==13)b[i]=10;for(i=0;i<n;i+=w){w=write(1,b+i,n-i);if(w<0){if(errno==EINTR){w=0;continue;}return 1;}}}return n<0;}' |
-    /usr/bin/sandbox-exec -D "WORK=$work" -p '(version 1)(allow default)(deny file-write*)(allow file-write* (subpath (param "WORK")) (literal "/dev/null") (literal "/dev/tty"))' \
-    "$stream_cc" -isysroot "$stream_sdk" -x c - -o "$work/stream" 2>&1 | tee -a "$result/build.log"
-build 2>&1 | "$work/stream" | tee -a "$result/build.log" | awk -v color="$color" '
+# Darwin tr's unbuffered mode preserves live progress and runs from the system
+# volume, including when the build workspace itself is on an SMB share.
+build 2>&1 | /usr/bin/tr -u '\r' '\n' | tee -a "$result/build.log" | awk -v color="$color" '
 { if ($0 ~ /^\[2\/7\]/) downloading=1; else if ($0 ~ /^Этап 2\/7 /) downloading=0;
   if (downloading && match($0, /[0-9]+%/)) {
     n=substr($0,RSTART,RLENGTH-1)+0; bar=""; for(i=0;i<20;i++) bar=bar (i<int(n/5)?"#":"-");

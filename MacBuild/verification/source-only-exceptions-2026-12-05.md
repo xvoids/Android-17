@@ -1467,6 +1467,16 @@ tree populated with the base overlay, the real r18 archive installed all four
 additional files byte-for-byte; a repeated application rejected the existing
 destination. This test does not compile those files or prove full MNG parity.
 
+An actual diagnostic `build-test-macos.sh` launch from `/Volumes/NVMe`
+started fetching the source kit but produced no console output or log. The
+workspace-built `stream` executable remained at `_dyld_start` on the SMB
+share; an independent invocation of the same executable also hung. The run
+was interrupted and its image detached. The script now uses macOS `/usr/bin/tr
+-u` to translate progress carriage returns without buffering, avoiding a
+workspace executable for this step. A timed pipe confirmed that `15%` appeared
+before the producer's three-second wait ended. This does not yet prove that
+the complete SMB build or its cleanup succeeds.
+
 The existing Tablet Client source builder has a separate parity gap. The
 previously selected signed package used source
 `30d9a4760a9f96ffaf29134bfe043e95fcade872`; r18's documentation identifies
