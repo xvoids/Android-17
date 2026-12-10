@@ -1753,3 +1753,18 @@ objects with Xcode, using the existing diagnostic source tree. No generated
 lexer/parser or generator was linked in this test. The macOS system Bison 2.3
 rejects the AOSP grammar at `%define parse.error`; a suitable source-built
 Bison and the remaining generator dependencies are still required.
+
+GNU Bison 3.8.2 was subsequently built from source locally for the diagnostic
+run (source archive SHA-256 `9bba0214ccf7f1079c5d59210045227bcf619519840ebfa80cd3849cff5a5bf2`,
+also matching Homebrew's published source checksum). It and macOS flex generated
+the AOSP lexer and parser; both compiled to ARM64 with Xcode. The repeatable
+probe is `MacBuild/experimental/build-hidl-gen-parser-probe`.
+
+The 38 HIDL objects, generated parser, earlier native libbase/liblog/jsoncpp
+objects and an already-installed Homebrew libcrypto linked into a diagnostic
+ARM64 `hidl-gen`. On AOSP `android.hardware.power@1.1::IPower`, it emitted
+the expected `android.hardware.power@1.0::IPower` inheritance. The link and
+single-interface test are repeated by `MacBuild/experimental/link-hidl-gen-probe`.
+This test used a pre-existing source tree and host libcrypto; it is not a clean
+source-only toolchain or generation of all 622 interfaces. Real VINTF and full
+firmware build remain unverified.

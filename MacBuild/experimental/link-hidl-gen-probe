@@ -1,0 +1,17 @@
+#!/bin/bash
+# TEST ONLY: links diagnostic objects and a supplied host libcrypto.
+set -euo pipefail
+[[ $# == 8 && -d $1 && -d $2 && -d $3 && -d $4 && -d $5 && -d $6 && -f $7 && -d $8 && ! -L $8 && -z $(ls -A "$8") ]] || { echo 'Usage: link-hidl-gen-probe AOSP HIDL_OBJECTS PARSER_OBJECTS BASE_OBJECTS LOG_OBJECTS JSON_OBJECTS LIBCRYPTO EMPTY_OUTPUT' >&2; exit 2; }
+[[ $(uname -sm) == 'Darwin arm64' ]] || exit 2
+src=$(cd "$1" && pwd -P); h=$(cd "$2" && pwd -P); p=$(cd "$3" && pwd -P); b=$(cd "$4" && pwd -P)
+l=$(cd "$5" && pwd -P); j=$(cd "$6" && pwd -P); crypto=$7; out=$(cd "$8" && pwd -P)
+mkdir "$out/tmp"
+export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp"
+/usr/bin/lipo -verify_arch arm64 "$crypto"
+/usr/bin/clang++ "$h/"*.o "$p/"*.o "$b/"*.o "$l/"system_logging_liblog_*.o "$j/"*.o "$crypto" -o "$out/hidl-gen-test-only" > "$out/link.log" 2>&1
+/usr/bin/lipo -verify_arch arm64 "$out/hidl-gen-test-only"
+"$out/hidl-gen-test-only" -p "$src" -r android.hardware:hardware/interfaces -r android.hidl:system/libhidl/transport -L inheritance-hierarchy 'android.hardware.power@1.1::IPower' > "$out/power11.json"
+grep -q 'android.hardware.power@1.1::IPower' "$out/power11.json"
+grep -q 'android.hardware.power@1.0::IPower' "$out/power11.json"
+printf '%s\n' 'TEST ONLY: uses existing objects and supplied host crypto. Not a clean release build.' > "$out/TEST-ONLY.txt"
+echo 'Diagnostic hidl-gen built and tested on power@1.1; full Soong metadata is not verified.'

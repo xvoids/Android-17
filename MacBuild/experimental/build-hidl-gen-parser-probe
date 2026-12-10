@@ -1,0 +1,27 @@
+#!/bin/bash
+# Generate and compile the AOSP HIDL lexer/parser; this does not build hidl-gen.
+set -euo pipefail
+[[ $# == 4 && -d $1 && -x $2 && -x $3 && -d $4 && ! -L $4 && -z $(ls -A "$4") ]] || { echo 'Usage: build-hidl-gen-parser-probe AOSP BISON FLEX EMPTY_OUTPUT' >&2; exit 2; }
+[[ $(uname -sm) == 'Darwin arm64' ]] || exit 2
+src=$(cd "$1" && pwd -P); bison=$2; flex=$3; out=$(cd "$4" && pwd -P)
+mkdir "$out/tmp" "$out/generated" "$out/objects"
+export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp" CLANG_MODULE_CACHE_PATH="$out/tmp/cache"
+developer=$(/usr/bin/xcode-select -p)
+if [[ -x $developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang++ ]]; then
+    cc="$developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang++"; sdk="$developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
+else
+    cc="$developer/usr/bin/clang++"; sdk="$developer/SDKs/MacOSX.sdk"
+fi
+inc=(system/tools/hidl system/tools/hidl/utils/include system/tools/hidl/utils/include/hidl-util
+     system/tools/hidl/host_utils/include system/tools/hidl/host_utils/include/hidl-util
+     system/tools/hidl/hashing/include system/libbase/include system/core/libutils/include
+     system/core/libsystem/include system/logging/liblog/include external/fmtlib/include
+     external/jsoncpp/include system/libhwbinder/include external/boringssl/src/include)
+args=("-I$out/generated"); for d in "${inc[@]}"; do [[ -d $src/$d ]] || exit 1; args+=("-I$src/$d"); done
+"$bison" -d --defines="$out/generated/hidl-gen_y.h" -o "$out/generated/hidl-gen_y.cpp" "$src/system/tools/hidl/hidl-gen_y.yy" > "$out/generate.log" 2>&1
+"$flex" -o "$out/generated/hidl-gen_l.cpp" "$src/system/tools/hidl/hidl-gen_l.ll" >> "$out/generate.log" 2>&1
+for name in hidl-gen_y hidl-gen_l; do
+    "$cc" -isysroot "$sdk" -std=gnu++23 -c "${args[@]}" "$out/generated/$name.cpp" -o "$out/objects/$name.o" 2>> "$out/build.log"
+    /usr/bin/lipo -verify_arch arm64 "$out/objects/$name.o"
+done
+echo 'Generated and compiled HIDL parser and lexer; full metadata remains unverified.'
