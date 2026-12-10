@@ -1393,3 +1393,13 @@ it does not establish a general cause for all executables. The internal SSD
 reported approximately 2.4 GiB free, and `tmutil` reported no local Time
 Machine snapshots at this check. A local test copy of Rust was retained after
 the automated command review rejected its removal.
+
+An experimental `build-native-ninja` helper now fetches the current upstream
+source revision, records its SHA, and builds Ninja using the selected Apple
+toolchain and CMake with Python browse disabled. An isolated local run denied
+Python execution and writes outside its test workspace, built and launched
+Ninja successfully, and its tool reported browse unsupported. The root script
+now prepares this candidate and checks that it runs at the actual build path
+before replacing the existing Ninja, keeping the previous tool in the workspace.
+The helper was tested with an already installed Homebrew CMake; the integrated
+clean run and the NAS execution policy issue remain unverified.

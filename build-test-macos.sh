@@ -146,6 +146,22 @@ build() {
     echo 'Удалены рабочее дерево ядра, исходный архив и его скачанные части.'
     next 'Подготовка файловых систем и сборочных инструментов Darwin ARM64'
     "${guard[@]}" "$port/MacBuild/build-image-tools" "$aosp" "$mnt/image-tools"
+    mkdir "$mnt/ninja-source-build"
+    "${guard[@]}" "$port/MacBuild/build-native-ninja" "$mnt/ninja-source-build"
+    local ninja_dir="$aosp/prebuilts/build-tools/darwin-x86/bin"
+    local ninja_candidate="$ninja_dir/ninja.source-candidate"
+    [[ -d $ninja_dir && ! -e $ninja_candidate && ! -L $ninja_candidate ]] || {
+        echo 'Недопустимый путь кандидата Ninja' >&2; exit 1;
+    }
+    cp "$mnt/ninja-source-build/build/ninja" "$ninja_candidate"
+    if ! "${guard[@]}" "$ninja_candidate" --version; then
+        echo 'Нативный Ninja не запускается в каталоге сборки; проверьте политику macOS.' >&2
+        exit 1
+    fi
+    if [[ -e $ninja_dir/ninja || -L $ninja_dir/ninja ]]; then
+        cp -P "$ninja_dir/ninja" "$mnt/ninja-previous"
+    fi
+    mv "$ninja_candidate" "$ninja_dir/ninja"
     "${guard[@]}" "$port/MacBuild/macbuild" setup "$aosp"
     "${guard[@]}" "$port/MacBuild/apply-k518-host-patches" "$aosp"
     "${guard[@]}" git -C "$aosp" apply --reverse --check "$port/MacBuild/darwin-link-thin.patch"

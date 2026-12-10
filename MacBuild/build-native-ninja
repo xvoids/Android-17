@@ -1,0 +1,36 @@
+#!/bin/bash
+# Build a workspace-private Ninja from the current upstream source revision.
+set -euo pipefail
+[[ $# == 1 && -d $1 && ! -L $1 ]] || { echo 'Usage: build-native-ninja EMPTY_WORK_DIRECTORY' >&2; exit 2; }
+work=$(cd "$1" && pwd -P)
+[[ -z $(ls -A "$work") ]] || { echo 'Ninja work directory must be empty' >&2; exit 1; }
+developer=${DEVELOPER_DIR:-$(/usr/bin/xcode-select -p)}
+[[ ! -d $developer/Contents/Developer ]] || developer="$developer/Contents/Developer"
+if [[ -x $developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang++ ]]; then
+    cxx="$developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang++"
+    ar="$developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ar"
+    lipo="$developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/lipo"
+    sdk="$developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
+else
+    cxx="$developer/usr/bin/clang++"
+    ar="$developer/usr/bin/ar"
+    lipo="$developer/usr/bin/lipo"
+    sdk="$developer/SDKs/MacOSX.sdk"
+fi
+[[ -x $cxx && -r $sdk/SDKSettings.plist && -x $developer/usr/bin/make && -x $ar && -x $lipo ]] || {
+    echo 'Missing selected Apple compiler, SDK, make or ar' >&2; exit 1;
+}
+command -v cmake >/dev/null
+git clone --depth 1 https://github.com/ninja-build/ninja.git "$work/source"
+revision=$(git -C "$work/source" rev-parse HEAD)
+[[ $revision =~ ^[0-9a-f]{40}$ ]] || exit 1
+printf 'Ninja source revision: %s\n' "$revision"
+cmake -S "$work/source" -B "$work/build" -G 'Unix Makefiles' \
+    -DBUILD_TESTING=OFF -DHAVE_FORK=0 -DHAVE_PIPE=0 \
+    -DCMAKE_OSX_SYSROOT="$sdk" -DCMAKE_CXX_COMPILER="$cxx" \
+    -DCMAKE_MAKE_PROGRAM="$developer/usr/bin/make" -DCMAKE_AR="$ar"
+cmake --build "$work/build" --parallel "${MACBUILD_JOBS:-2}"
+binary="$work/build/ninja"
+[[ -x $binary ]] && "$lipo" -verify_arch arm64 "$binary"
+"$binary" --version
+printf '%s\n' "$revision" > "$work/source-revision.txt"
