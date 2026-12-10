@@ -17,7 +17,7 @@ host_exec_check() {
         if kill -0 "$pid" 2>/dev/null; then
             kill "$pid" 2>/dev/null || :
             wait "$pid" 2>/dev/null || :
-            echo 'Нативная программа не запустилась за 20 секунд на рабочем томе.' >&2
+            echo 'Нативная программа не запустилась за 20 секунд на рабочем томе. Проверьте системное окно macOS или выберите локальный том.' >&2
             status=1
         elif ! wait "$pid"; then
             cat "$probe_dir/run.log" >&2

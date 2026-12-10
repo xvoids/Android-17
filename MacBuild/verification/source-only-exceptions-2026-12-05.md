@@ -1607,6 +1607,14 @@ detach succeeded. The build cleanup now retries normal detach and falls back
 only for the two mount paths created by that build. A mock checked the retry
 order and rejection of an unrelated path. The exact cause and a working
 NAS-backed full build remain unresolved.
+For a fresh NAS-backed probe, `vmmap` reported `launched-suspended` before
+the program entered main. The macOS system-policy log for that launch reported
+that it was waiting for a prompt response; no corresponding dialog was visible
+in the inspected Finder window. Similar symptoms have been reported in
+[Codex issue #17447](https://github.com/openai/codex/issues/17447), but that
+report does not establish the cause on this Mac. The preflight error now asks
+the operator to check for a system prompt or use a local volume. It does not
+change system security settings or automatically approve software.
 The same probe was repeated with a 100 MiB writable single-file UDIF APFS
 image stored on the NAS and mounted at a local path. It also failed to start
 within 20 seconds; normal detach again required a targeted forced fallback.
