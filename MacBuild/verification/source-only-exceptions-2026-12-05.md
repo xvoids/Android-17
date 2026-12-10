@@ -1666,6 +1666,11 @@ launch used the earlier port commit `64df042623fd429d730eae14f19b600dce837422`,
 before the execution preflight was added. This observation does not establish
 the reason for the delay or a terminal failure; the running job was not
 restarted. No compiler output or complete image was produced at that point.
+The system-policy log for this particular launch subsequently showed a prompt
+waiting for a response for the `prepare-tablet-client-source` path. The Finder
+window did not show that prompt. This confirms what the policy service reported,
+not whether the prompt is visible elsewhere or whether approval would solve all
+later launches; the job remains running and system policy was not changed.
 
 The existing Tablet Client source builder has a separate parity gap. The
 previously selected signed package used source
