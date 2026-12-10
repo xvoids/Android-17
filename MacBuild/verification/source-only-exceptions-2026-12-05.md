@@ -1500,6 +1500,11 @@ rebuilt in the r18 installer diagnostic matched the r18 image SHA-256
 A synthetic PAX archive test confirmed that the modified overlay emits the
 verifier unchanged with mode 0444 and uid/gid 0. No complete source-built
 EROFS image or on-device installer test has yet verified this integration.
+The source-input gate additionally requires byte equality among the JAR fed
+to the installer build, the exported build artifact, and the board overlay.
+A synthetic input passed when all three matched and was rejected after the
+board copy was changed. This does not independently prove source provenance
+or runtime behavior.
 
 An actual diagnostic `build-test-macos.sh` launch from `/Volumes/NVMe`
 started fetching the source kit but produced no console output or log. The
