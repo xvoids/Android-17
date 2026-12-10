@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build a workspace-private Ninja from the current upstream source revision.
+# Build a workspace-private Android Ninja, including the Soong frontend protocol.
 set -euo pipefail
 [[ $# == 1 && -d $1 && ! -L $1 ]] || { echo 'Usage: build-native-ninja EMPTY_WORK_DIRECTORY' >&2; exit 2; }
 work=$(cd "$1" && pwd -P)
@@ -21,16 +21,45 @@ fi
     echo 'Missing selected Apple compiler, SDK, make or ar' >&2; exit 1;
 }
 command -v cmake >/dev/null
-git clone --depth 1 https://github.com/ninja-build/ninja.git "$work/source"
+git clone --depth 1 https://android.googlesource.com/platform/external/ninja "$work/source"
 revision=$(git -C "$work/source" rev-parse HEAD)
 [[ $revision =~ ^[0-9a-f]{40}$ ]] || exit 1
 printf 'Ninja source revision: %s\n' "$revision"
-cmake -S "$work/source" -B "$work/build" -G 'Unix Makefiles' \
-    -DBUILD_TESTING=OFF -DHAVE_FORK=0 -DHAVE_PIPE=0 \
+# Derive the host library sources from Android.bp. The optional browse tool
+# requires Python and is not part of the firmware build.
+awk '
+    /^cc_library_host_static \{/ {inmod=1; next}
+    inmod && /name: "libninja"/ {found=1}
+    found && /srcs: \[/ {inlist=1; next}
+    inlist && /\]/ {done=1; exit}
+    inlist {
+        gsub(/[", \t]/, "")
+        if ($0 == "" || $0 ~ /^\/\//) next
+        if ($0 !~ /^src\/[A-Za-z0-9_+-]+\.cc$/) exit 2
+        if ($0 != "src/browse.cc") {print; count++}
+    }
+    END {if (!done || count < 20) exit 1}
+' "$work/source/Android.bp" > "$work/sources.txt"
+{
+    printf 'cmake_minimum_required(VERSION 3.16)\nproject(k518_android_ninja LANGUAGES CXX)\nset(CMAKE_CXX_STANDARD 17)\nadd_executable(ninja\n'
+    while IFS= read -r source; do
+        [[ $source =~ ^src/[A-Za-z0-9_+-]+\.cc$ && -f $work/source/$source ]] || exit 1
+        printf '  "%s/%s"\n' "$work/source" "$source"
+    done < "$work/sources.txt"
+    printf '  "%s/src/ninja.cc")\ntarget_compile_options(ninja PRIVATE -fno-exceptions -fvisibility=hidden)\ntarget_link_libraries(ninja PRIVATE pthread)\n' "$work/source"
+} > "$work/CMakeLists.txt"
+cmake -S "$work" -B "$work/build" -G 'Unix Makefiles' \
+    -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_OSX_SYSROOT="$sdk" -DCMAKE_CXX_COMPILER="$cxx" \
     -DCMAKE_MAKE_PROGRAM="$developer/usr/bin/make" -DCMAKE_AR="$ar"
 cmake --build "$work/build" --parallel "${MACBUILD_JOBS:-2}"
 binary="$work/build/ninja"
 [[ -x $binary ]] && "$lipo" -verify_arch arm64 "$binary"
 "$binary" --version
+mkdir "$work/smoke"
+printf '%s\n' 'rule create' '  command = /usr/bin/touch $out' 'build result: create' > "$work/smoke/build.ninja"
+(cd "$work/smoke" && "$binary" -o usesphonyoutputs=yes -o preremoveoutputs=yes \
+    -w dupbuild=err -w outputdir=err -w missingoutfile=err \
+    --frontend_file "$work/smoke/frontend.pb" -f build.ninja -j 1 result)
+[[ -f $work/smoke/result && -s $work/smoke/frontend.pb ]] || { echo 'Android Ninja frontend smoke test failed' >&2; exit 1; }
 printf '%s\n' "$revision" > "$work/source-revision.txt"

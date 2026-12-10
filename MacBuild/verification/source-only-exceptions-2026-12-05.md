@@ -1788,6 +1788,16 @@ prepared and the timezone step completed inside the write sandbox; its input
 and generated tzdata/lookup checksums passed. This checks that step only and
 does not establish the whole platform build or a clean machine end-to-end run.
 
+The resumed platform bootstrap failed because upstream Ninja lacks Android's
+`-o` options and `--frontend_file` protocol. `build-native-ninja` now obtains
+Android's `platform/external/ninja`, derives its C++ host source list from
+`Android.bp`, omits the optional Python browse tool, and builds natively with
+CMake. On Apple Silicon under the write/Python sandbox, revision
+`75a0997a4be6439f824ef84834dbc9ab76ab34e5` built successfully; a real Ninja
+fixture accepted the Soong-related `-o`/`-w` options, created its output, and
+wrote frontend protocol data. This fixture does not establish compatibility
+with the whole platform graph; the actual Soong build must be retried.
+
 During the resumed local diagnostic, fractional download percentages exposed a
 console formatting bug: `12.6%` could be read as `6%` by the outer progress
 bar. The standalone script now parses integer and decimal percentages. The
