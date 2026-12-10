@@ -1,0 +1,44 @@
+#!/bin/bash
+# TEST ONLY: reconstruct interface names from a Soong graph and run hidl-gen.
+# This does not claim that Soong's complete metadata was reproduced.
+set -euo pipefail
+[[ $# == 4 && -d $1 && -f $2 && -x $3 && -d $4 && ! -L $4 && -z $(ls -A "$4") ]] || { echo 'Usage: generate-hidl-graph-probe AOSP SOONG_NINJA HIDL_GEN EMPTY_OUTPUT' >&2; exit 2; }
+src=$(cd "$1" && pwd -P); graph=$2; generator=$3; out=$(cd "$4" && pwd -P)
+mkdir "$out/tmp" "$out/json" "$out/errors"
+export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp"
+rg -F -m 1 -A 10000 'build out-macbuild/soong/.intermediates/hidl_inheritance_hierarchy.json:' "$graph" |
+    awk 'NR==1 {next} /^[[:space:]]+extras =/ {done=1} !done && /_inheritance_hierarchy\.json/ {gsub(/^[[:space:]]+|[[:space:]]+\$$/, ""); print} END {if(!done) exit 2}' > "$out/inputs.txt"
+[[ -s $out/inputs.txt ]] || exit 2
+roots=(-r android.hardware:hardware/interfaces -r android.frameworks:frameworks/hardware/interfaces
+       -r android.hidl:system/libhidl/transport -r android.system:system/hardware/interfaces
+       -r hidl.tests:system/tools/hidl/test -r hidl2aidl.test:system/tools/hidl/hidl2aidl/test
+       -r hidl_format_test_pkg:system/tools/hidl/test/format_test
+       -r hidl_test_system_ext:system/tools/hidl/test/build_variants
+       -r hidl_test_product:system/tools/hidl/test/build_variants
+       -r binderthreadstateutilstest:frameworks/native/libs/binderthreadstate
+       -r vendor.nxp.nxpnfc:hardware/nxp/nfc/intf/nxpnfc
+       -r vendor.nxp.nxpese:hardware/nxp/secure_element/intf/nxpese)
+total=0; failed=0
+while IFS= read -r path; do
+    case "$path" in out-macbuild/soong/.intermediates/*-inheritance-hierarchy/gen/*_inheritance_hierarchy.json) ;; *) echo "Unexpected input: $path" >&2; exit 2;; esac
+    parent=${path%/gen/*}; package=${parent##*/}; package=${package%-inheritance-hierarchy}
+    name=${path##*/}; name=${name%_inheritance_hierarchy.json}
+    fq="$package::$name"; total=$((total+1)); printf -v number '%04d' "$total"
+    printf '%s\t%s\n' "$number" "$fq" >> "$out/interfaces.tsv"
+    if ! "$generator" -p "$src" "${roots[@]}" -L inheritance-hierarchy "$fq" > "$out/json/$number.json" 2> "$out/errors/$number.log"; then
+        printf '%s\t%s\n' "$number" "$fq" >> "$out/failed.tsv"; failed=$((failed+1))
+    fi
+    if ((total % 50 == 0)); then echo "HIDL interfaces processed: $total; failed: $failed"; fi
+done < "$out/inputs.txt"
+printf 'HIDL interfaces processed: %d; failed: %d\n' "$total" "$failed"
+(( failed == 0 )) || exit 1
+command -v jq >/dev/null || { echo 'jq is required for JSON validation' >&2; exit 2; }
+jq -s -e --argjson count "$total" 'length == $count and all(.[]; (.interface | type == "string") and ((.inheritedInterfaces | type == "array") or (.interface == "android.hidl.base@1.0::IBase" and .inheritedInterfaces == null)))' "$out"/json/*.json > /dev/null
+jq -r '.interface' "$out"/json/*.json | LC_ALL=C sort > "$out/actual-interfaces.txt"
+cut -f2 "$out/interfaces.tsv" | LC_ALL=C sort > "$out/expected-interfaces.txt"
+cmp "$out/actual-interfaces.txt" "$out/expected-interfaces.txt"
+rg -F -m 1 -A 10000 'build out-macbuild/soong/.intermediates/hidl_inheritance_hierarchy.json:' "$graph" |
+    awk '!found && /^    extras =/ {sub(/^    extras = */, ""); gsub(/\\/, ""); sub(/,[[:space:]]*$/, ""); print "[" $0 "]"; found=1} END {if(!found) exit 2}' > "$out/extras.json"
+jq -e 'type == "array" and all(.[]; .interface | type == "string")' "$out/extras.json" > /dev/null
+jq -s '.[0] + .[1:]' "$out/extras.json" "$out"/json/*.json > "$out/hidl_inheritance_hierarchy.json"
+echo 'Diagnostic JSON generated and names checked; equivalence to Soong remains unverified.'

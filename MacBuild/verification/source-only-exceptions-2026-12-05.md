@@ -1768,3 +1768,17 @@ single-interface test are repeated by `MacBuild/experimental/link-hidl-gen-probe
 This test used a pre-existing source tree and host libcrypto; it is not a clean
 source-only toolchain or generation of all 622 interfaces. Real VINTF and full
 firmware build remain unverified.
+
+Using that diagnostic generator and the existing Soong Ninja graph,
+`MacBuild/experimental/generate-hidl-graph-probe` generated all 622 referenced
+HIDL hierarchy JSON objects with no command failures. Their interface names
+matched the graph, and their JSON structures were checked; the IBase record
+correctly has no inherited-interface array. The graph supplies three additional
+prebuilt declarations. The resulting 625-entry array was accepted by AOSP's
+HIDL metadata parser and its generated C++ compiled to ARM64. A second run
+produced the identical combined JSON (SHA-256
+`6a7e475fe3969f3fc845ef45981e748ef1cd49a1785c0a9d9dd744c3e622e209`).
+This reconstructs results from an existing diagnostic graph and does not prove
+equivalence to a clean Soong build; AIDL metadata and real-image VINTF remain
+open. Inspection of the AIDL metadata rule found dynamic development-state and
+hash inputs, which also require their generating build steps.
