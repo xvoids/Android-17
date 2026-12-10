@@ -1699,3 +1699,12 @@ The script keeps separate warning/error logs. This is a compilation probe
 against an existing source tree, not a linked library or proof of a complete
 clean build. Remaining checkvintf dependencies and real metadata are not yet
 linked or verified.
+
+### Native liblog and libutils source objects
+
+`MacBuild/experimental/build-log-utils-objects-probe` compiled eight Darwin
+liblog source files and eleven libutils implementation source files from the
+diagnostic AOSP tree into ARM64 Mach-O objects using the native Xcode compiler.
+The script records compiler warnings. It does not yet include or validate the
+`libutils_binder` whole-static dependency, link `checkvintf`, provide generated
+interface metadata, or perform a VINTF compatibility check.

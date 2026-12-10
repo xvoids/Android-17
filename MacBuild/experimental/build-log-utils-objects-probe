@@ -1,0 +1,35 @@
+#!/bin/bash
+# Compile Darwin liblog and libutils sources; not a linked VINTF checker.
+set -euo pipefail
+[[ $# == 2 && -d $1 && -d $2 && ! -L $2 && -z $(ls -A "$2") ]] || { echo 'Usage: build-log-utils-objects-probe AOSP EMPTY_OUTPUT' >&2; exit 2; }
+[[ $(uname -sm) == 'Darwin arm64' ]] || exit 2
+src=$(cd "$1" && pwd -P); out=$(cd "$2" && pwd -P)
+mkdir "$out/tmp" "$out/objects" "$out/logs"
+export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp" CLANG_MODULE_CACHE_PATH="$out/tmp/cache"
+developer=$(/usr/bin/xcode-select -p)
+if [[ -x $developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang++ ]]; then
+    cc="$developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang++"; sdk="$developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
+else
+    cc="$developer/usr/bin/clang++"; sdk="$developer/SDKs/MacOSX.sdk"
+fi
+[[ -x $cc && -d $sdk ]] || exit 1
+inc=(system/libbase/include system/logging/liblog/include system/core/libcutils/include
+     system/core/libutils/include system/core/libsystem/include external/fmtlib/include)
+args=(); for d in "${inc[@]}"; do [[ -d $src/$d ]] || exit 1; args+=("-I$src/$d"); done
+paths=(system/logging/liblog/log_event_list.cpp system/logging/liblog/log_event_write.cpp
+       system/logging/liblog/logger_name.cpp system/logging/liblog/logger_read.cpp
+       system/logging/liblog/logger_write.cpp system/logging/liblog/logprint.cpp
+       system/logging/liblog/properties.cpp system/logging/liblog/event_tag_map.cpp
+       system/core/libutils/FileMap.cpp system/core/libutils/JenkinsHash.cpp system/core/libutils/LightRefBase.cpp
+       system/core/libutils/NativeHandle.cpp system/core/libutils/Printer.cpp system/core/libutils/StopWatch.cpp
+       system/core/libutils/SystemClock.cpp system/core/libutils/Threads.cpp system/core/libutils/Timers.cpp
+       system/core/libutils/Tokenizer.cpp system/core/libutils/misc.cpp)
+failed=0
+for path in "${paths[@]}"; do
+    name=${path//\//_}
+    if "$cc" -isysroot "$sdk" -std=gnu++23 -DANDROID_UTILS_REF_BASE_DISABLE_IMPLICIT_CONSTRUCTION -c "${args[@]}" "$src/$path" -o "$out/objects/$name.o" > "$out/logs/$name.log" 2>&1; then
+        /usr/bin/lipo -verify_arch arm64 "$out/objects/$name.o"; echo "OK $path" | tee -a "$out/results.txt"
+    else echo "FAIL $path" | tee -a "$out/results.txt"; failed=$((failed+1)); fi
+done
+printf 'Diagnostic only: %d failures; linking and VINTF checks not performed.\n' "$failed"
+((failed == 0))
