@@ -2468,3 +2468,19 @@ output still contains the nonfunctional stub files and must not be used as a
 firmware package. The supplied support objects, source revisions, incomplete
 map grammar, NDK compiler/resource headers and runtime ABI remain unverified;
 this is not the complete native firmware build.
+
+The limited Bionic stub probe was extended for selected `LIBC_N` symbols and
+`versioned=` tags applicable to ARM API 29. It generated the 51 selected
+Bionic names for the UBSan object inventory, including
+`__gnu_Unwind_Find_exidx@LIBC_N`; the previous libc++ stubs remained bytewise
+unchanged. A temporary, nonfunctional `liblog` stub was generated separately
+from the Android 10 `system/core/liblog/liblog.map.txt` entry for
+`__android_log_write`. With those stubs and the diagnostic source-built
+`libc++.so`, UBSan linked without NDK system-library stubs. The resulting
+library had the same versioned undefined names/types/bindings and was
+byte-identical to the previous diagnostic linked with NDK stubs (SHA-256
+`de7eda9f3dcd632972daa0d8b05da08581305446eeba4994db563269d8cd23b1`).
+The selected-name inventory includes weak and linker-defined names, and the
+`liblog` step is not yet a general source-map generator. All stubs are
+nonfunctional and must never be shipped or run. Runtime compatibility,
+provenance and full firmware build remain unverified.
