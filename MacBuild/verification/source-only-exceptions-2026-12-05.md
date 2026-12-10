@@ -1894,3 +1894,15 @@ TEST ONLY and must not be used for release acceptance. For an end-to-end
 comparison, the published Linux candidate's verification archive and vendor
 image were downloaded and their SHA-256 values matched the release manifest;
 its matching system image and subsequent comparison remain pending.
+
+The native diagnostic checker also returned zero for `--check-one` on the
+SHA-256-verified vendor image from `k518-a17-clean-linux-candidate`. The
+experimental C11 APEX activator extracted 44 APEXes from the MNG r18 system.
+As a diagnostic only, combining that r18 system with the *Linux candidate*
+vendor and kernel configuration returned `INCOMPATIBLE` (exit 65): the
+candidate vendor declares target level `legacy`, while this r18 system does
+not supply a matching legacy framework matrix, and no kernel FCM level is
+specified. These are images from different releases; this does not establish
+the compatibility of TEST's actual installed pair. The Linux candidate's own
+matching system and vendor must be compared before assessing the checker
+against the published Linux result.
