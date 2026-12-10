@@ -2384,3 +2384,17 @@ reference export names and had 53 additional names. Its SHA-256 was
 This suggests a path away from the earlier locale modification, but the mixed
 headers, fallback selection, ABI, runtime behavior and exact reference-source
 provenance remain unverified. It is not a clean source-only firmware build.
+
+A dependency scan across all 56 previous source compilations identified three
+NDK fallback headers: `android/ndk-version.h`, `linux/compiler.h` and
+`linux/compiler_types.h`. The latter two exist in Bionic's matching
+`libc/kernel/android/uapi` source archive, SHA-256
+`7279543d95b52325b950a66f6fe39f47c411270f04d9e2e9ca9e8e9b80850ae3`.
+Adding that source directory and removing both NDK sysroot header search paths
+allowed all 56 files to compile using unmodified libc++ headers, Bionic source
+headers and the Clang resource headers. `android/ndk-version.h` was absent,
+selecting the upstream platform-build path. The resulting diagnostic linked
+against NDK system-library stubs and was byte-identical to the previous mixed
+header probe (`7415797e76075a018975c0df232a6c1bbea1dee1eff4c9a3347cf65ac815fe46`).
+This does not validate header/source provenance for the original VNDK, system
+stubs, ABI or runtime behavior and is not yet a full clean firmware build.
