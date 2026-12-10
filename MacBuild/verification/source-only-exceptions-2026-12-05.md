@@ -1749,6 +1749,16 @@ its complete working directory, whereas the standalone guard is restricted to
 the Rust runner directory. The actual Rust compiler and complete build still
 need to be rerun and checked.
 
+Using the saved diagnostic workspace and the corrected guard, the Rust stage
+was resumed without downloading its inputs again. LLVM, the stage1 compiler,
+standard library and Clippy built successfully. Both `rustc` and
+`clippy-driver` passed `lipo -verify_arch arm64`; native execution reported
+`rustc 1.93.1-dev` (source commit
+`01f6ddf7588f42ae2d7eb0a2f21d44e8e96674cf`) and `clippy 0.1.93`.
+This resumed diagnostic verifies the host Rust tools only. Android ARMv7
+target libraries, an uninterrupted full-script run and the firmware images
+remain unverified.
+
 During the resumed local diagnostic, fractional download percentages exposed a
 console formatting bug: `12.6%` could be read as `6%` by the outer progress
 bar. The standalone script now parses integer and decimal percentages. The
