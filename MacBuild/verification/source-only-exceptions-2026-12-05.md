@@ -2447,3 +2447,14 @@ the selected names from the NDK-linked library for this experiment, but the
 inventory does not implement linker archive extraction, weak resolution,
 provider selection, versions or API/architecture tag semantics. It is not a
 production stub generator or a correctness gate for firmware.
+
+`MacBuild/experimental/build-bionic-link-stubs-probe` reproduces the limited
+ARM API 29 stub experiment from an explicit selected-name list and Bionic maps.
+It checks the observed architecture, introduction, weak and variable tags,
+rejects unsupported symbol tags and missing selected names, and marks output as
+nonfunctional and never to be shipped or run. With the 133 names derived from
+source objects it produced three stubs byte-identical to the earlier probe; a
+negative test confirmed an absent name is recorded and rejected. It supports
+only selected `LIBC` and `LIBC_O` blocks and does not implement the complete
+AOSP symbol-file grammar, section-tag semantics or general provider resolution.
+It is not a production stub generator or a firmware compatibility gate.
