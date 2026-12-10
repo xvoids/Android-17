@@ -1524,6 +1524,16 @@ successful source build or evidence that these violations were introduced by
 the new recipe. Policy integration and investigation of the violations remain
 open; the TEST vendor inputs were not published or installed.
 
+For a baseline comparison, the Linux source-candidate platform policy was
+compiled with the same actual TEST vendor CIL inputs and the same native
+compiler, with neverallow checks enabled. It failed with 666 reports, versus
+671 for accepted r18. Sorting the reported neverallow rule text, including
+duplicates, yielded 663 common reports, three baseline-only and eight r18-only.
+Matching rule text does not prove that the underlying allowed operations or
+causes are identical. These results establish a substantial pre-existing
+baseline and differences that require separate analysis; they do not justify
+disabling checks or claim that either policy passes.
+
 The r18 installer source requires `/system_ext/framework/qw1-setup-verifier.jar`
 to be root-owned, mode 0444, and byte-identical to its embedded verifier. The
 previous source-build recipe generated the verifier while building the
