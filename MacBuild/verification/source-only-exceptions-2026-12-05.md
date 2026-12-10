@@ -1657,6 +1657,16 @@ within 20 seconds; normal detach again required a targeted forced fallback.
 Changing only sparsebundle to this image format therefore did not resolve the
 observed issue. The temporary test image was removed.
 
+In the already-running full diagnostic on `/Volumes/NVMe`, all 40 source-kit
+parts (21,085,945,415 bytes) were downloaded and verified. `hdiutil attach`
+then ran a read-only `fsck_apfs` and mounted the image after several minutes.
+The next `prepare-tablet-client-source` process was still alive after more than
+a minute, with sampling showing only `_dyld_start` and no script output. The
+launch used the earlier port commit `64df042623fd429d730eae14f19b600dce837422`,
+before the execution preflight was added. This observation does not establish
+the reason for the delay or a terminal failure; the running job was not
+restarted. No compiler output or complete image was produced at that point.
+
 The existing Tablet Client source builder has a separate parity gap. The
 previously selected signed package used source
 `30d9a4760a9f96ffaf29134bfe043e95fcade872`; r18's documentation identifies
