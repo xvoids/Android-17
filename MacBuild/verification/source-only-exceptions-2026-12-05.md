@@ -1608,6 +1608,20 @@ files, follow per-project manifest revision overrides, recover the original
 An earlier malformed request batch was discarded and is not included in these
 counts. Source: https://android.googlesource.com/platform/manifest/+/e2d64991279f3accff110dbce234acf70a921918/default.xml .
 
+On 2026-12-10, the 40 previously rate-limited paths were queried again and
+all returned HTTP 200 on `android10-gsi`; together with the prior 197 checks,
+this covers the 237 mapped directory paths. Inspection of the manifest found
+one mapped project with an explicit revision override: `platform/prebuilts/clang/host/linux-x86`
+uses `android10-qpr3-release`, whose root also returned HTTP 200. This directory
+is mapped to three snapshot libraries (`libclang_rt.scudo-arm-android.so`,
+`libclang_rt.scudo_minimal-arm-android.so`, and
+`libclang_rt.ubsan_standalone-arm-android.so`), so its availability is not
+source availability for those libraries. The public `external/compiler-rt`
+`android10-gsi` tree has `lib/scudo` and `lib/ubsan`, but this check does not
+identify the exact compiler-rt revisions or prove that either tree can rebuild
+the three binaries. The original 2022 snapshot manifest, full source-only
+rebuild, ABI equivalence and VNDK APEX remain unverified.
+
 ### MNG installer verification in image checks
 
 The prior image check compared the custom MNG installer to the unrelated
