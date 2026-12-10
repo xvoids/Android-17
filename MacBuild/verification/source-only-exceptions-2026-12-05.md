@@ -1459,3 +1459,20 @@ The documented r18 installer also used Android API 28 and different build
 options from the current source builder. Selecting the MNG commit alone does
 not reproduce r18. Installer source provenance, payload signatures, build
 configuration and complete image verification must be resolved before release.
+
+### r18 installer source divergence (2026-12-10)
+
+The r18 release documentation specifies the Tablet Client installer base commit
+`c077ca8edae7bd9140c051e5a24f2188420e78f7`, with only `src/bootstrap.c` taken
+from `11fe18a90f4f6e340ba8646c8fd9450206f6767f`. It records NDK API 28,
+`TABLET_BUILD_API37_CAPTURE=ON`, and `TABLET_BUILD_TOOLS=ON`. The selected
+signed client release's source commit `30d9a4760a9f96ffaf29134bfe043e95fcade872`
+diverges from that base: GitHub's comparison reports changes in seven files,
+including navigation and Android input code. Replacing only `bootstrap.c` in
+that signed-release checkout would therefore not reproduce the documented r18
+installer. The current installer builder also uses API 29 and disables tools.
+The signed payload must still be verified independently against its manifest;
+changing its source revision without checking the signatures is not a solution.
+The source builder must select the compatible manager release dynamically and
+fail closed if it cannot resolve and verify the corresponding installer inputs.
+No r18 installer or complete firmware was rebuilt in this verification.
