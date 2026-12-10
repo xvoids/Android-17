@@ -15,20 +15,26 @@ for label in reference candidate; do
     if [[ $label == reference ]]; then input=$reference; else input=$candidate; fi
     "$readelf" --dyn-syms --wide "$input" > "$output/$label.symbols"
     "$readelf" --dynamic "$input" > "$output/$label.dynamic"
+    "$readelf" --file-header "$input" > "$output/$label.header"
+    awk '/^[[:space:]]*(Class|Data|OS\/ABI|ABI Version|Type|Machine|Flags):/ {sub(/^[[:space:]]*/, ""); print}' \
+        "$output/$label.header" > "$output/$label.abi-header"
     awk '$1 ~ /^[0-9]+:$/ && $7 != "UND" && ($5 == "GLOBAL" || $5 == "WEAK") && ($6 == "DEFAULT" || $6 == "PROTECTED") {print $8, $4, $5, $6}' \
         "$output/$label.symbols" | sort -u > "$output/$label.exports"
     awk '$1 ~ /^[0-9]+:$/ && $7 != "UND" && $4 == "OBJECT" && ($5 == "GLOBAL" || $5 == "WEAK") && ($6 == "DEFAULT" || $6 == "PROTECTED") {print $8, $3}' \
         "$output/$label.symbols" | sort -u > "$output/$label.objects"
     awk '/\(SONAME\)/ {line=$0; sub(/^.*\[/,"",line); sub(/\].*/,"",line); print line}' "$output/$label.dynamic" > "$output/$label.soname"
-    [[ -s $output/$label.exports && $(wc -l < "$output/$label.soname") -eq 1 ]] || { echo "Missing exports or SONAME: $input" >&2; exit 1; }
+    awk '/\(NEEDED\)/ {line=$0; sub(/^.*\[/,"",line); sub(/\].*/,"",line); print line}' "$output/$label.dynamic" | sort -u > "$output/$label.needed"
+    [[ -s $output/$label.exports && $(wc -l < "$output/$label.soname") -eq 1 && $(wc -l < "$output/$label.abi-header") -eq 7 ]] || { echo "Missing exports, ELF header or SONAME: $input" >&2; exit 1; }
 done
 comm -23 "$output/reference.exports" "$output/candidate.exports" > "$output/missing-exports"
 comm -13 "$output/reference.exports" "$output/candidate.exports" > "$output/additional-exports"
 comm -23 "$output/reference.objects" "$output/candidate.objects" > "$output/missing-object-sizes"
+comm -23 "$output/reference.needed" "$output/candidate.needed" > "$output/reference-only-needed"
+comm -13 "$output/reference.needed" "$output/candidate.needed" > "$output/candidate-only-needed"
 printf 'Reference exports: %s; missing: %s; additional: %s; missing object name/size pairs: %s\n' \
     "$(wc -l < "$output/reference.exports" | tr -d ' ')" "$(wc -l < "$output/missing-exports" | tr -d ' ')" \
     "$(wc -l < "$output/additional-exports" | tr -d ' ')" "$(wc -l < "$output/missing-object-sizes" | tr -d ' ')"
-cmp -s "$output/reference.soname" "$output/candidate.soname" && [[ ! -s $output/missing-exports && ! -s $output/missing-object-sizes ]] || {
-    echo 'Symbol/SONAME screen failed; inspect output files' >&2; exit 1;
+cmp -s "$output/reference.abi-header" "$output/candidate.abi-header" && cmp -s "$output/reference.soname" "$output/candidate.soname" && [[ ! -s $output/missing-exports && ! -s $output/missing-object-sizes ]] || {
+    echo 'ELF header/symbol/SONAME screen failed; inspect output files' >&2; exit 1;
 }
-echo 'Symbol/SONAME screen passed; full ABI and runtime remain unverified.'
+echo 'ELF header/symbol/SONAME screen passed; DT_NEEDED differences are reported, and full ABI and runtime remain unverified.'

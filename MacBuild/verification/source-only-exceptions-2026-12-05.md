@@ -2746,5 +2746,8 @@ zero missing and 53 additional. As a negative test, the accepted VNDK v29
 `libui.so` compared with the current platform ARM32 `libui.so` produced 122
 missing export tuples and 18 missing OBJECT name/size pairs and was rejected.
 Tuple counts differ from earlier name-only counts because binding and visibility
-are included. The script does not check architecture, DT_NEEDED closure, C++
-layout or behavior and is diagnostic only, not a release acceptance test.
+are included. It additionally compares ELF class, endianness, ABI, type,
+machine and flags, and records DT_NEEDED differences. A copy with only its ELF
+machine field altered was rejected even though its exports and SONAME were
+identical. This does not check DT_NEEDED closure, C++ layout or behavior; the
+script is diagnostic only, not a release acceptance test.
