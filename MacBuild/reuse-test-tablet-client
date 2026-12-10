@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Diagnostic reuse of a previously source-built client, never release evidence.
+set -euo pipefail
+if [[ $# != 2 || ${K518_SOURCE_KIT_CANDIDATE:-0} != 1 || ! -d $1 || -L $1 || ! -d $2 || -L $2 ]]; then
+    echo 'Usage in candidate mode: reuse-test-tablet-client CLIENT_DIR EMPTY_OUTPUT_DIR' >&2; exit 2
+fi
+source_dir=$(cd "$1" && pwd -P)
+out=$(cd "$2" && pwd -P)
+launch=$(pwd -P)
+case "$source_dir/" in "$launch/"*) ;; *) echo 'Client cache must be inside launch directory' >&2; exit 1 ;; esac
+[[ -z $(ls -A "$out") ]] || { echo 'Client output is not empty' >&2; exit 1; }
+for name in mng-commit tablet-package.json tabletSetup qw1-setup-verifier.jar verifier.sha256; do
+    [[ -s $source_dir/$name && ! -L $source_dir/$name ]] || { echo "Missing client cache file: $name" >&2; exit 1; }
+done
+port=$(cd "$(dirname "$0")" && pwd -P)
+ref=$("$port/select-mng-source")
+[[ $(cat "$source_dir/mng-commit") == "$ref" ]] || { echo 'Cached client does not match latest MNG' >&2; exit 1; }
+"$port/check-mng-installer-digest" "$source_dir/mng-commit" "$source_dir/tablet-package.json" "$source_dir/tabletSetup"
+expected=$(cat "$source_dir/verifier.sha256")
+[[ $expected =~ ^[0-9a-f]{64}$ && $(shasum -a 256 "$source_dir/qw1-setup-verifier.jar" | cut -d ' ' -f1) == "$expected" ]] || { echo 'Cached verifier checksum mismatch' >&2; exit 1; }
+for name in mng-commit tablet-package.json tabletSetup qw1-setup-verifier.jar; do cp -p "$source_dir/$name" "$out/$name"; done
+(cd "$out" && shasum -a 256 tabletSetup > tabletSetup.sha256 && shasum -a 256 -c tabletSetup.sha256)
+echo 'DIAGNOSTIC: reused previously source-built client; not a clean client build.'

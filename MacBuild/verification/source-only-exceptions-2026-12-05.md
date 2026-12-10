@@ -1716,6 +1716,17 @@ The actual MNG r18 patch inventory and the coverage fixture passed in that
 sandbox; an added unexpected patch was rejected. The later kernel and platform
 stages remain unverified.
 
+To avoid repeating that successful client rebuild while diagnosing later
+stages, `K518_DIAGNOSTIC_TABLET_CLIENT_DIR` may explicitly reuse its outputs
+from inside the launch directory in candidate mode only. The helper checks the
+latest MNG commit and its recorded installer digest, checks the cached verifier
+against its locally recorded digest, and copies the files into the new guarded
+workspace. The actual source-built r18 client passed in the sandbox; altered
+verifier bytes and production-mode reuse were rejected. The locally recorded
+verifier digest is not independent release authentication. Diagnostic reuse
+does not establish a clean end-to-end build; the default path still rebuilds
+the client from source.
+
 During the resumed local diagnostic, fractional download percentages exposed a
 console formatting bug: `12.6%` could be read as `6%` by the outer progress
 bar. The standalone script now parses integer and decimal percentages. The

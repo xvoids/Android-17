@@ -165,7 +165,12 @@ build() {
     # SHA-256 manifest. Avoid hdiutil's redundant, single-threaded image CRC.
     hdiutil attach -noverify -nobrowse -owners on -shadow "$work/source.shadow" -mountpoint "$source_mount" "$work/download/platform.dmg"
     mkdir "$mnt/client-source-build"
-    "${guard[@]}" "$port/MacBuild/prepare-tablet-client-source" "$mnt/client-source-build"
+    if [[ -n ${K518_DIAGNOSTIC_TABLET_CLIENT_DIR:-} ]]; then
+        [[ ${K518_SOURCE_KIT_CANDIDATE:-0} == 1 ]] || { echo 'Повторное использование клиента разрешено только для диагностики.' >&2; exit 1; }
+        "${guard[@]}" "$port/MacBuild/reuse-test-tablet-client" "$K518_DIAGNOSTIC_TABLET_CLIENT_DIR" "$mnt/client-source-build"
+    else
+        "${guard[@]}" "$port/MacBuild/prepare-tablet-client-source" "$mnt/client-source-build"
+    fi
     export K518_SOURCE_TABLET_CLIENT_DIR="$mnt/client-source-build"
     "${guard[@]}" "$port/MacBuild/apply-platform-overlays" "$port" "$aosp" true
     for required in device/tcn/k518/test-tablet/Android.bp device/tcn/k518/thermal/thermal.cpp device/tcn/k518/test-uart/Android.bp build/soong/soong_ui.bash; do
