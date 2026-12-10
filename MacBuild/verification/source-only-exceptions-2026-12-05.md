@@ -1460,6 +1460,16 @@ coverage, successful image compilation, or release equivalence.
 The check also requires each explicitly selected section to occur exactly once;
 the actual r18 sections passed and a missing-section fixture was rejected.
 
+A separate patch applicability check extracted only the relevant unmodified
+files from the Git HEADs of the existing AOSP checkout. `git apply --check`
+accepted the r18 SystemServer, init and LatinIME patch sections and the port's
+netd patch. The respective project revisions were `3433336c6477a3b33a6ccb880cd8b06d99139370`,
+`2de25eeaec5500f0bfbc5d1ae320ca8c702e39f6`,
+`afe0d5c261c3a0c88b38894981a7b332da93e7dd`, and
+`43c893c7f33de178d6edaf5be49aed0794b3a917`. This is not a clean-clone or
+full-overlay build check; the extracted files and temporary repository were
+removed after the test.
+
 The overlay additionally checks the full MNG patch inventory, rather than
 archiving only three selected patches. Patches already applied by the base
 overlay must match; `build/make` and sepolicy comparisons account for the
