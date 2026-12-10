@@ -60,12 +60,11 @@ for file in "$board"/test-vendor/*; do
 done
 grep -Fq 'K518ManagerGateway.registerOnBoot(context);' "$aosp/frameworks/base/services/java/com/android/server/SystemServer.java"
 trust="$port/MacBuild/test-mng-trust"
-(cd "$trust" && shasum -a 256 -c SHA256SUMS)
 mkdir "$board/test-mng-trust"
+"$port/MacBuild/prepare-mng-trust" "$trust" "$inputs/device/tcn/k518/manager/profiles" "$board/test-mng-trust"
 while read -r digest name; do
-    install -m 644 "$trust/$name" "$board/test-mng-trust/$name"
     printf 'PRODUCT_COPY_FILES += device/tcn/k518/test-mng-trust/%s:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/android17-mng/%s\n' \
         "$name" "$name" >> "$board/vendor.mk"
-done < "$trust/SHA256SUMS"
+done < "$board/test-mng-trust/SHA256SUMS"
 
 "$port/MacBuild/prepare-test-mng-services" "$board"

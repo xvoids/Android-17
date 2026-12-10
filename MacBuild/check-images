@@ -133,7 +133,9 @@ export TMPDIR="$work"
 platform="$work/system/system"
 if [[ ${K518_VERIFY_TEST_R6:-0} == 1 ]]; then
     "$root/MacBuild/check-mng-policy-presence" "$platform"
-    (cd "$platform/system_ext/etc/android17-mng" && shasum -a 256 -c "$root/MacBuild/test-mng-trust/SHA256SUMS")
+    trust_manifest="$aosp/device/tcn/k518/test-mng-trust/SHA256SUMS"
+    [[ -f $trust_manifest && ! -L $trust_manifest ]] || { echo 'Missing prepared MNG trust manifest' >&2; exit 1; }
+    (cd "$platform/system_ext/etc/android17-mng" && shasum -a 256 -c "$trust_manifest")
     for path in bin/mng-bootlog system_ext/bin/{android17-mng,qw1-tablet-boot,qw1-tablet-setup,qw1-uart-guardian,qw1-uart-cutover} \
                 system_ext/etc/init/{android17-mng.rc,mng-k518-boot-trace.rc,qw1-tablet.rc}; do
         [[ -s "$platform/$path" ]] || { echo "Missing TEST component: $path" >&2; exit 1; }

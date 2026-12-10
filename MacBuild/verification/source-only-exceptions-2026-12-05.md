@@ -1496,6 +1496,18 @@ tree populated with the base overlay, the real r18 archive installed all four
 additional files byte-for-byte; a repeated application rejected the existing
 destination. This test does not compile those files or prove full MNG parity.
 
+A check of the actual r18 system image found that six MNG trust/profile
+files differed from the port's older static files. All six matched the
+selected r18 `manager/profiles` source exactly. `prepare-mng-trust` now merges
+the selected release's profiles with verified base anchors, refuses unreviewed
+anchor changes and invalid entries, and records the resulting SHA-256 manifest.
+All nine prepared files matched the extracted r18 image; changed-anchor and
+hidden-name fixtures were rejected. The packaged-image check uses the prepared
+manifest and the kit retains it as a report. A real r18 system check then
+passed these trust, installer, init and verifier gates and proceeded to VINTF.
+The deliberately mixed Linux-candidate vendor remained incompatible, so this
+is not VINTF acceptance or a complete source-build result.
+
 The selected r18 source `android17-mng.rc` omitted three commands that r7/r17
 repacking added to the installed image. `apply-mng-init-parity` restores the
 `/data/qw1-tablet` and `/data/tabletSetup.lock` preparation in

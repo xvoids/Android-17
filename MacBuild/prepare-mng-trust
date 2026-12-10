@@ -1,0 +1,29 @@
+#!/bin/bash
+# Merge selected MNG profile files with the port's verified trust anchors.
+set -euo pipefail
+[[ $# == 3 && -d $1 && -d $2 && -d $3 && ! -L $1 && ! -L $2 && ! -L $3 && -z $(ls -A "$3") ]] || { echo 'Usage: prepare-mng-trust BASE_TRUST MNG_PROFILES EMPTY_OUTPUT' >&2; exit 2; }
+base=$(cd "$1" && pwd -P); profiles=$(cd "$2" && pwd -P); out=$(cd "$3" && pwd -P)
+[[ -f $base/SHA256SUMS && ! -L $base/SHA256SUMS ]] || exit 1
+(cd "$base" && shasum -a 256 -c SHA256SUMS)
+[[ -z $(find "$profiles" -mindepth 1 -maxdepth 1 ! -type f -print -quit) ]] || { echo 'Unsupported MNG profile entry' >&2; exit 1; }
+names="$out/.names"
+awk '{print $2}' "$base/SHA256SUMS" > "$names"
+while IFS= read -r -d '' file; do
+    name=${file##*/}
+    [[ $name =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ && $name != SHA256SUMS && -f $file && ! -L $file ]] || { echo 'Invalid MNG profile name' >&2; exit 1; }
+    case "$name" in tablet-client|tcn-vending-owner.sha256)
+        [[ -f $base/$name ]] && cmp -s "$base/$name" "$file" || { echo "Trust anchor changed: $name" >&2; exit 1; };;
+    esac
+    printf '%s\n' "$name" >> "$names"
+done < <(find "$profiles" -mindepth 1 -maxdepth 1 -type f -print0)
+LC_ALL=C sort -u "$names" > "$out/.sorted"
+while IFS= read -r name; do
+    [[ $name =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ && $name != SHA256SUMS ]] || exit 1
+    file="$base/$name"
+    [[ ! -f $profiles/$name ]] || file="$profiles/$name"
+    [[ -s $file && ! -L $file ]] || { echo "Missing MNG profile: $name" >&2; exit 1; }
+    install -m 644 "$file" "$out/$name"
+done < "$out/.sorted"
+(cd "$out" && while IFS= read -r name; do shasum -a 256 "$name"; done < .sorted > SHA256SUMS && shasum -a 256 -c SHA256SUMS)
+unlink "$names"
+unlink "$out/.sorted"
