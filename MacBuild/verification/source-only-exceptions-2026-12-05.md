@@ -1412,3 +1412,10 @@ under the user's earlier authorization to free space. Published source-kit
 parts were checked against GitHub release digests before local copies were
 removed. Older archives with unverified contents and other projects remain
 outside this verified cleanup. Cleanup does not establish a successful build.
+
+Later the user explicitly authorized deleting the old `ssd-repacked.dmg`
+archive on the NAS, acknowledging that its older unpublished contents could
+be lost. The image was detached before removal. A disposable local Rust copy
+was also cleaned selectively: matching files were compared against the
+retained source tree before deletion; the two locally re-signed test files
+were recognized as diagnostic copies. Neither operation validates firmware.
