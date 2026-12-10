@@ -2198,3 +2198,16 @@ still used an export map derived from the reference, and its 111 dynamic names
 matched. The reference additionally has `DF_1_GLOBAL`, absent from this probe.
 These observations identify build-setting differences; similar section sizes
 and exports do not demonstrate equivalent runtime memory layout or behavior.
+
+The candidate compiler-rt `lib/scudo/CMakeLists.txt` adds `-Wl,-z,global`
+for Android when supported. Applying it to the optimized diagnostic restores
+`DF_1_GLOBAL`, matching the reference's `FLAGS_1` values. Comparing undefined
+dynamic symbols (name including version, type, binding and visibility) then
+identified two probe-only imports: `__cxa_atexit@LIBC` and
+`__register_atfork@LIBC`. Recompiling the source-built bionic `crtbegin_so.c`
+with `-ffunction-sections -fdata-sections` lets the existing link garbage
+collection remove unused startup functions. With that diagnostic change, the
+undefined dynamic-symbol lists match in both directions while the 111 defined
+names still match. The probe still uses a reference-derived export map, and
+matching ELF metadata and imports are not proof of correct initialization,
+allocator behavior, linker resolution or runtime compatibility.
