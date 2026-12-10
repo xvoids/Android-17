@@ -1,0 +1,17 @@
+#!/bin/bash
+# TEST ONLY: exercise system VINTF check on valid and deliberately malformed copies.
+set -euo pipefail
+[[ $# == 3 && -x $1 && -d $2/etc/vintf && -d $3 && ! -L $3 && -z $(ls -A "$3") ]] || { echo 'Usage: test-checkvintf-system-probe CHECKVINTF SYSTEM_DIR EMPTY_OUTPUT' >&2; exit 2; }
+checker=$1; system=$(cd "$2" && pwd -P); out=$(cd "$3" && pwd -P)
+mkdir -p "$out/tmp" "$out/invalid/etc"
+export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp"
+"$checker" --check-one --dirmap "/system:$system" > "$out/valid.log" 2>&1
+cp -R "$system/etc/vintf" "$out/invalid/etc/"
+[[ -f $out/invalid/etc/vintf/manifest.xml && ! -L $out/invalid/etc/vintf/manifest.xml ]] || exit 2
+printf '<manifest malformed\n' > "$out/invalid/etc/vintf/manifest.xml"
+if "$checker" --check-one --dirmap "/system:$out/invalid" > "$out/invalid.log" 2>&1; then
+    echo 'Malformed VINTF manifest was unexpectedly accepted' >&2; exit 1
+fi
+grep -q 'Illformed file: /system/etc/vintf/manifest.xml' "$out/invalid.log"
+echo 'Diagnostic system VINTF check accepted original and rejected malformed manifest.'
+echo 'This does not validate vendor, APEX, kernel or release compatibility.'

@@ -1906,3 +1906,10 @@ specified. These are images from different releases; this does not establish
 the compatibility of TEST's actual installed pair. The Linux candidate's own
 matching system and vendor must be compared before assessing the checker
 against the published Linux result.
+
+`test-checkvintf-system-probe` repeated the diagnostic `--check-one` against
+the extracted MNG r18 system, then copied its VINTF files to an isolated
+directory and intentionally corrupted the manifest. The original returned zero;
+the malformed copy was rejected with an ill-formed manifest error. This checks
+the system-side error path only and does not establish full-image VINTF or a
+release-ready checker.
