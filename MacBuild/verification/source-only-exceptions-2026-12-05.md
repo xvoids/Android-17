@@ -2398,3 +2398,11 @@ against NDK system-library stubs and was byte-identical to the previous mixed
 header probe (`7415797e76075a018975c0df232a6c1bbea1dee1eff4c9a3347cf65ac815fe46`).
 This does not validate header/source provenance for the original VNDK, system
 stubs, ABI or runtime behavior and is not yet a full clean firmware build.
+
+`MacBuild/experimental/build-vndk-libcxx-source-headers-probe` makes the
+unmodified locale/header compilation repeatable using explicit Bionic source
+header directories and Clang resource headers, with NDK system-library stubs
+at link time. A fresh output directory produced a library byte-identical to
+the preceding manual source-header experiment. The script still accepts
+precompiled support objects, does not verify input provenance, and is not an
+ABI, runtime, clean-clone or complete-firmware verification.
