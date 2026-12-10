@@ -2254,3 +2254,15 @@ addresses, including the 64-bit compare-and-exchange helper at `0xffff0f60`.
 Their availability and behavior on TEST's kernel, the safety of the name
 transformation, and allocator/concurrency correctness were not tested. This
 is not an approved runtime replacement or proof of a complete source build.
+
+`MacBuild/experimental/build-gcc-armv5-atomics-probe` now reproduces the
+experimental compile and symbol renaming from explicit GCC source inputs.
+Using its output in the prior ARMv5 diagnostic link reproduced the same
+library byte-for-byte, SHA-256
+`cc0d7e500688550f9075065c94e2336dbbbc906e3040ead4a17eebef56b4af1b`.
+The repository's `kernel/config`, associated in README with build 16, contains
+`CONFIG_CPU_V7=y` and `CONFIG_KUSER_HELPERS=y`. This is evidence for that
+configuration only; it does not establish that the currently installed MNG
+kernel has the relevant helper enabled or that the helper behaves correctly
+under concurrent use. Neither the transformation nor the runtime was tested
+on Android.

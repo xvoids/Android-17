@@ -1,0 +1,25 @@
+#!/bin/bash
+# Diagnostic only: compile GCC ARM Linux helper-based atomic operations.
+set -euo pipefail
+[[ $# == 3 && -d $1 && -d $2 && -d $3 && ! -L $3 && -z $(ls -A "$3") ]] || { echo 'Usage: build-gcc-armv5-atomics-probe GCC_LIBGCC NDK EMPTY_OUTPUT' >&2; exit 2; }
+[[ $(uname -sm) == 'Darwin arm64' ]] || exit 2
+src=$(cd "$1" && pwd -P); ndk=$(cd "$2" && pwd -P); out=$(cd "$3" && pwd -P)
+tool="$ndk/toolchains/llvm/prebuilt/darwin-x86_64"
+for exe in clang llvm-nm llvm-objcopy; do [[ -x $tool/bin/$exe ]] || exit 2; /usr/bin/lipo -verify_arch arm64 "$tool/bin/$exe"; done
+mkdir "$out/tmp"
+export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp"
+for file in linux-atomic.c linux-atomic-64bit.c; do
+  [[ -f $src/config/arm/$file ]] || exit 2
+  # Clang reserves __sync_* builtin names. Restore them in the object after
+  # compilation; this transformation requires separate behavior validation.
+  sed 's/__sync_/__k518_sync_/g' "$src/config/arm/$file" > "$out/$file"
+  arch -arm64 "$tool/bin/clang" -target armv7a-linux-androideabi26 --sysroot="$tool/sysroot" -march=armv5te -mfpu=vfp -fPIC -O2 -ffunction-sections -fdata-sections -fno-builtin -include unistd.h -c "$out/$file" -o "$out/$file.tmp.o" > "$out/$file.log" 2>&1
+  arch -arm64 "$tool/bin/llvm-nm" --defined-only --format=posix "$out/$file.tmp.o" | awk '$1 ~ /^__k518_sync_/ {n=$1; sub(/^__k518_sync_/,"__sync_",n); print $1,n}' > "$out/$file.renames"
+  [[ -s $out/$file.renames ]] || exit 1
+  arch -arm64 "$tool/bin/llvm-objcopy" --redefine-syms="$out/$file.renames" "$out/$file.tmp.o" "$out/$file.o"
+done
+arch -arm64 "$tool/bin/llvm-nm" --defined-only --format=posix "$out/"*.c.o > "$out/symbols.txt"
+for symbol in __sync_fetch_and_add_4 __sync_fetch_and_or_8 __sync_val_compare_and_swap_8 __sync_lock_test_and_set_1 __sync_synchronize; do
+  awk -v sym="$symbol" '$1 == sym {found=1} END {exit !found}' "$out/symbols.txt" || { echo "Missing $symbol" >&2; exit 1; }
+done
+echo 'Diagnostic ARMv5 atomic objects compiled; kernel helpers and runtime correctness remain unverified.'
