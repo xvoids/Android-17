@@ -2211,3 +2211,17 @@ undefined dynamic-symbol lists match in both directions while the 111 defined
 names still match. The probe still uses a reference-derived export map, and
 matching ELF metadata and imports are not proof of correct initialization,
 allocator behavior, linker resolution or runtime compatibility.
+
+A separate source-visibility experiment avoided consuming the full export map
+from the reference binary during linking. Temporary source copies annotate
+`FlagParser::Alloc`, `unknown_flags`, and `PThreadKey` with default visibility
+while retaining hidden visibility for the surrounding code. A small explicit
+linker map hides four compiler helper names (`__aeabi_idiv`, `__divsi3`,
+`__udivmoddi4`, `__udivmodsi4`), and lld is asked to define/export the three
+boundary symbols. The resulting probe matches the reference's 111 dynamic
+names, their ELF type/binding/visibility and OBJECT sizes, and the undefined
+dynamic-symbol list. These annotations and the four-name map were chosen using
+the reference comparison, not established as original upstream build rules.
+They are not integrated into the product script and do not prove ABI or
+behavioral compatibility. In particular the runtime and boundary semantics
+remain untested.
