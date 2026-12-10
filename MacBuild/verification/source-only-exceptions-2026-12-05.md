@@ -1377,3 +1377,11 @@ saved Android graph and returned both `systemimage` and `vendorimage` phony
 targets and their expected image paths. It warned that the saved Ninja log was
 an older version; the query ran against the disposable writable shadow. This
 checks graph parsing only, not a platform build or output compatibility.
+
+On 2026-12-10, a copy of the locally built working Ninja was placed on the
+separate writable shadow of the NAS-hosted image. The same binary returned a
+version on the internal SSD, but its launch from that image was terminated;
+the system log reported that Apple System Policy would not allow the process.
+The host reported zero available valid code-signing identities. Consequently,
+simply building Ninja from source and placing it on this mounted image is not
+yet a verified standalone solution. No system security settings were changed.
