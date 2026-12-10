@@ -2115,3 +2115,14 @@ missing and four extra names as the prior manual probe. This check still uses
 existing source trees, a caller-supplied provisional GCC configuration, NDK
 sysroot link stubs and previously compiled Scudo/common objects. It is not a
 clean-clone build, runtime validation or a production firmware input.
+
+A further replay compiled the Scudo/UBSan objects, all 68 sanitizer-common and
+interception sources, and the ARM support objects into three new empty output
+directories. Linking only these newly built objects in a fourth empty directory
+reproduced the previous diagnostic library byte-for-byte, SHA-256
+`d9a072a8100ee01ccfcb9e21a629a223d70936a3e67a4d54b029b053cbf54c51`;
+the six missing and four extra dynamic names were unchanged. All three source
+compilation commands returned zero. This demonstrates repeatability with the
+existing local sources, compiler and provisional headers only. It is not a
+clean-clone test, a supported replacement runtime, a full Android image build,
+or a runtime behavior test.
