@@ -2338,3 +2338,13 @@ prebuilt as the link input. The public branch revisions are candidate inputs,
 not the proven original VNDK build revisions; the temporary locale change,
 extra exports, API/ABI, linker options and runtime behavior are unvalidated.
 This does not establish a production-ready library or full source-only image.
+
+The `android10-gsi` libc++ `Android.bp` links ARM LLVM unwinder via a static
+archive with `--exclude-libs,libunwind_llvm.a`. The earlier diagnostic passed
+its seven unwinder objects directly. Repeating the link with a thin archive and
+the upstream exclusion flag reduced extra dynamic export names from 95 to 53;
+all 2184 reference names remain. On these common exports the ELF type, binding,
+visibility and OBJECT sizes match the reference. This comparison does not
+cover C++ class layout, calling conventions, exceptions, locale correctness,
+threading or actual runtime operation. The build remains diagnostic and uses
+the temporary NDK locale adaptation and NDK sysroot inputs.
