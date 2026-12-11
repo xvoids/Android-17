@@ -37,7 +37,10 @@ raw_image() {
     fi
 }
 raw_image "$product/system.img"
-"$port/MacBuild/pack-system" "$raw" "$boot/radio" "$kit/images/system.img"
+mng_commit_file="$src/device/tcn/k518/test-tablet/mng-commit"
+[[ -s $mng_commit_file && ! -L $mng_commit_file ]] || { echo 'Missing selected MNG commit record' >&2; exit 1; }
+"$port/MacBuild/pack-system" "$raw" "$boot/radio" "$kit/images/system.img" \
+    "$tools/debugfs" "$(cat "$mng_commit_file")"
 if [[ $raw == "$work/raw.img" ]]; then unlink "$raw"; fi
 raw_image "$product/vendor.img"
 "$port/MacBuild/pack-vendor" "$raw" "$kit/images/vendor1-prefix.img"

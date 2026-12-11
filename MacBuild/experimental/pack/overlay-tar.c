@@ -26,6 +26,29 @@ static void copy_member(struct archive *in, struct archive *out) {
     if (count < 0) errx(1, "%s", archive_error_string(in));
 }
 
+static void replace_member(struct archive *out, struct archive_entry *entry,
+                           const char *source_path) {
+    FILE *source = fopen(source_path, "rb");
+    if (!source) err(1, "%s", source_path);
+    struct stat st;
+    if (fstat(fileno(source), &st) != 0) err(1, "fstat %s", source_path);
+    if (!S_ISREG(st.st_mode) || st.st_size < 0 || st.st_size > 64 * 1024 * 1024 ||
+        archive_entry_filetype(entry) != AE_IFREG || archive_entry_hardlink(entry) ||
+        archive_entry_symlink(entry))
+        errx(1, "invalid policy replacement entry %s", archive_entry_pathname(entry));
+
+    /* Keep the original root ownership, mode and SELinux xattrs from AOSP. */
+    archive_entry_set_size(entry, st.st_size);
+    check(archive_write_header(out, entry), out);
+    char buf[65536];
+    size_t count;
+    while ((count = fread(buf, 1, sizeof(buf), source)) > 0)
+        write_data(out, buf, count);
+    if (ferror(source)) err(1, "read %s", source_path);
+    if (fclose(source) != 0) err(1, "close %s", source_path);
+    check(archive_write_finish_entry(out), out);
+}
+
 static void set_metadata(struct archive_entry *entry, const void *label, size_t label_size,
                          mode_t mode) {
     archive_entry_set_mode(entry, mode);
@@ -240,7 +263,8 @@ static int remember_apex(struct apex_name **names, const char *path) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 3) errx(2, "usage: overlay-tar RADIO_DIR SYSTEM_DIR < base.pax > system.pax");
+    if (argc != 3 && argc != 5)
+        errx(2, "usage: overlay-tar RADIO_DIR SYSTEM_DIR [PLAT_POLICY_CIL PLAT_FILE_CONTEXTS] < base.pax > system.pax");
 
     struct archive *in = archive_read_new(), *out = archive_write_new();
     check(archive_read_support_format_tar(in), in);
@@ -254,6 +278,8 @@ int main(int argc, char **argv) {
     size_t label_size = 0;
     int found_props = 0;
     int found_verifier = 0;
+    int found_policy = 0;
+    int found_contexts = 0;
     struct archive_entry *entry;
     int status;
     while ((status = archive_read_next_header(in, &entry)) == ARCHIVE_OK) {
@@ -285,6 +311,12 @@ int main(int argc, char **argv) {
             if (found_props) errx(1, "duplicate %s", path);
             found_props = 1;
             patch_text(in, out, entry, 0);
+        } else if (argc == 5 && strcmp(path, "system/etc/selinux/plat_sepolicy.cil") == 0) {
+            if (found_policy++) errx(1, "duplicate %s", path);
+            replace_member(out, entry, argv[3]);
+        } else if (argc == 5 && strcmp(path, "system/etc/selinux/plat_file_contexts") == 0) {
+            if (found_contexts++) errx(1, "duplicate %s", path);
+            replace_member(out, entry, argv[4]);
         } else if (compressed_apex) {
             if (archive_entry_filetype(entry) != AE_IFREG || archive_entry_hardlink(entry))
                 errx(1, "invalid CAPEX entry %s", path);
@@ -297,6 +329,8 @@ int main(int argc, char **argv) {
     }
     if (status != ARCHIVE_EOF) check(status, in);
     if (!label || !found_props) errx(1, "missing ueventd.rc or build.prop");
+    if (argc == 5 && (found_policy != 1 || found_contexts != 1))
+        errx(1, "expected one existing platform CIL and file-contexts entry to replace");
     for (size_t i = 0; i < sizeof(additions) / sizeof(*additions); i++)
         add_member(out, &additions[i], additions[i].from_radio ? argv[1] : argv[2], label, label_size);
 

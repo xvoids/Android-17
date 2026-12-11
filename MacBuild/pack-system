@@ -2,20 +2,30 @@
 # Package the raw AOSP system filesystem for the K518 Loader on macOS.
 set -euo pipefail
 
-if (( $# != 3 )); then
-    echo "usage: MacBuild/pack-system AOSP_SYSTEM_IMG RADIO_DIR OUTPUT_IMG" >&2
+if (( $# != 5 )); then
+    echo "usage: MacBuild/pack-system AOSP_SYSTEM_IMG RADIO_DIR OUTPUT_IMG DEBUGFS MNG_COMMIT" >&2
     exit 2
 fi
 
 src=$(realpath "$1")
 radio=$(realpath "$2")
 out="$3"
+debugfs=$(realpath "$4")
+mng_commit=$5
 case "$out" in
     /*) ;;
     *) out="$PWD/$out" ;;
 esac
 test -f "$src"
 test -d "$radio"
+[[ -x $debugfs && $(file -b "$debugfs") == 'Mach-O 64-bit executable arm64' ]] || {
+    echo 'Apple Silicon debugfs is required to read the generated platform policy' >&2
+    exit 1
+}
+[[ $mng_commit == c16db4e2af34b27afdffe38fe3bea816c13ba2d2 ]] || {
+    echo "No verified platform-policy transform for MNG commit $mng_commit" >&2
+    exit 1
+}
 if [[ -L "$out" || -d "$out" || "$src" -ef "$out" ]]; then
     echo "output must be a separate regular file" >&2
     exit 2
@@ -27,8 +37,55 @@ mkdir -p "$dir"
 work=$(mktemp -d "$dir/.k518-system.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 
+# The accepted MNG r18 policy has no published TE source. Keep a textual CIL
+# transformation, tied to the exact generated baseline and accepted image.
+# Refuse changed AOSP output rather than applying a stale transformation.
+"$debugfs" -R "dump /etc/selinux/plat_sepolicy.cil $work/base.cil" "$src" \
+    > "$work/debugfs.stdout" 2> "$work/debugfs.stderr" || {
+    cat "$work/debugfs.stderr" >&2
+    exit 1
+}
+base_sha=$(shasum -a 256 "$work/base.cil" | awk '{print $1}')
+[[ $base_sha == e7faa00663db62c1b8dc7f26f870aea1eeffb50a0a41c344358c65461126a87c ]] || {
+    echo "Unexpected base platform CIL SHA-256: $base_sha" >&2
+    exit 1
+}
+(cd "$work" && patch -s -p0 < "$port/MacBuild/mng-r18-policy-cil.patch")
+mng_sha=$(shasum -a 256 "$work/base.cil" | awk '{print $1}')
+[[ $mng_sha == 49e18d85f62fd69416a2927d9eb756eb086bf4f674788690a43859d38829e6e1 ]] || {
+    echo "MNG r18 platform CIL differs from the accepted reference: $mng_sha" >&2
+    exit 1
+}
+echo "MNG r18 platform CIL verified: $mng_sha"
+
+# The accepted r18 system carries this setup-lock file context, while the
+# source-built platform context file does not. Add only that exact mapping,
+# and pin both the generated baseline and the resulting file hash.
+"$debugfs" -R "dump /etc/selinux/plat_file_contexts $work/base.contexts" "$src" \
+    > "$work/contexts.stdout" 2> "$work/contexts.stderr" || {
+    cat "$work/contexts.stderr" >&2
+    exit 1
+}
+contexts_base_sha=$(shasum -a 256 "$work/base.contexts" | awk '{print $1}')
+[[ $contexts_base_sha == bc6f2ee366442c84221049130b8052578f1d9873cfac8d40f90efacd76521d96 ]] || {
+    echo "Unexpected base platform file-contexts SHA-256: $contexts_base_sha" >&2
+    exit 1
+}
+lock_context='/data/tabletSetup\.lock u:object_r:qw1_tablet_setup_lock:s0'
+if grep -Fqx "$lock_context" "$work/base.contexts"; then
+    echo 'MNG setup-lock context unexpectedly exists in the source-built baseline' >&2
+    exit 1
+fi
+printf '%s\n' "$lock_context" >> "$work/base.contexts"
+contexts_sha=$(shasum -a 256 "$work/base.contexts" | awk '{print $1}')
+[[ $contexts_sha == 81b17bf6d724f4d065366fbb38ca6cb7b1befa78abf24684610c9b3dbdd57cbe ]] || {
+    echo "Unexpected MNG r18 platform file-contexts SHA-256: $contexts_sha" >&2
+    exit 1
+}
+echo "MNG r18 setup-lock context verified: $contexts_sha"
+
 ext4tar "$src" |
-    TMPDIR="$work" overlay-tar "$radio" "$port/system" |
+    TMPDIR="$work" overlay-tar "$radio" "$port/system" "$work/base.cil" "$work/base.contexts" |
     mkfs.erofs --quiet --tar=f -b4096 -zlz4hc,9 -T "${SOURCE_DATE_EPOCH:-1796072400}" \
         -U 8ca70395-f432-4fe7-ad5a-8fbdce37b911 "$work/system.img"
 fsck.erofs --extract "$work/system.img"
