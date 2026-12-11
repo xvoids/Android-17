@@ -68,3 +68,4 @@ while read -r digest name; do
 done < "$board/test-mng-trust/SHA256SUMS"
 
 "$port/MacBuild/prepare-test-mng-services" "$board"
+"$port/MacBuild/prepare-mng-system-image" "$aosp"
