@@ -1,0 +1,88 @@
+--- a/tools/buildconfig.sh
++++ b/tools/buildconfig.sh
+@@ -24,51 +24,45 @@
+   echo "  -d, --disable <name>      Disable a boolean flag."
+   echo "  -h, --help                Show this help message."
+ }
+-
+-
+-declare -A overrides
+-overrides[pkg]="com.android.launcher3"
+-
+-
++pkg=com.android.launcher3
++app_id=
++is_studio_build=false
++qsb_on_first_screen=true
++is_debug_device=false
++widgets_enabled=true
++notification_dots_enabled=true
+ while [[ $# -gt 0 ]]; do
+-  key="$1"
+-  case $key in
+-    -h|--help)
+-      show_help
+-      exit 0
+-      ;;
+-    --pkg)
+-      overrides[pkg]="$2"
+-      shift 2
+-      ;;
+-    --appId)
+-      overrides[appId]="$2"
+-      shift 2
+-      ;;
+-    -e|--enable)
+-      overrides[$2]="true"
+-      shift 2
+-      ;;
+-    -d|--disable)
+-      overrides[$2]="false"
+-      shift 2
+-      ;;
+-    *)
+-      shift
+-      ;;
++  case "$1" in
++    -h|--help) show_help; exit 0 ;;
++    --pkg) pkg="$2"; shift 2 ;;
++    --appId) app_id="$2"; shift 2 ;;
++    -e|--enable|-d|--disable)
++      value=true
++      [[ $1 == -e || $1 == --enable ]] || value=false
++      case "$2" in
++        IS_STUDIO_BUILD) is_studio_build=$value ;;
++        QSB_ON_FIRST_SCREEN) qsb_on_first_screen=$value ;;
++        IS_DEBUG_DEVICE) is_debug_device=$value ;;
++        WIDGETS_ENABLED) widgets_enabled=$value ;;
++        NOTIFICATION_DOTS_ENABLED) notification_dots_enabled=$value ;;
++      esac
++      shift 2 ;;
++    *) shift ;;
+   esac
+ done
++: "${app_id:=$pkg}"
++cat <<CONFIG
+ 
+-echo "
+-package ${overrides[pkg]};
++package ${pkg};
+ 
+ public final class BuildConfig {
+-    public static final String APPLICATION_ID = \"${overrides[appId]:-${overrides[pkg]}}\";
++    public static final String APPLICATION_ID = "${app_id}";
+ 
+-    public static final boolean IS_STUDIO_BUILD = ${overrides[IS_STUDIO_BUILD]:-false};
+-    public static final boolean QSB_ON_FIRST_SCREEN = ${overrides[QSB_ON_FIRST_SCREEN]:-true};
+-    public static final boolean IS_DEBUG_DEVICE = ${overrides[IS_DEBUG_DEVICE]:-false};
+-    public static final boolean WIDGETS_ENABLED = ${overrides[WIDGETS_ENABLED]:-true};
+-    public static final boolean NOTIFICATION_DOTS_ENABLED = ${overrides[NOTIFICATION_DOTS_ENABLED]:-true};
++    public static final boolean IS_STUDIO_BUILD = ${is_studio_build};
++    public static final boolean QSB_ON_FIRST_SCREEN = ${qsb_on_first_screen};
++    public static final boolean IS_DEBUG_DEVICE = ${is_debug_device};
++    public static final boolean WIDGETS_ENABLED = ${widgets_enabled};
++    public static final boolean NOTIFICATION_DOTS_ENABLED = ${notification_dots_enabled};
+ }
+-"
++CONFIG
++echo
