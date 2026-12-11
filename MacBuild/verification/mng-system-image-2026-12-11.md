@@ -28,4 +28,15 @@ Later, ELF validation of the source-built Tablet Client setup binary reported
 its `liblog.so` dependency missing from the module description. `llvm-readobj`
 confirmed the dependency; declaring `shared_libs: ["liblog"]` allowed the same
 `check_elf_file` command to pass with ELF checking still enabled. A complete
-resumed build remains necessary to validate the module in the build graph.
+resumed build subsequently passed the ELF check in the build graph, and the
+incremental native `systemimage vendorimage checkvintf aprotoc simg2img` build
+completed with exit code 0. `checkvintf` here names a host-tool build target;
+its successful compilation alone is not a VINTF compatibility result.
+
+Packaging produced a 973,078,528-byte system extent and a 234,881,024-byte
+vendor1 prefix. The checked write ranges do not intersect `/data` or factory
+userdata. The package check then stopped on `Missing MNG SELinux type:
+android17_mng`. The source recipe therefore remains incomplete; the packaging
+operation did not produce an accepted installation kit. The temporary packed
+outputs were discarded by the existing failure cleanup. Independent VINTF
+testing and source-policy integration remain outstanding.
