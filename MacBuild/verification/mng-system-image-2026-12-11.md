@@ -74,3 +74,26 @@ available Android-17 r18 ancestry and Tablet_client repository history did not
 find direct declarations for the base Tablet Client domain. These counts
 identify missing declarations only; matching types alone would not prove the
 necessary permissions, labels, or neverallow compliance.
+
+## Native CIL composition follow-up
+
+The selected r18 and r8 Git tags were checked for source SELinux declarations.
+Their manager sources define the data/state/bundle/program labels, and r8's
+`tools/mng-r8/lock-only.cil` defines only the setup-lock label. The tags do not
+contain source declarations for the `qw1_tablet` process domain,
+`qw1_tablet_exec`, `qw1_tablet_setup_exec`, or
+`qw1_tablet_setup_socket`; the selected r18 vending transformer generates the
+vending app type, but no source rule defines the missing Tablet Client base
+domain or setup service policy.
+
+A local C11 composition prototype applied the r18's exact CIL anchor
+transformations to the byte-identical platform baseline. This verifies that
+the pinned neverallow anchors are present, but does not make the prototype a
+release input. Compiling its output with the platform `secilc` failed at the
+first generated Tablet Client attribute rule because `qw1_tablet` is
+undeclared (`Failed to resolve typeattributeset statement`, exit 254). The
+prototype is not wired into `pack-system`; no modified image was accepted or
+produced. The next valid step is to obtain and review source definitions for
+the missing Tablet Client process/setup domains and their attributes, then
+re-run CIL compilation with neverallow checks enabled before integrating the
+composition into the Mac packer.
