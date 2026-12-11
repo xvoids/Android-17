@@ -97,3 +97,38 @@ produced. The next valid step is to obtain and review source definitions for
 the missing Tablet Client process/setup domains and their attributes, then
 re-run CIL compilation with neverallow checks enabled before integrating the
 composition into the Mac packer.
+
+## Native Mac image and VINTF recheck (2026-12-11)
+
+The built `system.img` and `vendor.img` were repacked on Apple Silicon with
+`pack-system` and `pack-vendor` and checked using the repository's
+`MacBuild/check-images` with the experimental C11 APEX activator and native
+AOSP `checkvintf`. The activator found all 44 APEX packages. The checker
+returned `COMPATIBLE` (exit 0). It also warned that neither the device
+manifest nor the kernel release specifies a kernel FCM version; compatibility
+is positive for the selected legacy K518 matrices and kernel configuration.
+
+The generated extents exactly matched the K518 Loader write ranges:
+
+| Image | Length | SHA-256 | Loader LBA range | Linux LBA range |
+|---|---:|---|---|---|
+| `system.img` | 973,078,528 bytes | `d6a14db0a47bd69f2b67b97098202ee3aeffaa80097a78b530ab72134f1efa27` | `[737280, 2637824)` | `[745472, 2646016)` |
+| `vendor1-prefix.img` | 234,881,024 bytes | `b93582be3b707c23b1c15734ec1f506c93eedc453b16a7bcd2b38978a669b01a` | `[5554176, 6012928)` | `[5562368, 6021120)` |
+
+The Linux write ranges do not intersect `/data` `[2646016, 4939776)` or
+factory `userdata` `[6041600, 30535680)`. These are validation images only:
+the MNG SELinux source-policy gate still fails, so this is not an accepted
+installation kit and no device was flashed. `K518_VERIFY_TEST_R6=1` was not
+run for this independent VINTF check; the source-MNG init, trust and verifier
+gates remain required for the final kit.
+
+An experimental `qw1_tablet` policy reconstruction was derived from the
+accepted r18 CIL source annotations. The domain and lock fragments compile
+standalone with the base policy and `secilc` neverallow checking enabled, but
+the full MNG composition still fails at the generated global `neverallowx`
+checks. The draft is not wired into the build or release path. The standalone
+result is not proof that the full policy is valid; the original domain policy
+and a complete neverallow-safe composition remain the release blocker.
+The diagnostic draft is published separately as
+`MacBuild/experimental/qw1-tablet-domain-reconstruction.cil` (SHA-256
+`2e8b0e3398ecaafa166a573413e1f920fd341000e520208fcbfaeb3f1f1b08b5`).

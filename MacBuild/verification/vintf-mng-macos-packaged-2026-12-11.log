@@ -1,0 +1,25 @@
+K518 Android 17 Mac-native packaged-image VINTF verification
+Date: 2026-12-11
+Host: Apple Silicon macOS; native AOSP checkvintf; no device flashed
+APEX activation: 44 packages
+
+system.img: 973078528 / 973078528 bytes
+  SHA-256: d6a14db0a47bd69f2b67b97098202ee3aeffaa80097a78b530ab72134f1efa27
+  Loader LBA: [737280, 2637824)
+  Linux LBA:  [745472, 2646016)
+
+vendor1-prefix.img: 234881024 / 234881024 bytes
+  SHA-256: b93582be3b707c23b1c15734ec1f506c93eedc453b16a7bcd2b38978a669b01a
+  Loader LBA: [5554176, 6012928)
+  Linux LBA:  [5562368, 6021120)
+
+Protected Linux ranges:
+  /data:            [2646016, 4939776)
+  factory userdata: [6041600, 30535680)
+  Neither write range overlaps either protected range.
+
+checkvintf --check-compat: COMPATIBLE (exit 0)
+Warning: device manifest and kernel release both omit kernel FCM version.
+This is a diagnostic packaged-image check, not an accepted/releasable kit;
+SELinux source-policy validation remains blocked by missing qw1_tablet
+process/setup policy sources. K518_VERIFY_TEST_R6=1 was not run.
