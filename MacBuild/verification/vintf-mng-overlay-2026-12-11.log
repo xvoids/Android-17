@@ -1,0 +1,157 @@
+[INFO] "5.10.275" is not a mainline kernel.
+[INFO] Successfully parsed "5.10.275"
+[INFO] Sysprop apex.all.ready is missing, default to ''
+[INFO] Get modified time '<WORK>/source/vintf-mng-diagnostic/apex/apex-info-list.xml': OK
+[INFO] getFrameworkHalManifest: Reading VINTF information.
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/manifest.xml': OK
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/manifest/': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/manifest/android.system.vold-service.xml': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/manifest/manifest_media_c2_software.xml': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/manifest/android.frameworks.stats-service.xml': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/manifest/android.system.suspend-service.xml': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/manifest/android.system.keystore2-service.xml': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/manifest/manifest_services_android.frameworks.devicestate.xml': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/manifest/manifest_services_android.frameworks.vibrator.xml': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/manifest/manifest_services_android.frameworks.location.xml': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/manifest/android.system.net.netd-service.xml': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/manifest/manifest_android.frameworks.cameraservice.service.xml': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/manifest/k518-vndk29.xml': OK
+[INFO] Fetch '<WORK>/source/platform/out-macbuild/target/product/generic/system/product/etc/vintf/manifest.xml': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/platform/out-macbuild/target/product/generic/system/product/etc/vintf/manifest/': NAME_NOT_FOUND
+[INFO] Fetch '<WORK>/source/platform/out-macbuild/target/product/generic/system/system_ext/etc/vintf/manifest.xml': OK
+[INFO] List '<WORK>/source/platform/out-macbuild/target/product/generic/system/system_ext/etc/vintf/manifest/': OK
+[INFO] Fetch '<WORK>/source/platform/out-macbuild/target/product/generic/system/system_ext/etc/vintf/manifest/android.hidl.allocator@1.0-service.xml': OK
+[INFO] Sysprop apex.all.ready is missing, default to ''
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/apex/apex-info-list.xml': OK
+[INFO] Loaded APEX Infos from /apex/apex-info-list.xml
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.adbd/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.adservices/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.apex.cts.shim/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.appsearch/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.art/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.bt/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.cellbroadcast/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.configinfrastructure/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.conscrypt/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.crashrecovery/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.devicelock/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.extservices/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.healthfitness/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.i18n/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.ipsec/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.media/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.media.swcodec/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.mediaprovider/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.neuralnetworks/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.nfcservices/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.npumanager/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.ondevicepersonalization/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.os.statsd/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.permission/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.profiling/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.resolv/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.rkpd/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.runtime/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.scheduling/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.sdkext/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.telephonycore/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.tethering/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.tzdata/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.uprobestats/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.uwb/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.virt/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.webapp/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.wifi/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.hardware.biometrics.fingerprint.virtual/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.vndk.v29/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.vndk.v31/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.vndk.v32/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.vndk.v33/etc/vintf/': NAME_NOT_FOUND
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/apex/com.android.vndk.v34/etc/vintf/': NAME_NOT_FOUND
+[INFO] Sysprop apex.all.ready is missing, default to ''
+[INFO] Get modified time '<WORK>/source/vintf-mng-diagnostic/apex/apex-info-list.xml': OK
+[INFO] getDeviceHalManifest: Reading VINTF information.
+[INFO] Sysprop ro.boot.product.vendor.sku is missing, default to ''
+[INFO] Fetch '<WORK>/source/platform/out-macbuild/target/product/generic/vendor/etc/vintf/manifest.xml': OK
+[INFO] Sysprop apex.all.ready is missing, default to ''
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/apex/apex-info-list.xml': OK
+[INFO] Loaded APEX Infos from /apex/apex-info-list.xml
+[INFO] List '<WORK>/source/platform/out-macbuild/target/product/generic/vendor/etc/vintf/manifest/': OK
+[INFO] Fetch '<WORK>/source/platform/out-macbuild/target/product/generic/vendor/etc/vintf/manifest/k518-thermal.xml': OK
+[INFO] Sysprop ro.boot.product.hardware.sku is missing, default to ''
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/empty/etc/vintf/manifest.xml': NAME_NOT_FOUND
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/empty/etc/manifest.xml': NAME_NOT_FOUND
+[INFO] Sysprop apex.all.ready is missing, default to ''
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/apex/apex-info-list.xml': OK
+[INFO] Loaded APEX Infos from /apex/apex-info-list.xml
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/empty/etc/vintf/manifest/': NAME_NOT_FOUND
+[INFO] getDeviceHalManifest: Successfully processed VINTF information
+[INFO] getFrameworkHalManifest: Successfully processed VINTF information
+[INFO] Sysprop apex.all.ready is missing, default to ''
+[INFO] Get modified time '<WORK>/source/vintf-mng-diagnostic/apex/apex-info-list.xml': OK
+[INFO] Sysprop apex.all.ready is missing, default to ''
+[INFO] Get modified time '<WORK>/source/vintf-mng-diagnostic/apex/apex-info-list.xml': OK
+[INFO] fetched kernel level from RuntimeInfo ''
+[INFO] Sysprop apex.all.ready is missing, default to ''
+[INFO] Get modified time '<WORK>/source/vintf-mng-diagnostic/apex/apex-info-list.xml': OK
+[WARN] getKernelLevel: Both device manifest and kernel release do not specify kernel FCM version.
+[INFO] getFrameworkCompatibilityMatrix: Reading VINTF information.
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/compatibility_matrix.device.xml': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/compatibility_matrix.7.xml': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/manifest.xml': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/compatibility_matrix.k518-legacy.xml': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/compatibility_matrix.202504.xml': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/compatibility_matrix.8.xml': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/compatibility_matrix.202404.xml': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/compatibility_matrix.202604.xml': OK
+[INFO] List '<WORK>/source/platform/out-macbuild/target/product/generic/system/system_ext/etc/vintf/': OK
+[INFO] Fetch '<WORK>/source/platform/out-macbuild/target/product/generic/system/system_ext/etc/vintf/manifest.xml': OK
+[INFO] List '<WORK>/source/platform/out-macbuild/target/product/generic/system/product/etc/vintf/': NAME_NOT_FOUND
+[INFO] getFrameworkCompatibilityMatrix: Successfully processed VINTF information
+[INFO] getDeviceCompatibilityMatrix: Reading VINTF information.
+[INFO] Fetch '<WORK>/source/platform/out-macbuild/target/product/generic/vendor/etc/vintf/compatibility_matrix.xml': OK
+[INFO] getDeviceCompatibilityMatrix: Successfully processed VINTF information
+[INFO] fetched kernel version 5.10.275
+[INFO] read kernel configs from <WORK>/mnt/boot/kernel.config
+[INFO] Sysprop apex.all.ready is missing, default to ''
+[INFO] Get modified time '<WORK>/source/vintf-mng-diagnostic/apex/apex-info-list.xml': OK
+[INFO] Sysprop apex.all.ready is missing, default to ''
+[INFO] Get modified time '<WORK>/source/vintf-mng-diagnostic/apex/apex-info-list.xml': OK
+[WARN] getKernelLevel: Both device manifest and kernel release do not specify kernel FCM version.
+[INFO] Sysprop apex.all.ready is missing, default to ''
+[INFO] Get modified time '<WORK>/source/vintf-mng-diagnostic/apex/apex-info-list.xml': OK
+[INFO] Sysprop apex.all.ready is missing, default to ''
+[INFO] Get modified time '<WORK>/source/vintf-mng-diagnostic/apex/apex-info-list.xml': OK
+[WARN] getKernelLevel: Both device manifest and kernel release do not specify kernel FCM version.
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/compatibility_matrix.device.xml': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/compatibility_matrix.7.xml': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/manifest.xml': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/compatibility_matrix.k518-legacy.xml': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/compatibility_matrix.202504.xml': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/compatibility_matrix.8.xml': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/compatibility_matrix.202404.xml': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/compatibility_matrix.202604.xml': OK
+[INFO] List '<WORK>/source/platform/out-macbuild/target/product/generic/system/system_ext/etc/vintf/': OK
+[INFO] Fetch '<WORK>/source/platform/out-macbuild/target/product/generic/system/system_ext/etc/vintf/manifest.xml': OK
+[INFO] List '<WORK>/source/platform/out-macbuild/target/product/generic/system/product/etc/vintf/': NAME_NOT_FOUND
+[INFO] Sysprop apex.all.ready is missing, default to ''
+[INFO] Get modified time '<WORK>/source/vintf-mng-diagnostic/apex/apex-info-list.xml': OK
+[WARN] Both device manifest and kernel release do not specify kernel FCM version.
+[INFO] List '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/compatibility_matrix.device.xml': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/compatibility_matrix.7.xml': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/manifest.xml': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/compatibility_matrix.k518-legacy.xml': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/compatibility_matrix.202504.xml': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/compatibility_matrix.8.xml': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/compatibility_matrix.202404.xml': OK
+[INFO] Fetch '<WORK>/source/vintf-mng-diagnostic/staged-system/etc/vintf/compatibility_matrix.202604.xml': OK
+[INFO] List '<WORK>/source/platform/out-macbuild/target/product/generic/system/system_ext/etc/vintf/': OK
+[INFO] Fetch '<WORK>/source/platform/out-macbuild/target/product/generic/system/system_ext/etc/vintf/manifest.xml': OK
+[INFO] List '<WORK>/source/platform/out-macbuild/target/product/generic/system/product/etc/vintf/': NAME_NOT_FOUND
+[INFO] Sysprop apex.all.ready is missing, default to ''
+[INFO] Get modified time '<WORK>/source/vintf-mng-diagnostic/apex/apex-info-list.xml': OK
+[INFO] Skip checking unused HALs.
+COMPATIBLE

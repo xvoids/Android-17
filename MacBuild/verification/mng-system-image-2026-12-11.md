@@ -40,3 +40,24 @@ android17_mng`. The source recipe therefore remains incomplete; the packaging
 operation did not produce an accepted installation kit. The temporary packed
 outputs were discarded by the existing failure cleanup. Independent VINTF
 testing and source-policy integration remain outstanding.
+
+A separate diagnostic activated 44 APEXes from the built system and checked
+the built vendor against the built system VINTF files, after adding the two
+K518 compatibility fragments normally included by `pack-system`. With the
+built 5.10.275 kernel configuration, `checkvintf --check-compat` returned
+`COMPATIBLE`, exit 0. The sanitized log is
+`vintf-mng-overlay-2026-12-11.log`. This uses staged directories and an
+experimental C11 APEX activator, not extracted final packed images; the latter
+check remains blocked by the missing MNG policy. A preliminary check without
+the two K518 fragments correctly reported incompatibility and is not an
+assessment of the intended packed image.
+
+The newly generated platform CIL was compared with the earlier Linux
+source-candidate baseline reconstructed by reversing the previously recorded
+r18 policy diff. They are byte-identical, SHA-256
+`e7faa00663db62c1b8dc7f26f870aea1eeffb50a0a41c344358c65461126a87c`.
+Consequently, the missing MNG policy is shared by the source recipes and is
+not specific to macOS. The accepted r18 policy cannot be substituted as a
+generated binary while claiming a source-only build; reconstructing and
+validating the source rules, including their neverallow interactions, remains
+necessary.
