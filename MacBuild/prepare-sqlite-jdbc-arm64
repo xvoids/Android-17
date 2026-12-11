@@ -1,0 +1,35 @@
+#!/bin/bash
+# Prepare a missing host-native SQLite JNI library from version-matched sources.
+set -euo pipefail
+[[ $# == 3 ]] || { echo "usage: $0 AOSP JDK WORK" >&2; exit 2; }
+aosp=$(cd "$1" && pwd -P)
+jdk=$(cd "$2" && pwd -P)
+mkdir -p "$3"
+work=$(cd "$3" && pwd -P)
+here=$(cd "$(dirname "$0")" && pwd -P)
+root="$aosp/prebuilts/tools/common/m2/repository/org/xerial/sqlite-jdbc"
+shopt -s nullglob
+jars=("$root"/*/sqlite-jdbc-*.jar)
+shopt -u nullglob
+[[ ${#jars[@]} == 1 && -f ${jars[0]} ]] || { echo 'Не найден единственный JAR sqlite-jdbc' >&2; exit 1; }
+jar=${jars[0]}
+version=$(unzip -p "$jar" META-INF/maven/org.xerial/sqlite-jdbc/pom.properties | tr -d '\r' | sed -n 's/^version=//p')
+[[ -n $version && $version != *$'\n'* ]] || { echo 'Неизвестная версия sqlite-jdbc' >&2; exit 1; }
+if unzip -l "$jar" | grep 'org/sqlite/native/Mac/aarch64/libsqlitejdbc.jnilib' >/dev/null; then
+    echo "SQLite JDBC $version уже содержит библиотеку macOS ARM64."
+    exit 0
+fi
+[[ $version == 3.28.0 ]] || { echo "Нет проверенного способа собрать SQLite JDBC $version для macOS ARM64" >&2; exit 1; }
+git clone --quiet --depth 1 --branch "$version" https://github.com/xerial/sqlite-jdbc.git "$work/source"
+[[ $(git -C "$work/source" rev-parse HEAD) == 17961af9588748d2d3e5a4cf2b6f7ddd2b53e407 ]] || { echo 'Несовпадение ревизии sqlite-jdbc' >&2; exit 1; }
+curl -fL --retry 3 --progress-bar https://www.sqlite.org/2019/sqlite-amalgamation-3280000.zip -o "$work/sqlite.zip"
+[[ $(shasum -a 256 "$work/sqlite.zip" | cut -d ' ' -f1) == d02fc4e95cfef672b45052e221617a050b7f2e20103661cda88387349a9b1327 ]] || { echo 'Несовпадение SHA-256 SQLite' >&2; exit 1; }
+unzip -qo "$work/sqlite.zip" -d "$work"
+"$here/experimental/build-sqlite-jdbc-arm64" "$work/source" "$work/sqlite-amalgamation-3280000" "$jdk" "$jar" "$work/build"
+mkdir -p "$work/resource/org/sqlite/native/Mac/aarch64"
+cp "$work/build/libsqlitejdbc.jnilib" "$work/resource/org/sqlite/native/Mac/aarch64/libsqlitejdbc.jnilib"
+cp "$jar" "$work/updated.jar"
+(cd "$work/resource" && zip -q "$work/updated.jar" org/sqlite/native/Mac/aarch64/libsqlitejdbc.jnilib)
+unzip -tq "$work/updated.jar" >/dev/null
+cp "$work/updated.jar" "$jar"
+echo "SQLite JDBC $version: добавлена библиотека macOS ARM64, собранная из исходников."

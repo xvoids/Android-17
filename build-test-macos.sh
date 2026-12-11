@@ -226,6 +226,8 @@ build() {
     # Release its bulky bootstrap and LLVM objects before compiling the platform.
     "${guard[@]}" "$port/MacBuild/clean-rust-scratch" "$mnt" "$("$port/MacBuild/aosp-rust-version" "$aosp")"
     next 'Компиляция платформы Android, system и vendor'
+    mkdir "$mnt/sqlite-jdbc"
+    "${guard[@]}" "$port/MacBuild/prepare-sqlite-jdbc-arm64" "$aosp" "$aosp/prebuilts/jdk/jdk21/darwin-arm64" "$mnt/sqlite-jdbc"
     mkdir "$mnt/icu"
     "${guard[@]}" "$port/MacBuild/prepare-private-icu" "$aosp" "$mnt/icu"
     export K518_GENRB
