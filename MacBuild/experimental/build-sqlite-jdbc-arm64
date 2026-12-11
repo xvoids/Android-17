@@ -1,0 +1,25 @@
+#!/bin/bash
+# Diagnostic: build the JNI library matching a sqlite-jdbc 3.28.0 processor.
+set -euo pipefail
+[[ $# == 5 ]] || { echo "usage: $0 SQLITE_JDBC_SOURCE SQLITE_AMALGAMATION JDK PROCESSOR_JAR OUTPUT" >&2; exit 2; }
+source_dir=$(cd "$1" && pwd -P)
+amalgamation=$(cd "$2" && pwd -P)
+jdk=$(cd "$3" && pwd -P)
+processor=$4
+mkdir -p "$5"
+out=$(cd "$5" && pwd -P)
+[[ $(sed -n 's/^version=//p' "$source_dir/VERSION") == 3.28.0 ]] || { echo 'Unsupported sqlite-jdbc version' >&2; exit 1; }
+unzip -p "$processor" META-INF/maven/org.xerial/sqlite-jdbc/pom.properties | tr -d '\r' | grep -qx 'version=3.28.0' || { echo 'Processor JDBC version mismatch' >&2; exit 1; }
+grep -q '^#define SQLITE_VERSION *"3.28.0"' "$amalgamation/sqlite3.h" || { echo 'SQLite source version mismatch' >&2; exit 1; }
+mkdir -p "$out/classes" "$out/headers" "$out/tmp"
+"$jdk/bin/javac" -proc:none -cp "$processor" -h "$out/headers" -d "$out/classes" "$source_dir/src/main/java/org/sqlite/core/NativeDB.java"
+cp "$out/headers/org_sqlite_core_NativeDB.h" "$out/headers/NativeDB.h"
+perl -p -e 's/sqlite3_api;/sqlite3_api = 0;/g' "$amalgamation/sqlite3ext.h" > "$out/sqlite3ext.h"
+perl -p -e 's/^opendb_out:/  extern int RegisterExtensionFunctions(sqlite3 *);\n  if(!db->mallocFailed \&\& rc==SQLITE_OK){ rc = RegisterExtensionFunctions(db); }\nopendb_out:/;' "$amalgamation/sqlite3.c" > "$out/sqlite3.c"
+grep -q 'extern int RegisterExtensionFunctions(sqlite3 \*);' "$out/sqlite3.c"
+cat "$source_dir"/src/main/ext/*.c >> "$out/sqlite3.c"
+/usr/bin/clang -arch arm64 -O2 -fPIC -I"$out" -I"$amalgamation" -DSQLITE_ENABLE_LOAD_EXTENSION=1 -DSQLITE_HAVE_ISNAN -DSQLITE_HAVE_USLEEP -DHAVE_USLEEP=1 -DSQLITE_ENABLE_COLUMN_METADATA -DSQLITE_CORE -DSQLITE_ENABLE_FTS3 -DSQLITE_ENABLE_FTS3_PARENTHESIS -DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_JSON1 -DSQLITE_ENABLE_RTREE -DSQLITE_ENABLE_STAT2 -DSQLITE_THREADSAFE=1 -DSQLITE_DEFAULT_MEMSTATUS=0 -DSQLITE_DEFAULT_FILE_PERMISSIONS=0666 -DSQLITE_MAX_VARIABLE_NUMBER=250000 -DSQLITE_MAX_MMAP_SIZE=1099511627776 -c "$out/sqlite3.c" -o "$out/sqlite3.o"
+/usr/bin/clang -arch arm64 -O2 -fPIC -I"$out/headers" -I"$amalgamation" -I"$jdk/include" -I"$jdk/include/darwin" -c "$source_dir/src/main/java/org/sqlite/core/NativeDB.c" -o "$out/NativeDB.o"
+/usr/bin/clang -arch arm64 -dynamiclib -o "$out/libsqlitejdbc.jnilib" "$out/sqlite3.o" "$out/NativeDB.o"
+lipo -verify_arch arm64 "$out/libsqlitejdbc.jnilib"
+shasum -a 256 "$out/libsqlitejdbc.jnilib"
