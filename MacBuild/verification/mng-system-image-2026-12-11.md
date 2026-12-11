@@ -1,0 +1,21 @@
+# MNG files in the native system image (2026-12-11)
+
+The resumed native macOS build reached the system image file-list comparison.
+It failed because the K518 MNG services, trust profiles, Tablet Client boot
+service and verifier were present in the Make product but absent from the
+handwritten `aosp_system_image` Soong dependency list. The check was not
+disabled.
+
+`prepare-mng-system-image` converts the trust profile copies into `prebuilt_etc`
+modules, adds the service dependencies under a K518-only Soong configuration,
+and describes the source-built verifier as an installed `dex_import` with
+preoptimization disabled. Disabling preoptimization is necessary to preserve
+the exact verified JAR bytes. The accompanying Soong patch exposes the normal
+`dex_preopt` properties to `dex_import`; an initial attempt to define a
+`prebuilt_framework` module was rejected by Soong's neverallow rule.
+
+Shell syntax and a fixture generated from the actual MNG trust manifest were
+checked locally. The resumed real Soong build is still running; this document
+does not claim that the image, VINTF, or clean standalone build has passed.
+No device was flashed. The build remains diagnostic and production release
+gates remain in place.
