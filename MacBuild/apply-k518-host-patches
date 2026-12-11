@@ -32,6 +32,7 @@ if (cd "$aosp" && git apply --reverse --check "$here/darwin-stats-thin.patch") 2
 fi
 apply_host_patch . darwin-link-thin
 apply_host_patch external/abseil-cpp abseil-portable-header-copy
+apply_host_patch external/kotlinx.serialization kotlinx-serialization-portable-manifest
 apply_host_patch . darwin-jar-tmp
 apply_host_patch . depfile-paths
 apply_host_patch . profman-darwin
