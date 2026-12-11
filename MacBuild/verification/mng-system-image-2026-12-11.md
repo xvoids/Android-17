@@ -23,3 +23,9 @@ matched the input byte for byte, SHA-256
 The resumed build is still running; this does not establish that the image,
 VINTF, or clean standalone build has passed. No device was flashed. The build
 remains diagnostic and production release gates remain in place.
+
+Later, ELF validation of the source-built Tablet Client setup binary reported
+its `liblog.so` dependency missing from the module description. `llvm-readobj`
+confirmed the dependency; declaring `shared_libs: ["liblog"]` allowed the same
+`check_elf_file` command to pass with ELF checking still enabled. A complete
+resumed build remains necessary to validate the module in the build graph.

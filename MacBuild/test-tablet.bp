@@ -11,6 +11,7 @@ cc_binary {
 cc_prebuilt_binary {
     name: "qw1-tablet-setup",
     srcs: ["tabletSetup"],
+    shared_libs: ["liblog"],
     strip: { none: true },
     compile_multilib: "32",
     system_ext_specific: true,
