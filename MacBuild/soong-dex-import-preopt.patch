@@ -1,0 +1,11 @@
+diff --git a/java/java.go b/java/java.go
+--- a/java/java.go
++++ b/java/java.go
+@@ -3808,6 +3808,7 @@ func DexImportFactory() android.Module {
+ 	module := &DexImport{}
+ 
+ 	module.AddProperties(&module.properties)
++	module.AddProperties(&module.dexpreoptProperties)
+ 
+ 	android.InitPrebuiltModule(module, &module.properties.Jars)
+ 	android.InitApexModule(module)

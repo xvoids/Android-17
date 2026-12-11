@@ -34,6 +34,7 @@ apply_host_patch . darwin-link-thin
 apply_host_patch external/abseil-cpp abseil-portable-header-copy
 apply_host_patch external/kotlinx.serialization kotlinx-serialization-portable-manifest
 apply_host_patch packages/apps/Launcher3 launcher-portable-buildconfig
+apply_host_patch build/soong soong-dex-import-preopt
 apply_host_patch . darwin-jar-tmp
 apply_host_patch . depfile-paths
 apply_host_patch . profman-darwin
