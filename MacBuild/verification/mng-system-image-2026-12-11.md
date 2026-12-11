@@ -15,7 +15,11 @@ the exact verified JAR bytes. The accompanying Soong patch exposes the normal
 `prebuilt_framework` module was rejected by Soong's neverallow rule.
 
 Shell syntax and a fixture generated from the actual MNG trust manifest were
-checked locally. The resumed real Soong build is still running; this document
-does not claim that the image, VINTF, or clean standalone build has passed.
-No device was flashed. The build remains diagnostic and production release
-gates remain in place.
+checked locally. The resumed build accepted the Soong definitions and passed
+`system_intermediates/file_diff.timestamp`. Its installed verifier intermediate
+matched the input byte for byte, SHA-256
+`f0a661fee7045b7301507c2a827fe54fc343fa58d9fa7411b56fe3fb5318224d`.
+
+The resumed build is still running; this does not establish that the image,
+VINTF, or clean standalone build has passed. No device was flashed. The build
+remains diagnostic and production release gates remain in place.
