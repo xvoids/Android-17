@@ -37,10 +37,11 @@ done
 if [[ $has_verifier == 1 ]]; then
     cat >> "$board/test-tablet/Android.bp" <<'EOF'
 
-prebuilt_framework {
+dex_import {
     name: "k518-qw1-setup-verifier",
-    src: "qw1-setup-verifier.jar",
-    filename_from_src: true,
+    jars: ["qw1-setup-verifier.jar"],
+    stem: "qw1-setup-verifier",
+    dex_preopt: { enabled: false },
     system_ext_specific: true,
 }
 EOF
