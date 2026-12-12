@@ -6,3 +6,7 @@ Use the native ld.lld from the Android 17 Darwin toolchain for ELF links. Remove
 
 Replay passed the previous failure points after applying source-scoped warning overrides to libunwind, libbase, libcutils, libprocessgroup, libutils, libhidl and libhwbinder. The replay reached LLVM host support compilation, where unused-but-set-variable and nontrivial-memcall are now being tested as nonfatal diagnostics. These are replay findings; neither clean graph regeneration nor full VNDK recompilation is verified by them.
 
+
+## Completed diagnostic replay
+
+The final Ninja replay completed 338/338 remaining actions and exited 0 with all 248 Soong targets requested. The Bash packaging scripts used these output paths plus three previously source-built compiler-rt libraries. Signed APEX SHA-256: 03d2ff5a682be16174fdaa846c12305ca10dacee1a4fdfd6048c32eca611f83a. ZIP alignment, AVB signature and payload hashtree verification passed. This was an incremental replay of a locally generated graph, using the diagnostic AVB identity. It does not certify fresh graph generation, a clean build or TEST upgrade compatibility.
