@@ -56,3 +56,7 @@ Compiled the 59 Scudo and sanitizer objects plus new/delete from fetched compile
 ## Full Scudo source link probe
 
 Compiled the full Scudo coverage, symbolizer and UBSan objects from compiler-rt revision 339339a0401a5c13211e93775ab9364e5c5aad24 with the native ARM64 NDK compiler. The Android ARM shared link completed with --no-undefined against Q graph stubs. Using emulated TLS for the coverage object and the Android GCC emutls implementation recovered all 191 reference export names. The output exports 197 names and has SHA-256 8be248f666151a11960ae40a9943e41744e7ff1188bc29b4fcfdd59e1915785d. This diagnostic link reused an NDK and the GCC archive, and it has not been validated on TEST. Automated source-only bootstrap and ABI verification remain open.
+
+## Standalone UBSan source link probe
+
+Compiled the standalone and C++ UBSan source objects and linked them with fresh sanitizer objects and Q graph stubs for Android ARM. The --no-undefined link succeeded. All 149 reference export names are present in the 159 exported names. The coverage object requires native TLS for the reference __sancov_lowest_stack TLS symbol, unlike the full Scudo probe which used emulated TLS. SHA-256: 4aa8b2f6cdb7ffa4b92ccbbd6381741b58b1da69f8612e9031f90eea0d30432a. This diagnostic reused the NDK and GCC archive. ABI, device behavior and automatic clean bootstrap remain unverified.
