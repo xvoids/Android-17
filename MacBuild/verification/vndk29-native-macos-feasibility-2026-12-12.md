@@ -34,3 +34,5 @@ A direct read-only `git ls-remote --heads https://android.googlesource.com/platf
 | `android10-release` | `1c222b02bde285fe1272b4440584750154d3882d` |
 
 These refs are possible investigation inputs only; this check does not establish that any one reproduces the v29 snapshot's build 9076754. The strict release gate therefore remains closed until one candidate is built and its complete VNDK payload, configuration, policy, and ABI are compared against the accepted snapshot.
+
+The same audit fetched `build/core/envsetup.mk` from all three public refs above without modifying a source tree. In `android10-gsi`, host architecture selection explicitly recognizes `x86_64` and rejects 32-bit x86; it has no arm64/Darwin-arm64 case, so `HOST_ARCH` remains unset on this Mac. The `android10-qpr3-release` and `android10-release` files show the same legacy host-selection structure in the inspected region. This confirms that compiling VNDK v29 from one of those trees is not an immediate native build; the historical build host must be ported or an exact source manifest/build environment supplied.
