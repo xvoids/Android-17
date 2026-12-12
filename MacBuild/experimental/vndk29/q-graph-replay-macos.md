@@ -14,3 +14,7 @@ The final Ninja replay completed 338/338 remaining actions and exited 0 with all
 ## Fresh output graph
 
 Regenerated the Android Q graph in a new output directory from the prepared source tree and the final files-vndk-rs-v12 Blueprint list. The local generator needs the HIDL and LLVM/Clang plugins and must run from a copy inside the output directory. Added two empty legacy VTS defaults strictly for this diagnostic graph. After staging ARM64 hidl-gen, aidl-cpp and sbox, Ninja dry-run accepted all 248 requested Soong outputs. The generator and host tools were already available from earlier source builds, so this does not verify bootstrap from an empty checkout.
+
+## Fresh output compilation
+
+The freshly generated graph built all 248 Soong targets in the new output directory. The final resume completed 2738/2738 actions, exit 0. This run used a workspace-local python alias to Python 3 for the legacy LLNDK generator and selected Clang integrated assembly for libcrypto_no_clang ARM assembly. Packaging these outputs plus the three earlier source-built compiler-rt libraries produced SHA-256 12432e2aa011c7ca8afb08f4db0f65b09cd76461fe6389e9a0849dbc72c05e37; ZIP alignment, AVB signature and payload hashtree verification passed. Build inputs still include the prepared Q source tree and host tools, and the output uses diagnostic signing.
