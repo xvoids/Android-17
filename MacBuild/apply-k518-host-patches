@@ -121,6 +121,7 @@ if [[ ${K518_EXPERIMENTAL_C11_TEXT_PROCESSOR:-0} == 1 ]]; then
     "$here/experimental/apply-soong-text-processor" "$aosp"
 fi
 apply_host_patch build/make boot-profiles-darwin
+apply_host_patch build/make build-image-darwin-du
 apply_host_patch external/erofs-utils liberofs-darwin
 apply_host_patch system/apex apex-ls-darwin
 apply_host_patch external/perfetto perfetto-protoc-darwin-framework
