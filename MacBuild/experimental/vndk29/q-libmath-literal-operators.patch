@@ -1,0 +1,78 @@
+--- a/libs/math/include/math/quat.h
++++ b/libs/math/include/math/quat.h
+@@ -144,43 +144,43 @@
+ typedef details::TQuaternion<float> quatf;
+ typedef details::TQuaternion<half> quath;
+ 
+-constexpr inline quat operator"" _i(long double v) {
++constexpr inline quat operator""_i(long double v) {
+     return quat(0, static_cast<float>(v), 0, 0);
+ }
+-constexpr inline quat operator"" _j(long double v) {
++constexpr inline quat operator""_j(long double v) {
+     return quat(0, 0, static_cast<float>(v), 0);
+ }
+-constexpr inline quat operator"" _k(long double v) {
++constexpr inline quat operator""_k(long double v) {
+     return quat(0, 0, 0, static_cast<float>(v));
+ }
+ 
+-constexpr inline quat operator"" _i(unsigned long long v) {  // NOLINT
++constexpr inline quat operator""_i(unsigned long long v) {  // NOLINT
+     return quat(0, static_cast<float>(v), 0, 0);
+ }
+-constexpr inline quat operator"" _j(unsigned long long v) {  // NOLINT
++constexpr inline quat operator""_j(unsigned long long v) {  // NOLINT
+     return quat(0, 0, static_cast<float>(v), 0);
+ }
+-constexpr inline quat operator"" _k(unsigned long long v) {  // NOLINT
++constexpr inline quat operator""_k(unsigned long long v) {  // NOLINT
+     return quat(0, 0, 0, static_cast<float>(v));
+ }
+ 
+-constexpr inline quatd operator"" _id(long double v) {
++constexpr inline quatd operator""_id(long double v) {
+     return quatd(0, static_cast<double>(v), 0, 0);
+ }
+-constexpr inline quatd operator"" _jd(long double v) {
++constexpr inline quatd operator""_jd(long double v) {
+     return quatd(0, 0, static_cast<double>(v), 0);
+ }
+-constexpr inline quatd operator"" _kd(long double v) {
++constexpr inline quatd operator""_kd(long double v) {
+     return quatd(0, 0, 0, static_cast<double>(v));
+ }
+ 
+-constexpr inline quatd operator"" _id(unsigned long long v) {  // NOLINT
++constexpr inline quatd operator""_id(unsigned long long v) {  // NOLINT
+     return quatd(0, static_cast<double>(v), 0, 0);
+ }
+-constexpr inline quatd operator"" _jd(unsigned long long v) {  // NOLINT
++constexpr inline quatd operator""_jd(unsigned long long v) {  // NOLINT
+     return quatd(0, 0, static_cast<double>(v), 0);
+ }
+-constexpr inline quatd operator"" _kd(unsigned long long v) {  // NOLINT
++constexpr inline quatd operator""_kd(unsigned long long v) {  // NOLINT
+     return quatd(0, 0, 0, static_cast<double>(v));
+ }
+ 
+--- a/libs/math/include/math/half.h
++++ b/libs/math/include/math/half.h
+@@ -91,7 +91,7 @@
+ 
+ private:
+     friend class std::numeric_limits<half>;
+-    friend CONSTEXPR half operator"" _hf(long double v);
++    friend CONSTEXPR half operator""_hf(long double v);
+ 
+     enum Binary { binary };
+     explicit constexpr half(Binary, uint16_t bits) noexcept : mBits(bits) { }
+@@ -150,7 +150,7 @@
+     return out.fp;
+ }
+ 
+-inline CONSTEXPR android::half operator"" _hf(long double v) {
++inline CONSTEXPR android::half operator""_hf(long double v) {
+     return android::half(android::half::binary, android::half::ftoh(static_cast<float>(v)).bits);
+ }
+ 
