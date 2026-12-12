@@ -72,3 +72,5 @@ build-q-versioner.sh built a new macOS ARM64 versioner from the fetched Q Bionic
 ## Native host generator bundle
 
 build-q-host-tools.sh builds Q hidl-gen, aidl-cpp and sbox together from supplied sources. The macOS ARM64 test built all three; sbox also passed a sandbox output test. The test used the Android 17 Bison 3.8.2 and its matching BISON_PKGDATADIR, plus the existing OpenSSL installation; it does not yet prove acquisition of every dependency by the full build script.
+
+The clean host-tool replay exposed a missing linker on Q partial ARM links. The graph rewrite now adds the native ld.lld to the partial-link rule; the previously failing crtbegin_so link was rerun independently and produced an ARM EABI5 relocatable object. The complete resumed run is still in progress.

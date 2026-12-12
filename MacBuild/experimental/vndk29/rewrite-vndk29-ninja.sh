@@ -40,6 +40,7 @@ awk -F '\t' -v lld="$3" -v toc="$4" -v strip="$5" -v constants="$6" -v syscalls=
         gsub(/ -format=gnu/," --format=gnu")
         gsub(/-Wno-return-std-move-in-c\+\+11/,"")
         gsub(/-fuse-ld=lld/,"--ld-path=" lld)
+        if (index($0, "    command = ${ldCmd} -nostdlib -no-pie -Wl,-r ") == 1) sub(/-nostdlib/, "--ld-path=" lld " -nostdlib")
         gsub(/build\/soong\/scripts\/toc\.sh/,toc)
         gsub(/build\/soong\/scripts\/strip\.sh/,strip)
         gsub(/external\/minijail\/gen_constants\.sh/,constants)
