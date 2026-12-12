@@ -1,19 +1,20 @@
 --- a/device/tcn/k518/vendor.mk
 +++ b/device/tcn/k518/vendor.mk
-@@ -39,3 +39,8 @@
+@@ -39,3 +39,7 @@
  
  PRODUCT_PACKAGES += audio.primary.rk30board android.hardware.audio.service android.hardware.audio@5.0-impl android.hardware.audio.effect@5.0-impl
  PRODUCT_VENDOR_PROPERTIES += ro.hardware.audio.primary=rk30board
 +
 +# RK3288 TEST external USB camera provider.
 +PRODUCT_PACKAGES += android.hardware.camera.provider@2.4-external-service
-+DEVICE_MANIFEST_FILE += device/tcn/k518/test-camera/external.xml
 +PRODUCT_COPY_FILES += frameworks/native/data/etc/android.hardware.camera.external.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.external.xml
---- /dev/null
-+++ b/device/tcn/k518/test-camera/external.xml
-@@ -0,0 +1,7 @@
-+<manifest version="1.0" type="device">
-+    <hal format="hidl">
+--- a/device/tcn/k518/vendor/manifest.xml
++++ b/device/tcn/k518/vendor/manifest.xml
+@@ -44,4 +44,9 @@
+     <transport>hwbinder</transport>
+     <fqname>@5.0::IEffectsFactory/default</fqname>
+   </hal>
+-<sepolicy><version>202604</version></sepolicy></manifest>+<sepolicy><version>202604</version></sepolicy>    <hal format="hidl">
 +        <name>android.hardware.camera.provider</name>
 +        <transport>hwbinder</transport>
 +        <fqname>@2.4::ICameraProvider/external/0</fqname>
