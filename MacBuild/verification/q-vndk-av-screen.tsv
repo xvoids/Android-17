@@ -1,9 +1,9 @@
 library	status	missing_exports	additional_exports	missing_object_sizes
-libcodec2.so	fail	0	0	0
+libcodec2.so	pass	0	0	0
 libgui.so	fail	19	33	2
-libmedia_helper.so	fail	6	0	0
+libmedia_helper.so	pass	0	0	0
 libmedia_omx.so	pass	0	2	0
-libmkbootimg_abi_check.so	fail	6	0	0
+libmkbootimg_abi_check.so	pass	0	0	0
 libstagefright_bufferpool@2.0.so	fail	6	3	0
 libstagefright_bufferqueue_helper.so	fail	7	16	2
 libstagefright_foundation.so	fail	14	0	0
