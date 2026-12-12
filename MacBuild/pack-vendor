@@ -36,7 +36,7 @@ dir=$(dirname "$out")
 mkdir -p "$dir"
 tmp=$(mktemp "$dir/.k518-vendor.XXXXXXXX")
 trap 'rm -f -- "$tmp"' EXIT
-cp -c "$src" "$tmp"
+cp -X "$src" "$tmp"
 truncate -s "$limit" "$tmp"
 chmod 644 "$tmp"
 mv -fh "$tmp" "$out"
