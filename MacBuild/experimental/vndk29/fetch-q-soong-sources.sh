@@ -22,3 +22,4 @@ fetch art art 78cdec1c2e04ea26bc4954158b59082f65a18cff
 fetch system/tools/hidl system/tools/hidl b741cac04c46e697f8f38d8e0562a2ef9472fa6f
 fetch external/llvm external/llvm da63229963f9c9f0ae304e25b2d7626804692137
 fetch external/clang external/clang 15de91adf9620bdd48369ef8bb90ade214ba187c
+fetch system/tools/aidl system/tools/aidl 39054a60696b2994efe5788eef5f208736994de0
