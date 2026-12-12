@@ -1,0 +1,21 @@
+--- a/device/tcn/k518/vendor.mk
++++ b/device/tcn/k518/vendor.mk
+@@ -39,3 +39,5 @@
+ 
+ PRODUCT_PACKAGES += audio.primary.rk30board android.hardware.audio.service android.hardware.audio@5.0-impl android.hardware.audio.effect@5.0-impl
+ PRODUCT_VENDOR_PROPERTIES += ro.hardware.audio.primary=rk30board
++
++PRODUCT_PACKAGES += libbt-vendor android.hardware.bluetooth@1.0-service android.hardware.bluetooth@1.0-impl
+--- a/device/tcn/k518/vendor/manifest.xml
++++ b/device/tcn/k518/vendor/manifest.xml
+@@ -44,4 +44,9 @@
+     <transport>hwbinder</transport>
+     <fqname>@5.0::IEffectsFactory/default</fqname>
+   </hal>
++  <hal format="hidl">
++    <name>android.hardware.bluetooth</name>
++    <transport>hwbinder</transport>
++    <fqname>@1.0::IBluetoothHci/default</fqname>
++  </hal>
+ <sepolicy><version>202604</version></sepolicy></manifest>
+\ No newline at end of file
