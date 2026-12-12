@@ -29,3 +29,13 @@ Darwin Clang also compiled all nine source units for the calibration database, X
 A strict Darwin Clang link of 101 RKISP ARMv7 objects completed with --no-undefined. The output is ARM EABI5 and exports rkisp_cl_{init,prepare,start,stop,deinit,set_frame_params}. SHA-256 fa6e4b9d444b203507f7264f72420910280b4a66f7d032a6a119922aaa42a942. The probe links tinyxml2 dynamically, adding one DT_NEEDED entry relative to r18. Soong integration should use the static tinyxml2 variant from the original build definition, then rerun the comparison.
 
 Recompiled TinyXML2 from the AOSP tree and relinked with its thin archive, retaining --no-undefined. The sorted DT_NEEDED list now matches r18 exactly. Diagnostic ARMv7 ELF SHA-256: 488d568e69e8683eedbba84a6e4c259e45e9bdaf752f104485e349272375b543. Full Soong integration and sensor runtime remain open.
+
+The normal Soong build installed the ARMv7 librkisp. Comparing dynamic symbols by exact name, the reference camera.rk30board imports eight symbols also exported by the reference librkisp. The source-built Soong librkisp exports all eight. This verifies symbol availability only. It does not verify struct ABI or sensor behavior.
+- _ZN19RkCamera3VendorTags18get_vendor_tag_opsEP14vendor_tag_ops
+- rkisp_cl_deinit
+- rkisp_cl_init
+- rkisp_cl_prepare
+- rkisp_cl_set_frame_params
+- rkisp_cl_start
+- rkisp_cl_stop
+- rkisp_construct_iq_default_metadatas
