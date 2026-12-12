@@ -38,3 +38,5 @@ The compile entry point now loads its 462 Blueprint paths and ARMv7 API 29 Soong
 ## Native Soong bootstrap for the K518 VNDK graph
 
 build-q-soong.sh accepts Q_SOURCE as its sixth argument to include the checked-out HIDL, LLVM and Clang plugins. The build archives tracked sources, initializes fresh Go caches inside its work directory and checks Go module downloads through the checksum service. On macOS ARM64 it compiled a new Mach-O ARM64 generator. That binary created a graph containing all 248 K518 VNDK targets using the tracked input list and Soong configuration. The Q source repositories were already present.
+
+fetch-q-soong-sources.sh fetches the seven exact upstream commits into bare shallow repositories. A macOS ARM64 run from an empty directory downloaded all seven repositories, built the generator with fresh Go caches, and verified all 248 required outputs in a fresh graph. Graph generation used the existing prepared Q target source tree. No local source checkout was used as input to the generator compilation.
