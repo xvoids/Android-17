@@ -1,0 +1,37 @@
+diff --git a/tools/cpp-define-generator/Android.bp b/tools/cpp-define-generator/Android.bp
+index 027f128..dd79c63 100644
+--- a/tools/cpp-define-generator/Android.bp
++++ b/tools/cpp-define-generator/Android.bp
+@@ -42,8 +42,8 @@ cc_genrule {
+     device_supported: true,
+     srcs: [":asm_defines.s"],
+     out: ["asm_defines.h"],
+-    tool_files: ["make_header.py"],
+-    cmd: "$(location make_header.py) \"$(in)\" > \"$(out)\"",
++    tool_files: ["make_header.sh"],
++    cmd: "$(location make_header.sh) \"$(in)\" > \"$(out)\"",
+ }
+ 
+ cc_library_headers {
+diff --git a/tools/cpp-define-generator/make_header.sh b/tools/cpp-define-generator/make_header.sh
+new file mode 100755
+index 0000000..9f0d6b6
+--- /dev/null
++++ b/tools/cpp-define-generator/make_header.sh
+@@ -0,0 +1,16 @@
++#!/bin/bash
++# Convert the compiler's ART offset markers to a deterministic assembly header.
++set -euo pipefail
++export LC_ALL=C
++[[ $# == 1 ]] || { echo "usage: $0 ASSEMBLY" >&2; exit 2; }
++markers=$(grep -Eo '">>[[:alnum:]_]+ [$#]-?[0-9]+ [$#][01]<<"' "$1" | sort) ||
++    { echo "Could not read ART assembly constants from $1" >&2; exit 1; }
++while read -r name value sign; do
++    name=${name#*>>}
++    value=${value:1}
++    if [[ $value == -* && ${sign:1:1} == 1 ]]; then
++        printf '#define %s -0x%x\n' "$name" "${value#-}"
++    else
++        printf '#define %s 0x%x\n' "$name" "$value"
++    fi
++done <<< "$markers"
