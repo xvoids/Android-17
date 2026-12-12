@@ -5,3 +5,10 @@ toolchain_library {
     compile_multilib: "32",
     src: "k518-runtime-arm/libclang_rt.builtins-arm-android.a",
 }
+
+toolchain_library {
+    name: "libclang_rt.scudo_minimal-arm-android.static",
+    vendor_available: true,
+    compile_multilib: "32",
+    src: "k518-runtime-arm/libclang_rt.scudo_minimal-arm-android.a",
+}
