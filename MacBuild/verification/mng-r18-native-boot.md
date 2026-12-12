@@ -21,3 +21,7 @@ Native EROFS creation and extraction passed. The native Ninja replacement and K5
 ## Native resource partition
 
 The guarded Darwin ARM64 build compiled the packer and compiled the board DTS on the same case-sensitive APFS workspace. The 16,777,216-byte RSCE v0 resource image matched the expected SHA-256 31364022c5c00f7930cdb01c10bdb19e6256b621ec46dff9fa5f6685da7d39e0.
+
+## Thin archives in the resumed platform build
+
+The native Ninja run verified the LLVM thin archive signature in Darwin ARM64 libstats_proto_host.a and Android ARMv7 libasync_safe.a. These are sample outputs from both host and target graph variants. The full archive inventory and system/vendor packaging run after platform compilation.
