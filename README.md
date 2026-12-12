@@ -181,9 +181,9 @@ sudo tools/check-k518-images "$IMAGES/system.img" "$IMAGES/vendor1-prefix.img" \
 В пустой папке на выбранном локальном диске выполните:
 
 ```bash
-gh api -H 'Accept: application/vnd.github.raw+json' 'repos/xvoids/Android-17/contents/build-test-macos.sh?ref=source/k518-native-ssd' > build-test-macos.sh && bash build-test-macos.sh --color
+gh api -H 'Accept: application/vnd.github.raw+json' 'repos/xvoids/Android-17/contents/build-test-macos.sh?ref=fix/k518-thin-archive-tests' > build-test-macos.sh && K518_SOURCE_BRANCH=fix/k518-thin-archive-tests K518_SOURCE_KIT_CANDIDATE=1 bash build-test-macos.sh --color
 ```
 
-Цель профиля — воспроизвести установленный TEST с последним проверенным выпуском Android17_MNG. Исторический прогон 4 декабря 2026 года с MNG r6 сформировал на Mac ARM64 граф Soong и Kati; Ninja подтвердил цели `systemimage` и `vendorimage`, ведущие к `target/product/generic/system.img` и `vendor.img`. При относительном `OUT_DIR=out-macbuild` одиннадцать файлов графа заняли 5 757 879 466 байт. Этот прогон не подтверждает полную компиляцию образов, VINTF или установочную пригодность текущего комплекта.
+Это диагностический режим: он оставляет `TEST-ONLY.txt`, использует последний опубликованный candidate и не является разрешённым установочным выпуском, пока не закрыты VNDK и SELinux-проверки. Цель профиля — воспроизвести установленный TEST с последним проверенным выпуском Android17_MNG. Исторический прогон 4 декабря 2026 года с MNG r6 сформировал на Mac ARM64 граф Soong и Kati; Ninja подтвердил цели `systemimage` и `vendorimage`, ведущие к `target/product/generic/system.img` и `vendor.img`. При относительном `OUT_DIR=out-macbuild` одиннадцать файлов графа заняли 5 757 879 466 байт. Этот прогон не подтверждает полную компиляцию образов, VINTF или установочную пригодность текущего комплекта.
 
 Принятая версия Android17_MNG должна входить в общий выпуск Android 17 для K518. При каждом запуске выбирается последний опубликованный выпуск и проверяется совместимость его входов; неподтверждённый состав останавливает сборку. Для принятого состава фиксируются коммит и контрольные суммы входов. Комплект необходимо собрать из чистого клона, проверить VINTF и размеры образов по разметке TEST. После отдельной приёмки на TEST в материалах релиза следует указать версию MNG, результаты проверки запуска его служб и SHA-256 образов.
