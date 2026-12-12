@@ -8,3 +8,5 @@ The pinned TinkerBoard-Android/rockchip-android-hardware-realtek revision 4186ab
 rtl8723ds_config: different to the r18 vendor bytes.
 
 rtl8723ds_fw: different to the r18 vendor bytes.
+
+Additional binary comparisons against the pinned source: BT/rtl8723d_fw is 53796 versus 51028 bytes in r18, and BT/rtl8723d_config is 18 versus 10 bytes. BT/rtl8723ds_fw is 57576 versus 54820 bytes and the Realtech firmware version words differ. BT/rtl8723ds_config is 44 versus 29 bytes. The BT and TV UART_2M DS configurations and TV DS firmware also differ. Neither generic suffix is an exact r18 firmware replacement.
