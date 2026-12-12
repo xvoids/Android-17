@@ -55,3 +55,14 @@ d07ad9e3f167dcd4f3fddd4bf68945f8b71cfc039ff601720f980e8cb5b9018b  images/boot.im
 fcd43f60f09e4404272ad88ef4d1a730c11352b004a7404be477c32e2dcded0d  images/system.img
 63f8751cfd48df409aea136a729f50e57e3b0f5fd854dc6ce1f1ab1957237d91  images/vendor1-prefix.img
 ```
+
+## Source-built Scudo and UBSan in the diagnostic kit
+
+Packed all three freshly compiled Scudo, Scudo minimal and standalone UBSan shared libraries with the 248 source-built Q target libraries. Signed APEX SHA-256: 6e5b4b548541e6d9dd7ef9ff1c5e662040a17fb6b4cda764ad39136d19cc7440. The kit verifier compared the APEX from EROFS to the build output, checkvintf returned COMPATIBLE, the four image hashes passed, and k518-restore --check passed protected-range validation. Base boot, system and vendor and host tools were existing build outputs. Full Scudo and UBSan were linked using NDK and GCC inputs and remain unverified for ABI and device operation. This is diagnostic evidence, not a clean end-to-end release.
+
+```text
+d07ad9e3f167dcd4f3fddd4bf68945f8b71cfc039ff601720f980e8cb5b9018b  images/boot.img
+31364022c5c00f7930cdb01c10bdb19e6256b621ec46dff9fa5f6685da7d39e0  images/resource.img
+9dd3e5b17399aade9d947696aba8922788c89c56b968d9540925c349f4f0d7ab  images/system.img
+63f8751cfd48df409aea136a729f50e57e3b0f5fd854dc6ce1f1ab1957237d91  images/vendor1-prefix.img
+```
