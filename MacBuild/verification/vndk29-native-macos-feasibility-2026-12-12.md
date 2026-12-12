@@ -52,3 +52,18 @@ go build -gcflags='github.com/google/blueprint/...=-l' -o ../minibp ./bootstrap/
 ```
 
 This probe reused the native Go compiler from a previous workspace. Clean provisioning, Soong graph generation and VNDK compilation remain to be verified.
+
+## Repeated bootstrap and Soong executable
+
+Ninja 1.13.2 writes a v7 log. Applying [the native Blueprint patch](../experimental/vndk29/blueprint-native-bootstrap.patch) allowed two consecutive minibp generations in the same populated output directory, followed by building and running bpfmt. The second Ninja invocation reported no work.
+
+The android10-gsi Soong checkout at `2f1a080157c2bb0fa945ed947bdec127bb02bdf5` and AOSP golang-protobuf at `e5f96040f99593a411ae059fd3862434ae07e5a6` compiled with the Blueprint checkout above as siblings named soong, protobuf and blueprint. In the soong directory with Go 1.27.5 darwin/arm64 and CGO_ENABLED=0:
+
+```sh
+cp go.mod native.mod
+go mod edit -modfile=native.mod -replace=github.com/golang/protobuf@v0.0.0=../protobuf
+go build -mod=mod -modfile=native.mod -gcflags='github.com/google/blueprint/...=-l' -o ../bin/soong_build ./cmd/soong_build
+../bin/soong_build -h
+```
+
+The executable is Mach-O arm64 and its help command exited zero. Product module registration through generated plugin imports and VNDK graph generation still need verification.
