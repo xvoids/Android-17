@@ -37,6 +37,7 @@ awk -F '\t' -v lld="$3" -v toc="$4" -v strip="$5" -v constants="$6" -v syscalls=
         if (("variable" SUBSEP key) in flags) $0=$0 " " flags["variable",key]
     }
     {
+        gsub(/ -format=gnu/," --format=gnu")
         gsub(/-Wno-return-std-move-in-c\+\+11/,"")
         gsub(/-fuse-ld=lld/,"--ld-path=" lld)
         gsub(/build\/soong\/scripts\/toc\.sh/,toc)
