@@ -9,7 +9,8 @@ list=$(cd "$(dirname "$3")" && pwd -P)/$(basename "$3")
 mkdir "$5"
 out=$(cd "$5" && pwd -P)
 jq -e 'select(.HostArch == "arm64" and .DeviceArch == "arm" and .Platform_vndk_version == "29" and .Allow_missing_dependencies != true) | .Pdk=true' "$4" > "$out/soong.variables"
-ln -s "$generator" "$out/soong_build"
+# Soong resolves output-local files relative to its executable.
+cp "$generator" "$out/soong_build"
 cd "$src"
 # This invocation has no Java outputs. Scope the Java-only flag to this generator.
 UNSAFE_DISABLE_HIDDENAPI_FLAGS=true "$out/soong_build" -l "$list" -b "$out" -o "$out/graph.ninja" Android.bp
