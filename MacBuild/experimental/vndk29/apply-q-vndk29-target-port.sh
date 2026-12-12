@@ -11,6 +11,14 @@ apply_port() {
         git -C "$root/$project" apply "$@" "$port/${project//\//_}.patch"
     done
     git -C "$root/bionic" apply "$@" "$here/bionic-version-script.patch"
+    git -C "$root/external/protobuf" apply "$@" "$port/external_protobuf_blueprint.patch"
+    for patch in frameworks_av_ndk.patch frameworks_av_xmlparser.patch; do
+        git -C "$root/frameworks/av" apply "$@" "$port/$patch"
+    done
+    git -C "$root/frameworks/compile/libbcc" apply "$@" "$port/frameworks_libbcc_bcinfo.patch"
+    for patch in frameworks_rs_blueprint.patch frameworks_rs_cpu.patch; do
+        git -C "$root/frameworks/rs" apply "$@" "$port/$patch"
+    done
 }
 arch_file="$root/build/soong/cc/config/arm64_darwin_host.go"
 if [[ ${K518_VERIFY_Q_SOURCE_PORT:-0} == 1 ]]; then
