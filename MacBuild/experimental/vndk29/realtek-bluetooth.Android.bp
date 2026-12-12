@@ -1,0 +1,19 @@
+cc_library_shared {
+    name: "libbt-vendor",
+    vendor: true,
+    compile_multilib: "32",
+    srcs: ["src/*.c", "codec/sbc/*.c", "codec/plc/*.c"],
+    local_include_dirs: ["include", "codec/sbc", "codec/plc"],
+    include_dirs: ["packages/modules/Bluetooth/system/hci/include"],
+    shared_libs: ["libcutils", "liblog", "libutils"],
+    cflags: [
+        "-DMSG_EVT_MASK=0xff00",
+        "-DMSG_HC_TO_STACK_HCI_EVT=0x1000",
+        "-DMSG_HC_TO_STACK_HCI_ACL=0x1100",
+        "-DMSG_HC_TO_STACK_HCI_SCO=0x1200",
+        "-DMSG_HC_TO_STACK_HCI_ERR=0x1300",
+        "-DMSG_STACK_TO_HC_HCI_ACL=0x2100",
+        "-DMSG_STACK_TO_HC_HCI_SCO=0x2200",
+        "-Wno-error",
+    ],
+}
