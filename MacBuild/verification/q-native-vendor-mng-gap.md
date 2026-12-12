@@ -15,3 +15,10 @@ Native vendor1 SHA-256:
 When copying the filesystem image from a mounted APFS image to SMB,
 Darwin cp -c failed while copying host extended attributes. cp -X succeeded.
 This changes only the host container file copy, preserving the ext4 bytes.
+
+## Native image pair verification
+
+The full image-level checkvintf returned COMPATIBLE with this native vendor1,
+the rebuilt native VNDK EROFS system, and the K518 5.10.275 kernel config.
+System SHA-256: 4bec4374f97376f382871d720ef44666d3556f9e9e7fb6a1a27bf5dd1fe23a2d.
+The vendor coverage gaps recorded above remain open.
