@@ -66,3 +66,14 @@ d07ad9e3f167dcd4f3fddd4bf68945f8b71cfc039ff601720f980e8cb5b9018b  images/boot.im
 9dd3e5b17399aade9d947696aba8922788c89c56b968d9540925c349f4f0d7ab  images/system.img
 63f8751cfd48df409aea136a729f50e57e3b0f5fd854dc6ce1f1ab1957237d91  images/vendor1-prefix.img
 ```
+
+## Script-built shared runtimes in the diagnostic kit
+
+The macOS build-q-scudo-ubsan-shared.sh outputs for full Scudo and standalone UBSan, together with the source-built Scudo minimal library and Q target libraries, were packed and signed into VNDK 29. The resulting APEX was inserted into the existing K518 image bases. APEX readback matched, VINTF returned COMPATIBLE, the four hashes and k518-restore --check passed. This remains an offline diagnostic with existing boot/system/vendor bases, prepared NDK, ARM runtimes and host tools. ABI, device operation and clean full-build automation remain unverified.
+
+```text
+d07ad9e3f167dcd4f3fddd4bf68945f8b71cfc039ff601720f980e8cb5b9018b  images/boot.img
+31364022c5c00f7930cdb01c10bdb19e6256b621ec46dff9fa5f6685da7d39e0  images/resource.img
+dcd9dc37e4deb7bedee5e468fa143a1bf9f11e8b6423296ec806f721a690fc16  images/system.img
+63f8751cfd48df409aea136a729f50e57e3b0f5fd854dc6ce1f1ab1957237d91  images/vendor1-prefix.img
+```
