@@ -12,6 +12,8 @@ apply_port() {
     done
     git -C "$root/bionic" apply "$@" "$here/bionic-version-script.patch"
     git -C "$root/external/protobuf" apply "$@" "$port/external_protobuf_blueprint.patch"
+    git -C "$root/external/llvm" apply "$@" "$port/external_llvm_regex.patch"
+    git -C "$root/external/eigen" apply "$@" "$here/q-eigen-transpose-clang22.patch"
     for patch in frameworks_av_ndk.patch frameworks_av_xmlparser.patch; do
         git -C "$root/frameworks/av" apply "$@" "$port/$patch"
     done
