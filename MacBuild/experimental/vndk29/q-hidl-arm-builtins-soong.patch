@@ -1,0 +1,63 @@
+--- a/soong/hidl/hidl_interface.go
++++ b/soong/hidl/hidl_interface.go
+@@ -470,12 +470,16 @@
+ 	}, &i.inheritCommonProperties)
+ 
+ 	if shouldGenerateLibrary {
++		defaults := []string{"hidl-module-defaults"}
++		if mctx.Config().IsEnvTrue("K518_VNDK_ONLY") && name.string() == "android.hidl.memory@1.0" {
++			defaults = append(defaults, "k518-arm-hidl-memory-ldflags")
++		}
+ 		mctx.CreateModule(android.ModuleFactoryAdaptor(cc.LibraryFactory), &ccProperties{
+ 			Name:               proptools.StringPtr(name.string()),
+ 			Recovery_available: proptools.BoolPtr(true),
+ 			Vendor_available:   proptools.BoolPtr(true),
+ 			Double_loadable:    proptools.BoolPtr(isDoubleLoadable(name.string())),
+-			Defaults:           []string{"hidl-module-defaults"},
++			Defaults:           defaults,
+ 			Generated_sources:  []string{name.sourcesName()},
+ 			Generated_headers:  []string{name.headersName()},
+ 			Shared_libs: concat(cppDependencies, []string{
+--- a/k518-hidl-host/Android.bp
++++ b/k518-hidl-host/Android.bp
+@@ -36,3 +36,19 @@
+         },
+     },
+ }
++
++cc_defaults {
++    name: "k518-arm-hidl-memory-ldflags",
++    arch: {
++        arm: {
++            ldflags: [
++                "-Wl,-u,__aeabi_memclr",
++                "-Wl,-u,__aeabi_memclr4",
++                "-Wl,-u,__aeabi_memclr8",
++                "-Wl,-u,__aeabi_memset",
++                "-Wl,-u,__aeabi_memset4",
++                "-Wl,-u,__aeabi_memset8",
++            ],
++        },
++    },
++}
+--- a/frameworks-native/libs/binderthreadstate/Android.bp
++++ b/frameworks-native/libs/binderthreadstate/Android.bp
+@@ -20,6 +20,18 @@
+         enabled: true,
+         support_system_process: true,
+     },
++    arch: {
++        arm: {
++            ldflags: [
++                "-Wl,-u,__aeabi_memclr",
++                "-Wl,-u,__aeabi_memclr4",
++                "-Wl,-u,__aeabi_memclr8",
++                "-Wl,-u,__aeabi_memset",
++                "-Wl,-u,__aeabi_memset4",
++                "-Wl,-u,__aeabi_memset8",
++            ],
++        },
++    },
+     srcs: [
+         "IPCThreadStateBase.cpp",
+     ],
