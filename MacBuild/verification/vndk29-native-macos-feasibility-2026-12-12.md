@@ -1,0 +1,24 @@
+# VNDK v29 source-build feasibility on Apple Silicon — 2026-12-12
+
+## Finding
+
+The clean native K518 Android 17 build completed, but its source-input audit rejects the board's `com.android.vndk.v29.apex` prebuilt. This note records why it has not yet been replaced by a source-built snapshot.
+
+AOSP documents that a VNDK snapshot is generated from the matching Android release source tree. Its documented target is `vndk`; the corresponding source-tree command is `lunch aosp_<arch>-user && m -j vndk dist`. This is a build procedure, not evidence that an arbitrary newer VNDK or a different branch is ABI-equivalent to the K518 snapshot. [AOSP: Generate VNDK snapshots](https://source.android.com/docs/core/architecture/vndk/snapshot-generate)
+
+The VNDK 29 snapshot metadata identifies build 9076754 from `qt-gsi-release`. The public `platform/manifest` request for that branch's `default.xml` returned HTTP 404 on 2026-12-12. Its exact source manifest and project revisions are therefore unavailable from the checked public location. Do not silently substitute another branch.
+
+The nearest public candidate is the immutable `android10-gsi` manifest at commit `e2d64991279f3accff110dbce234acf70a921918`. Its decoded SHA-256 is `2532c2c1709b291f59053ef3592850978a92c9baaa8f45fadca45d0dc7f0829e`. It is not the missing `qt-gsi-release` manifest and does not prove that its output matches build 9076754.
+
+The candidate branch's `build/core/envsetup.mk` identifies `HOST_ARCH` only when `uname` contains `x86_64` or x86; its host prebuilt layout is `darwin-x86`. The corresponding public project manifest includes Darwin x86 host toolchains. On an ARM64 Mac, this source build is not natively supported by that branch as-is. Using those Intel tools would require Rosetta, which is outside the native-only build requirement. [android10-gsi manifest](https://android.googlesource.com/platform/manifest/+/e2d64991279f3accff110dbce234acf70a921918/default.xml) · [android10-gsi build host setup](https://android.googlesource.com/platform/build/+/refs/heads/android10-gsi/core/envsetup.mk)
+
+## Next verifiable path
+
+1. Obtain the exact `qt-gsi-release` source manifest/revisions from an authoritative public source, or document that only the public `android10-gsi` candidate is available.
+2. If using the candidate, port the Android 10 build host tools to native Darwin ARM64 without Rosetta and prove the `vndk dist` target completes.
+3. Compare every generated ARM and ARM64 library, module-path/config file, linker namespace file, and VNDK CIL/APEX payload against the accepted K518 VNDK 29 input. Record symbol/ABI and hash results. A matching filename or a successful Android 17 build is insufficient.
+4. Only after provenance, ABI, and policy checks pass, replace the prebuilt input and rebuild system/vendor1 from the clean native script.
+
+## Current build disposition
+
+The 2026-12-12 build remains diagnostic/TEST-ONLY. Its system and vendor1 were built successfully and offline VINTF returned `COMPATIBLE`, but the source-only audit and strict MNG SELinux checks remain open. No image was flashed. See [the build report](../benchmarks/native-k518-build-candidate-2026-12-12.md).
