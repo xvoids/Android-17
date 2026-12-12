@@ -15,20 +15,21 @@
  int main(int argc, char **argv) {
 -    if (argc != 3 && argc != 5)
 -        errx(2, "usage: overlay-tar RADIO_DIR SYSTEM_DIR [PLAT_POLICY_CIL PLAT_FILE_CONTEXTS] < base.pax > system.pax");
-+    if (argc != 3 && argc != 5 && argc != 6)
-+        errx(2, "usage: overlay-tar RADIO_DIR SYSTEM_DIR [PLAT_POLICY_CIL PLAT_FILE_CONTEXTS [VNDK29_APEX]] < base.pax > system.pax");
++    if (argc != 3 && argc != 5 && argc != 7)
++        errx(2, "usage: overlay-tar RADIO_DIR SYSTEM_DIR [PLAT_POLICY_CIL PLAT_FILE_CONTEXTS [VNDK29_APEX VINTF_DEVICE_MATRIX]] < base.pax > system.pax");
  
      struct archive *in = archive_read_new(), *out = archive_write_new();
      check(archive_read_support_format_tar(in), in);
-@@ -280,6 +280,7 @@
+@@ -280,6 +280,8 @@
      int found_verifier = 0;
      int found_policy = 0;
      int found_contexts = 0;
 +    int found_vndk29 = 0;
++    int found_matrix = 0;
      struct archive_entry *entry;
      int status;
      while ((status = archive_read_next_header(in, &entry)) == ARCHIVE_OK) {
-@@ -311,12 +312,15 @@
+@@ -311,12 +313,18 @@
              if (found_props) errx(1, "duplicate %s", path);
              found_props = 1;
              patch_text(in, out, entry, 0);
@@ -40,20 +41,24 @@
 +        } else if (argc >= 5 && strcmp(path, "system/etc/selinux/plat_file_contexts") == 0) {
              if (found_contexts++) errx(1, "duplicate %s", path);
              replace_member(out, entry, argv[4]);
-+        } else if (argc == 6 && strcmp(path, "system/system_ext/apex/com.android.vndk.v29.apex") == 0) {
++        } else if (argc == 7 && strcmp(path, "system/system_ext/apex/com.android.vndk.v29.apex") == 0) {
 +            if (found_vndk29++) errx(1, "duplicate %s", path);
 +            replace_member(out, entry, argv[5]);
++        } else if (argc == 7 && strcmp(path, "system/etc/vintf/compatibility_matrix.device.xml") == 0) {
++            if (found_matrix++) errx(1, "duplicate %s", path);
++            replace_member(out, entry, argv[6]);
          } else if (compressed_apex) {
              if (archive_entry_filetype(entry) != AE_IFREG || archive_entry_hardlink(entry))
                  errx(1, "invalid CAPEX entry %s", path);
-@@ -329,8 +333,9 @@
+@@ -329,8 +337,10 @@
      }
      if (status != ARCHIVE_EOF) check(status, in);
      if (!label || !found_props) errx(1, "missing ueventd.rc or build.prop");
 -    if (argc == 5 && (found_policy != 1 || found_contexts != 1))
 +    if (argc >= 5 && (found_policy != 1 || found_contexts != 1))
          errx(1, "expected one existing platform CIL and file-contexts entry to replace");
-+    if (argc == 6 && found_vndk29 != 1) errx(1, "missing VNDK 29 APEX entry");
++    if (argc == 7 && (found_vndk29 != 1 || found_matrix != 1))
++        errx(1, "missing VNDK 29 APEX or device matrix entry");
      for (size_t i = 0; i < sizeof(additions) / sizeof(*additions); i++)
          add_member(out, &additions[i], additions[i].from_radio ? argv[1] : argv[2], label, label_size);
  
@@ -82,9 +87,22 @@
  case "$out" in
      /*) ;;
      *) out="$PWD/$out" ;;
-@@ -85,7 +90,7 @@
+@@ -84,8 +89,20 @@
+ }
  echo "MNG r18 setup-lock context verified: $contexts_sha"
  
++if (( $# == 6 )); then
++    "$debugfs" -R "dump /etc/vintf/compatibility_matrix.device.xml $work/base.matrix" "$src"
++    test -s "$work/base.matrix"
++    if grep -Fq '<sepolicy-version>29.0</sepolicy-version>' "$work/base.matrix"; then
++        cp "$work/base.matrix" "$work/device.matrix"
++    else
++        test "$(grep -c '<sepolicy-version>31.0</sepolicy-version>' "$work/base.matrix")" -eq 1
++        awk '/<sepolicy-version>31.0<\/sepolicy-version>/ {sub(/31[.]0/, "29.0"); print; sub(/29[.]0/, "31.0")} {print}'             "$work/base.matrix" > "$work/device.matrix"
++    fi
++    apex+=("$work/device.matrix")
++fi
++
  ext4tar "$src" |
 -    TMPDIR="$work" overlay-tar "$radio" "$port/system" "$work/base.cil" "$work/base.contexts" |
 +    TMPDIR="$work" overlay-tar "$radio" "$port/system" "$work/base.cil" "$work/base.contexts" ${apex[@]+"${apex[@]}"} |
