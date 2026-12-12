@@ -36,3 +36,8 @@ A direct read-only `git ls-remote --heads https://android.googlesource.com/platf
 These refs are possible investigation inputs only; this check does not establish that any one reproduces the v29 snapshot's build 9076754. The strict release gate therefore remains closed until one candidate is built and its complete VNDK payload, configuration, policy, and ABI are compared against the accepted snapshot.
 
 The same audit fetched `build/core/envsetup.mk` from all three public refs above without modifying a source tree. In `android10-gsi`, host architecture selection explicitly recognizes `x86_64` and rejects 32-bit x86; it has no arm64/Darwin-arm64 case, so `HOST_ARCH` remains unset on this Mac. The `android10-qpr3-release` and `android10-release` files show the same legacy host-selection structure in the inspected region. This confirms that compiling VNDK v29 from one of those trees is not an immediate native build; the historical build host must be ported or an exact source manifest/build environment supplied.
+
+
+## Supplemental manifest ref check — 2026-12-12
+
+A read-only query of both manifest heads and tags, `git ls-remote --heads --tags https://android.googlesource.com/platform/manifest`, returned no ref matching `qt-gsi`, `qt_gsi`, `9076754`, or `gsi.release`. This extends the earlier head-only check: no publicly advertised branch or tag with those names was found. It does not prove that no archived commit or private mirror exists. A build from another manifest still needs explicit provenance and full output comparison before replacing the accepted snapshot.
