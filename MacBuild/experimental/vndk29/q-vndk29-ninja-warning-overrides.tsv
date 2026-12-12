@@ -1,0 +1,1071 @@
+source	external/boringssl/src/crypto/fipsmodule/bcm.c	-Wno-error=unterminated-string-initialization -Wno-error=array-parameter
+source	external/cblas/src/cblas_xerbla.c	-Wno-error=tautological-negation-compare
+source	external/clang/utils/TableGen/ClangASTNodesEmitter.cpp	-Wno-error=nontrivial-memcall
+source	external/clang/utils/TableGen/ClangAttrEmitter.cpp	-Wno-error=nontrivial-memcall
+source	external/clang/utils/TableGen/ClangDiagnosticsEmitter.cpp	-Wno-error=nontrivial-memcall
+source	external/clang/utils/TableGen/ClangSACheckersEmitter.cpp	-Wno-error=nontrivial-memcall
+source	external/clang/utils/TableGen/NeonEmitter.cpp	-Wno-error=nontrivial-memcall
+source	external/clang/utils/TableGen/TableGen.cpp	-Wno-error=nontrivial-memcall
+source	external/gemmlowp/eight_bit_int_gemm/eight_bit_int_gemm.cc	-Wno-error=deprecated-copy-with-user-provided-copy
+source	external/libunwind_llvm/src/Unwind-EHABI.cpp	-Wno-error=unused-but-set-variable -Wno-error=bitwise-conditional-parentheses
+source	external/libunwind_llvm/src/libunwind.cpp	-Wno-error=unused-but-set-variable -Wno-error=bitwise-conditional-parentheses
+source	external/llvm/lib/Analysis/AliasAnalysis.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/AliasAnalysisEvaluator.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/AliasAnalysisSummary.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/AliasSetTracker.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/Analysis.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/AssumptionCache.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/BasicAliasAnalysis.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/BlockFrequencyInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/BlockFrequencyInfoImpl.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/BranchProbabilityInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/CFG.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/CFGPrinter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/CFLAndersAliasAnalysis.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/CFLSteensAliasAnalysis.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/CGSCCPassManager.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/CallGraph.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/CallGraphSCCPass.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/CallPrinter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/CaptureTracking.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/CodeMetrics.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/ConstantFolding.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/CostModel.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/Delinearization.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/DemandedBits.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/DependenceAnalysis.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/DivergenceAnalysis.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/DomPrinter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/DominanceFrontier.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/EHPersonalities.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/GlobalsModRef.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/IVUsers.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/IndirectCallPromotionAnalysis.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/InlineCost.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/InstCount.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/InstructionSimplify.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/Interval.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/IntervalPartition.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/IteratedDominanceFrontier.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/LazyBlockFrequencyInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/LazyCallGraph.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/LazyValueInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/Lint.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/Loads.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/LoopAccessAnalysis.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/LoopInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/LoopPass.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/LoopPassManager.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/LoopUnrollAnalyzer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/MemDepPrinter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/MemDerefPrinter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/MemoryBuiltins.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/MemoryDependenceAnalysis.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/MemoryLocation.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/ModuleDebugInfoPrinter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/ModuleSummaryAnalysis.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/ObjCARCAliasAnalysis.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/ObjCARCAnalysisUtils.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/ObjCARCInstKind.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/OrderedBasicBlock.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/PHITransAddr.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/PostDominators.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/ProfileSummaryInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/PtrUseVisitor.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/RegionInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/RegionPass.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/RegionPrinter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/ScalarEvolution.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/ScalarEvolutionAliasAnalysis.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/ScalarEvolutionExpander.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/ScalarEvolutionNormalization.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/ScopedNoAliasAA.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/SparsePropagation.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/TargetLibraryInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/TargetTransformInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/Trace.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/TypeBasedAliasAnalysis.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/TypeMetadataUtils.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/ValueTracking.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Analysis/VectorUtils.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/AsmParser/LLLexer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/AsmParser/LLParser.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/AsmParser/Parser.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Bitcode/Reader/BitReader.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Bitcode/Reader/BitcodeReader.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Bitcode/Reader/BitstreamReader.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Bitcode/Writer/BitWriter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Bitcode/Writer/BitcodeWriter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Bitcode/Writer/BitcodeWriterPass.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Bitcode/Writer/ValueEnumerator.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/AggressiveAntiDepBreaker.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/AllocationOrder.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/Analysis.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/AsmPrinter/ARMException.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/AsmPrinter/AddressPool.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/AsmPrinter/AsmPrinter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/AsmPrinter/AsmPrinterDwarf.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/AsmPrinter/AsmPrinterInlineAsm.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/AsmPrinter/CodeViewDebug.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/AsmPrinter/DIE.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/AsmPrinter/DIEHash.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/AsmPrinter/DebugHandlerBase.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/AsmPrinter/DebugLocStream.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/AsmPrinter/DwarfAccelTable.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/AsmPrinter/DwarfCFIException.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/AsmPrinter/DwarfCompileUnit.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/AsmPrinter/DwarfDebug.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/AsmPrinter/DwarfExpression.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/AsmPrinter/DwarfFile.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/AsmPrinter/DwarfStringPool.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/AsmPrinter/DwarfUnit.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/AsmPrinter/EHStreamer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/AsmPrinter/ErlangGCPrinter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/AsmPrinter/OcamlGCPrinter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/AsmPrinter/WinException.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/AtomicExpandPass.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/BasicTargetTransformInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/BranchFolding.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/BuiltinGCs.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/CalcSpillWeights.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/CallingConvLower.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/CodeGen.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/CodeGenPrepare.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/CriticalAntiDepBreaker.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/DFAPacketizer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/DeadMachineInstructionElim.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/DetectDeadLanes.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/DwarfEHPrepare.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/EarlyIfConversion.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/EdgeBundles.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/ExecutionDepsFix.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/ExpandISelPseudos.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/ExpandPostRAPseudos.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/FaultMaps.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/FuncletLayout.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/GCMetadata.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/GCMetadataPrinter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/GCRootLowering.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/GCStrategy.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/GlobalISel/GlobalISel.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/GlobalMerge.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/IfConversion.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/ImplicitNullChecks.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/InlineSpiller.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/InterferenceCache.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/InterleavedAccessPass.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/IntrinsicLowering.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/LLVMTargetMachine.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/LatencyPriorityQueue.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/LexicalScopes.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/LiveDebugValues.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/LiveDebugVariables.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/LiveInterval.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/LiveIntervalAnalysis.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/LiveIntervalUnion.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/LivePhysRegs.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/LiveRangeCalc.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/LiveRangeEdit.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/LiveRegMatrix.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/LiveStackAnalysis.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/LiveVariables.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/LocalStackSlotAllocation.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/LowerEmuTLS.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MIRParser/MILexer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MIRParser/MIParser.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MIRParser/MIRParser.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MIRPrinter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MIRPrintingPass.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MachineBasicBlock.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MachineBlockFrequencyInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MachineBlockPlacement.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MachineBranchProbabilityInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MachineCSE.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MachineCombiner.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MachineCopyPropagation.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MachineDominanceFrontier.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MachineDominators.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MachineFunction.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MachineFunctionAnalysis.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MachineFunctionPass.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MachineFunctionPrinterPass.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MachineInstr.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MachineInstrBundle.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MachineLICM.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MachineLoopInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MachineModuleInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MachineModuleInfoImpls.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MachinePassRegistry.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MachinePipeliner.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MachinePostDominators.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MachineRegionInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MachineRegisterInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MachineSSAUpdater.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MachineScheduler.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MachineSink.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MachineTraceMetrics.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/MachineVerifier.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/OptimizePHIs.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/PHIElimination.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/PHIEliminationUtils.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/ParallelCG.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/PatchableFunction.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/PeepholeOptimizer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/PostRAHazardRecognizer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/PostRASchedulerList.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/PreISelIntrinsicLowering.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/ProcessImplicitDefs.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/PrologEpilogInserter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/PseudoSourceValue.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/RegAllocBase.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/RegAllocBasic.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/RegAllocFast.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/RegAllocGreedy.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/RegAllocPBQP.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/RegUsageInfoCollector.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/RegUsageInfoPropagate.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/RegisterClassInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/RegisterCoalescer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/RegisterPressure.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/RegisterScavenging.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/RegisterUsageInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/RenameIndependentSubregs.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/SafeStack.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/SafeStackColoring.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/SafeStackLayout.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/ScheduleDAG.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/ScheduleDAGInstrs.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/ScheduleDAGPrinter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/ScoreboardHazardRecognizer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/SelectionDAG/DAGCombiner.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/SelectionDAG/FastISel.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/SelectionDAG/InstrEmitter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/SelectionDAG/LegalizeDAG.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/SelectionDAG/LegalizeTypes.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/SelectionDAG/LegalizeVectorOps.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/SelectionDAG/ScheduleDAGFast.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/SelectionDAG/ScheduleDAGRRList.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/SelectionDAG/ScheduleDAGVLIW.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/SelectionDAG/SelectionDAG.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/SelectionDAG/SelectionDAGISel.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/SelectionDAG/TargetLowering.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/ShadowStackGCLowering.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/ShrinkWrap.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/SjLjEHPrepare.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/SlotIndexes.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/SpillPlacement.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/SplitKit.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/StackColoring.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/StackMapLivenessAnalysis.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/StackMaps.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/StackProtector.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/StackSlotColoring.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/TailDuplication.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/TailDuplicator.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/TargetFrameLoweringImpl.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/TargetInstrInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/TargetLoweringBase.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/TargetLoweringObjectFileImpl.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/TargetOptionsImpl.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/TargetPassConfig.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/TargetRegisterInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/TargetSchedule.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/TwoAddressInstructionPass.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/UnreachableBlockElim.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/VirtRegMap.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/WinEHPrepare.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/CodeGen/XRayInstrumentation.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/CodeView/ByteStream.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/CodeView/CVTypeVisitor.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/CodeView/CodeViewError.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/CodeView/EnumTables.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/CodeView/Line.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/CodeView/ListRecordBuilder.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/CodeView/ModuleSubstream.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/CodeView/RecordSerialization.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/CodeView/StreamReader.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/CodeView/StreamWriter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/CodeView/SymbolDumper.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/CodeView/TypeDumper.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/CodeView/TypeRecord.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/CodeView/TypeRecordBuilder.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/CodeView/TypeStreamMerger.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/CodeView/TypeTableBuilder.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/DWARF/DWARFAcceleratorTable.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/DWARF/DWARFCompileUnit.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/DWARF/DWARFContext.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/DWARF/DWARFDebugAbbrev.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/DWARF/DWARFDebugArangeSet.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/DWARF/DWARFDebugAranges.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/DWARF/DWARFDebugFrame.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/DWARF/DWARFDebugInfoEntry.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/DWARF/DWARFDebugLine.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/DWARF/DWARFDebugLoc.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/DWARF/DWARFDebugMacro.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/DWARF/DWARFDebugRangeList.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/DWARF/DWARFFormValue.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/DWARF/DWARFTypeUnit.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/DWARF/DWARFUnit.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/DWARF/DWARFUnitIndex.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/DWARF/SyntaxHighlighting.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/GenericError.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/IPDBSourceFile.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDB.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBContext.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBExtras.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBInterfaceAnchors.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymDumper.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymbol.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymbolAnnotation.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymbolBlock.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymbolCompiland.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymbolCompilandEnv.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymbolCustom.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymbolData.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymbolExe.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymbolFunc.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymbolFuncDebugEnd.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymbolFuncDebugStart.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymbolLabel.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymbolPublicSymbol.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymbolThunk.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymbolTypeArray.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymbolTypeBaseClass.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymbolTypeBuiltin.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymbolTypeCustom.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymbolTypeDimension.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymbolTypeEnum.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymbolTypeFriend.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymbolTypeFunctionArg.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymbolTypeFunctionSig.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymbolTypeManaged.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymbolTypePointer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymbolTypeTypedef.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymbolTypeUDT.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymbolTypeVTable.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymbolTypeVTableShape.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymbolUnknown.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/PDBSymbolUsingNamespace.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/Raw/DbiStream.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/Raw/DbiStreamBuilder.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/Raw/EnumTables.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/Raw/Hash.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/Raw/IndexedStreamData.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/Raw/InfoStream.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/Raw/InfoStreamBuilder.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/Raw/MappedBlockStream.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/Raw/ModInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/Raw/ModStream.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/Raw/NameHashTable.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/Raw/NameMap.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/Raw/PDBFile.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/Raw/PDBFileBuilder.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/Raw/PublicsStream.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/Raw/RawError.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/Raw/RawSession.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/Raw/SymbolStream.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/PDB/Raw/TpiStream.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/Symbolize/DIPrinter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/DebugInfo/Symbolize/Symbolize.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/ExecutionEngine/ExecutionEngine.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/ExecutionEngine/Interpreter/Execution.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/ExecutionEngine/MCJIT/MCJIT.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/ExecutionEngine/Orc/ExecutionUtils.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/ExecutionEngine/Orc/IndirectionUtils.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/ExecutionEngine/Orc/NullResolver.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/ExecutionEngine/Orc/OrcABISupport.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/ExecutionEngine/Orc/OrcCBindings.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/ExecutionEngine/Orc/OrcError.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/ExecutionEngine/SectionMemoryManager.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/ExecutionEngine/TargetSelect.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/AsmWriter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/Attributes.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/AutoUpgrade.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/BasicBlock.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/Comdat.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/ConstantFold.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/ConstantRange.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/Constants.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/Core.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall -Wno-error=cast-function-type-mismatch
+source	external/llvm/lib/IR/DIBuilder.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/DataLayout.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/DebugInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/DebugInfoMetadata.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/DebugLoc.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/DiagnosticInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/DiagnosticPrinter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/Dominators.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/Function.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/GCOV.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/GVMaterializer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/Globals.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/IRBuilder.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/IRPrintingPasses.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/InlineAsm.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/Instruction.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall -Wno-error=bitwise-instead-of-logical
+source	external/llvm/lib/IR/Instructions.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/IntrinsicInst.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/LLVMContext.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/LLVMContextImpl.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/LegacyPassManager.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/MDBuilder.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/Mangler.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/Metadata.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/Module.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/ModuleSummaryIndex.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/Operator.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/OptBisect.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/Pass.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/PassManager.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/PassRegistry.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/ProfileSummary.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/Statepoint.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/Type.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/TypeFinder.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/Use.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/User.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/Value.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/ValueSymbolTable.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/ValueTypes.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IR/Verifier.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/IRReader/IRReader.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/LTO/LTO.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/LTO/LTOCodeGenerator.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/LTO/LTOModule.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/LTO/ThinLTOCodeGenerator.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/LTO/UpdateCompilerUsed.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/LibDriver/LibDriver.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Linker/IRMover.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Linker/LinkModules.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/ConstantPools.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/ELFObjectWriter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCAsmBackend.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCAsmInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCAsmInfoCOFF.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCAsmInfoDarwin.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCAsmInfoELF.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCAsmStreamer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCAssembler.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCCodeEmitter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCCodeView.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCContext.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCDisassembler/Disassembler.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCDisassembler/MCDisassembler.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCDisassembler/MCExternalSymbolizer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCDisassembler/MCRelocationInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCDisassembler/MCSymbolizer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCDwarf.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCELFObjectTargetWriter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCELFStreamer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCExpr.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCFragment.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCInst.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCInstPrinter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCInstrAnalysis.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCInstrDesc.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCLabel.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCLinkerOptimizationHint.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCMachOStreamer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCMachObjectTargetWriter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCNullStreamer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCObjectFileInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCObjectStreamer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCObjectWriter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCParser/AsmLexer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCParser/AsmParser.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCParser/COFFAsmParser.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCParser/DarwinAsmParser.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCParser/ELFAsmParser.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCParser/MCAsmLexer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCParser/MCAsmParser.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCParser/MCAsmParserExtension.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCParser/MCTargetAsmParser.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCRegisterInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCSchedule.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCSection.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCSectionCOFF.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCSectionELF.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCSectionMachO.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCStreamer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCSubtargetInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCSymbol.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCSymbolELF.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCTargetOptions.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCValue.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCWin64EH.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MCWinEH.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/MachObjectWriter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/StringTableBuilder.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/SubtargetFeature.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/WinCOFFObjectWriter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/MC/WinCOFFStreamer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Object/Archive.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Object/ArchiveWriter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Object/Binary.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Object/COFFObjectFile.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Object/ELF.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Object/ELFObjectFile.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Object/Error.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Object/IRObjectFile.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Object/MachOObjectFile.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Object/MachOUniversal.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Object/ModuleSummaryIndexObjectFile.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Object/Object.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Object/ObjectFile.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Object/RecordStreamer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Object/SymbolSize.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Object/SymbolicFile.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/ObjectYAML/COFFYAML.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/ObjectYAML/ELFYAML.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/ObjectYAML/MachOYAML.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/ObjectYAML/ObjectYAML.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/ObjectYAML/YAML.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Option/Arg.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Option/ArgList.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Option/OptTable.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Option/Option.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Passes/PassBuilder.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/ProfileData/Coverage/CoverageMapping.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/ProfileData/InstrProf.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/ProfileData/InstrProfReader.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/ProfileData/InstrProfWriter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/ProfileData/ProfileSummaryBuilder.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/ProfileData/SampleProf.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/ProfileData/SampleProfReader.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/ProfileData/SampleProfWriter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/APFloat.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/APInt.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/APSInt.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/ARMBuildAttrs.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/ARMWinEH.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/Allocator.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/Atomic.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/BlockFrequency.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/BranchProbability.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/COM.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/CachePruning.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/CommandLine.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/Compression.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/ConvertUTFWrapper.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/CrashRecoveryContext.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/DAGDeltaAlgorithm.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/DataExtractor.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/DataStream.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/Debug.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/DeltaAlgorithm.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/Dwarf.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/DynamicLibrary.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/Errno.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/Error.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/ErrorHandling.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/FileOutputBuffer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/FileUtilities.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/FoldingSet.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/FormattedStream.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/GraphWriter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/Hashing.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/Host.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/IntEqClasses.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/IntervalMap.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/IntrusiveRefCntPtr.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/JamCRC.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/LEB128.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/LineIterator.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/Locale.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/LockFileManager.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/MD5.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/ManagedStatic.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/MathExtras.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/Memory.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/MemoryBuffer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/MemoryObject.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/Mutex.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/Options.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/Path.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/PluginLoader.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/PrettyStackTrace.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/Process.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/Program.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/RWMutex.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/RandomNumberGenerator.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/Regex.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/SHA1.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/ScaledNumber.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/ScopedPrinter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/Signals.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/SmallPtrSet.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/SmallVector.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/SourceMgr.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/SpecialCaseList.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/Statistic.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/StreamingMemoryObject.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/StringExtras.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/StringMap.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/StringPool.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/StringRef.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/StringSaver.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/SystemUtils.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/TargetParser.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/TargetRegistry.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/ThreadLocal.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/ThreadPool.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/Threading.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/TimeValue.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/Timer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/ToolOutputFile.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/Triple.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/Twine.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/Unicode.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/Valgrind.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/Watchdog.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/YAMLParser.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/YAMLTraits.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/circular_raw_ostream.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/raw_os_ostream.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Support/raw_ostream.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/TableGen/Error.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/TableGen/Main.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/TableGen/Record.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/TableGen/SetTheory.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/TableGen/StringMatcher.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/TableGen/TGLexer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/TableGen/TGParser.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/TableGen/TableGenBackend.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/AArch64/AArch64A53Fix835769.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/AArch64/AArch64AsmPrinter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/AArch64/AArch64BranchRelaxation.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/AArch64/AArch64CollectLOH.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/AArch64/AArch64FastISel.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/AArch64/AArch64FrameLowering.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/AArch64/AArch64ISelDAGToDAG.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/AArch64/AArch64ISelLowering.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/AArch64/AArch64InstrInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/AArch64/AArch64MCInstLower.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/AArch64/AArch64PBQPRegAlloc.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/AArch64/AArch64PromoteConstant.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/AArch64/AArch64RegisterInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/AArch64/AArch64SelectionDAGInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/AArch64/AArch64Subtarget.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/AArch64/AArch64TargetMachine.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/AArch64/AArch64TargetObjectFile.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/AArch64/Utils/AArch64BaseInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/A15SDOptimizer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/ARMAsmPrinter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/ARMBaseInstrInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/ARMBaseRegisterInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/ARMConstantIslandPass.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/ARMConstantPoolValue.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/ARMExpandPseudoInsts.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/ARMFastISel.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/ARMFrameLowering.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/ARMHazardRecognizer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/ARMISelDAGToDAG.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/ARMISelLowering.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/ARMInstrInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/ARMLoadStoreOptimizer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/ARMMCInstLower.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/ARMMachineFunctionInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/ARMOptimizeBarriersPass.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/ARMRegisterInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/ARMSelectionDAGInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/ARMSubtarget.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/ARMTargetMachine.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/ARMTargetObjectFile.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/ARMTargetTransformInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/AsmParser/ARMAsmParser.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/InstPrinter/ARMInstPrinter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/MCTargetDesc/ARMAsmBackend.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/MCTargetDesc/ARMELFStreamer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/MCTargetDesc/ARMMCAsmInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/MCTargetDesc/ARMMCExpr.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/MCTargetDesc/ARMUnwindOpAsm.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/MLxExpansionPass.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/TargetInfo/ARMTargetInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/Thumb1FrameLowering.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/Thumb1InstrInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/Thumb2ITBlockPass.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/Thumb2InstrInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/Thumb2SizeReduction.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/ARM/ThumbRegisterInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/AsmParser/MipsAsmParser.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/MCTargetDesc/MipsABIInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/MCTargetDesc/MipsMCAsmInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/MCTargetDesc/MipsMCExpr.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/Mips16FrameLowering.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/Mips16HardFloat.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/Mips16HardFloatInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/Mips16ISelDAGToDAG.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/Mips16ISelLowering.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/Mips16InstrInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/Mips16RegisterInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/MipsAnalyzeImmediate.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/MipsAsmPrinter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/MipsCCState.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/MipsConstantIslandPass.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/MipsDelaySlotFiller.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/MipsFastISel.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/MipsFrameLowering.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/MipsHazardSchedule.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/MipsISelDAGToDAG.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/MipsISelLowering.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/MipsInstrInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/MipsLongBranch.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/MipsMCInstLower.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/MipsMachineFunction.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/MipsModuleISelDAGToDAG.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/MipsOptimizePICCall.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/MipsOs16.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/MipsRegisterInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/MipsSEFrameLowering.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/MipsSEISelDAGToDAG.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/MipsSEISelLowering.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/MipsSEInstrInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/MipsSERegisterInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/MipsSubtarget.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/MipsTargetMachine.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/MipsTargetObjectFile.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Mips/TargetInfo/MipsTargetInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/Target.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/TargetIntrinsicInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/TargetLoweringObjectFile.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/TargetMachine.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/TargetMachineC.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/TargetRecip.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/TargetSubtargetInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/X86/AsmParser/X86AsmParser.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/X86/InstPrinter/X86InstComments.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/X86/MCTargetDesc/X86AsmBackend.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/X86/MCTargetDesc/X86MCAsmInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/X86/TargetInfo/X86TargetInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/X86/Utils/X86ShuffleDecode.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/X86/X86AsmPrinter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/X86/X86CallFrameOptimization.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/X86/X86ExpandPseudo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/X86/X86FastISel.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/X86/X86FixupBWInsts.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/X86/X86FixupLEAs.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/X86/X86FixupSetCC.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/X86/X86FloatingPoint.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/X86/X86FrameLowering.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/X86/X86ISelDAGToDAG.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/X86/X86ISelLowering.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/X86/X86InstrInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/X86/X86MCInstLower.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/X86/X86MachineFunctionInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/X86/X86OptimizeLEAs.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/X86/X86PadShortFunction.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/X86/X86RegisterInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/X86/X86SelectionDAGInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/X86/X86Subtarget.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/X86/X86TargetMachine.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/X86/X86TargetObjectFile.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/X86/X86TargetTransformInfo.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/X86/X86VZeroUpper.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/X86/X86WinAllocaExpander.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Target/X86/X86WinEHState.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Hello/Hello.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/IPO/ArgumentPromotion.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/IPO/BarrierNoopPass.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/IPO/ConstantMerge.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/IPO/CrossDSOCFI.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/IPO/DeadArgumentElimination.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/IPO/ElimAvailExtern.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/IPO/ExtractGV.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/IPO/ForceFunctionAttrs.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/IPO/FunctionAttrs.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/IPO/FunctionImport.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/IPO/GlobalDCE.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/IPO/GlobalOpt.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/IPO/IPConstantPropagation.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/IPO/IPO.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/IPO/InferFunctionAttrs.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/IPO/InlineAlways.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/IPO/InlineSimple.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/IPO/Inliner.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/IPO/Internalize.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/IPO/LoopExtractor.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/IPO/LowerTypeTests.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/IPO/MergeFunctions.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/IPO/PartialInlining.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/IPO/PassManagerBuilder.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/IPO/PruneEH.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/IPO/SampleProfile.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/IPO/StripDeadPrototypes.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/IPO/StripSymbols.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/IPO/WholeProgramDevirt.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/InstCombine/InstCombinePHI.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/ObjCARC/DependencyAnalysis.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/ObjCARC/ObjCARC.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/ObjCARC/ObjCARCAPElim.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/ObjCARC/ObjCARCContract.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/ObjCARC/ObjCARCExpand.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/ObjCARC/ObjCARCOpts.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/ObjCARC/ProvenanceAnalysis.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/ObjCARC/PtrState.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/ADCE.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/BDCE.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/ConstantHoisting.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/ConstantProp.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/DCE.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/DeadStoreElimination.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/EarlyCSE.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/FlattenCFGPass.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/Float2Int.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/GVN.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/GuardWidening.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/IndVarSimplify.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/JumpThreading.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/LICM.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/LoadCombine.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/LoopDataPrefetch.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/LoopDeletion.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/LoopDistribute.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/LoopIdiomRecognize.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/LoopInstSimplify.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/LoopInterchange.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/LoopLoadElimination.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/LoopRerollPass.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/LoopRotation.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/LoopSimplifyCFG.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/LoopStrengthReduce.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/LoopUnrollPass.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/LoopUnswitch.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/LoopVersioningLICM.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/LowerAtomic.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/LowerExpectIntrinsic.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/LowerGuardIntrinsic.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/MemCpyOptimizer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/NaryReassociate.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/PlaceSafepoints.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/Reassociate.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/Reg2Mem.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/SCCP.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/SROA.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/Scalar.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/Scalarizer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/SimplifyCFGPass.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/Sink.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/SpeculativeExecution.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Scalar/StructurizeCFG.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/ASanStackFrameLayout.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/AddDiscriminators.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/BasicBlockUtils.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/BreakCriticalEdges.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/BuildLibCalls.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/BypassSlowDivision.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/CloneFunction.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/CloneModule.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/CmpInstAnalysis.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/CodeExtractor.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/CtorUtils.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/DemoteRegToStack.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/Evaluator.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/FlattenCFG.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/FunctionImportUtils.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/GlobalStatus.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/InlineFunction.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/InstructionNamer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/IntegerDivision.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/LCSSA.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/Local.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/LoopSimplify.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/LoopUnroll.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/LoopUnrollRuntime.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/LoopUtils.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/LoopVersioning.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/LowerInvoke.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/LowerSwitch.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/Mem2Reg.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/MemorySSA.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/MetaRenamer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/ModuleUtils.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/NameAnonFunctions.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/SSAUpdater.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/SanitizerStats.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/SimplifyCFG.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/SimplifyIndVar.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/SimplifyInstructions.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/SimplifyLibCalls.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/SplitModule.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/SymbolRewriter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/Utils.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Utils/ValueMapper.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Vectorize/BBVectorize.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Vectorize/LoopVectorize.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/lib/Transforms/Vectorize/Vectorize.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/FileCheck/FileCheck.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/AsmMatcherEmitter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/AsmWriterEmitter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/AsmWriterInst.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/Attributes.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/CTagsEmitter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/CallingConvEmitter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/CodeEmitterGen.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/CodeGenDAGPatterns.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall -Wno-error=range-loop-construct -Wno-error=bitwise-instead-of-logical
+source	external/llvm/utils/TableGen/CodeGenInstruction.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/CodeGenMapTable.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/CodeGenRegisters.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/CodeGenSchedule.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/CodeGenTarget.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/DAGISelEmitter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/DAGISelMatcher.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/DAGISelMatcherEmitter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/DAGISelMatcherGen.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/DAGISelMatcherOpt.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/DFAPacketizerEmitter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/DisassemblerEmitter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/FastISelEmitter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/FixedLenDecoderEmitter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/InstrInfoEmitter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/IntrinsicEmitter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/OptParserEmitter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/PseudoLoweringEmitter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/RegisterInfoEmitter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/SearchableTableEmitter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/SubtargetEmitter.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/TableGen.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/X86DisassemblerTables.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/X86ModRMFilters.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/TableGen/X86RecognizableInstr.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/not/not.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/llvm/utils/yaml-bench/YAMLBench.cpp	-Wno-error=unused-but-set-variable -Wno-error=nontrivial-memcall
+source	external/lz4/lib/lz4frame.c	-Wno-error=implicit-fallthrough
+source	external/minijail/libminijail.c	-Wno-error=single-bit-bitfield-constant-conversion
+source	external/selinux/libselinux/src/regex.c	-Wno-error=implicit-fallthrough -Wno-error=unused-but-set-variable
+source	external/sqlite/dist/sqlite3.c	-Wno-error=cast-function-type-mismatch -Wno-error=implicit-fallthrough
+source	frameworks/av/media/bufferpool/2.0/BufferStatus.cpp	-Wno-error=deprecated-copy-with-user-provided-copy
+source	frameworks/av/media/libmedia/TypeConverter.cpp	-Wno-error=missing-designated-field-initializers
+source	frameworks/av/media/libstagefright/foundation/ColorUtils.cpp	-Wno-error=bitwise-instead-of-logical
+source	frameworks/compile/libbcc/bcinfo/BitcodeTranslator.cpp	-Wno-error=unused-but-set-variable
+source	frameworks/compile/libbcc/bcinfo/BitcodeWrapper.cpp	-Wno-error=unused-but-set-variable
+source	frameworks/compile/libbcc/bcinfo/MetadataExtractor.cpp	-Wno-error=unused-but-set-variable
+source	frameworks/compile/libbcc/bcinfo/Wrap/bitcode_wrapperer.cpp	-Wno-error=unused-but-set-variable
+source	frameworks/compile/libbcc/bcinfo/Wrap/file_wrapper_input.cpp	-Wno-error=unused-but-set-variable
+source	frameworks/compile/libbcc/bcinfo/Wrap/wrapper_output.cpp	-Wno-error=unused-but-set-variable
+source	frameworks/compile/slang/BitWriter_3_2/BitcodeWriter.cpp	-Wno-error=unused-but-set-variable
+source	frameworks/compile/slang/BitWriter_3_2/BitcodeWriterPass.cpp	-Wno-error=unused-but-set-variable
+source	frameworks/compile/slang/BitWriter_3_2/ValueEnumerator.cpp	-Wno-error=unused-but-set-variable
+source	frameworks/native/libs/binder/IServiceManager.cpp	-Wno-error=unused-but-set-variable
+source	frameworks/native/libs/binder/ProcessState.cpp	-Wno-error=missing-designated-field-initializers
+source	system/core/base/cmsg.cpp	-Wno-error=vla-cxx-extension
+source	system/core/base/logging.cpp	-Wno-error=c99-designator
+source	system/core/libcutils/str_parms.cpp	-Wno-error=missing-designated-field-initializers
+source	system/core/libnetutils/dhcpclient.c	-Wno-error=deprecated-non-prototype
+source	system/core/libnetutils/packet.c	-Wno-error=deprecated-non-prototype
+source	system/core/libprocessgroup/sched_policy.cpp	-Wno-error=c99-designator
+source	system/core/libsysutils/src/SocketListener.cpp	-Wno-error=missing-designated-field-initializers
+source	system/core/libunwindstack/DwarfCfa.cpp	-Wno-error=c99-designator -Wno-error=missing-designated-field-initializers
+source	system/core/libunwindstack/DwarfOp.cpp	-Wno-error=c99-designator -Wno-error=missing-designated-field-initializers
+source	system/core/libunwindstack/DwarfSection.cpp	-Wno-error=c99-designator -Wno-error=missing-designated-field-initializers
+source	system/core/libutils/Threads.cpp	-Wno-error=cast-function-type-mismatch
+source	system/keymaster/key_blob_utils/ocb.c	-Wno-error=implicit-fallthrough
+source	system/libhidl/transport/ServiceManagement.cpp	-Wno-error=missing-designated-field-initializers
+source	system/libhwbinder/Parcel.cpp	-Wno-error=missing-designated-field-initializers -Wno-error=reorder-init-list
+source	system/libhwbinder/ProcessState.cpp	-Wno-error=missing-designated-field-initializers -Wno-error=reorder-init-list
+variable	m.clang-tblgen_darwin_arm64.cflags	-Wno-error=nontrivial-memcall -Wno-error=unused-but-set-variable
+variable	m.libF77blasV8_android_arm_armv7-a-neon_core_static.cppflags	-Wno-error=int-in-bool-context -Wno-error=deprecated-copy-with-user-provided-copy
+variable	m.libF77blas_android_arm_armv7-a-neon_core_static.cppflags	-Wno-error=int-in-bool-context -Wno-error=deprecated-copy-with-user-provided-copy
+variable	m.libF77blas_android_arm_armv7-a-neon_vendor_static.cppflags	-Wno-error=int-in-bool-context -Wno-error=deprecated-copy-with-user-provided-copy
+variable	m.libF77blas_darwin_arm64_static.cppflags	-Wno-error=int-in-bool-context -Wno-error=deprecated-copy-with-user-provided-copy
+variable	m.libLLVMBitReader_2_7_android_arm_armv7-a-neon_core_static.cppflags	-Wno-error=unused-but-set-variable
+variable	m.libLLVMBitReader_2_7_android_arm_armv7-a-neon_vendor_static.cppflags	-Wno-error=unused-but-set-variable
+variable	m.libLLVMBitReader_2_7_darwin_arm64_static.cppflags	-Wno-error=unused-but-set-variable
+variable	m.libLLVMBitReader_3_0_android_arm_armv7-a-neon_core_static.cppflags	-Wno-error=unused-but-set-variable
+variable	m.libLLVMBitReader_3_0_android_arm_armv7-a-neon_vendor_static.cppflags	-Wno-error=unused-but-set-variable
+variable	m.libLLVMBitReader_3_0_darwin_arm64_static.cppflags	-Wno-error=unused-but-set-variable
+variable	m.libLLVMBitWriter_3_2_android_arm_armv7-a-neon_core_static.cppflags	-Wno-error=unused-but-set-variable
+variable	m.libLLVMBitWriter_3_2_android_arm_armv7-a-neon_vendor_static.cppflags	-Wno-error=unused-but-set-variable
+variable	m.libLLVMBitWriter_3_2_darwin_arm64_static.cppflags	-Wno-error=unused-but-set-variable
+variable	m.libRSCpuRef_android_arm_armv7-a-neon_core_shared.cppflags	-Wno-error=implicit-const-int-float-conversion -Wno-error=cast-function-type-mismatch -Wno-error=vla-cxx-extension
+variable	m.libRSCpuRef_android_arm_armv7-a-neon_vendor_shared.cppflags	-Wno-error=implicit-const-int-float-conversion -Wno-error=cast-function-type-mismatch -Wno-error=vla-cxx-extension
+variable	m.libStripUnkAttr_android_arm_armv7-a-neon_core_static.cppflags	-Wno-error=unused-but-set-variable
+variable	m.libStripUnkAttr_android_arm_armv7-a-neon_vendor_static.cppflags	-Wno-error=unused-but-set-variable
+variable	m.libStripUnkAttr_darwin_arm64_static.cppflags	-Wno-error=unused-but-set-variable
+variable	m.libaudioutils_android_arm_armv7-a-neon_core_static.cflags	-Wno-error=implicit-fallthrough -Wno-error=implicit-const-int-float-conversion
+variable	m.libaudioutils_android_arm_armv7-a-neon_vendor_static.cflags	-Wno-error=implicit-fallthrough -Wno-error=implicit-const-int-float-conversion
+variable	m.libaudioutils_darwin_arm64_static.cflags	-Wno-error=implicit-fallthrough -Wno-error=implicit-const-int-float-conversion
+variable	m.libaudioutils_fixedfft_android_arm_armv7-a-neon_core_static.cflags	-Wno-error=implicit-fallthrough -Wno-error=implicit-const-int-float-conversion
+variable	m.libaudioutils_fixedfft_android_arm_armv7-a-neon_vendor_static.cflags	-Wno-error=implicit-fallthrough -Wno-error=implicit-const-int-float-conversion
+variable	m.libcap_android_arm_armv7-a-neon_core_static.cflags	-Wno-error=implicit-fallthrough
+variable	m.libcap_android_arm_armv7-a-neon_recovery_static.cflags	-Wno-error=implicit-fallthrough
+variable	m.libcap_android_arm_armv7-a-neon_vendor_static.cflags	-Wno-error=implicit-fallthrough
+variable	m.libcn-cbor_android_arm_armv7-a-neon_core_static.cflags	-Wno-error=implicit-fallthrough
+variable	m.libcn-cbor_android_arm_armv7-a-neon_vendor_static.cflags	-Wno-error=implicit-fallthrough
+variable	m.libcn-cbor_darwin_arm64_static.cflags	-Wno-error=implicit-fallthrough
+variable	m.libcodec2_android_arm_armv7-a-neon_core_shared.cppflags	-Wno-error=deprecated-copy
+variable	m.libcodec2_android_arm_armv7-a-neon_vendor_shared.cppflags	-Wno-error=deprecated-copy
+variable	m.libcrypto_android_arm_armv7-a-neon_core_static.cflags	-Wno-error=implicit-fallthrough -Wno-error=cast-function-type-mismatch
+variable	m.libcrypto_android_arm_armv7-a-neon_core_static_lto-thin.cflags	-Wno-error=implicit-fallthrough -Wno-error=cast-function-type-mismatch
+variable	m.libcrypto_android_arm_armv7-a-neon_recovery_static.cflags	-Wno-error=implicit-fallthrough -Wno-error=cast-function-type-mismatch
+variable	m.libcrypto_android_arm_armv7-a-neon_vendor_static.cflags	-Wno-error=implicit-fallthrough -Wno-error=cast-function-type-mismatch
+variable	m.libcrypto_darwin_arm64_static.cflags	-Wno-error=implicit-fallthrough -Wno-error=cast-function-type-mismatch
+variable	m.libcrypto_static_android_arm_armv7-a-neon_core_static.cflags	-Wno-error=implicit-fallthrough -Wno-error=cast-function-type-mismatch
+variable	m.libcrypto_static_android_arm_armv7-a-neon_vendor_static.cflags	-Wno-error=implicit-fallthrough -Wno-error=cast-function-type-mismatch
+variable	m.libcrypto_static_darwin_arm64_static.cflags	-Wno-error=implicit-fallthrough -Wno-error=cast-function-type-mismatch
+variable	m.libcrypto_utils_android_arm_armv7-a-neon_core_static.cflags	-Wno-error=implicit-fallthrough -Wno-error=cast-function-type-mismatch
+variable	m.libcrypto_utils_android_arm_armv7-a-neon_recovery_static.cflags	-Wno-error=implicit-fallthrough -Wno-error=cast-function-type-mismatch
+variable	m.libcrypto_utils_android_arm_armv7-a-neon_vendor_static.cflags	-Wno-error=implicit-fallthrough -Wno-error=cast-function-type-mismatch
+variable	m.libcrypto_utils_darwin_arm64_static.cflags	-Wno-error=implicit-fallthrough -Wno-error=cast-function-type-mismatch
+variable	m.libcurl_android_arm_armv7-a-neon_core_static.cflags	-Wno-error=implicit-fallthrough -Wno-error=unused-but-set-variable
+variable	m.libcurl_android_arm_armv7-a-neon_vendor_static.cflags	-Wno-error=implicit-fallthrough -Wno-error=unused-but-set-variable
+variable	m.libdiskconfig_android_arm_armv7-a-neon_core_static.cflags	-Wno-error=implicit-fallthrough
+variable	m.libdiskconfig_android_arm_armv7-a-neon_vendor_static.cflags	-Wno-error=implicit-fallthrough
+variable	m.libevent_android_arm_armv7-a-neon_core_static.cflags	-Wno-error=implicit-fallthrough -Wno-error=array-parameter -Wno-error=unterminated-string-initialization
+variable	m.libevent_android_arm_armv7-a-neon_recovery_static.cflags	-Wno-error=implicit-fallthrough -Wno-error=array-parameter -Wno-error=unterminated-string-initialization
+variable	m.libevent_android_arm_armv7-a-neon_vendor_static.cflags	-Wno-error=implicit-fallthrough -Wno-error=array-parameter -Wno-error=unterminated-string-initialization
+variable	m.libevent_darwin_arm64_static.cflags	-Wno-error=implicit-fallthrough -Wno-error=array-parameter -Wno-error=unterminated-string-initialization
+variable	m.libexif_android_arm_armv7-a-neon_core_shared.cflags	-Wno-error=implicit-fallthrough
+variable	m.libexif_android_arm_armv7-a-neon_vendor_shared.cflags	-Wno-error=implicit-fallthrough
+variable	m.libexpat_android_arm_armv7-a-neon_core_static.cflags	-Wno-error=implicit-fallthrough
+variable	m.libexpat_android_arm_armv7-a-neon_vendor_static.cflags	-Wno-error=implicit-fallthrough
+variable	m.libexpat_darwin_arm64_static.cflags	-Wno-error=implicit-fallthrough
+variable	m.libhidlcache_android_arm_armv7-a-neon_core_static.cppflags	-Wno-error=unused-but-set-variable
+variable	m.libhidlcache_android_arm_armv7-a-neon_vendor_static.cppflags	-Wno-error=unused-but-set-variable
+variable	m.libhidlcache_test_android_arm_armv7-a-neon_core.cppflags	-Wno-error=unused-but-set-variable
+variable	m.libjpeg_android_arm_armv7-a-neon_core_static.cflags	-Wno-error=implicit-fallthrough
+variable	m.libjpeg_android_arm_armv7-a-neon_vendor_static.cflags	-Wno-error=implicit-fallthrough
+variable	m.libjpeg_darwin_arm64_static.cflags	-Wno-error=implicit-fallthrough
+variable	m.libjpeg_static_ndk_android_arm_armv7-a-neon_core_static.cflags	-Wno-error=implicit-fallthrough
+variable	m.libnl_android_arm_armv7-a-neon_core_static.cflags	-Wno-error=implicit-fallthrough
+variable	m.libnl_android_arm_armv7-a-neon_vendor_static.cflags	-Wno-error=implicit-fallthrough
+variable	m.libpcre2_android_arm_armv7-a-neon_core_static.cflags	-Wno-error=implicit-fallthrough
+variable	m.libpcre2_android_arm_armv7-a-neon_recovery_static.cflags	-Wno-error=implicit-fallthrough
+variable	m.libpcre2_android_arm_armv7-a-neon_vendor_static.cflags	-Wno-error=implicit-fallthrough
+variable	m.libpcre2_darwin_arm64_static.cflags	-Wno-error=implicit-fallthrough
+variable	m.libpng_android_arm_armv7-a-neon_core_static.cflags	-Wno-error=implicit-fallthrough -Wno-error=unused-but-set-variable
+variable	m.libpng_android_arm_armv7-a-neon_recovery_static.cflags	-Wno-error=implicit-fallthrough -Wno-error=unused-but-set-variable
+variable	m.libpng_android_arm_armv7-a-neon_vendor_static.cflags	-Wno-error=implicit-fallthrough -Wno-error=unused-but-set-variable
+variable	m.libpng_darwin_arm64_static.cflags	-Wno-error=implicit-fallthrough -Wno-error=unused-but-set-variable
+variable	m.libpng_ndk_android_arm_armv7-a-neon_core_static.cflags	-Wno-error=implicit-fallthrough -Wno-error=unused-but-set-variable
+variable	m.libprotobuf-cpp-full_android_arm_armv7-a-neon_core_shared.cppflags	-Wno-error=deprecated-copy-with-user-provided-copy
+variable	m.libprotobuf-cpp-full_android_arm_armv7-a-neon_vendor_shared.cppflags	-Wno-error=deprecated-copy-with-user-provided-copy
+variable	m.libprotobuf-cpp-full_darwin_arm64_shared.cppflags	-Wno-error=deprecated-copy-with-user-provided-copy
+variable	m.libsqlite_android_arm_armv7-a-neon_core_static.cflags	-Wno-error=implicit-const-int-float-conversion
+variable	m.libsqlite_android_arm_armv7-a-neon_vendor_static.cflags	-Wno-error=implicit-const-int-float-conversion
+variable	m.libsqlite_darwin_arm64_static.cflags	-Wno-error=implicit-const-int-float-conversion
+variable	m.libsqlite_static_minimal_android_arm_armv7-a-neon_core_static.cflags	-Wno-error=implicit-const-int-float-conversion
+variable	m.libsqlite_static_minimal_darwin_arm64_static.cflags	-Wno-error=implicit-const-int-float-conversion
+variable	m.libssl_android_arm_armv7-a-neon_core_static.cppflags	-Wno-error=deprecated-copy
+variable	m.libssl_android_arm_armv7-a-neon_recovery_static.cppflags	-Wno-error=deprecated-copy
+variable	m.libssl_android_arm_armv7-a-neon_vendor_static.cppflags	-Wno-error=deprecated-copy
+variable	m.libssl_darwin_arm64_static.cppflags	-Wno-error=deprecated-copy
+variable	m.libssl_static_android_arm_armv7-a-neon_core_static.cppflags	-Wno-error=deprecated-copy
+variable	m.libssl_static_android_arm_armv7-a-neon_vendor_static.cppflags	-Wno-error=deprecated-copy
+variable	m.libtinyalsa_android_arm_armv7-a-neon_core_static.cflags	-Wno-error=single-bit-bitfield-constant-conversion
+variable	m.libtinyalsa_android_arm_armv7-a-neon_vendor_static.cflags	-Wno-error=single-bit-bitfield-constant-conversion
+variable	m.libui_android_arm_armv7-a-neon_core_shared.cppflags	-Wno-error=switch-default -Wno-error=reserved-identifier -Wno-error=deprecated-literal-operator -Wno-error=format-signedness -Wno-error=implicit-int-float-conversion -Wno-error=nrvo -Wno-error=suggest-destructor-override -Wno-error=suggest-override -Wno-error=unsafe-buffer-usage -Wno-error=unsafe-buffer-usage-in-libc-call
+variable	m.libui_android_arm_armv7-a-neon_vendor_shared.cppflags	-Wno-error=switch-default -Wno-error=reserved-identifier -Wno-error=deprecated-literal-operator -Wno-error=format-signedness -Wno-error=implicit-int-float-conversion -Wno-error=nrvo -Wno-error=suggest-destructor-override -Wno-error=suggest-override -Wno-error=unsafe-buffer-usage -Wno-error=unsafe-buffer-usage-in-libc-call
+variable	m.libxml2_android_arm_armv7-a-neon_core_shared.cflags	-Wno-error=implicit-fallthrough -Wno-error=unused-but-set-variable -Wno-error=cast-function-type-mismatch -Wno-error=unterminated-string-initialization
+variable	m.libxml2_android_arm_armv7-a-neon_core_static.cflags	-Wno-error=implicit-fallthrough -Wno-error=unused-but-set-variable -Wno-error=cast-function-type-mismatch -Wno-error=unterminated-string-initialization
+variable	m.libxml2_android_arm_armv7-a-neon_vendor_shared.cflags	-Wno-error=implicit-fallthrough -Wno-error=unused-but-set-variable -Wno-error=cast-function-type-mismatch -Wno-error=unterminated-string-initialization
+variable	m.libxml2_android_arm_armv7-a-neon_vendor_static.cflags	-Wno-error=implicit-fallthrough -Wno-error=unused-but-set-variable -Wno-error=cast-function-type-mismatch -Wno-error=unterminated-string-initialization
+variable	m.libxml2_darwin_arm64_shared.cflags	-Wno-error=implicit-fallthrough -Wno-error=unused-but-set-variable -Wno-error=cast-function-type-mismatch -Wno-error=unterminated-string-initialization
+variable	m.libxml2_darwin_arm64_static.cflags	-Wno-error=implicit-fallthrough -Wno-error=unused-but-set-variable -Wno-error=cast-function-type-mismatch -Wno-error=unterminated-string-initialization
+variable	m.libxml2_ndk_android_arm_armv7-a-neon_core_static.cflags	-Wno-error=implicit-fallthrough -Wno-error=unused-but-set-variable -Wno-error=cast-function-type-mismatch -Wno-error=unterminated-string-initialization
+variable	m.libz_android_arm_armv7-a-neon_core_static.cflags	-Wno-error=deprecated-non-prototype -Wno-error=implicit-fallthrough
+variable	m.libz_android_arm_armv7-a-neon_core_static_lto-thin.cflags	-Wno-error=deprecated-non-prototype -Wno-error=implicit-fallthrough
+variable	m.libz_android_arm_armv7-a-neon_recovery_static.cflags	-Wno-error=deprecated-non-prototype -Wno-error=implicit-fallthrough
+variable	m.libz_android_arm_armv7-a-neon_vendor_static.cflags	-Wno-error=deprecated-non-prototype -Wno-error=implicit-fallthrough
+variable	m.libz_darwin_arm64_static.cflags	-Wno-error=deprecated-non-prototype -Wno-error=implicit-fallthrough
+variable	m.rsg-generator_darwin_arm64.cflags	-Wno-error=implicit-fallthrough
