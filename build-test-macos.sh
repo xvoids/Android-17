@@ -50,7 +50,7 @@ case ${1:-} in
 esac
 [[ $# == 0 ]] || exit 2
 case ${K518_SOURCE_KIT_CANDIDATE:-0} in
-    0) echo 'Выпуск заблокирован: VNDK v29 ещё не собран из исходников, VINTF без Python не проверен на полном образе. Для диагностики используйте K518_SOURCE_KIT_CANDIDATE=1.' >&2; exit 1 ;;
+    0) echo 'Исходный выпуск ещё не подтверждён: требуется чистая сборка MNG r18 с проверкой состава всех четырёх образов. Для диагностики используйте K518_SOURCE_KIT_CANDIDATE=1.' >&2; exit 1 ;;
     1) ;;
     *) echo 'Недопустимое значение K518_SOURCE_KIT_CANDIDATE' >&2; exit 2 ;;
 esac
@@ -139,7 +139,7 @@ build() {
     host_exec_check "$mnt/tmp" || { echo 'Сборка остановлена до загрузки: проверьте возможность запуска программ на выбранном томе.' >&2; exit 1; }
     echo 'Нативные программы запускаются на рабочем томе.'
     local guard=(/usr/bin/sandbox-exec -D "WORK=$work" -p '(version 1)(allow default)(deny file-write*)(allow file-write* (subpath (param "WORK")) (literal "/dev/null") (literal "/dev/tty"))(deny process-exec (regex #".*/[Pp]ython[^/]*$"))')
-    echo 'Режим без Python: проверка полного выпуска и VINTF ещё не завершена.'
+    echo 'Диагностический режим: проверяется весь путь от исходников до упаковки. VINTF без Python уже проверен на отдельных парах образов.'
     next 'Скачивание исходников Android и конфигурации TEST'
     (
         "${guard[@]}" git init -q "$port"
@@ -244,7 +244,7 @@ build() {
     "${guard[@]}" "$port/MacBuild/check-thin-archives" "$aosp/out-macbuild/soong/.intermediates" "$work/thin-archives.list"
     next 'Упаковка четырёх разделов, проверка VINTF и контрольных сумм'
     if [[ ${K518_SOURCE_KIT_CANDIDATE:-0} != 1 ]]; then
-        echo 'Выпуск заблокирован: проверка VINTF без Python ещё не подтверждена на полном образе.' >&2
+        echo 'Упаковка этого комплекта разрешена только в диагностическом режиме.' >&2
         exit 1
     fi
     "${guard[@]}" "$port/MacBuild/pack-test-kit" "$aosp" "$aosp/out-macbuild/target/product/generic" "$mnt/boot" \
