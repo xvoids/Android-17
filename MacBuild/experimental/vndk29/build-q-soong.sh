@@ -18,6 +18,7 @@ mkdir "$work/soong/art"
 git -C "$1" archive HEAD build/art.go build/codegen.go build/makevars.go | tar --strip-components=1 -xf - -C "$work/soong/art"
 (cd "$work/blueprint" && git apply "$script_dir/blueprint-native-bootstrap.patch")
 cd "$work/soong"
+git apply "$script_dir/q-darwin-sdk.patch"
 {
     echo 'package main'
     echo 'import ('
