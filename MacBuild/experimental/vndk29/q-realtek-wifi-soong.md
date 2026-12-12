@@ -7,3 +7,5 @@ Reproduce with prepare-realtek-wifi-hal.sh and q-k518-wifi-product.patch in this
 The diagnostic vendor image passed e2fsck and fits the 224 MiB Loader prefix. debugfs confirmed all three executable inodes: android.hardware.wifi-service (368576 bytes), wpa_supplicant (2669936 bytes), and hostapd (912192 bytes). Packed image SHA-256: cb65f085f21412b49eb2eaa44732ba2cd2933754560f13dae8c09ccb595c21ed.
 
 On this Mac the internal disk ran out of shell scratch space. Resuming the generated graph with TMPDIR on the build volume completed hostapd. The vendor image packaging then failed because Darwin du lacks GNU -b. A PATH shim proved the replacement and q-build-image-darwin-du.patch rebuilt the image successfully without the shim.
+
+Image-level checkvintf returned COMPATIBLE with the packed image above, the 5.10.275 kernel configuration, and the 973078528-byte EROFS system (SHA-256 4bec4374f97376f382871d720ef44666d3556f9e9e7fb6a1a27bf5dd1fe23a2d). Both exact Loader ranges passed validation and lie outside the two protected data regions. This incremental diagnostic run did not establish runtime Wi-Fi or MNG r18 vendor parity.
