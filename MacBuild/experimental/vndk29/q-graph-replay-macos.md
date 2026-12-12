@@ -44,3 +44,7 @@ fetch-q-soong-sources.sh fetches the seven exact upstream commits into bare shal
 ## Downloaded target source tree compilation
 
 Fetched the 74 target repositories at the manifest revisions, staged local K518 graph files and applied the tracked compatibility changes. The ARM target compilation finished after incremental resumes. The final resume completed 538/538 actions. The resulting signed APEX SHA-256 is 4c0675c15db321f81be3139693105bed959fc8f7cc5c409919b556f20fe02e45. APK alignment, r18 signing identities and AVB hashtree verification passed. This diagnostic reused native host tools, compiler runtimes and Android 17 packaging tools from earlier source builds. Several steps were prepared manually and full clean orchestration remains open.
+
+## Fresh ARM static runtimes
+
+Fetched toolchain/compiler-rt at 339339a0401a5c13211e93775ab9364e5c5aad24 from Android Git and rebuilt the Q ARM builtins, Scudo minimal static archive and UBSan minimal archive on macOS ARM64. Builtins contained 216 ARM archive members and exported __aeabi_uidiv. Scudo contained 59 ARM members. Replacing the three earlier archives in the downloaded Q tree and rerunning the 248 target build completed successfully. Host tools and platform outputs still came from earlier builds.
