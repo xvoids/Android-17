@@ -1,0 +1,93 @@
+--- a/MacBuild/experimental/pack/overlay-tar.c
++++ b/MacBuild/experimental/pack/overlay-tar.c
+@@ -35,7 +35,7 @@
+     if (!S_ISREG(st.st_mode) || st.st_size < 0 || st.st_size > 64 * 1024 * 1024 ||
+         archive_entry_filetype(entry) != AE_IFREG || archive_entry_hardlink(entry) ||
+         archive_entry_symlink(entry))
+-        errx(1, "invalid policy replacement entry %s", archive_entry_pathname(entry));
++        errx(1, "invalid replacement entry %s", archive_entry_pathname(entry));
+ 
+     /* Keep the original root ownership, mode and SELinux xattrs from AOSP. */
+     archive_entry_set_size(entry, st.st_size);
+@@ -263,8 +263,8 @@
+ }
+ 
+ int main(int argc, char **argv) {
+-    if (argc != 3 && argc != 5)
+-        errx(2, "usage: overlay-tar RADIO_DIR SYSTEM_DIR [PLAT_POLICY_CIL PLAT_FILE_CONTEXTS] < base.pax > system.pax");
++    if (argc != 3 && argc != 5 && argc != 6)
++        errx(2, "usage: overlay-tar RADIO_DIR SYSTEM_DIR [PLAT_POLICY_CIL PLAT_FILE_CONTEXTS [VNDK29_APEX]] < base.pax > system.pax");
+ 
+     struct archive *in = archive_read_new(), *out = archive_write_new();
+     check(archive_read_support_format_tar(in), in);
+@@ -280,6 +280,7 @@
+     int found_verifier = 0;
+     int found_policy = 0;
+     int found_contexts = 0;
++    int found_vndk29 = 0;
+     struct archive_entry *entry;
+     int status;
+     while ((status = archive_read_next_header(in, &entry)) == ARCHIVE_OK) {
+@@ -311,12 +312,15 @@
+             if (found_props) errx(1, "duplicate %s", path);
+             found_props = 1;
+             patch_text(in, out, entry, 0);
+-        } else if (argc == 5 && strcmp(path, "system/etc/selinux/plat_sepolicy.cil") == 0) {
++        } else if (argc >= 5 && strcmp(path, "system/etc/selinux/plat_sepolicy.cil") == 0) {
+             if (found_policy++) errx(1, "duplicate %s", path);
+             replace_member(out, entry, argv[3]);
+-        } else if (argc == 5 && strcmp(path, "system/etc/selinux/plat_file_contexts") == 0) {
++        } else if (argc >= 5 && strcmp(path, "system/etc/selinux/plat_file_contexts") == 0) {
+             if (found_contexts++) errx(1, "duplicate %s", path);
+             replace_member(out, entry, argv[4]);
++        } else if (argc == 6 && strcmp(path, "system/system_ext/apex/com.android.vndk.v29.apex") == 0) {
++            if (found_vndk29++) errx(1, "duplicate %s", path);
++            replace_member(out, entry, argv[5]);
+         } else if (compressed_apex) {
+             if (archive_entry_filetype(entry) != AE_IFREG || archive_entry_hardlink(entry))
+                 errx(1, "invalid CAPEX entry %s", path);
+@@ -329,8 +333,9 @@
+     }
+     if (status != ARCHIVE_EOF) check(status, in);
+     if (!label || !found_props) errx(1, "missing ueventd.rc or build.prop");
+-    if (argc == 5 && (found_policy != 1 || found_contexts != 1))
++    if (argc >= 5 && (found_policy != 1 || found_contexts != 1))
+         errx(1, "expected one existing platform CIL and file-contexts entry to replace");
++    if (argc == 6 && found_vndk29 != 1) errx(1, "missing VNDK 29 APEX entry");
+     for (size_t i = 0; i < sizeof(additions) / sizeof(*additions); i++)
+         add_member(out, &additions[i], additions[i].from_radio ? argv[1] : argv[2], label, label_size);
+ 
+--- a/MacBuild/pack-system
++++ b/MacBuild/pack-system
+@@ -2,8 +2,8 @@
+ # Package the raw AOSP system filesystem for the K518 Loader on macOS.
+ set -euo pipefail
+ 
+-if (( $# != 5 )); then
+-    echo "usage: MacBuild/pack-system AOSP_SYSTEM_IMG RADIO_DIR OUTPUT_IMG DEBUGFS MNG_COMMIT" >&2
++if (( $# != 5 && $# != 6 )); then
++    echo "usage: MacBuild/pack-system AOSP_SYSTEM_IMG RADIO_DIR OUTPUT_IMG DEBUGFS MNG_COMMIT [VNDK29_APEX]" >&2
+     exit 2
+ fi
+ 
+@@ -12,6 +12,11 @@
+ out="$3"
+ debugfs=$(realpath "$4")
+ mng_commit=$5
++apex=()
++if (( $# == 6 )); then
++    apex=("$(realpath "$6")")
++    test -s "${apex[0]}"
++fi
+ case "$out" in
+     /*) ;;
+     *) out="$PWD/$out" ;;
+@@ -85,7 +90,7 @@
+ echo "MNG r18 setup-lock context verified: $contexts_sha"
+ 
+ ext4tar "$src" |
+-    TMPDIR="$work" overlay-tar "$radio" "$port/system" "$work/base.cil" "$work/base.contexts" |
++    TMPDIR="$work" overlay-tar "$radio" "$port/system" "$work/base.cil" "$work/base.contexts" ${apex[@]+"${apex[@]}"} |
+     mkfs.erofs --quiet --tar=f -b4096 -zlz4hc,9 -T "${SOURCE_DATE_EPOCH:-1796072400}" \
+         -U 8ca70395-f432-4fe7-ad5a-8fbdce37b911 "$work/system.img"
+ fsck.erofs --extract "$work/system.img"
