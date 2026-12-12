@@ -98,3 +98,5 @@ stage-q-native-tools.sh stages the native Q graph tool paths from a supplied And
 ## Fresh Q source preparation sequence
 
 prepare-q-vndk29-sources.sh completed all six stages on macOS ARM64 from a new directory on /Volumes/NVMe: it fetched 74 Q target repositories and eight Q host repositories from Android Git, applied the tracked K518 patches, staged native graph tools, fetched compiler-rt and built the three ARM static runtimes. This is a preparatory test: it used the existing Android 17 tool tree and installed LLVM/ARM binutils. The fetched Q graph still includes prebuilt GCC archives; replacing or proving their removal is necessary before claiming a source-only firmware.
+
+The first graph generation from the new Q tree exposed a missing tracked build/fs_config input referenced by a Bionic symlink. The preparation sequence now downloads the specific upstream file and verifies SHA-256; the manually repaired diagnostic tree passed that file check and graph generation is being retried. The file is a graph input and was not executed in this check.

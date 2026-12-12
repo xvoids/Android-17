@@ -16,6 +16,7 @@ bash "$here/fetch-q-soong-sources.sh" "$work/q-host"
 echo '[3/6] Applying K518 source and graph changes'
 bash "$here/stage-q-vndk29-blueprints.sh" "$work/q"
 bash "$here/apply-q-vndk29-target-port.sh" "$work/q"
+bash "$here/fetch-q-fs-config.sh" "$work/q"
 echo '[4/6] Preparing native Q graph tools'
 bash "$here/stage-q-native-tools.sh" "$work/q" "$aosp" "$llvm"
 echo '[5/6] Downloading compiler-rt sources'
