@@ -1,0 +1,27 @@
+#!/bin/bash
+# Build the Q header versioner from Bionic and libbase with native Homebrew LLVM.
+set -euo pipefail
+[[ $# == 4 ]] || { echo "usage: $0 BIONIC SYSTEM_CORE LLVM_PREFIX NEW_OUTPUT" >&2; exit 2; }
+script_dir=$(cd "$(dirname "$0")" && pwd -P)
+bionic=$(cd "$1" && pwd -P)
+core=$(cd "$2" && pwd -P)
+llvm=$(cd "$3" && pwd -P)
+mkdir "$4"
+out=$(cd "$4" && pwd -P)
+work=$(mktemp -d "$out/.compile.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+cd "$work"
+mkdir tmp
+export TMPDIR="$PWD/tmp"
+git -C "$bionic" archive HEAD tools/versioner/src | tar -xf -
+git apply "$script_dir/q-versioner-llvm22.patch"
+sdk=$(xcrun --show-sdk-path)
+flags=(-std=c++17 -fno-rtti -O1 -isysroot "$sdk" -I"$llvm/include" -I"$core/base/include")
+for file in tools/versioner/src/*.cpp "$core/base/file.cpp" "$core/base/strings.cpp"; do
+    obj=$(basename "$file" .cpp).o
+    "$llvm/bin/clang++" "${flags[@]}" -c "$file" -o "$obj"
+done
+"$llvm/bin/clang++" -isysroot "$sdk" -Wl,-dead_strip ./*.o -L"$llvm/lib" -lclang-cpp -lLLVM -o versioner
+./versioner -h >/dev/null 2>&1 || [[ $? == 1 ]]
+lipo -verify_arch arm64 versioner
+mv versioner "$out/versioner"
