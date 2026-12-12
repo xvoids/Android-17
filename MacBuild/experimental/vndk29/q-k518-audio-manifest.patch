@@ -1,0 +1,18 @@
+--- a/aosp/device/tcn/k518/vendor/manifest.xml
++++ b/aosp/device/tcn/k518/vendor/manifest.xml
+@@ -34,4 +34,14 @@
+     <fqname>@1.0::IOmx/default</fqname>
+     <fqname>@1.0::IOmxStore/default</fqname>
+   </hal>
++  <hal format="hidl">
++    <name>android.hardware.audio</name>
++    <transport>hwbinder</transport>
++    <fqname>@5.0::IDevicesFactory/default</fqname>
++  </hal>
++  <hal format="hidl">
++    <name>android.hardware.audio.effect</name>
++    <transport>hwbinder</transport>
++    <fqname>@5.0::IEffectsFactory/default</fqname>
++  </hal>
+ <sepolicy><version>202604</version></sepolicy></manifest>
+\ No newline at end of file
