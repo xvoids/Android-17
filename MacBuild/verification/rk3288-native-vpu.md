@@ -6,3 +6,7 @@ The source-built libvpu exports all eleven symbols in the intersection of r18 li
 
 - libvpu.so SHA-256: 23dd611c42039b5a9c7aa865030f9cad85ce681d0b230d5b5743b4d9f2bc28ad
 - libmpp.so SHA-256: dbb2bfb8f6878c491a2f6c5753b14cbde39dfcbbfe6618a279df7e1ef0000144
+
+## Device node access on TEST
+
+The live RK3288 TEST exposes /dev/mpp_service with mode 0600, owner mediacodec, group root and SELinux type video_device. /system/etc/ueventd.rc imports /vendor/etc/ueventd.rc, which contains that exact rule. The separate legacy /vendor/ueventd.rc lists mode 0666 but is outside the observed import chain. The legacy and external camera providers run as cameraserver with supplementary groups audio, camera and input (the external service also declares usb). The legacy provider's effective capabilities do not include DAC override. Consequently, its direct open of this node would fail DAC even if SELinux permits it. The source-built kernel enables ROCKCHIP_MPP_SERVICE and ROCKCHIP_MPP_VEPU1. This was read-only inspection. No JPEG encode on TEST was invoked.
