@@ -40,3 +40,7 @@ d07ad9e3f167dcd4f3fddd4bf68945f8b71cfc039ff601720f980e8cb5b9018b  images/boot.im
 c62fd1eeab13af0ee59e27c0c22503cce5e1f31bc67431d6f735812a2d83a144  images/system.img
 63f8751cfd48df409aea136a729f50e57e3b0f5fd854dc6ce1f1ab1957237d91  images/vendor1-prefix.img
 ```
+
+## Native Soong systemimage with the matching r18 APEX
+
+Installed the independently source-built VNDK APEX into the board input before invoking macbuild test-images on the existing Android 17 build tree. Ninja installed the package, regenerated linker configuration, and completed all eight scheduled actions including systemimage. Read back the APEX from the generated ext4 system image with debugfs and compared it byte-for-byte to the signed build output. The strict input audit accepted the matching separate build output and rejected a different APEX. This validates incremental Soong integration; clean end-to-end orchestration remains open.
