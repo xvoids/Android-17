@@ -1,0 +1,50 @@
+diff --git a/cc/config/x86_darwin_host.go b/cc/config/x86_darwin_host.go
+index 1026370..f80b2eb 100644
+--- a/cc/config/x86_darwin_host.go
++++ b/cc/config/x86_darwin_host.go
+@@ -57,14 +57,6 @@ var (
+ 
+ 	darwinClangLldflags = ClangFilterUnknownLldflags(darwinClangLdflags)
+ 
+-	darwinSupportedSdkVersions = []string{
+-		"10.10",
+-		"10.11",
+-		"10.12",
+-		"10.13",
+-		"10.14",
+-	}
+-
+ 	darwinAvailableLibraries = append(
+ 		addPrefix([]string{
+ 			"c",
+@@ -135,28 +127,8 @@ func xcrun(ctx android.PackageVarContext, args ...string) string {
+ }
+ 
+ func xcrunSdk(ctx android.PackageVarContext, arg string) string {
+-	xcrun := ctx.Config().HostSystemTool("xcrun")
+-	if selected := ctx.Config().Getenv("MAC_SDK_VERSION"); selected != "" {
+-		if !inList(selected, darwinSupportedSdkVersions) {
+-			ctx.Errorf("MAC_SDK_VERSION %s isn't supported: %q", selected, darwinSupportedSdkVersions)
+-			return ""
+-		}
+-
+-		bytes, err := exec.Command(xcrun, "--sdk", "macosx"+selected, arg).Output()
+-		if err != nil {
+-			ctx.Errorf("MAC_SDK_VERSION %s is not installed", selected)
+-		}
+-		return strings.TrimSpace(string(bytes))
+-	}
+-
+-	for _, sdk := range darwinSupportedSdkVersions {
+-		bytes, err := exec.Command(xcrun, "--sdk", "macosx"+sdk, arg).Output()
+-		if err == nil {
+-			return strings.TrimSpace(string(bytes))
+-		}
+-	}
+-	ctx.Errorf("Could not find a supported mac sdk: %q", darwinSupportedSdkVersions)
+-	return ""
++	sdk := "macosx" + ctx.Config().Getenv("MAC_SDK_VERSION")
++	return xcrun(ctx, "--sdk", sdk, arg)
+ }
+ 
+ type toolchainDarwin struct {
