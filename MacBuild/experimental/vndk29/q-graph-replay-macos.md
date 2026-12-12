@@ -94,3 +94,7 @@ compile-r18-vndk29-from-q-sources.sh builds Soong, HIDL, AIDL, sbox and versione
 ## Native tool staging and compiler-rt retrieval
 
 stage-q-native-tools.sh stages the native Q graph tool paths from a supplied Android 17 tree and LLVM installation, verifies ARM64 executables and refuses to overwrite existing inputs. A clean fixture passed the Bison and binutils probes and the overwrite refusal. fetch-q-compiler-rt.sh retrieved and checked revision 339339a0401a5c13211e93775ab9364e5c5aad24 from Android Git. Using it, build-q-static-runtimes.sh rebuilt the three ARM static archives in a separate fixture from the existing Q Bionic and compiler-rt sources. This still uses installed LLVM and ARM binutils, Android 17 tools, and existing Q source inputs; the Q GCC archive inputs and full end-to-end bootstrap remain unresolved.
+
+## Fresh Q source preparation sequence
+
+prepare-q-vndk29-sources.sh completed all six stages on macOS ARM64 from a new directory on /Volumes/NVMe: it fetched 74 Q target repositories and eight Q host repositories from Android Git, applied the tracked K518 patches, staged native graph tools, fetched compiler-rt and built the three ARM static runtimes. This is a preparatory test: it used the existing Android 17 tool tree and installed LLVM/ARM binutils. The fetched Q graph still includes prebuilt GCC archives; replacing or proving their removal is necessary before claiming a source-only firmware.
