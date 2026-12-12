@@ -1,0 +1,37 @@
+{
+  "Platform_sdk_version": 29,
+  "Platform_version_active_codenames": [
+    "P"
+  ],
+  "Platform_version_future_codenames": [
+    "P"
+  ],
+  "DeviceName": "generic",
+  "DeviceArch": "arm",
+  "DeviceArchVariant": "armv7-a-neon",
+  "DeviceCpuVariant": "generic",
+  "DeviceAbi": [
+    "armeabi-v7a",
+    "armeabi"
+  ],
+  "HostArch": "arm64",
+  "AAPTCharacteristics": "nosdcard",
+  "AAPTConfig": [
+    "normal",
+    "large",
+    "xlarge",
+    "hdpi",
+    "xhdpi",
+    "xxhdpi"
+  ],
+  "AAPTPreferredConfig": "xhdpi",
+  "AAPTPrebuiltDPI": [
+    "xhdpi",
+    "xxhdpi"
+  ],
+  "Malloc_not_svelte": true,
+  "Safestack": false,
+  "Platform_vndk_version": "29",
+  "DeviceVndkVersion": "current",
+  "Pdk": true
+}

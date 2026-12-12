@@ -32,3 +32,5 @@ Run compile-r18-vndk29.sh with the prepared Q sources, native Soong generator an
 ## Location of the cross-output APEX differences
 
 Compared all 248 target ELF32 libraries from two independently populated output directories, including section name, flags, size and bytes. Two files matched byte-for-byte. The differing sections in the other 246 were exclusively .note.gnu.build-id and .gnu_debugdata. All other sections, including .text and dynamic linkage sections, matched. The ZIP entry names, uncompressed sizes and timestamps matched, but the ext4 payload and its signature coverage changed. This isolates the observed target differences to build identification and compressed debug metadata. It does not prove which compiler or linker input caused those differences or establish bitwise image reproducibility.
+
+The compile entry point now loads its 462 Blueprint paths and ARMv7 API 29 Soong configuration from the repository. On Darwin ARM64 the checked-in inputs regenerated a graph with 52657 Ninja targets, including all 248 manifest outputs. The run reused the prepared Q sources and native Soong generator.
