@@ -19,6 +19,8 @@ curl -fsSL "https://codeload.github.com/$repo/tar.gz/$revision" |
 source_dir="$work/tinyalsa_hal"
 test -f "$source_dir/audio_hw.c"
 rm -- "$source_dir/Android.mk"
+sed -i "" -e "/^#include <speex\/speex.h>$/d" \
+    -e "/^[[:space:]]*\.flag = HW_PARAMS_FLAG_[N]*LPCM,$/d" "$source_dir/audio_hw.h"
 cat > "$source_dir/Android.bp" <<'BP'
 cc_library_shared {
     name: "audio.primary.rk30board",
@@ -27,8 +29,10 @@ cc_library_shared {
     compile_multilib: "32",
     srcs: ["audio_hw.c", "alsa_route.c", "alsa_mixer.c", "audio_hw_hdmi.c"],
     header_libs: ["libhardware_headers", "libhardware_legacy_headers"],
+    static_libs: ["k518-speex-denoise"],
     shared_libs: ["liblog", "libcutils", "libtinyalsa", "libaudioutils", "libaudioroute", "libhardware_legacy", "libspeexresampler"],
     cflags: ["-Wno-unused-parameter"],
 }
 BP
+git -C "$aosp/external/speex" apply "$(dirname "$0")/rk3288-speex-denoise.patch"
 mv -- "$source_dir" "$target"
