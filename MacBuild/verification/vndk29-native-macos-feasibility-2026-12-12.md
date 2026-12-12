@@ -22,3 +22,15 @@ The candidate branch's `build/core/envsetup.mk` identifies `HOST_ARCH` only when
 ## Current build disposition
 
 The 2026-12-12 build remains diagnostic/TEST-ONLY. Its system and vendor1 were built successfully and offline VINTF returned `COMPATIBLE`, but the source-only audit and strict MNG SELinux checks remain open. No image was flashed. See [the build report](../benchmarks/native-k518-build-candidate-2026-12-12.md).
+
+## Follow-up ref audit — 2026-12-12
+
+A direct read-only `git ls-remote --heads https://android.googlesource.com/platform/manifest` confirmed that the public manifest currently advertises no `qt-gsi-release` head. The related public heads resolve to:
+
+| Manifest branch | Commit |
+| --- | --- |
+| `android10-gsi` | `e2d64991279f3accff110dbce234acf70a921918` |
+| `android10-qpr3-release` | `a3b2879c7da9d1e60b35af9688b82fd258e4f267` |
+| `android10-release` | `1c222b02bde285fe1272b4440584750154d3882d` |
+
+These refs are possible investigation inputs only; this check does not establish that any one reproduces the v29 snapshot's build 9076754. The strict release gate therefore remains closed until one candidate is built and its complete VNDK payload, configuration, policy, and ABI are compared against the accepted snapshot.
