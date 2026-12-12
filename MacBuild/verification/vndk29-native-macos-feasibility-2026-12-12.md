@@ -67,3 +67,9 @@ go build -mod=mod -modfile=native.mod -gcflags='github.com/google/blueprint/...=
 ```
 
 The executable is Mach-O arm64 and its help command exited zero. Product module registration through generated plugin imports and VNDK graph generation still need verification.
+
+## Android 10 Soong plugin registration on arm64
+
+For the Soong revision above, generated blank Go imports in cmd/soong_build for all nine packages in its top-level Android.bp with pluginFor: ["soong_build"]: cc, genrule, phony, java, python, tradefed, xml, apex and sysprop (all under android/soong). With only Blueprint inlining disabled, cc/config.init.0 triggered the legacy Blueprint stack-inspection panic. Rebuilding the host executable with `go build -modfile=native.mod -gcflags='all=-l' -o ../bin/soong_build_plugins ./cmd/soong_build` produced a Darwin arm64 executable and help exited zero. No Python interpreter was invoked by this probe.
+
+Ran that executable on a one-source cc_library_shared with vendor_available and vndk.enabled set. Soong recognized the module and reached dependency resolution. Its default fixture selected AArch64 and reported missing compiler builtins, libatomic, libgcc_stripped, libc++, libc, libm, libdl, crtbegin_so and crtend_so. The fixture lacks product inputs. K518 still needs explicit ARMv7 product configuration and the matching AOSP module definitions before a VNDK graph and actual libraries can be verified.
