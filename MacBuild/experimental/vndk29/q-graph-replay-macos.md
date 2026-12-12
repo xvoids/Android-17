@@ -60,3 +60,7 @@ Compiled the full Scudo coverage, symbolizer and UBSan objects from compiler-rt 
 ## Standalone UBSan source link probe
 
 Compiled the standalone and C++ UBSan source objects and linked them with fresh sanitizer objects and Q graph stubs for Android ARM. The --no-undefined link succeeded. All 149 reference export names are present in the 159 exported names. The coverage object requires native TLS for the reference __sancov_lowest_stack TLS symbol, unlike the full Scudo probe which used emulated TLS. SHA-256: 4aa8b2f6cdb7ffa4b92ccbbd6381741b58b1da69f8612e9031f90eea0d30432a. This diagnostic reused the NDK and GCC archive. ABI, device behavior and automatic clean bootstrap remain unverified.
+
+## Native HIDL and AIDL host generator rebuild
+
+Built hidl-gen from the fetched Q HIDL revision b741cac04c46e697f8f38d8e0562a2ef9472fa6f and aidl-cpp from Q system/tools/aidl revision 39054a60696b2994efe5788eef5f208736994de0 on macOS ARM64. Both executables passed architecture checks. hidl-gen generated C++ headers for android.hardware.power@1.1::IPower from the fetched Q tree; aidl-cpp generated C++ source and headers for a sample interface. The probe reused prepared Bison, Flex, OpenSSL and compiler inputs. AIDL was archived from a local checkout, so its independent fetch is still to be automated.
