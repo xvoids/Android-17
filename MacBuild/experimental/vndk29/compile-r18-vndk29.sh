@@ -9,6 +9,13 @@ fi
 here=$(cd "$(dirname "$0")" && pwd -P)
 src=$(cd "$1" && pwd -P)
 host=$(cd "$3" && pwd -P)
+# ThinLTO bitcode is not reliably readable by a different LLVM release.
+clang_version=$("$src/prebuilts/clang/host/darwin-x86/clang-r353983c1/bin/clang" --version | sed -nE '1s/.*version ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p')
+lld_version=$("$4" --version | sed -nE '1s/.*LLD ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p')
+[[ -n $clang_version && $clang_version == "$lld_version" ]] || {
+    echo "Clang/LLD version mismatch: clang=${clang_version:-unknown}, lld=${lld_version:-unknown}" >&2
+    exit 1
+}
 bash_native=/opt/homebrew/bin/bash
 [[ -x $bash_native ]]
 mkdir "$8"

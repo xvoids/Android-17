@@ -80,3 +80,5 @@ The first source-built HIDL generator omitted two necessary Q compatibility patc
 ## Freshly built host generators with downloaded Q targets
 
 A regenerated graph with source-built Soong, HIDL, AIDL and sbox completed all 248 target libraries after correcting the partial-link rule, matching Clang and LLD at 22.1.8, and applying both tracked HIDL generator patches. The final incremental resume completed 3054/3054 actions. Packaging used source-built compiler-rt payloads and existing Android 17 packaging tools. The resulting signed APEX SHA-256 is 64364d595a12293c164d416f9b4b51e208586740834f869f569cf1c10aa986df; certificate identity, AVB footer and SHA-256 hashtree verification passed. This run reused an earlier versioner and staged platform tools, involved manual recovery, and did not verify a clean complete firmware build or device ABI.
+
+compile-r18-vndk29.sh now checks the Q clang and ld.lld release versions before creating an output directory. A negative test rejected Clang 22.1.8 with LLD 22.0.1 before output creation.
