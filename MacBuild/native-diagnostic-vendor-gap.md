@@ -1,0 +1,5 @@
+# Vendor coverage after native diagnostic packaging
+
+The final vendor1 prefix was enumerated directly with the native ext4tar and compared with the recorded Android17_MNG r18 vendor inventory. After removing trailing slashes, the inventories contained 172 and 1306 unique paths with 67 in common. This is a path-level signal, not a feature count. Package layout and implementation changes require checking providers and their dependencies.
+
+The native prefix already contains a K518 thermal service, allocator, composer, OMX service, audio and Wi-Fi services, hostapd and wpa_supplicant. The audio and Wi-Fi service names and interfaces differ from r18. The native prefix contains no camera provider executable. The already-built Rockchip ISP provider and JPEG/MPP dependency work are therefore not evidence of camera support in the packaged candidate. Resolve vendor graph integration, verify provider and dynamic dependencies in the actual image, and check runtime behavior before claiming r18 parity. VINTF COMPATIBLE on the diagnostic pair is not equivalent to this parity check.
