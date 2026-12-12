@@ -1,0 +1,11 @@
+--- a/bcinfo/Android.bp
++++ b/bcinfo/Android.bp
+@@ -70,7 +70,7 @@
+             shared_libs: ["libLLVM_android"],
+         },
+         darwin: {
+-            shared_libs: ["libLLVM_android"],
++            enabled: false,
+         },
+         linux_glibc: {
+             allow_undefined_symbols: true,
