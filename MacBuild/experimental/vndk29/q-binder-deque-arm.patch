@@ -1,0 +1,13 @@
+--- a/frameworks-native/libs/binderthreadstate/IPCThreadStateBase.cpp
++++ b/frameworks-native/libs/binderthreadstate/IPCThreadStateBase.cpp
+@@ -87,3 +87,10 @@
+ }
+ 
+ }; // namespace android
++
++// Preserve the Android Q ARMv7 export when modern Clang inlines deque cleanup.
++#if defined(__arm__)
++using BinderCallState = android::IPCThreadStateBase::CallState;
++template __attribute__((visibility("default"))) void
++std::__deque_base<BinderCallState, std::allocator<BinderCallState>>::clear() noexcept;
++#endif
