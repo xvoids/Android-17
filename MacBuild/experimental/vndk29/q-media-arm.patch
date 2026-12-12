@@ -1,0 +1,61 @@
+--- a/system-media/audio_route/Android.bp
++++ b/system-media/audio_route/Android.bp
+@@ -1,5 +1,17 @@
+ cc_library_shared {
+     name: "libaudioroute",
++    arch: {
++        arm: {
++            ldflags: [
++                "-Wl,-u,__aeabi_memclr",
++                "-Wl,-u,__aeabi_memclr4",
++                "-Wl,-u,__aeabi_memclr8",
++                "-Wl,-u,__aeabi_memset",
++                "-Wl,-u,__aeabi_memset4",
++                "-Wl,-u,__aeabi_memset8",
++            ],
++        },
++    },
+     vendor_available: true,
+     vndk: {
+         enabled: true,
+--- a/system-media/camera/Android.bp
++++ b/system-media/camera/Android.bp
+@@ -2,6 +2,18 @@
+ 
+ cc_library_shared {
+     name: "libcamera_metadata",
++    arch: {
++        arm: {
++            ldflags: [
++                "-Wl,-u,__aeabi_memclr",
++                "-Wl,-u,__aeabi_memclr4",
++                "-Wl,-u,__aeabi_memclr8",
++                "-Wl,-u,__aeabi_memset",
++                "-Wl,-u,__aeabi_memset4",
++                "-Wl,-u,__aeabi_memset8",
++            ],
++        },
++    },
+     vendor_available: true,
+     vndk: {
+         enabled: true,
+--- a/system-media/radio/Android.bp
++++ b/system-media/radio/Android.bp
+@@ -1,5 +1,17 @@
+ cc_library_shared {
+     name: "libradio_metadata",
++    arch: {
++        arm: {
++            ldflags: [
++                "-Wl,-u,__aeabi_memclr",
++                "-Wl,-u,__aeabi_memclr4",
++                "-Wl,-u,__aeabi_memclr8",
++                "-Wl,-u,__aeabi_memset",
++                "-Wl,-u,__aeabi_memset4",
++                "-Wl,-u,__aeabi_memset8",
++            ],
++        },
++    },
+     vendor_available: true,
+     vndk: {
+         enabled: true,
