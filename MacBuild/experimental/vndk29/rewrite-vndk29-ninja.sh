@@ -1,16 +1,16 @@
 #!/bin/bash
 # Replay the verified warning and tool adjustments onto an Android Q Ninja graph.
 set -euo pipefail
-[[ $# == 6 ]] || { echo "Usage: $0 GRAPH OVERRIDES LLD TOC STRIP OUTPUT" >&2; exit 2; }
+[[ $# == 8 ]] || { echo "Usage: $0 GRAPH OVERRIDES LLD TOC STRIP MINIJAIL_CONSTANTS MINIJAIL_SYSCALLS OUTPUT" >&2; exit 2; }
 input=$(realpath "$1")
 overrides=$(realpath "$2")
-for tool in "$3" "$4" "$5"; do
+for tool in "$3" "$4" "$5" "$6" "$7"; do
     [[ $tool == /* && $tool != *[[:space:]]* && -x $tool ]]
 done
-[[ ! -e $6 && ! -L $6 ]]
-tmp=$(mktemp "$(dirname "$6")/.graph.XXXXXXXX")
+[[ ! -e $8 && ! -L $8 ]]
+tmp=$(mktemp "$(dirname "$8")/.graph.XXXXXXXX")
 trap 'unlink "$tmp" 2>/dev/null || true' EXIT
-awk -F '\t' -v lld="$3" -v toc="$4" -v strip="$5" '
+awk -F '\t' -v lld="$3" -v toc="$4" -v strip="$5" -v constants="$6" -v syscalls="$7" '
     NR == FNR {
         if (NF != 3 || ($1 != "source" && $1 != "variable") ||
             $3 !~ /^-Wno-error=[A-Za-z0-9_+-]+( -Wno-error=[A-Za-z0-9_+-]+)*$/ ||
@@ -33,8 +33,10 @@ awk -F '\t' -v lld="$3" -v toc="$4" -v strip="$5" '
         gsub(/-fuse-ld=lld/,"--ld-path=" lld)
         gsub(/build\/soong\/scripts\/toc\.sh/,toc)
         gsub(/build\/soong\/scripts\/strip\.sh/,strip)
+        gsub(/external\/minijail\/gen_constants\.sh/,constants)
+        gsub(/external\/minijail\/gen_syscalls\.sh/,syscalls)
         print
     }
 ' "$overrides" "$input" > "$tmp"
-mv -n "$tmp" "$6"
+mv -n "$tmp" "$8"
 [[ ! -e $tmp ]]
