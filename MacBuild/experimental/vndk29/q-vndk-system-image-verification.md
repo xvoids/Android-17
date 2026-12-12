@@ -44,3 +44,14 @@ c62fd1eeab13af0ee59e27c0c22503cce5e1f31bc67431d6f735812a2d83a144  images/system.
 ## Native Soong systemimage with the matching r18 APEX
 
 Installed the independently source-built VNDK APEX into the board input before invoking macbuild test-images on the existing Android 17 build tree. Ninja installed the package, regenerated linker configuration, and completed all eight scheduled actions including systemimage. Read back the APEX from the generated ext4 system image with debugfs and compared it byte-for-byte to the signed build output. The strict input audit accepted the matching separate build output and rejected a different APEX. This validates incremental Soong integration; clean end-to-end orchestration remains open.
+
+## Fetched Q source VNDK in the K518 image
+
+The VNDK APEX built from the fetched Q target repositories was inserted into an existing source-built system base using pack-test-kit. The extracted EROFS APEX matched the build output byte-for-byte, checkvintf returned COMPATIBLE, the image checksums and k518-restore --check passed. Loader ranges were checked against both protected data ranges. The base system, vendor and boot were existing build outputs. Host tools and ARM runtimes were reused. Device boot and clean end-to-end automation remain unverified.
+
+```text
+d07ad9e3f167dcd4f3fddd4bf68945f8b71cfc039ff601720f980e8cb5b9018b  images/boot.img
+31364022c5c00f7930cdb01c10bdb19e6256b621ec46dff9fa5f6685da7d39e0  images/resource.img
+fcd43f60f09e4404272ad88ef4d1a730c11352b004a7404be477c32e2dcded0d  images/system.img
+63f8751cfd48df409aea136a729f50e57e3b0f5fd854dc6ce1f1ab1957237d91  images/vendor1-prefix.img
+```
