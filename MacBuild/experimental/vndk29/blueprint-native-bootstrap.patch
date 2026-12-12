@@ -20,3 +20,19 @@ index 3464c0b..95d3fff 100644
  
  	var linkDeps []string
  	var libDirFlags []string
+diff --git a/bootstrap/cleanup.go b/bootstrap/cleanup.go
+index 4a8ce25..1338d32 100644
+--- a/bootstrap/cleanup.go
++++ b/bootstrap/cleanup.go
+@@ -93,9 +93,8 @@ func parseNinjaLog(ninjaBuildDir string, under []string) ([]string, error) {
+ 
+ 	scanner := bufio.NewScanner(logFile)
+ 
+-	// Check that the first line indicates that this is a Ninja log version 5
+-	const expectedFirstLine = "# ninja log v5"
+-	if !scanner.Scan() || scanner.Text() != expectedFirstLine {
++	// Both formats store the output path between the timestamp and hash.
++	if !scanner.Scan() || (scanner.Text() != "# ninja log v5" && scanner.Text() != "# ninja log v7") {
+ 		return nil, errors.New("unrecognized ninja log format")
+ 	}
+ 
