@@ -1,0 +1,79 @@
+cc_defaults {
+    name: "hidl-gen-defaults",
+    cflags: [
+        "-Wall",
+        "-Werror",
+    ],
+    target: {
+        host: {
+            cflags: ["-O0", "-g"],
+        }
+    }
+}
+cc_defaults {
+    name: "hidl-module-defaults",
+    cflags: [
+        "-Wall",
+        "-Werror",
+        "-Wextra-semi",
+    ],
+    tidy_checks: [
+        // _hidl_cb and addOnewayTask are stuck because of the legacy ABI
+        "-performance-unnecessary-value-param",
+    ],
+    product_variables: {
+        debuggable: {
+            cflags: ["-D__ANDROID_DEBUGGABLE__"]
+        },
+    },
+}
+java_defaults {
+    name: "hidl-java-module-defaults",
+    // TODO(b/68433855): allow HIDL java to build in the PDK
+    product_variables: {
+        pdk: {
+            enabled: false,
+        },
+    },
+}
+
+cc_defaults {
+    name: "k518-arm-hidl-memory-ldflags",
+    arch: {
+        arm: {
+            ldflags: [
+                "-Wl,-u,__aeabi_memclr",
+                "-Wl,-u,__aeabi_memclr4",
+                "-Wl,-u,__aeabi_memclr8",
+                "-Wl,-u,__aeabi_memset",
+                "-Wl,-u,__aeabi_memset4",
+                "-Wl,-u,__aeabi_memset8",
+            ],
+        },
+    },
+}
+// Bluetooth types
+cc_library_headers {
+    name: "libbluetooth-types-header",
+    export_include_dirs: ["bt-types"],
+    vendor_available: true,
+    host_supported: true,
+}
+cc_defaults {
+    name: "system_suspend_defaults",
+    shared_libs: [
+        "libbase",
+        "libbinder",
+        "libcutils",
+        "libhidlbase",
+        "libhidltransport",
+        "libhwbinder",
+        "liblog",
+        "libutils",
+    ],
+    cflags: [
+        "-Wall",
+        "-Werror",
+    ],
+    cpp_std: "c++17",
+}

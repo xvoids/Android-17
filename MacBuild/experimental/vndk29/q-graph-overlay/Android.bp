@@ -1,0 +1,1 @@
+cc_library_shared { name: "vndk_probe", vendor_available: true, vndk: { enabled: true }, srcs: ["probe.c"], }
