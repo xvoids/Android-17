@@ -12,3 +12,17 @@ The direct port reads /vendor/etc/bluetooth/rtkbt.conf. The upstream file choose
 The r18 Bluetooth UART ownership comes from vendor/etc/init/hw/init.connectivity.rc on zygote-start: ttyS0 is bluetooth:net_bt with 0660; the rule also adjusts rfkill0 type/state, and r18 labels the rfkill subtree rk_bluetooth_file. Android 17 already has hal_bluetooth access to hci_attach_dev and sysfs_bluetooth_writable labels for the rfkill state paths. Use the existing narrow Android 17 types and verify the actual kernel UART/rfkill paths before porting ownership. Do not copy the other broad legacy init permissions.
 
 Normal Darwin ARM64 Soong/Ninja completed all 97 actions. It installed ARM EABI5 lib/libbt-vendor.so (SHA-256 175741a2b63ca829004284943bcb4c869bea88c566f4959f9f68d42ebea01cfd), lib/hw/android.hardware.bluetooth@1.0-impl.so (1d2ee7efc25c15015585a544119046c9c42fded6d76836b9442edbd3c562de20) and bin/hw/android.hardware.bluetooth@1.0-service (f1a27954681f00fb43e25a0e22e426ef97b8a55ca10d01a8d494141e2f0eba02) in the vendor staging tree. The stripped vendor library retains the dynamic BLUETOOTH_VENDOR_LIB_INTERFACE export. This does not verify controller firmware, UART permissions, device registration or discovery.
+
+The diagnostic Bluetooth vendor image contains all three staged executables/libraries and declares IBluetoothHci/default. e2fsck passed. Native C11 APEX activation and checkvintf returned the result below. No device flash or hardware init was performed.
+
+
+~~~text
+
+system.img 973078528 / 973078528 bytes, Loader LBA [737280, 2637824), Linux LBA [745472, 2646016)
+vendor1-prefix.img 234881024 / 234881024 bytes, Loader LBA [5554176, 6012928), Linux LBA [5562368, 6021120)
+Protected Linux LBA ranges /data [2646016, 4939776), factory userdata [6041600, 30535680)
+APEX activated: 44
+COMPATIBLE
+4bec4374f97376f382871d720ef44666d3556f9e9e7fb6a1a27bf5dd1fe23a2d  system-native-vndk-matrix.erofs.img
+a2ca5327bbc651180337e6526494311afeda5d2a2987f0125bbe943b5a2478af  vendor1-bt-prefix.img
+~~~
