@@ -184,6 +184,7 @@ build() {
         "${guard[@]}" bash "$vendor_sources/prepare-rk3288-audio.sh" "$aosp"
         "${guard[@]}" git -C "$aosp" apply "$vendor_sources/q-k518-native-vendor-product.patch"
         "${guard[@]}" git -C "$aosp" apply -p2 "$vendor_sources/q-k518-audio-manifest.patch"
+        "${guard[@]}" git -C "$aosp" apply "$port/MacBuild/experimental/k518-external-camera.patch"
         "${guard[@]}" "$port/MacBuild/check-source-input-policy" "$aosp" --diagnostic
     else
         "${guard[@]}" "$port/MacBuild/check-source-input-policy" "$aosp"
