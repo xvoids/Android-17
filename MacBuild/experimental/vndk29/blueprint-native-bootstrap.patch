@@ -1,0 +1,22 @@
+diff --git a/bootstrap/bootstrap.go b/bootstrap/bootstrap.go
+index 3464c0b..95d3fff 100644
+--- a/bootstrap/bootstrap.go
++++ b/bootstrap/bootstrap.go
+@@ -57,7 +57,7 @@ var (
+ 
+ 	compile = pctx.StaticRule("compile",
+ 		blueprint.RuleParams{
+-			Command: "GOROOT='$goRoot' $compileCmd $parallelCompile -o $out.tmp " +
++			Command: "GOROOT='$goRoot' $compileCmd -l $parallelCompile -o $out.tmp " +
+ 				"-p $pkgPath -complete $incFlags -pack $in && " +
+ 				"if cmp --quiet $out.tmp $out; then rm $out.tmp; else mv -f $out.tmp $out; fi",
+ 			CommandDeps: []string{"$compileCmd"},
+@@ -437,7 +437,7 @@ func (g *goBinary) GenerateBuildActions(ctx blueprint.ModuleContext) {
+ 			name, srcs, genSrcs, testSrcs)
+ 	}
+ 
+-	buildGoPackage(ctx, objDir, name, archiveFile, srcs, genSrcs)
++	buildGoPackage(ctx, objDir, "main", archiveFile, srcs, genSrcs)
+ 
+ 	var linkDeps []string
+ 	var libDirFlags []string
