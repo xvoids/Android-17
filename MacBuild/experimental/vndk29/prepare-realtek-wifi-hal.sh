@@ -43,7 +43,7 @@ cc_library_static {
         "external/wpa_supplicant_8/src/drivers",
     ],
     shared_libs: ["libnl", "liblog", "libutils"],
-    cflags: ["-include", "unistd.h", "-fno-sized-deallocation", "-Wno-error"],
+    cflags: ["-include unistd.h", "-fno-sized-deallocation", "-Wno-error"],
 }
 BP
 mv -n "$work/module" "$dest"
