@@ -1,0 +1,7 @@
+toolchain_library {
+    name: "libclang_rt.builtins-arm-android",
+    vendor_available: true,
+    recovery_available: true,
+    compile_multilib: "32",
+    src: "k518-runtime-arm/libclang_rt.builtins-arm-android.a",
+}
