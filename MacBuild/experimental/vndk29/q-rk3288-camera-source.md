@@ -7,3 +7,5 @@ Source candidates inspected on GitHub:
 - TinkerBoard-Android/rockchip-android-rk-hardware-rk29-camera at 527504611218751e6cd06e00ea92ff6665f5f6f9 (n-mr1-rk3288-tb).
 - TinkerBoard-Android/rockchip-android-hardware-rk29-camera_engine_rkisp at a0963760c31baa33e1fb0fffbce4d123d8e901a5 (android10-rk3399).
 - TinkerBoard-Android/rockchip-android-hardware-rk29-camera_v3 at 51ec22a8dfde453dfb92bdef1cff9937fd0fce19 (android10-rk3399).
+
+The camera_v3 source at 51ec22a8dfde453dfb92bdef1cff9937fd0fce19 declares the reference module dependencies, including the conditional nativewindow and sync_vendor libraries. Its etc/camera/camera3_profiles_rk3288.xml byte-matches the profile in the r18 vendor image, SHA-256 a75d2dcb423a8a0c0ce9ff7141fb7d5931f4e897633359eaa96f068819780b80. This identifies a closer source baseline than the older RK3288 CameraHal tree. The complete library build and sensor tuning files still need verification.
