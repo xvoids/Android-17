@@ -55,7 +55,7 @@ cc_defaults {
 // Bluetooth types
 cc_library_headers {
     name: "libbluetooth-types-header",
-    export_include_dirs: ["bt-types"],
+    export_include_dirs: ["bt-types/types"],
     vendor_available: true,
     host_supported: true,
 }
