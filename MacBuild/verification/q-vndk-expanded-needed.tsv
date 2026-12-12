@@ -1,0 +1,252 @@
+library	status	reference_only_needed	candidate_only_needed
+android.frameworks.cameraservice.common@2.0.so	match		
+android.frameworks.cameraservice.device@2.0.so	match		
+android.frameworks.cameraservice.service@2.0.so	match		
+android.frameworks.displayservice@1.0.so	match		
+android.frameworks.schedulerservice@1.0.so	match		
+android.frameworks.sensorservice@1.0.so	match		
+android.frameworks.stats@1.0.so	match		
+android.frameworks.vr.composer@1.0.so	match		
+android.hardware.atrace@1.0.so	match		
+android.hardware.audio.common@2.0.so	match		
+android.hardware.audio.common@4.0.so	match		
+android.hardware.audio.common@5.0.so	match		
+android.hardware.audio.effect@2.0.so	match		
+android.hardware.audio.effect@4.0.so	match		
+android.hardware.audio.effect@5.0.so	match		
+android.hardware.audio@2.0.so	match		
+android.hardware.audio@4.0.so	match		
+android.hardware.audio@5.0.so	match		
+android.hardware.authsecret@1.0.so	match		
+android.hardware.automotive.audiocontrol@1.0.so	match		
+android.hardware.automotive.evs@1.0.so	match		
+android.hardware.automotive.vehicle@2.0.so	match		
+android.hardware.biometrics.face@1.0.so	match		
+android.hardware.biometrics.fingerprint@2.1.so	match		
+android.hardware.bluetooth.a2dp@1.0.so	match		
+android.hardware.bluetooth.audio@2.0.so	match		
+android.hardware.bluetooth@1.0.so	match		
+android.hardware.boot@1.0.so	match		
+android.hardware.broadcastradio@1.0.so	match		
+android.hardware.broadcastradio@1.1.so	match		
+android.hardware.broadcastradio@2.0.so	match		
+android.hardware.camera.common@1.0.so	match		
+android.hardware.camera.device@1.0.so	match		
+android.hardware.camera.device@3.2.so	match		
+android.hardware.camera.device@3.3.so	match		
+android.hardware.camera.device@3.4.so	match		
+android.hardware.camera.device@3.5.so	match		
+android.hardware.camera.metadata@3.2.so	match		
+android.hardware.camera.metadata@3.3.so	match		
+android.hardware.camera.metadata@3.4.so	match		
+android.hardware.camera.provider@2.4.so	match		
+android.hardware.camera.provider@2.5.so	match		
+android.hardware.cas.native@1.0.so	match		
+android.hardware.cas@1.0.so	match		
+android.hardware.cas@1.1.so	match		
+android.hardware.configstore-utils.so	match		
+android.hardware.configstore@1.0.so	match		
+android.hardware.configstore@1.1.so	match		
+android.hardware.confirmationui-support-lib.so	match		
+android.hardware.confirmationui@1.0.so	match		
+android.hardware.contexthub@1.0.so	match		
+android.hardware.drm@1.0.so	match		
+android.hardware.drm@1.1.so	match		
+android.hardware.drm@1.2.so	match		
+android.hardware.dumpstate@1.0.so	match		
+android.hardware.fastboot@1.0.so	match		
+android.hardware.gatekeeper@1.0.so	match		
+android.hardware.gnss.measurement_corrections@1.0.so	match		
+android.hardware.gnss.visibility_control@1.0.so	match		
+android.hardware.gnss@1.0.so	match		
+android.hardware.gnss@1.1.so	match		
+android.hardware.gnss@2.0.so	match		
+android.hardware.graphics.allocator@2.0.so	match		
+android.hardware.graphics.allocator@3.0.so	match		
+android.hardware.graphics.bufferqueue@1.0.so	match		
+android.hardware.graphics.bufferqueue@2.0.so	match		
+android.hardware.graphics.common@1.0.so	match		
+android.hardware.graphics.common@1.1.so	match		
+android.hardware.graphics.common@1.2.so	match		
+android.hardware.graphics.composer@2.1.so	match		
+android.hardware.graphics.composer@2.2.so	match		
+android.hardware.graphics.composer@2.3.so	match		
+android.hardware.graphics.mapper@2.0.so	match		
+android.hardware.graphics.mapper@2.1.so	match		
+android.hardware.graphics.mapper@3.0.so	match		
+android.hardware.health.storage@1.0.so	match		
+android.hardware.health@1.0.so	match		
+android.hardware.health@2.0.so	match		
+android.hardware.input.classifier@1.0.so	match		
+android.hardware.input.common@1.0.so	match		
+android.hardware.ir@1.0.so	match		
+android.hardware.keymaster@3.0.so	match		
+android.hardware.keymaster@4.0.so	match		
+android.hardware.light@2.0.so	match		
+android.hardware.media.bufferpool@1.0.so	match		
+android.hardware.media.bufferpool@2.0.so	match		
+android.hardware.media.c2@1.0.so	match		
+android.hardware.media.omx@1.0.so	match		
+android.hardware.media@1.0.so	match		
+android.hardware.memtrack@1.0.so	match		
+android.hardware.neuralnetworks@1.0.so	match		
+android.hardware.neuralnetworks@1.1.so	match		
+android.hardware.neuralnetworks@1.2.so	match		
+android.hardware.nfc@1.0.so	match		
+android.hardware.nfc@1.1.so	match		
+android.hardware.nfc@1.2.so	match		
+android.hardware.oemlock@1.0.so	match		
+android.hardware.power.stats@1.0.so	match		
+android.hardware.power@1.0.so	match		
+android.hardware.power@1.1.so	match		
+android.hardware.power@1.2.so	match		
+android.hardware.power@1.3.so	match		
+android.hardware.radio.config@1.0.so	match		
+android.hardware.radio.config@1.1.so	match		
+android.hardware.radio.config@1.2.so	match		
+android.hardware.radio.deprecated@1.0.so	match		
+android.hardware.radio@1.0.so	match		
+android.hardware.radio@1.1.so	match		
+android.hardware.radio@1.2.so	match		
+android.hardware.radio@1.3.so	match		
+android.hardware.radio@1.4.so	match		
+android.hardware.renderscript@1.0.so	match		
+android.hardware.secure_element@1.0.so	match		
+android.hardware.secure_element@1.1.so	match		
+android.hardware.sensors@1.0.so	match		
+android.hardware.sensors@2.0.so	match		
+android.hardware.soundtrigger@2.0-core.so	match		
+android.hardware.soundtrigger@2.0.so	match		
+android.hardware.soundtrigger@2.1.so	match		
+android.hardware.soundtrigger@2.2.so	match		
+android.hardware.tetheroffload.config@1.0.so	match		
+android.hardware.tetheroffload.control@1.0.so	match		
+android.hardware.thermal@1.0.so	match		
+android.hardware.thermal@1.1.so	match		
+android.hardware.thermal@2.0.so	match		
+android.hardware.tv.cec@1.0.so	match		
+android.hardware.tv.cec@2.0.so	match		
+android.hardware.tv.input@1.0.so	match		
+android.hardware.usb.gadget@1.0.so	match		
+android.hardware.usb@1.0.so	match		
+android.hardware.usb@1.1.so	match		
+android.hardware.usb@1.2.so	match		
+android.hardware.vibrator@1.0.so	match		
+android.hardware.vibrator@1.1.so	match		
+android.hardware.vibrator@1.2.so	match		
+android.hardware.vibrator@1.3.so	match		
+android.hardware.vr@1.0.so	match		
+android.hardware.weaver@1.0.so	match		
+android.hardware.wifi.hostapd@1.0.so	match		
+android.hardware.wifi.hostapd@1.1.so	match		
+android.hardware.wifi.offload@1.0.so	match		
+android.hardware.wifi.supplicant@1.0.so	match		
+android.hardware.wifi.supplicant@1.1.so	match		
+android.hardware.wifi.supplicant@1.2.so	match		
+android.hardware.wifi@1.0.so	match		
+android.hardware.wifi@1.1.so	match		
+android.hardware.wifi@1.2.so	match		
+android.hardware.wifi@1.3.so	match		
+android.hidl.allocator@1.0.so	match		
+android.hidl.memory.block@1.0.so	match		
+android.hidl.memory.token@1.0.so	match		
+android.hidl.memory@1.0.so	match		
+android.hidl.safe_union@1.0.so	match		
+android.hidl.token@1.0-utils.so	match		
+android.hidl.token@1.0.so	match		
+android.system.net.netd@1.0.so	match		
+android.system.net.netd@1.1.so	match		
+android.system.suspend@1.0.so	match		
+android.system.wifi.keystore@1.0.so	match		
+libRSCpuRef.so	missing	libRS_internal.so,libbcinfo.so,libblas.so,libc++.so,libc.so,libdl.so,liblog.so,libm.so,libz.so	
+libRSDriver.so	missing	libEGL.so,libGLESv1_CM.so,libGLESv2.so,libRSCpuRef.so,libRS_internal.so,libbcinfo.so,libc++.so,libc.so,libdl.so,liblog.so,libm.so,libnativewindow.so	
+libRS_internal.so	missing	libEGL.so,libGLESv1_CM.so,libGLESv2.so,libbcinfo.so,libc++.so,libc.so,libdl.so,libft2.so,liblog.so,libm.so,libmediandk.so,libnativewindow.so,libutils.so,libutilscallstack.so	
+libadf.so	missing	libc++.so,libc.so,libdl.so,libm.so	
+libaudioroute.so	missing	libc++.so,libc.so,libcutils.so,libdl.so,libexpat.so,liblog.so,libm.so,libtinyalsa.so,libutils.so	
+libaudioutils.so	missing	libc++.so,libc.so,libcutils.so,libdl.so,liblog.so,libm.so,libspeexresampler.so	
+libbacktrace.so	match		
+libbase.so	match		
+libbcinfo.so	missing	libc++.so,libc.so,libdl.so,liblog.so,libm.so	
+libbinder.so	match		
+libbinderthreadstate.so	match		
+libblas.so	missing	libc++.so,libc.so,libdl.so,libm.so	
+libc++.so	match		
+libcamera_metadata.so	missing	libc++.so,libc.so,libcutils.so,libdl.so,liblog.so,libm.so	
+libcap.so	match		
+libclang_rt.scudo-arm-android.so	missing	libc++.so,libc.so,libdl.so,liblog.so	
+libclang_rt.scudo_minimal-arm-android.so	missing	libc.so,libdl.so,liblog.so	
+libclang_rt.ubsan_standalone-arm-android.so	missing	libc++.so,libc.so,libdl.so,liblog.so	
+libcn-cbor.so	missing	libc++.so,libc.so,libdl.so,libm.so	
+libcodec2.so	missing	libc++.so,libc.so,libdl.so,libm.so	
+libcompiler_rt.so	match		
+libcrypto.so	match		
+libcrypto_utils.so	match		
+libcurl.so	missing	libc++.so,libc.so,libcrypto.so,libdl.so,libm.so,libssl.so,libz.so	
+libcutils.so	match		
+libdiskconfig.so	match		
+libdumpstateutil.so	missing	libbase.so,libc++.so,libc.so,libdl.so,liblog.so,libm.so	
+libevent.so	match		
+libexif.so	match		
+libexpat.so	match		
+libfmq.so	missing	libbase.so,libc++.so,libc.so,libcutils.so,libdl.so,liblog.so,libm.so,libutils.so	
+libgatekeeper.so	missing	libc++.so,libc.so,libdl.so,libm.so	
+libgui.so	missing	android.hardware.graphics.bufferqueue@1.0.so,android.hardware.graphics.bufferqueue@2.0.so,android.hardware.graphics.common@1.1.so,android.hardware.graphics.common@1.2.so,android.hidl.token@1.0-utils.so,libEGL.so,libGLESv2.so,libbase.so,libbinder.so,libc++.so,libc.so,libcutils.so,libdl.so,libhidlbase.so,libhidltransport.so,libhwbinder.so,liblog.so,libm.so,libnativewindow.so,libsync.so,libui.so,libutils.so,libvndksupport.so	
+libhardware.so	match		
+libhardware_legacy.so	missing	android.system.suspend@1.0.so,libbase.so,libbinder.so,libc++.so,libc.so,libcutils.so,libdl.so,libhidlbase.so,libhidltransport.so,libhwbinder.so,liblog.so,libm.so,libutils.so	
+libhidlallocatorutils.so	match		
+libhidlbase.so	match		
+libhidlcache.so	match		
+libhidlmemory.so	match		
+libhidltransport.so	match		
+libhwbinder.so	match		
+libhwbinder_noltopgo.so	match		
+libion.so	match		
+libjpeg.so	match		
+libjsoncpp.so	match		
+libkeymaster_messages.so	missing	libc.so,libdl.so,libm.so	
+libkeymaster_portable.so	missing	libc.so,libcrypto.so,libdl.so,libm.so	
+libldacBT_abr.so	missing	libc++.so,libc.so,libdl.so,libldacBT_enc.so,libm.so	
+libldacBT_enc.so	missing	libc++.so,libc.so,libdl.so,libm.so	
+liblz4.so	match		
+liblzma.so	match		
+libmedia_helper.so	missing	libc++.so,libc.so,libdl.so,liblog.so,libm.so,libutils.so	
+libmedia_omx.so	missing	android.hardware.media.omx@1.0.so,android.hidl.token@1.0-utils.so,libbinder.so,libc++.so,libc.so,libcutils.so,libdl.so,libhidlbase.so,libhidltransport.so,liblog.so,libm.so,libstagefright_foundation.so,libui.so,libutils.so	
+libmemtrack.so	missing	android.hardware.memtrack@1.0.so,libbase.so,libc++.so,libc.so,libdl.so,libhardware.so,libhidlbase.so,libhidltransport.so,libhwbinder.so,liblog.so,libm.so,libutils.so	
+libminijail.so	match		
+libmkbootimg_abi_check.so	missing	libc++.so,libc.so,libdl.so,libm.so	
+libnetutils.so	missing	libc++.so,libc.so,libcutils.so,libdl.so,liblog.so,libm.so	
+libnl.so	missing	libc++.so,libc.so,libdl.so,libm.so	
+libpcre2.so	match		
+libpiex.so	missing	libc++.so,libc.so,libdl.so,libm.so	
+libpng.so	match		
+libpower.so	missing	android.system.suspend@1.0.so,libbase.so,libbinder.so,libc++.so,libc.so,libcutils.so,libdl.so,libhidlbase.so,libhidltransport.so,libhwbinder.so,liblog.so,libm.so,libutils.so	
+libprocessgroup.so	match		
+libprocinfo.so	match		
+libprotobuf-cpp-full.so	missing	libc++.so,libc.so,libdl.so,liblog.so,libm.so,libz.so	
+libprotobuf-cpp-lite.so	missing	libc++.so,libc.so,libdl.so,libm.so	
+libpuresoftkeymasterdevice.so	missing	libbase.so,libc++.so,libc.so,libcrypto.so,libcutils.so,libdl.so,libkeymaster_messages.so,libkeymaster_portable.so,liblog.so,libm.so	
+libradio_metadata.so	missing	libc++.so,libc.so,libcutils.so,libdl.so,liblog.so,libm.so	
+libselinux.so	missing	libc++.so,libc.so,libcrypto.so,libdl.so,liblog.so,libm.so,libpcre2.so	
+libsoftkeymasterdevice.so	missing	libbase.so,libc++.so,libc.so,libcrypto.so,libcutils.so,libdl.so,libkeymaster_messages.so,libkeymaster_portable.so,liblog.so,libm.so	
+libspeexresampler.so	missing	libc++.so,libc.so,libdl.so,libm.so	
+libsqlite.so	match		
+libssl.so	match		
+libstagefright_bufferpool@2.0.so	missing	android.hardware.media.bufferpool@2.0.so,libc++.so,libc.so,libcutils.so,libdl.so,libfmq.so,libhidlbase.so,libhidltransport.so,libhwbinder.so,liblog.so,libm.so,libutils.so	
+libstagefright_bufferqueue_helper.so	missing	android.hardware.graphics.bufferqueue@1.0.so,android.hardware.graphics.bufferqueue@2.0.so,android.hidl.token@1.0-utils.so,libEGL.so,libbase.so,libbinder.so,libc++.so,libc.so,libcutils.so,libdl.so,libhidlbase.so,libhidlmemory.so,libhidltransport.so,libhwbinder.so,liblog.so,libm.so,libnativewindow.so,libstagefright_foundation.so,libui.so,libutils.so,libvndksupport.so	
+libstagefright_foundation.so	missing	libbinder.so,libc++.so,libc.so,libcutils.so,libdl.so,liblog.so,libm.so,libutils.so	
+libstagefright_omx.so	missing	android.hardware.graphics.bufferqueue@1.0.so,android.hardware.media.omx@1.0.so,libbase.so,libbinder.so,libc++.so,libc.so,libcutils.so,libdl.so,libhidlbase.so,libhidlmemory.so,libhidltransport.so,liblog.so,libm.so,libmedia_omx.so,libstagefright_bufferqueue_helper.so,libstagefright_foundation.so,libstagefright_xmlparser.so,libui.so,libutils.so,libvndksupport.so	
+libstagefright_omx_utils.so	missing	libc++.so,libc.so,libdl.so,liblog.so,libm.so,libmedia_omx.so,libstagefright_foundation.so	
+libstagefright_xmlparser.so	missing	libbase.so,libc++.so,libc.so,libdl.so,libexpat.so,liblog.so,libm.so,libstagefright_omx_utils.so	
+libsysutils.so	match		
+libtinyalsa.so	match		
+libtinyxml2.so	match		
+libui.so	missing	android.hardware.graphics.allocator@2.0.so,android.hardware.graphics.allocator@3.0.so,android.hardware.graphics.common@1.2.so,android.hardware.graphics.mapper@2.0.so,android.hardware.graphics.mapper@2.1.so,android.hardware.graphics.mapper@3.0.so,libbase.so,libc++.so,libc.so,libcutils.so,libdl.so,libhardware.so,libhidlbase.so,libhidltransport.so,libhwbinder.so,liblog.so,libm.so,libsync.so,libutils.so	
+libunwindstack.so	match		
+libusbhost.so	match		
+libutils.so	match		
+libutilscallstack.so	match		
+libwifi-system-iface.so	missing	libbase.so,libc++.so,libc.so,libdl.so,libm.so	
+libxml2.so	match		
+libyuv.so	missing	libc++.so,libc.so,libdl.so,libjpeg.so,libm.so	
+libz.so	match		
+libziparchive.so	match		
