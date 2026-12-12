@@ -1,0 +1,24 @@
+#!/bin/bash
+set -euo pipefail
+[[ $# == 1 ]] || { echo "Usage: $0 Q_SOURCE_ROOT" >&2; exit 2; }
+here=$(cd "$(dirname "$0")" && pwd -P)
+root=$(cd "$1" && pwd -P)
+port="$here/q-target-port"
+projects=(build/blueprint build/soong external/libevent frameworks/native hardware/interfaces system/core system/libhidl)
+apply_port() {
+    local project
+    for project in "${projects[@]}"; do
+        git -C "$root/$project" apply "$@" "$port/${project//\//_}.patch"
+    done
+    git -C "$root/bionic" apply "$@" "$here/bionic-version-script.patch"
+}
+arch_file="$root/build/soong/cc/config/arm64_darwin_host.go"
+if [[ ${K518_VERIFY_Q_SOURCE_PORT:-0} == 1 ]]; then
+    apply_port --reverse --check
+    cmp "$port/arm64_darwin_host.go" "$arch_file"
+else
+    [[ ! -e $arch_file && ! -L $arch_file ]]
+    apply_port --check
+    apply_port
+    cp "$port/arm64_darwin_host.go" "$arch_file"
+fi
