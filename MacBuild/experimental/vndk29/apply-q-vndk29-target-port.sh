@@ -14,6 +14,9 @@ apply_port() {
     git -C "$root/external/protobuf" apply "$@" "$port/external_protobuf_blueprint.patch"
     git -C "$root/external/llvm" apply "$@" "$port/external_llvm_regex.patch"
     git -C "$root/external/eigen" apply "$@" "$here/q-eigen-transpose-clang22.patch"
+    git -C "$root/external/libpng" apply -p2 "$@" "$here/q-libpng-pointer-alignment.patch"
+    git -C "$root/system/keymaster" apply -p2 "$@" "$here/q-keymaster-clang22.patch"
+    git -C "$root/frameworks/av" apply "$@" "$port/frameworks_av_xmlparser_cpp.patch"
     for patch in frameworks_av_ndk.patch frameworks_av_xmlparser.patch; do
         git -C "$root/frameworks/av" apply "$@" "$port/$patch"
     done
