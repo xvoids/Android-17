@@ -10,3 +10,7 @@ Replay passed the previous failure points after applying source-scoped warning o
 ## Completed diagnostic replay
 
 The final Ninja replay completed 338/338 remaining actions and exited 0 with all 248 Soong targets requested. The Bash packaging scripts used these output paths plus three previously source-built compiler-rt libraries. Signed APEX SHA-256: 03d2ff5a682be16174fdaa846c12305ca10dacee1a4fdfd6048c32eca611f83a. ZIP alignment, AVB signature and payload hashtree verification passed. This was an incremental replay of a locally generated graph, using the diagnostic AVB identity. It does not certify fresh graph generation, a clean build or TEST upgrade compatibility.
+
+## Fresh output graph
+
+Regenerated the Android Q graph in a new output directory from the prepared source tree and the final files-vndk-rs-v12 Blueprint list. The local generator needs the HIDL and LLVM/Clang plugins and must run from a copy inside the output directory. Added two empty legacy VTS defaults strictly for this diagnostic graph. After staging ARM64 hidl-gen, aidl-cpp and sbox, Ninja dry-run accepted all 248 requested Soong outputs. The generator and host tools were already available from earlier source builds, so this does not verify bootstrap from an empty checkout.
