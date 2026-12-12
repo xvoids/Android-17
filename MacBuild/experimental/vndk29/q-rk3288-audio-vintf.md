@@ -12,3 +12,5 @@ COMPATIBLE
 4bec4374f97376f382871d720ef44666d3556f9e9e7fb6a1a27bf5dd1fe23a2d  system-native-vndk-matrix.erofs.img
 0bab1b031704f8f04ccbae60cdaf1de2d0ed0768d3a9729fdcee49b6b619d3ba  vendor1-audio-manifest-prefix.img
 ~~~
+
+The diagnostic build-test-macos.sh source staging block also passed on a new fixture with its actual sandbox profile, including the restrictions on Python execution and writes outside the workspace. Both upstream source prepare scripts and both product/manifest patches succeeded. The resulting vendor.mk and manifest.xml byte-matched the source tree used for the image above.
