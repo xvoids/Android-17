@@ -177,6 +177,13 @@ build() {
         test -s "$aosp/$required"
     done
     if [[ ${K518_SOURCE_KIT_CANDIDATE:-0} == 1 ]]; then
+        local vendor_sources="$port/MacBuild/experimental/vndk29"
+        "${guard[@]}" git -C "$aosp" apply --check "$vendor_sources/q-k518-native-vendor-product.patch"
+        "${guard[@]}" git -C "$aosp" apply --check -p2 "$vendor_sources/q-k518-audio-manifest.patch"
+        "${guard[@]}" bash "$vendor_sources/prepare-realtek-wifi-hal.sh" "$aosp/device/tcn/k518/realtek-wifi-hal"
+        "${guard[@]}" bash "$vendor_sources/prepare-rk3288-audio.sh" "$aosp"
+        "${guard[@]}" git -C "$aosp" apply "$vendor_sources/q-k518-native-vendor-product.patch"
+        "${guard[@]}" git -C "$aosp" apply -p2 "$vendor_sources/q-k518-audio-manifest.patch"
         "${guard[@]}" "$port/MacBuild/check-source-input-policy" "$aosp" --diagnostic
     else
         "${guard[@]}" "$port/MacBuild/check-source-input-policy" "$aosp"
