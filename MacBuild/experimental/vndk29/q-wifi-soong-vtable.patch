@@ -1,0 +1,47 @@
+--- a/soong/cc/builder.go
++++ b/soong/cc/builder.go
+@@ -54,6 +54,16 @@
+ 			CommandDeps: []string{"$ccCmd"},
+ 		},
+ 		"ccCmd", "cFlags")
++
++	// Restore the legacy Itanium spelling in the ARMv7 vendor object.
++	k518WifiCc = pctx.AndroidGomaStaticRule("k518WifiCc",
++		blueprint.RuleParams{
++			Depfile: "${out}.d",
++			Deps: blueprint.DepsGCC,
++			Command: "$relPwd ${config.CcWrapper}$ccCmd -c $cFlags -MD -MF ${out}.d -o $out $in && ${config.ClangBin}/llvm-objcopy --redefine-sym=$vtableRename $out",
++			CommandDeps: []string{"$ccCmd", "${config.ClangBin}/llvm-objcopy"},
++		},
++		"ccCmd", "cFlags", "vtableRename")
+ 
+ 	ccNoDeps = pctx.AndroidGomaStaticRule("ccNoDeps",
+ 		blueprint.RuleParams{
+@@ -446,6 +456,15 @@
+ 			gcnoFile := android.ObjPathWithExt(ctx, subdir, srcFile, "gcno")
+ 			implicitOutputs = append(implicitOutputs, gcnoFile)
+ 			coverageFiles = append(coverageFiles, gcnoFile)
++		}
++
++		args := map[string]string{"cFlags": moduleCflags, "ccCmd": ccCmd}
++		if ctx.Config().IsEnvTrue("K518_VNDK_ONLY") && ctx.Arch().ArchType == android.Arm &&
++			ctx.ModuleName() == "android.hardware.wifi.supplicant@1.0" &&
++			filepath.Base(srcFile.String()) == "SupplicantP2pNetworkCallbackAll.cpp" {
++			rule = k518WifiCc
++			const prefix = "_ZTCN7android8hardware11BpInterfaceINS0_4wifi10supplicant4V1_029ISupplicantP2pNetworkCallbackEEE0_"
++			args["vtableRename"] = prefix + "S5_=" + prefix + "NS4_29ISupplicantP2pNetworkCallbackE"
+ 		}
+ 
+ 		ctx.Build(pctx, android.BuildParams{
+@@ -456,10 +475,7 @@
+ 			Input:           srcFile,
+ 			Implicits:       cFlagsDeps,
+ 			OrderOnly:       pathDeps,
+-			Args: map[string]string{
+-				"cFlags": moduleCflags,
+-				"ccCmd":  ccCmd,
+-			},
++			Args: args,
+ 		})
+ 
+ 		if tidy {
