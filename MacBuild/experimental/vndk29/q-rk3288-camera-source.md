@@ -9,3 +9,5 @@ Source candidates inspected on GitHub:
 - TinkerBoard-Android/rockchip-android-hardware-rk29-camera_v3 at 51ec22a8dfde453dfb92bdef1cff9937fd0fce19 (android10-rk3399).
 
 The camera_v3 source at 51ec22a8dfde453dfb92bdef1cff9937fd0fce19 declares the reference module dependencies, including the conditional nativewindow and sync_vendor libraries. Its etc/camera/camera3_profiles_rk3288.xml byte-matches the profile in the r18 vendor image, SHA-256 a75d2dcb423a8a0c0ce9ff7141fb7d5931f4e897633359eaa96f068819780b80. This identifies a closer source baseline than the older RK3288 CameraHal tree. The complete library build and sensor tuning files still need verification.
+
+Compared all 68 reference camera XML paths. 65 were byte-identical to camera_v3 at the pinned revision. The rk3399 profile differs, and the active camera3_profiles.xml is absent by that name upstream but is byte-identical to the source rk3288 profile. The remaining absent input is rkisp1/imx214_YG9626-S600Y7-C_LG-50013A7.xml. The r18 active profile can therefore be staged directly from the pinned RK3288 source, while the IMX214 tuning still needs provenance and applicability checks.
