@@ -1,0 +1,20 @@
+--- a/hardware-libhardware_legacy/power.cpp
++++ b/hardware-libhardware_legacy/power.cpp
+@@ -77,3 +77,17 @@
+     }
+     return -1;
+ }
++
++// Retain the Q ARMv7 wake lock hash table export with modern Clang.
++#if defined(__arm__)
++using WakeLockKey = std::string;
++using WakeLockValue = sp<IWakeLock>;
++using WakeLockEntry = std::__hash_value_type<WakeLockKey, WakeLockValue>;
++using WakeLockHasher = std::__unordered_map_hasher<WakeLockKey, WakeLockEntry,
++                                                 std::hash<WakeLockKey>>;
++using WakeLockEqual = std::__unordered_map_equal<WakeLockKey, WakeLockEntry,
++                                                std::equal_to<WakeLockKey>>;
++template __attribute__((visibility("default"))) void
++std::__hash_table<WakeLockEntry, WakeLockHasher, WakeLockEqual,
++                  std::allocator<WakeLockEntry>>::rehash(size_type);
++#endif
