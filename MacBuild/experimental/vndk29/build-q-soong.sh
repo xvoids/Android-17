@@ -22,7 +22,8 @@ git -C "$1" archive HEAD build/art.go build/codegen.go build/makevars.go | tar -
 cd "$work/soong"
 if [[ -n $q_source ]]; then
     for plugin in hidl llvm clang; do mkdir "$plugin"; done
-    git -C "$q_source/system/tools/hidl" archive HEAD build | tar --strip-components=1 -xf - -C hidl
+    hidl_repo=${K518_HIDL_REPO:-$q_source/system/tools/hidl}
+    git -C "$hidl_repo" archive HEAD build | tar --strip-components=1 -xf - -C hidl
     for plugin in llvm clang; do
         git -C "$q_source/external/$plugin" archive HEAD soong | tar --strip-components=1 -xf - -C "$plugin"
     done

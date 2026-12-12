@@ -9,6 +9,10 @@ for tool in "$3" "$4" "$5" "$6" "$7"; do
 done
 llndk=${9:-}
 version=${10:-}
+q_versioner=${K518_Q_VERSIONER:-}
+if [[ -n $q_versioner ]]; then
+    [[ $q_versioner == /* && $q_versioner != *[[:space:]]* && -x $q_versioner ]]
+fi
 if [[ $# == 10 ]]; then
     for tool in "$llndk" "$version"; do
         [[ $tool == /* && $tool != *[[:space:]]* && -x $tool ]]
@@ -17,7 +21,7 @@ fi
 [[ ! -e $8 && ! -L $8 ]]
 tmp=$(mktemp "$(dirname "$8")/.graph.XXXXXXXX")
 trap 'unlink "$tmp" 2>/dev/null || true' EXIT
-awk -F '\t' -v lld="$3" -v toc="$4" -v strip="$5" -v constants="$6" -v syscalls="$7" -v llndk="$llndk" -v version="$version" '
+awk -F '\t' -v lld="$3" -v toc="$4" -v strip="$5" -v constants="$6" -v syscalls="$7" -v llndk="$llndk" -v version="$version" -v q_versioner="$q_versioner" '
     NR == FNR {
         if (NF != 3 || ($1 != "source" && $1 != "variable") ||
             $3 !~ /^-Wno-error=[A-Za-z0-9_+-]+( -Wno-error=[A-Za-z0-9_+-]+)*$/ ||
@@ -37,6 +41,7 @@ awk -F '\t' -v lld="$3" -v toc="$4" -v strip="$5" -v constants="$6" -v syscalls=
         if (("variable" SUBSEP key) in flags) $0=$0 " " flags["variable",key]
     }
     {
+        if (q_versioner != "" && /^g\.cc\.versionerCmd = /) $0="g.cc.versionerCmd = " q_versioner
         gsub(/ -format=gnu/," --format=gnu")
         gsub(/-Wno-return-std-move-in-c\+\+11/,"")
         gsub(/-fuse-ld=lld/,"--ld-path=" lld)
