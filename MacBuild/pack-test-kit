@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Package the native build outputs and validate their on-device ranges offline.
 set -euo pipefail
-if (( $# != 6 )); then
-    echo "usage: $0 AOSP PRODUCT_OUT BOOT_OUTPUT KERNEL_CONFIG IMAGE_TOOLS_BIN NEW_KIT" >&2
+if (( $# != 6 && $# != 7 )); then
+    echo "usage: $0 AOSP PRODUCT_OUT BOOT_OUTPUT KERNEL_CONFIG IMAGE_TOOLS_BIN NEW_KIT [VNDK29_APEX]" >&2
     exit 2
 fi
 port=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -13,6 +13,11 @@ config=$(realpath "$4")
 tools=$(cd "$5" && pwd -P)
 parent=$(cd "$(dirname "$6")" && pwd -P)
 dest="$parent/$(basename "$6")"
+apex=()
+if (( $# == 7 )); then
+    apex=("$(realpath "$7")")
+    [[ -s ${apex[0]} ]]
+fi
 [[ ! -e $dest && ! -L $dest ]] || { echo "Output already exists: $dest" >&2; exit 1; }
 for input in "$product"/{system,vendor}.img "$boot/boot.img" "$config"; do
     [[ -s $input ]] || { echo "Missing build output: $input" >&2; exit 1; }
@@ -40,7 +45,7 @@ raw_image "$product/system.img"
 mng_commit_file="$src/device/tcn/k518/test-tablet/mng-commit"
 [[ -s $mng_commit_file && ! -L $mng_commit_file ]] || { echo 'Missing selected MNG commit record' >&2; exit 1; }
 "$port/MacBuild/pack-system" "$raw" "$boot/radio" "$kit/images/system.img" \
-    "$tools/debugfs" "$(cat "$mng_commit_file")"
+    "$tools/debugfs" "$(cat "$mng_commit_file")" ${apex[@]+"${apex[@]}"}
 if [[ $raw == "$work/raw.img" ]]; then unlink "$raw"; fi
 raw_image "$product/vendor.img"
 "$port/MacBuild/pack-vendor" "$raw" "$kit/images/vendor1-prefix.img"
@@ -48,7 +53,7 @@ if [[ $raw == "$work/raw.img" ]]; then unlink "$raw"; fi
 [[ $(stat -f %z "$boot/boot.img") == 33554432 ]]
 cp "$boot/boot.img" "$kit/images/boot.img"
 "$port/MacBuild/build-test-resource" "$kit/images/resource.img"
-K518_VERIFY_TEST_R6=1 "$port/MacBuild/check-images" "$src" "$out" "$kit/images/system.img" "$kit/images/vendor1-prefix.img" \
+K518_EXPECTED_VNDK29_APEX="${apex[0]:-}" K518_VERIFY_TEST_R6=1 "$port/MacBuild/check-images" "$src" "$out" "$kit/images/system.img" "$kit/images/vendor1-prefix.img" \
     "$config" "$tools/fsck.erofs" "$tools/debugfs" "$tools/ext4tar" 2>&1 | tee "$kit/reports/vintf.log"
 cp "$src/device/tcn/k518/test-tablet/tablet-package.json" "$kit/reports/"
 cp "$src/device/tcn/k518/test-mng-trust/SHA256SUMS" "$kit/reports/mng-trust-SHA256SUMS"

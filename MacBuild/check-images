@@ -131,6 +131,10 @@ export TMPDIR="$work"
 "$fsckerofs" --extract="$work/system" --no-preserve-owner --preserve-perms "$system"
 "$ext4tar" "$vendor" | tar -xf - -C "$work/vendor" --no-same-owner
 platform="$work/system/system"
+if [[ -n ${K518_EXPECTED_VNDK29_APEX:-} ]]; then
+    cmp "$K518_EXPECTED_VNDK29_APEX" "$platform/system_ext/apex/com.android.vndk.v29.apex"
+    echo "VNDK 29 APEX in EROFS matches the build output"
+fi
 if [[ ${K518_VERIFY_TEST_R6:-0} == 1 ]]; then
     "$root/MacBuild/check-k518-vintf-fragments" "$root/system" "$platform"
     "$root/MacBuild/check-mng-policy-presence" "$platform"

@@ -2,8 +2,8 @@
 # Package the raw AOSP system filesystem for the K518 Loader on macOS.
 set -euo pipefail
 
-if (( $# != 5 )); then
-    echo "usage: MacBuild/pack-system AOSP_SYSTEM_IMG RADIO_DIR OUTPUT_IMG DEBUGFS MNG_COMMIT" >&2
+if (( $# != 5 && $# != 6 )); then
+    echo "usage: MacBuild/pack-system AOSP_SYSTEM_IMG RADIO_DIR OUTPUT_IMG DEBUGFS MNG_COMMIT [VNDK29_APEX]" >&2
     exit 2
 fi
 
@@ -12,6 +12,11 @@ radio=$(realpath "$2")
 out="$3"
 debugfs=$(realpath "$4")
 mng_commit=$5
+apex=()
+if (( $# == 6 )); then
+    apex=("$(realpath "$6")")
+    test -s "${apex[0]}"
+fi
 case "$out" in
     /*) ;;
     *) out="$PWD/$out" ;;
@@ -84,8 +89,20 @@ contexts_sha=$(shasum -a 256 "$work/base.contexts" | awk '{print $1}')
 }
 echo "MNG r18 setup-lock context verified: $contexts_sha"
 
+if (( $# == 6 )); then
+    "$debugfs" -R "dump /etc/vintf/compatibility_matrix.device.xml $work/base.matrix" "$src"
+    test -s "$work/base.matrix"
+    if grep -Fq '<sepolicy-version>29.0</sepolicy-version>' "$work/base.matrix"; then
+        cp "$work/base.matrix" "$work/device.matrix"
+    else
+        test "$(grep -c '<sepolicy-version>31.0</sepolicy-version>' "$work/base.matrix")" -eq 1
+        awk '/<sepolicy-version>31.0<\/sepolicy-version>/ {sub(/31[.]0/, "29.0"); print; sub(/29[.]0/, "31.0")} {print}'             "$work/base.matrix" > "$work/device.matrix"
+    fi
+    apex+=("$work/device.matrix")
+fi
+
 ext4tar "$src" |
-    TMPDIR="$work" overlay-tar "$radio" "$port/system" "$work/base.cil" "$work/base.contexts" |
+    TMPDIR="$work" overlay-tar "$radio" "$port/system" "$work/base.cil" "$work/base.contexts" ${apex[@]+"${apex[@]}"} |
     mkfs.erofs --quiet --tar=f -b4096 -zlz4hc,9 -T "${SOURCE_DATE_EPOCH:-1796072400}" \
         -U 8ca70395-f432-4fe7-ad5a-8fbdce37b911 "$work/system.img"
 fsck.erofs --extract "$work/system.img"

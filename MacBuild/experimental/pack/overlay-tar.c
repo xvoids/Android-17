@@ -35,7 +35,7 @@ static void replace_member(struct archive *out, struct archive_entry *entry,
     if (!S_ISREG(st.st_mode) || st.st_size < 0 || st.st_size > 64 * 1024 * 1024 ||
         archive_entry_filetype(entry) != AE_IFREG || archive_entry_hardlink(entry) ||
         archive_entry_symlink(entry))
-        errx(1, "invalid policy replacement entry %s", archive_entry_pathname(entry));
+        errx(1, "invalid replacement entry %s", archive_entry_pathname(entry));
 
     /* Keep the original root ownership, mode and SELinux xattrs from AOSP. */
     archive_entry_set_size(entry, st.st_size);
@@ -263,8 +263,8 @@ static int remember_apex(struct apex_name **names, const char *path) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 3 && argc != 5)
-        errx(2, "usage: overlay-tar RADIO_DIR SYSTEM_DIR [PLAT_POLICY_CIL PLAT_FILE_CONTEXTS] < base.pax > system.pax");
+    if (argc != 3 && argc != 5 && argc != 7)
+        errx(2, "usage: overlay-tar RADIO_DIR SYSTEM_DIR [PLAT_POLICY_CIL PLAT_FILE_CONTEXTS [VNDK29_APEX VINTF_DEVICE_MATRIX]] < base.pax > system.pax");
 
     struct archive *in = archive_read_new(), *out = archive_write_new();
     check(archive_read_support_format_tar(in), in);
@@ -280,6 +280,8 @@ int main(int argc, char **argv) {
     int found_verifier = 0;
     int found_policy = 0;
     int found_contexts = 0;
+    int found_vndk29 = 0;
+    int found_matrix = 0;
     struct archive_entry *entry;
     int status;
     while ((status = archive_read_next_header(in, &entry)) == ARCHIVE_OK) {
@@ -311,12 +313,18 @@ int main(int argc, char **argv) {
             if (found_props) errx(1, "duplicate %s", path);
             found_props = 1;
             patch_text(in, out, entry, 0);
-        } else if (argc == 5 && strcmp(path, "system/etc/selinux/plat_sepolicy.cil") == 0) {
+        } else if (argc >= 5 && strcmp(path, "system/etc/selinux/plat_sepolicy.cil") == 0) {
             if (found_policy++) errx(1, "duplicate %s", path);
             replace_member(out, entry, argv[3]);
-        } else if (argc == 5 && strcmp(path, "system/etc/selinux/plat_file_contexts") == 0) {
+        } else if (argc >= 5 && strcmp(path, "system/etc/selinux/plat_file_contexts") == 0) {
             if (found_contexts++) errx(1, "duplicate %s", path);
             replace_member(out, entry, argv[4]);
+        } else if (argc == 7 && strcmp(path, "system/system_ext/apex/com.android.vndk.v29.apex") == 0) {
+            if (found_vndk29++) errx(1, "duplicate %s", path);
+            replace_member(out, entry, argv[5]);
+        } else if (argc == 7 && strcmp(path, "system/etc/vintf/compatibility_matrix.device.xml") == 0) {
+            if (found_matrix++) errx(1, "duplicate %s", path);
+            replace_member(out, entry, argv[6]);
         } else if (compressed_apex) {
             if (archive_entry_filetype(entry) != AE_IFREG || archive_entry_hardlink(entry))
                 errx(1, "invalid CAPEX entry %s", path);
@@ -329,8 +337,10 @@ int main(int argc, char **argv) {
     }
     if (status != ARCHIVE_EOF) check(status, in);
     if (!label || !found_props) errx(1, "missing ueventd.rc or build.prop");
-    if (argc == 5 && (found_policy != 1 || found_contexts != 1))
+    if (argc >= 5 && (found_policy != 1 || found_contexts != 1))
         errx(1, "expected one existing platform CIL and file-contexts entry to replace");
+    if (argc == 7 && (found_vndk29 != 1 || found_matrix != 1))
+        errx(1, "missing VNDK 29 APEX or device matrix entry");
     for (size_t i = 0; i < sizeof(additions) / sizeof(*additions); i++)
         add_member(out, &additions[i], additions[i].from_radio ? argv[1] : argv[2], label, label_size);
 
