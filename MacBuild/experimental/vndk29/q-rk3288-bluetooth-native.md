@@ -2,3 +2,5 @@
 
 Using the pinned Realtek source and current AOSP Bionic and Bluetooth headers, native Darwin Clang compiled 18 translation units to ARMv7. Four source units remain: hci_h5.c, rtk_btsnoop_net.c and userial_vendor.c use legacy MSG_* identifiers, and rtk_btservice.c has an implicit-int K&R parameter. Current AOSP hci_layer.h and stack/include/bt_types.h provide the event definitions to compare before adding a C compatibility header. Linking, firmware parity, and runtime validation remain open.
 
+
+The second pass typed rtk_socket_accept(int socketfd) and compiled the old C event identifiers with the legacy HCI values: event mask ff00, incoming event/ACL/SCO/error 1000/1100/1200/1300 and outgoing ACL/SCO 2100/2200 (hex). All 22 units compiled. A strict --no-undefined link against the Android vendor libraries and compiler runtime produced an ARM EABI5 libbt-vendor.so exporting BLUETOOTH_VENDOR_LIB_INTERFACE. SHA-256: 5f092f6382efa1481f0820d6065036b3fae03a55b5652929d86be395bbd7dcaf. This direct probe still used the build-tree Android compiler runtime archive. Soong integration, board UART startup and r18 firmware equivalence remain open.
