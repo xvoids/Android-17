@@ -41,3 +41,14 @@ The same audit fetched `build/core/envsetup.mk` from all three public refs above
 ## Supplemental manifest ref check — 2026-12-12
 
 A read-only query of both manifest heads and tags, `git ls-remote --heads --tags https://android.googlesource.com/platform/manifest`, returned no ref matching `qt-gsi`, `qt_gsi`, `9076754`, or `gsi.release`. This extends the earlier head-only check: no publicly advertised branch or tag with those names was found. It does not prove that no archived commit or private mirror exists. A build from another manifest still needs explicit provenance and full output comparison before replacing the accepted snapshot.
+
+## Native Blueprint bootstrap probe
+
+From a fresh clone of `platform/build/blueprint` at `e3db6073ea2d6db3b08b74030faefc0a3f5e65e1` (`android10-gsi`), Go 1.27.5 darwin/arm64 compiled `./bootstrap/minibp` with `CGO_ENABLED=0`, `GOTOOLCHAIN=local` and `GOPROXY=off`. The default binary panicked in `blueprint.checkCalledFromInit()` during startup. Disabling inlining only for the root Blueprint package still failed. The following command from the Blueprint root produced a Mach-O arm64 executable whose help command exited successfully on Apple Silicon:
+
+```sh
+go build -gcflags='github.com/google/blueprint/...=-l' -o ../minibp ./bootstrap/minibp
+../minibp -h
+```
+
+This probe reused the native Go compiler from a previous workspace. Clean provisioning, Soong graph generation and VNDK compilation remain to be verified.
