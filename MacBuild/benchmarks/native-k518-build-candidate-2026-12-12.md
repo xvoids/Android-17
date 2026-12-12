@@ -36,6 +36,8 @@ The graph passed the thin-archive scan: 170 Darwin archives and 1,550 Android ar
 ## Validation
 
 - APEX activation: 44.
+- The successful Soong graph ran the generic `apex_sepolicy_tests` actions (tasks 138232–138279). This confirms those graph actions completed, not that custom MNG service access rules passed a dedicated policy/access audit; that remains open.
+- Rechecking the retained kit on 2026-12-12: every `SHA256SUMS` entry passed and `./tools/k518-restore --check` passed.
 - checkvintf --check-compat: COMPATIBLE. The output contains a warning because the device manifest and kernel release do not specify a kernel FCM version.
 - Installer check ./tools/k518-restore --check: passed for all package files.
 - All entries in SHA256SUMS passed a fresh check after the build.
