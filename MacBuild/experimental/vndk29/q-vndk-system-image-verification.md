@@ -25,3 +25,18 @@ d07ad9e3f167dcd4f3fddd4bf68945f8b71cfc039ff601720f980e8cb5b9018b  images/boot.im
 287111981a70365e66d53217e75e105dc9db6a6769534cfde90281c3c782ef54  images/system.img
 63f8751cfd48df409aea136a729f50e57e3b0f5fd854dc6ce1f1ab1957237d91  images/vendor1-prefix.img
 ```
+
+## Android17_MNG r18 signing identity reproduced
+
+The published AOSP VNDK development inputs from packages/modules/vndk commit 2e2799dd657d16d4456be0674c21784be9114141 reproduce both identities in the r18 reference. The AVB public key and the DER container signing certificate compare byte-for-byte; their SHA-256 digests are 9dc2fd70ead4839bf77ab02ee00ee577c901ec836ea11259d44a2ab59c0dc8d8 and 7904db8af853e2c7d1d3235c12fc683f6902bf9b3c8c37438299e25a8da61ab6, respectively. Fetch inputs with bash fetch-r18-vndk29-signing.sh WORK_PARENT. The helper verifies four SHA-256 digests and keeps the inputs inside its workspace.
+
+Repackaged the 3846-action build outputs with these AOSP inputs. APEX SHA-256: 3633f0376d0644c254c6feae68debd70ae101807ca742d27feda90a5680839f2. Both identities were read back from the output, and ZIP alignment, AVB signature and filesystem hashtree verification passed. After insertion in system, offline VINTF returned COMPATIBLE, all four image digests passed and k518-restore --check passed.
+
+The base images came from the existing Mac build tree. On-device activation and a full build from a clean clone remain unverified.
+
+```text
+d07ad9e3f167dcd4f3fddd4bf68945f8b71cfc039ff601720f980e8cb5b9018b  images/boot.img
+31364022c5c00f7930cdb01c10bdb19e6256b621ec46dff9fa5f6685da7d39e0  images/resource.img
+c62fd1eeab13af0ee59e27c0c22503cce5e1f31bc67431d6f735812a2d83a144  images/system.img
+63f8751cfd48df409aea136a729f50e57e3b0f5fd854dc6ce1f1ab1957237d91  images/vendor1-prefix.img
+```
