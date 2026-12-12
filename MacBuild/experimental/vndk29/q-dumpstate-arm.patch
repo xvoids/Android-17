@@ -1,0 +1,13 @@
+--- a/frameworks-native/cmds/dumpstate/K518.vndk.bp
++++ b/frameworks-native/cmds/dumpstate/K518.vndk.bp
+@@ -1,5 +1,10 @@
+ cc_library_shared {
+     name: "libdumpstateutil",
++    arch: {
++        arm: {
++            ldflags: ["-Wl,-u,__aeabi_uidivmod", "-Wl,-u,__udivmodsi4"],
++        },
++    },
+     defaults: ["dumpstate_cflag_defaults"],
+     vendor_available: true,
+     vndk: {
