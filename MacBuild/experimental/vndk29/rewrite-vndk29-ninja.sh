@@ -1,0 +1,40 @@
+#!/bin/bash
+# Replay the verified warning and tool adjustments onto an Android Q Ninja graph.
+set -euo pipefail
+[[ $# == 6 ]] || { echo "Usage: $0 GRAPH OVERRIDES LLD TOC STRIP OUTPUT" >&2; exit 2; }
+input=$(realpath "$1")
+overrides=$(realpath "$2")
+for tool in "$3" "$4" "$5"; do
+    [[ $tool == /* && $tool != *[[:space:]]* && -x $tool ]]
+done
+[[ ! -e $6 && ! -L $6 ]]
+tmp=$(mktemp "$(dirname "$6")/.graph.XXXXXXXX")
+trap 'unlink "$tmp" 2>/dev/null || true' EXIT
+awk -F '\t' -v lld="$3" -v toc="$4" -v strip="$5" '
+    NR == FNR {
+        if (NF != 3 || ($1 != "source" && $1 != "variable") ||
+            $3 !~ /^-Wno-error=[A-Za-z0-9_+-]+( -Wno-error=[A-Za-z0-9_+-]+)*$/ ||
+            (($1 SUBSEP $2) in flags)) exit 1
+        flags[$1,$2]=$3
+        next
+    }
+    /^build / { unit="" }
+    /: g\.cc\.cc / { unit=$0; sub(/^.*: g\.cc\.cc /,"",unit); sub(/ .*/,"",unit) }
+    /^    cFlags = / {
+        if (("source" SUBSEP unit) in flags) $0=$0 " " flags["source",unit]
+    }
+    /^m\./ {
+        key=$0
+        sub(/ = .*/,"",key)
+        if (("variable" SUBSEP key) in flags) $0=$0 " " flags["variable",key]
+    }
+    {
+        gsub(/-Wno-return-std-move-in-c\+\+11/,"")
+        gsub(/-fuse-ld=lld/,"--ld-path=" lld)
+        gsub(/build\/soong\/scripts\/toc\.sh/,toc)
+        gsub(/build\/soong\/scripts\/strip\.sh/,strip)
+        print
+    }
+' "$overrides" "$input" > "$tmp"
+mv -n "$tmp" "$6"
+[[ ! -e $tmp ]]
