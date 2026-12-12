@@ -162,8 +162,8 @@ libRSCpuRef.so	missing	libRS_internal.so,libbcinfo.so,libblas.so,libc++.so,libc.
 libRSDriver.so	missing	libEGL.so,libGLESv1_CM.so,libGLESv2.so,libRSCpuRef.so,libRS_internal.so,libbcinfo.so,libc++.so,libc.so,libdl.so,liblog.so,libm.so,libnativewindow.so	
 libRS_internal.so	missing	libEGL.so,libGLESv1_CM.so,libGLESv2.so,libbcinfo.so,libc++.so,libc.so,libdl.so,libft2.so,liblog.so,libm.so,libmediandk.so,libnativewindow.so,libutils.so,libutilscallstack.so	
 libadf.so	missing	libc++.so,libc.so,libdl.so,libm.so	
-libaudioroute.so	missing	libc++.so,libc.so,libcutils.so,libdl.so,libexpat.so,liblog.so,libm.so,libtinyalsa.so,libutils.so	
-libaudioutils.so	missing	libc++.so,libc.so,libcutils.so,libdl.so,liblog.so,libm.so,libspeexresampler.so	
+libaudioroute.so	match		
+libaudioutils.so	match		
 libbacktrace.so	match		
 libbase.so	match		
 libbcinfo.so	missing	libc++.so,libc.so,libdl.so,liblog.so,libm.so	
@@ -171,7 +171,7 @@ libbinder.so	match
 libbinderthreadstate.so	match		
 libblas.so	missing	libc++.so,libc.so,libdl.so,libm.so	
 libc++.so	match		
-libcamera_metadata.so	missing	libc++.so,libc.so,libcutils.so,libdl.so,liblog.so,libm.so	
+libcamera_metadata.so	match		
 libcap.so	match		
 libclang_rt.scudo-arm-android.so	missing	libc++.so,libc.so,libdl.so,liblog.so	
 libclang_rt.scudo_minimal-arm-android.so	missing	libc.so,libdl.so,liblog.so	
@@ -181,18 +181,18 @@ libcodec2.so	missing	libc++.so,libc.so,libdl.so,libm.so
 libcompiler_rt.so	match		
 libcrypto.so	match		
 libcrypto_utils.so	match		
-libcurl.so	missing	libc++.so,libc.so,libcrypto.so,libdl.so,libm.so,libssl.so,libz.so	
+libcurl.so	match		
 libcutils.so	match		
 libdiskconfig.so	match		
 libdumpstateutil.so	missing	libbase.so,libc++.so,libc.so,libdl.so,liblog.so,libm.so	
 libevent.so	match		
 libexif.so	match		
 libexpat.so	match		
-libfmq.so	missing	libbase.so,libc++.so,libc.so,libcutils.so,libdl.so,liblog.so,libm.so,libutils.so	
-libgatekeeper.so	missing	libc++.so,libc.so,libdl.so,libm.so	
+libfmq.so	match		
+libgatekeeper.so	match		
 libgui.so	missing	android.hardware.graphics.bufferqueue@1.0.so,android.hardware.graphics.bufferqueue@2.0.so,android.hardware.graphics.common@1.1.so,android.hardware.graphics.common@1.2.so,android.hidl.token@1.0-utils.so,libEGL.so,libGLESv2.so,libbase.so,libbinder.so,libc++.so,libc.so,libcutils.so,libdl.so,libhidlbase.so,libhidltransport.so,libhwbinder.so,liblog.so,libm.so,libnativewindow.so,libsync.so,libui.so,libutils.so,libvndksupport.so	
 libhardware.so	match		
-libhardware_legacy.so	missing	android.system.suspend@1.0.so,libbase.so,libbinder.so,libc++.so,libc.so,libcutils.so,libdl.so,libhidlbase.so,libhidltransport.so,libhwbinder.so,liblog.so,libm.so,libutils.so	
+libhardware_legacy.so	match		
 libhidlallocatorutils.so	match		
 libhidlbase.so	match		
 libhidlcache.so	match		
@@ -214,21 +214,21 @@ libmedia_omx.so	missing	android.hardware.media.omx@1.0.so,android.hidl.token@1.0
 libmemtrack.so	missing	android.hardware.memtrack@1.0.so,libbase.so,libc++.so,libc.so,libdl.so,libhardware.so,libhidlbase.so,libhidltransport.so,libhwbinder.so,liblog.so,libm.so,libutils.so	
 libminijail.so	match		
 libmkbootimg_abi_check.so	missing	libc++.so,libc.so,libdl.so,libm.so	
-libnetutils.so	missing	libc++.so,libc.so,libcutils.so,libdl.so,liblog.so,libm.so	
-libnl.so	missing	libc++.so,libc.so,libdl.so,libm.so	
+libnetutils.so	match		
+libnl.so	match		
 libpcre2.so	match		
-libpiex.so	missing	libc++.so,libc.so,libdl.so,libm.so	
+libpiex.so	match		
 libpng.so	match		
-libpower.so	missing	android.system.suspend@1.0.so,libbase.so,libbinder.so,libc++.so,libc.so,libcutils.so,libdl.so,libhidlbase.so,libhidltransport.so,libhwbinder.so,liblog.so,libm.so,libutils.so	
+libpower.so	match		
 libprocessgroup.so	match		
 libprocinfo.so	match		
-libprotobuf-cpp-full.so	missing	libc++.so,libc.so,libdl.so,liblog.so,libm.so,libz.so	
-libprotobuf-cpp-lite.so	missing	libc++.so,libc.so,libdl.so,libm.so	
+libprotobuf-cpp-full.so	match		
+libprotobuf-cpp-lite.so	match		
 libpuresoftkeymasterdevice.so	missing	libbase.so,libc++.so,libc.so,libcrypto.so,libcutils.so,libdl.so,libkeymaster_messages.so,libkeymaster_portable.so,liblog.so,libm.so	
-libradio_metadata.so	missing	libc++.so,libc.so,libcutils.so,libdl.so,liblog.so,libm.so	
-libselinux.so	missing	libc++.so,libc.so,libcrypto.so,libdl.so,liblog.so,libm.so,libpcre2.so	
+libradio_metadata.so	match		
+libselinux.so	match		
 libsoftkeymasterdevice.so	missing	libbase.so,libc++.so,libc.so,libcrypto.so,libcutils.so,libdl.so,libkeymaster_messages.so,libkeymaster_portable.so,liblog.so,libm.so	
-libspeexresampler.so	missing	libc++.so,libc.so,libdl.so,libm.so	
+libspeexresampler.so	match		
 libsqlite.so	match		
 libssl.so	match		
 libstagefright_bufferpool@2.0.so	missing	android.hardware.media.bufferpool@2.0.so,libc++.so,libc.so,libcutils.so,libdl.so,libfmq.so,libhidlbase.so,libhidltransport.so,libhwbinder.so,liblog.so,libm.so,libutils.so	
@@ -247,6 +247,6 @@ libutils.so	match
 libutilscallstack.so	match		
 libwifi-system-iface.so	missing	libbase.so,libc++.so,libc.so,libdl.so,libm.so	
 libxml2.so	match		
-libyuv.so	missing	libc++.so,libc.so,libdl.so,libjpeg.so,libm.so	
+libyuv.so	match		
 libz.so	match		
 libziparchive.so	match		
