@@ -52,3 +52,7 @@ Fetched toolchain/compiler-rt at 339339a0401a5c13211e93775ab9364e5c5aad24 from A
 ## Fresh Scudo minimal shared runtime
 
 Compiled the 59 Scudo and sanitizer objects plus new/delete from fetched compiler-rt revision 339339a0401a5c13211e93775ab9364e5c5aad24, then linked with the Q graph CRT, libgcc and generated libc, libdl and liblog stubs. The ARM shared object links with --no-undefined, has the expected SONAME and the same 111 exported symbol names as the prior runtime. SHA-256: 548e91f47c97785fb078462820f500e902eb31bf00028d1d0151c046422b843f. Symbol names alone do not verify ABI or device behavior. The full Scudo and standalone UBSan shared runtimes remain to bootstrap in the clean pipeline.
+
+## Full Scudo source link probe
+
+Compiled the full Scudo coverage, symbolizer and UBSan objects from compiler-rt revision 339339a0401a5c13211e93775ab9364e5c5aad24 with the native ARM64 NDK compiler. The Android ARM shared link completed with --no-undefined against Q graph stubs. Using emulated TLS for the coverage object and the Android GCC emutls implementation recovered all 191 reference export names. The output exports 197 names and has SHA-256 8be248f666151a11960ae40a9943e41744e7ff1188bc29b4fcfdd59e1915785d. This diagnostic link reused an NDK and the GCC archive, and it has not been validated on TEST. Automated source-only bootstrap and ABI verification remain open.
