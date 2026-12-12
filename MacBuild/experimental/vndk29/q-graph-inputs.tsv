@@ -23,3 +23,16 @@ platform/external/icu	8984f2a5240689d487431684bc70c4782262a58a	icu4c/source/comm
 platform/external/icu	8984f2a5240689d487431684bc70c4782262a58a	icu4c/source/i18n/Android.bp
 platform/external/icu	8984f2a5240689d487431684bc70c4782262a58a	icu4c/source/stubdata/Android.bp
 platform/external/boringssl	7cb5584227c12b41ba11407b98bf896cdbd3d833	sources.bp
+platform/external/icu	8984f2a5240689d487431684bc70c4782262a58a	android_icu4c/Android.bp
+platform/prebuilts/ndk	7602a59fae84a55e87f3b616c4730b643ea70690	Android.bp
+platform/prebuilts/ndk	7602a59fae84a55e87f3b616c4730b643ea70690	android_native_app_glue.bp
+platform/prebuilts/ndk	7602a59fae84a55e87f3b616c4730b643ea70690	cpufeatures.bp
+platform/prebuilts/ndk	7602a59fae84a55e87f3b616c4730b643ea70690	stl.bp
+platform/external/lzma	f288e2b376d897e038074d8093b0a363bd690dbc	Android.bp
+platform/external/lzma	f288e2b376d897e038074d8093b0a363bd690dbc	C/Android.bp
+platform/external/google-benchmark	b848eea2631119d0540079bfa4d2dc1ca10986a5	Android.bp
+platform/art	78cdec1c2e04ea26bc4954158b59082f65a18cff	build/Android.bp
+platform/art	78cdec1c2e04ea26bc4954158b59082f65a18cff	libdexfile/Android.bp
+platform/art	78cdec1c2e04ea26bc4954158b59082f65a18cff	build/art.go
+platform/art	78cdec1c2e04ea26bc4954158b59082f65a18cff	build/codegen.go
+platform/art	78cdec1c2e04ea26bc4954158b59082f65a18cff	build/makevars.go
