@@ -1,0 +1,31 @@
+--- a/libpng/pngpriv.h
++++ b/libpng/pngpriv.h
+@@ -593,8 +593,11 @@
+ 
+ /* This implicitly assumes alignment is always to a power of 2. */
+ #ifdef png_alignof
++#  ifndef __ASSEMBLER__
++#    include <stdint.h>
++#  endif
+ #  define png_isaligned(ptr, type)\
+-   (((type)((const char*)ptr-(const char*)0) & \
++   (((uintptr_t)(ptr) & \
+    (type)(png_alignof(type)-1)) == 0)
+ #else
+ #  define png_isaligned(ptr, type) 0
+--- a/libpng/pngrutil.c
++++ b/libpng/pngrutil.c
+@@ -4601,11 +4601,11 @@
+        */
+       {
+          png_bytep temp = png_ptr->big_row_buf + 32;
+-         int extra = (int)((temp - (png_bytep)0) & 0x0f);
++         int extra = (int)((uintptr_t)temp & 0x0f);
+          png_ptr->row_buf = temp - extra - 1/*filter byte*/;
+ 
+          temp = png_ptr->big_prev_row + 32;
+-         extra = (int)((temp - (png_bytep)0) & 0x0f);
++         extra = (int)((uintptr_t)temp & 0x0f);
+          png_ptr->prev_row = temp - extra - 1/*filter byte*/;
+       }
+ 
