@@ -1,0 +1,14 @@
+--- a/scripts/gen_build_prop.py
++++ b/scripts/gen_build_prop.py
+@@ -96,8 +96,9 @@
+   config["BuildVersionTags"] = build_version_tags
+ 
+   raw_date = args.date_file.read().strip()
+-  config["Date"] = subprocess.check_output(["date", "-d", f"@{raw_date}"], text=True).strip()
+-  config["DateUtc"] = subprocess.check_output(["date", "-d", f"@{raw_date}", "+%s"], text=True).strip()
++  date_args = ["date", "-r", raw_date] if sys.platform == "darwin" else ["date", "-d", f"@{raw_date}"]
++  config["Date"] = subprocess.check_output(date_args, text=True).strip()
++  config["DateUtc"] = subprocess.check_output(date_args + ["+%s"], text=True).strip()
+ 
+   # build_desc is human readable strings that describe this build. This has the same info as the
+   # build fingerprint.
