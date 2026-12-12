@@ -65,3 +65,9 @@ The 29,338,121-byte detailed build log remains alongside the kit at K518-source-
 ## Remaining source-only blocker
 
 The follow-up feasibility review found no public manifest for the snapshot's stated `qt-gsi-release` branch. The nearest public `android10-gsi` tree uses x86-only host detection and Darwin x86 prebuilts, so it cannot produce a native Apple Silicon VNDK v29 snapshot without a host port. No replacement was built or substituted. Details and the required verification sequence are in [VNDK v29 native macOS feasibility](../verification/vndk29-native-macos-feasibility-2026-12-12.md).
+
+## Follow-up: standalone TEST preparation
+
+On 2026-12-12, the release-backed standalone TEST service-preparation path was corrected to call the authenticated source-built Tablet Client preparation when no prepared client directory is supplied. This ensures the resulting board tree contains the installer, its verifier JAR, and the selected MNG commit provenance required by image packaging.
+
+The updated script was syntax-checked and exercised on the connected NVMe using an empty temporary K518 board fixture and the previously source-built, signed Tablet Client r18 input. It fetched the UART and Tablet Client source revisions, verified the installer against MNG commit `c16db4e2af34b27afdffe38fe3bea816c13ba2d2` and SHA-256 `4c996446cca37bd4174c1654f226015b00d838f471f86bd79c3bdf8f511b89d5`, and produced the required installer, verifier JAR, MNG commit record, and service build files. Temporary fixture files were removed after the check. This validates the standalone preparation path; it does not close the VNDK source-only blocker or constitute a new full image build.
