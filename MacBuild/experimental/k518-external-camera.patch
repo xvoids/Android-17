@@ -10,11 +10,14 @@
 +PRODUCT_COPY_FILES += frameworks/native/data/etc/android.hardware.camera.external.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.external.xml
 --- a/device/tcn/k518/vendor/manifest.xml
 +++ b/device/tcn/k518/vendor/manifest.xml
-@@ -44,4 +44,9 @@
+@@ -44,4 +44,10 @@
      <transport>hwbinder</transport>
      <fqname>@5.0::IEffectsFactory/default</fqname>
    </hal>
--<sepolicy><version>202604</version></sepolicy></manifest>+<sepolicy><version>202604</version></sepolicy>    <hal format="hidl">
+-<sepolicy><version>202604</version></sepolicy></manifest>
+\ No newline at end of file
++<sepolicy><version>202604</version></sepolicy>
++    <hal format="hidl">
 +        <name>android.hardware.camera.provider</name>
 +        <transport>hwbinder</transport>
 +        <fqname>@2.4::ICameraProvider/external/0</fqname>
