@@ -18,3 +18,9 @@ Regenerated the Android Q graph in a new output directory from the prepared sour
 ## Fresh output compilation
 
 The freshly generated graph built all 248 Soong targets in the new output directory. The final resume completed 2738/2738 actions, exit 0. This run used a workspace-local python alias to Python 3 for the legacy LLNDK generator and selected Clang integrated assembly for libcrypto_no_clang ARM assembly. Packaging these outputs plus the three earlier source-built compiler-rt libraries produced SHA-256 12432e2aa011c7ca8afb08f4db0f65b09cd76461fe6389e9a0849dbc72c05e37; ZIP alignment, AVB signature and payload hashtree verification passed. Build inputs still include the prepared Q source tree and host tools, and the output uses diagnostic signing.
+
+## Empty target output with Python execution denied
+
+On macOS ARM64, Soong generated a new graph, the published Bash and awk transforms rewrote it, and Ninja built all 248 requested targets in 3846 actions with exit code 0. No previously compiled target libraries were copied into the output. The prepared source tree and native Soong, HIDL, AIDL and sbox inputs were reused. Graph generation, Ninja and packaging ran with Python-named executables denied by a macOS sandbox. Embedded interpreters remain unaudited.
+
+Packaging reused three previously source-built ARM compiler-rt libraries, the diagnostic AVB identity and the AOSP test APK certificate. ZIP alignment, AVB signature and filesystem hashtree verification passed. APEX SHA-256: aab7a42cb393b47adc4e0fa726c8f2c34de6247f30c78cf97190afcd516e3efb. Source hydration and host bootstrap from an empty checkout, signing parity with r18, and an end-to-end K518 installation kit remain open.
