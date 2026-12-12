@@ -131,6 +131,17 @@ build() {
     ref=$(gh api "repos/xvoids/Android-17/commits/${source_branch//\//%2F}" --jq .sha)
     [[ $ref =~ ^[0-9a-f]{40}$ ]] || { echo 'Не удалось определить текущую ревизию исходников' >&2; exit 1; }
     echo "Ревизия порта K518: $ref"
+    case ${K518_SOURCE_KIT_CANDIDATE:-0} in
+        0|1) ;;
+        *) echo 'Недопустимое значение K518_SOURCE_KIT_CANDIDATE' >&2; exit 2 ;;
+    esac
+    local guard=(/usr/bin/sandbox-exec -D "WORK=$work" -p '(version 1)(allow default)(deny file-write*)(allow file-write* (subpath (param "WORK")) (literal "/dev/null") (literal "/dev/tty"))')
+    "${guard[@]}" gh api -H 'Accept: application/vnd.github.raw+json' "repos/xvoids/Android-17/contents/aosp/device/tcn/k518/Android.bp?ref=$ref" > "$work/k518-board-Android.bp"
+    if [[ ${K518_SOURCE_KIT_CANDIDATE:-0} == 0 ]] && grep -Eq '^[[:space:]]*prebuilt_apex[[:space:]]*\\{' "$work/k518-board-Android.bp"; then
+        echo 'Строгая сборка остановлена до загрузки исходников: K518 пока объявляет готовый VNDK v29 APEX.' >&2
+        echo 'Сначала нужна подтверждённая замена из исходников и согласованный SHA комплекта для этой ревизии.' >&2
+        exit 1
+    fi
     hdiutil create -type SPARSEBUNDLE -size 450g -fs "Case-sensitive APFS" -volname K518Build "$work/build.sparsebundle"
     hdiutil attach -nobrowse -owners on -mountpoint "$mnt" "$work/build.sparsebundle"
     # Keep nested tool scratch on APFS when the image is hosted on SMB.
