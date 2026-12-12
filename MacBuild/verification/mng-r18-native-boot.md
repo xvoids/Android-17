@@ -17,3 +17,7 @@ a31a80f644218f0d3587048a4e1903a7d192c2d8f6d6de34456389d717c0c8b7  radio/rtw_core
 ```
 
 Native EROFS creation and extraction passed. The native Ninja replacement and K518 host and thin-archive patches passed graph preparation. This run has not validated boot on hardware or all four firmware images.
+
+## Native resource partition
+
+The guarded Darwin ARM64 build compiled the packer and compiled the board DTS on the same case-sensitive APFS workspace. The 16,777,216-byte RSCE v0 resource image matched the expected SHA-256 31364022c5c00f7930cdb01c10bdb19e6256b621ec46dff9fa5f6685da7d39e0.
