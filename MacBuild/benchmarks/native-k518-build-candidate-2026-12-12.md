@@ -9,6 +9,7 @@ The source-input diagnostic reported exactly one unresolved input: the board con
 ## Reproducible inputs
 
 - Port revision: 5fcf55af3c441d7441debb336af856fee404b607 (fix/k518-thin-archive-tests).
+- Reproduction command in an empty directory (diagnostic candidate mode): `gh api -H 'Accept: application/vnd.github.raw+json' 'repos/xvoids/Android-17/contents/build-test-macos.sh?ref=fix/k518-thin-archive-tests' > build-test-macos.sh && K518_SOURCE_BRANCH=fix/k518-thin-archive-tests K518_SOURCE_KIT_CANDIDATE=1 bash build-test-macos.sh --color`.
 - Source kit: k518-source-kit-c02-lzma, 40 archive parts; total 21,085,945,415 bytes; every part was checked against the published SHA-256 manifest.
 - Native host: Darwin ARM64; Android target: aosp_arm-userdebug.
 - Kernel: K518 Linux 5.10.275.
