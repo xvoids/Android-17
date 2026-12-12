@@ -48,3 +48,7 @@ Fetched the 74 target repositories at the manifest revisions, staged local K518 
 ## Fresh ARM static runtimes
 
 Fetched toolchain/compiler-rt at 339339a0401a5c13211e93775ab9364e5c5aad24 from Android Git and rebuilt the Q ARM builtins, Scudo minimal static archive and UBSan minimal archive on macOS ARM64. Builtins contained 216 ARM archive members and exported __aeabi_uidiv. Scudo contained 59 ARM members. Replacing the three earlier archives in the downloaded Q tree and rerunning the 248 target build completed successfully. Host tools and platform outputs still came from earlier builds.
+
+## Fresh Scudo minimal shared runtime
+
+Compiled the 59 Scudo and sanitizer objects plus new/delete from fetched compiler-rt revision 339339a0401a5c13211e93775ab9364e5c5aad24, then linked with the Q graph CRT, libgcc and generated libc, libdl and liblog stubs. The ARM shared object links with --no-undefined, has the expected SONAME and the same 111 exported symbol names as the prior runtime. SHA-256: 548e91f47c97785fb078462820f500e902eb31bf00028d1d0151c046422b843f. Symbol names alone do not verify ABI or device behavior. The full Scudo and standalone UBSan shared runtimes remain to bootstrap in the clean pipeline.
