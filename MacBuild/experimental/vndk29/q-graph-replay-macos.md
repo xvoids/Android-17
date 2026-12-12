@@ -68,3 +68,7 @@ Built hidl-gen from the fetched Q HIDL revision b741cac04c46e697f8f38d8e0562a2ef
 ## Fresh versioner build
 
 build-q-versioner.sh built a new macOS ARM64 versioner from the fetched Q Bionic and system/core sources using Homebrew LLVM 22. The executable generated ARM API 29 Bionic headers using bionic/libc/versioner-dependencies and produced stdio.h. The LLVM installation was already available; acquisition and clean end-to-end integration remain open.
+
+## Native host generator bundle
+
+build-q-host-tools.sh builds Q hidl-gen, aidl-cpp and sbox together from supplied sources. The macOS ARM64 test built all three; sbox also passed a sandbox output test. The test used the Android 17 Bison 3.8.2 and its matching BISON_PKGDATADIR, plus the existing OpenSSL installation; it does not yet prove acquisition of every dependency by the full build script.
