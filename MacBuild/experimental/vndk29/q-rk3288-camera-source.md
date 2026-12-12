@@ -39,3 +39,5 @@ The normal Soong build installed the ARMv7 librkisp. Comparing dynamic symbols b
 - rkisp_cl_start
 - rkisp_cl_stop
 - rkisp_construct_iq_default_metadatas
+
+The Android 10 Rockchip JPEG tree at 72b3537df45b9f20c93c9c1031aaaa73733924a2 provides the hardware encoder headers but no libjpeghwenc implementation or build target. The companion Rockchip VPU tree at 7b64b964ad4701c03a7497f8c908bec0518eef5d defines libvpu from sources in common/Android.mk and declares libion, libcutils and liblog. VPU linkage and an encoder implementation or verified Rockchip binary input are still required.
