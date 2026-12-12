@@ -57,3 +57,8 @@ The Xcode 26 SDK probe reported that the bundled ld64.lld could not parse the ne
 ## Local retained evidence
 
 The 29,338,121-byte detailed build log remains alongside the kit at K518-source-result.KvXgYcqg/build.log on /Volumes/NVMe/Android17-MacBuild/K518-clean-test-20261212/. Its SHA-256 is ca90ffe2c31bb41ab566d65f5778cc205b2d11575883f223569a8cc9008b46e4. The installation kit remains in K518-source-result.KvXgYcqg/kit/. Temporary build scratch, downloaded source parts, and both temporary APFS mounts were removed after verification.
+
+
+## Remaining source-only blocker
+
+The follow-up feasibility review found no public manifest for the snapshot's stated `qt-gsi-release` branch. The nearest public `android10-gsi` tree uses x86-only host detection and Darwin x86 prebuilts, so it cannot produce a native Apple Silicon VNDK v29 snapshot without a host port. No replacement was built or substituted. Details and the required verification sequence are in [VNDK v29 native macOS feasibility](../verification/vndk29-native-macos-feasibility-2026-12-12.md).
