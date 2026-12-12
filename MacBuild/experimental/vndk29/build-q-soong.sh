@@ -19,6 +19,7 @@ git -C "$1" archive HEAD build/art.go build/codegen.go build/makevars.go | tar -
 (cd "$work/blueprint" && git apply "$script_dir/blueprint-native-bootstrap.patch")
 cd "$work/soong"
 git apply "$script_dir/q-darwin-sdk.patch"
+git apply "$script_dir/q-darwin-arm64.patch"
 {
     echo 'package main'
     echo 'import ('
