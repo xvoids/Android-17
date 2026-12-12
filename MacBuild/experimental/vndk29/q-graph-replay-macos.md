@@ -28,3 +28,7 @@ Packaging reused three previously source-built ARM compiler-rt libraries, the di
 ## Single compile-and-sign entry point
 
 Run compile-r18-vndk29.sh with the prepared Q sources, native Soong generator and host tools, Android 17 packaging tools and ARM compiler-rt output. It generates an isolated Ninja graph, builds the target libraries and signs the APEX with the verified r18 identity. On macOS ARM64, a new target output ran all 3846 actions and produced SHA-256 63e7790a3a4a089d282c5ff59c89a9ae203145e8756dc2b703a3a4594d6e446d. ZIP alignment, AVB hashtree and both signing identities passed. The Q source and host-tool bootstrap are still separate prerequisites. The APEX digest differs from the earlier output, so bitwise build reproducibility has not been established.
+
+## Location of the cross-output APEX differences
+
+Compared all 248 target ELF32 libraries from two independently populated output directories, including section name, flags, size and bytes. Two files matched byte-for-byte. The differing sections in the other 246 were exclusively .note.gnu.build-id and .gnu_debugdata. All other sections, including .text and dynamic linkage sections, matched. The ZIP entry names, uncompressed sizes and timestamps matched, but the ext4 payload and its signature coverage changed. This isolates the observed target differences to build identification and compressed debug metadata. It does not prove which compiler or linker input caused those differences or establish bitwise image reproducibility.
