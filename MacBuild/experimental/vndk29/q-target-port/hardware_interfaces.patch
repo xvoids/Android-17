@@ -1,0 +1,23 @@
+diff --git a/confirmationui/support/Android.bp b/confirmationui/support/Android.bp
+index e215baa..1ab51e8 100644
+--- a/confirmationui/support/Android.bp
++++ b/confirmationui/support/Android.bp
+@@ -16,6 +16,18 @@
+ 
+ cc_library {
+     name: "android.hardware.confirmationui-support-lib",
++    arch: {
++        arm: {
++            ldflags: [
++                "-Wl,-u,__aeabi_memclr",
++                "-Wl,-u,__aeabi_memclr4",
++                "-Wl,-u,__aeabi_memclr8",
++                "-Wl,-u,__aeabi_memset",
++                "-Wl,-u,__aeabi_memset4",
++                "-Wl,-u,__aeabi_memset8",
++            ],
++        },
++    },
+     vendor_available: true,
+     host_supported: true,
+     vndk: {

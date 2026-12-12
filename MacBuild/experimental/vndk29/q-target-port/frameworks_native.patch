@@ -1,0 +1,120 @@
+diff --git a/libs/binderthreadstate/Android.bp b/libs/binderthreadstate/Android.bp
+index 512b069..ade81e0 100644
+--- a/libs/binderthreadstate/Android.bp
++++ b/libs/binderthreadstate/Android.bp
+@@ -20,6 +20,18 @@ cc_library {
+         enabled: true,
+         support_system_process: true,
+     },
++    arch: {
++        arm: {
++            ldflags: [
++                "-Wl,-u,__aeabi_memclr",
++                "-Wl,-u,__aeabi_memclr4",
++                "-Wl,-u,__aeabi_memclr8",
++                "-Wl,-u,__aeabi_memset",
++                "-Wl,-u,__aeabi_memset4",
++                "-Wl,-u,__aeabi_memset8",
++            ],
++        },
++    },
+     srcs: [
+         "IPCThreadStateBase.cpp",
+     ],
+diff --git a/libs/binderthreadstate/IPCThreadStateBase.cpp b/libs/binderthreadstate/IPCThreadStateBase.cpp
+index fede151..a587043 100644
+--- a/libs/binderthreadstate/IPCThreadStateBase.cpp
++++ b/libs/binderthreadstate/IPCThreadStateBase.cpp
+@@ -87,3 +87,10 @@ void IPCThreadStateBase::threadDestructor(void *st)
+ }
+ 
+ }; // namespace android
++
++// Preserve the Android Q ARMv7 export when modern Clang inlines deque cleanup.
++#if defined(__arm__)
++using BinderCallState = android::IPCThreadStateBase::CallState;
++template __attribute__((visibility("default"))) void
++std::__deque_base<BinderCallState, std::allocator<BinderCallState>>::clear() noexcept;
++#endif
+diff --git a/libs/math/include/math/half.h b/libs/math/include/math/half.h
+index 7682973..93dbd6c 100644
+--- a/libs/math/include/math/half.h
++++ b/libs/math/include/math/half.h
+@@ -91,7 +91,7 @@ public:
+ 
+ private:
+     friend class std::numeric_limits<half>;
+-    friend CONSTEXPR half operator"" _hf(long double v);
++    friend CONSTEXPR half operator""_hf(long double v);
+ 
+     enum Binary { binary };
+     explicit constexpr half(Binary, uint16_t bits) noexcept : mBits(bits) { }
+@@ -150,7 +150,7 @@ inline CONSTEXPR float half::htof(half::fp16 in) noexcept {
+     return out.fp;
+ }
+ 
+-inline CONSTEXPR android::half operator"" _hf(long double v) {
++inline CONSTEXPR android::half operator""_hf(long double v) {
+     return android::half(android::half::binary, android::half::ftoh(static_cast<float>(v)).bits);
+ }
+ 
+diff --git a/libs/math/include/math/quat.h b/libs/math/include/math/quat.h
+index 1936a2b..d3e2adc 100644
+--- a/libs/math/include/math/quat.h
++++ b/libs/math/include/math/quat.h
+@@ -144,43 +144,43 @@ typedef details::TQuaternion<float> quat;
+ typedef details::TQuaternion<float> quatf;
+ typedef details::TQuaternion<half> quath;
+ 
+-constexpr inline quat operator"" _i(long double v) {
++constexpr inline quat operator""_i(long double v) {
+     return quat(0, static_cast<float>(v), 0, 0);
+ }
+-constexpr inline quat operator"" _j(long double v) {
++constexpr inline quat operator""_j(long double v) {
+     return quat(0, 0, static_cast<float>(v), 0);
+ }
+-constexpr inline quat operator"" _k(long double v) {
++constexpr inline quat operator""_k(long double v) {
+     return quat(0, 0, 0, static_cast<float>(v));
+ }
+ 
+-constexpr inline quat operator"" _i(unsigned long long v) {  // NOLINT
++constexpr inline quat operator""_i(unsigned long long v) {  // NOLINT
+     return quat(0, static_cast<float>(v), 0, 0);
+ }
+-constexpr inline quat operator"" _j(unsigned long long v) {  // NOLINT
++constexpr inline quat operator""_j(unsigned long long v) {  // NOLINT
+     return quat(0, 0, static_cast<float>(v), 0);
+ }
+-constexpr inline quat operator"" _k(unsigned long long v) {  // NOLINT
++constexpr inline quat operator""_k(unsigned long long v) {  // NOLINT
+     return quat(0, 0, 0, static_cast<float>(v));
+ }
+ 
+-constexpr inline quatd operator"" _id(long double v) {
++constexpr inline quatd operator""_id(long double v) {
+     return quatd(0, static_cast<double>(v), 0, 0);
+ }
+-constexpr inline quatd operator"" _jd(long double v) {
++constexpr inline quatd operator""_jd(long double v) {
+     return quatd(0, 0, static_cast<double>(v), 0);
+ }
+-constexpr inline quatd operator"" _kd(long double v) {
++constexpr inline quatd operator""_kd(long double v) {
+     return quatd(0, 0, 0, static_cast<double>(v));
+ }
+ 
+-constexpr inline quatd operator"" _id(unsigned long long v) {  // NOLINT
++constexpr inline quatd operator""_id(unsigned long long v) {  // NOLINT
+     return quatd(0, static_cast<double>(v), 0, 0);
+ }
+-constexpr inline quatd operator"" _jd(unsigned long long v) {  // NOLINT
++constexpr inline quatd operator""_jd(unsigned long long v) {  // NOLINT
+     return quatd(0, 0, static_cast<double>(v), 0);
+ }
+-constexpr inline quatd operator"" _kd(unsigned long long v) {  // NOLINT
++constexpr inline quatd operator""_kd(unsigned long long v) {  // NOLINT
+     return quatd(0, 0, 0, static_cast<double>(v));
+ }
+ 
