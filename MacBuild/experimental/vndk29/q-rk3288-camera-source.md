@@ -41,3 +41,5 @@ The normal Soong build installed the ARMv7 librkisp. Comparing dynamic symbols b
 - rkisp_construct_iq_default_metadatas
 
 The Android 10 Rockchip JPEG tree at 72b3537df45b9f20c93c9c1031aaaa73733924a2 provides the hardware encoder headers but no libjpeghwenc implementation or build target. The companion Rockchip VPU tree at 7b64b964ad4701c03a7497f8c908bec0518eef5d defines libvpu from sources in common/Android.mk and declares libion, libcutils and liblog. VPU linkage and an encoder implementation or verified Rockchip binary input are still required.
+
+The r18 libvpu ELF depends on libmpp.so and libstdc++.so; its dependency list does not include libion or libcutils. The legacy Android 10 librkvpu build definition above is therefore a source candidate, not an exact dependency match. The Rockchip MPP tree at 9b56348cc61393c84662e6d6dd78feae67773a36 has a legacy VPU API and allocator sources to compare next. The camera HAL imports create_vpu_memory_pool_allocator and release_vpu_memory_pool_allocator plus hw_jpeg_encode from the hardware JPEG path. The earlier RK3288 JPEG tree at d9a9a6e0971aa63a1ab66e1360bb74dd33b99275 also supplies only encoder headers.
