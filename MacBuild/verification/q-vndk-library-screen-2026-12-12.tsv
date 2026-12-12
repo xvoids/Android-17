@@ -1,0 +1,23 @@
+library	header_soname_export_screen	missing_exports	missing_object_sizes	additional_exports	reference_only_needed	candidate_only_needed
+libbacktrace.so	fail	3	0	1		
+libbase.so	fail	4	0	6		
+libc++.so	pass	0	0	1		
+libcap.so	pass	0	0	0		
+libcompiler_rt.so	pass	0	0	0		
+libcrypto.so	fail	299	207	0		
+libcutils.so	pass	0	0	0		
+libevent.so	pass	0	0	0		
+libexpat.so	pass	0	0	0		
+libjsoncpp.so	fail	8	0	2		
+liblz4.so	pass	0	0	0		
+liblzma.so	fail	2	0	0		
+libprocessgroup.so	fail	6	0	11		
+libprocinfo.so	pass	0	0	0		
+libsqlite.so	pass	0	0	2		
+libssl.so	fail	299	207	0		
+libtinyxml2.so	pass	0	0	0		
+libunwindstack.so	fail	12	0	10		
+libutils.so	fail	2	0	0		
+libutilscallstack.so	fail	6	0	0		
+libz.so	pass	0	0	0		
+libziparchive.so	fail	2	0	2		
