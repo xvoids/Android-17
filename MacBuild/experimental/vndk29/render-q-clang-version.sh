@@ -15,7 +15,10 @@ version=$(awk -F "'" '
         print values["major"], values["minor"], values["patch"]
     }
 ' "$1")
-IFS=' ' read -r major minor patch <<< "$version"
+major=${version%% *}
+minor_patch=${version#* }
+minor=${minor_patch%% *}
+patch=${minor_patch#* }
 LC_ALL=C sed -e 's/^[[:space:]]*//;s/[[:space:]]*$//' \
     -e "s/@CLANG_VERSION@/$major.$minor.$patch/g" \
     -e "s/@CLANG_VERSION_MAJOR@/$major/g" \
