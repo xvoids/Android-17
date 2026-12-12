@@ -1,0 +1,7 @@
+path	revision
+external/speex	d7db6d4c3c7713065ace3fce8385b21d5763830b
+external/libyuv	19febfb3afcae8c54b7e8e6e95f256e569f293d0
+external/libnl	c188cb50c21960213a754eda442b6964381daf05
+external/curl	5b9754d7cf13bde5554863fdec56a8debdc8100a
+external/piex	7df351d7fc9356ff8d244ca830a736936bd7343d
+external/protobuf	72d4b92eaca9390c6f857103c6c8f7b2ee1b6e29
