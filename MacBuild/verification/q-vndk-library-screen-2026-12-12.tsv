@@ -21,3 +21,4 @@ libutils.so	fail	2	0	0
 libutilscallstack.so	fail	6	0	0		
 libz.so	pass	0	0	0		
 libziparchive.so	fail	2	0	2		
+libminijail.so	fail	8	1	0		
