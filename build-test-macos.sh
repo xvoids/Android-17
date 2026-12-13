@@ -75,10 +75,10 @@ touch "$result/build.log"
 stage=0
 start=$SECONDS
 next() {
-    if (( stage )); then echo "Этап $stage/7 завершён за $((SECONDS-start)) с"; fi
+    if (( stage )); then echo "Этап $stage/8 завершён за $((SECONDS-start)) с"; fi
     stage=$((stage+1))
     start=$SECONDS
-    echo "[$stage/7] $1"
+    echo "[$stage/8] $1"
 }
 bootstrap_gh() {
     local metadata="$work/gh-release.json" archive="$work/gh.zip"
@@ -243,6 +243,7 @@ build() {
     "${guard[@]}" env JAVA_TOOL_OPTIONS="-XX:-UsePerfData -Djava.io.tmpdir=$mnt/tmp" "$port/system/timezone/build" "$aosp"
     "${guard[@]}" env K518_MACBUILD_WORKSPACE_GUARDED=1 "$port/MacBuild/macbuild" test-images "$aosp"
     "${guard[@]}" "$port/MacBuild/check-thin-archives" "$aosp/out-macbuild/soong/.intermediates" "$work/thin-archives.list"
+    next 'Сборка VNDK 29 для K518 и проверка подписи APEX'
     "${guard[@]}" bash "$port/MacBuild/build-test-vndk29" "$aosp" "$mnt/vndk29"
     next 'Упаковка четырёх разделов, проверка VINTF и контрольных сумм'
     if [[ ${K518_SOURCE_KIT_CANDIDATE:-0} != 1 ]]; then
@@ -254,13 +255,13 @@ build() {
     cp -R "$mnt/kit" "$work/publish"
     (cd "$work/publish" && ./tools/k518-restore --check)
     mv "$work/publish" "$result/kit"
-    echo "Этап $stage/7 завершён за $((SECONDS-start)) с"
+    echo "Этап $stage/8 завершён за $((SECONDS-start)) с"
 }
 finish() {
     local rc=$?
     trap - EXIT
     if ((rc)); then
-        echo "Ошибка на этапе $stage/7 через $((SECONDS-start)) с, код $rc" >&2
+        echo "Ошибка на этапе $stage/8 через $((SECONDS-start)) с, код $rc" >&2
     fi
     # Ninja may put compiler diagnostics only in its compressed verbose log,
     # including on a successful run. Preserve them before detaching the volume.
@@ -301,10 +302,10 @@ finish() {
 # Darwin tr's unbuffered mode preserves live progress and runs from the system
 # volume, including when the build workspace itself is on an SMB share.
 build 2>&1 | /usr/bin/tr -u '\r' '\n' | tee -a "$result/build.log" | awk -v color="$color" '
-{ if ($0 ~ /^\[2\/7\]/) downloading=1; else if ($0 ~ /^Этап 2\/7 /) downloading=0;
+{ if ($0 ~ /^\[2\/8\]/) downloading=1; else if ($0 ~ /^Этап 2\/8 /) downloading=0;
   if (downloading && match($0, /[0-9]+([.][0-9]+)?%/)) {
     n=substr($0,RSTART,RLENGTH-1)+0; bar=""; for(i=0;i<20;i++) bar=bar (i<int(n/5)?"#":"-");
     $0="[" bar "] " $0
   }
-  c=37; if ($0 ~ /^\[[1-7]\/7\]/) c=95; else if ($0 ~ /^Этап |^Готово:|: OK$/) c=92; else if (tolower($0) ~ /ошибка|требуется|нет полного проверенного комплекта|error:|failed|fatal:/) c=91;
+  c=37; if ($0 ~ /^\[[1-8]\/8\]/) c=95; else if ($0 ~ /^Этап |^Готово:|: OK$/) c=92; else if (tolower($0) ~ /ошибка|требуется|нет полного проверенного комплекта|error:|failed|fatal:/) c=91;
   if (color) printf "\033[%dm%s\033[0m\n",c,$0; else print; fflush() }'
