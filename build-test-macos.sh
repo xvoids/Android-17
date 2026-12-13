@@ -194,6 +194,30 @@ build() {
     echo "K518_SOURCES_READY elapsed_stage2_seconds=$((SECONDS-start))"
     next 'Компиляция ядра, модулей Wi-Fi и упаковка boot'
     mkdir "$mnt/cross-gcc"
+    # Keep the verified port immutable. Retry only GHCR bottle GETs that
+    # write to a file, never a streamed response or a non-idempotent request.
+    mkdir "$work/network-bin"
+    cat > "$work/network-bin/curl" <<'CURL'
+#!/bin/bash
+set -u
+args=("$@")
+if [[ ${1:-} == --fail && ${2:-} == --location && ${3:-} == --show-error &&
+      ${4:-} == --progress-bar && ${5:-} == --retry && ${6:-} == 3 &&
+      ${7:-} == --config && ${9:-} == https://ghcr.io/v2/homebrew/core/*/blobs/sha256:* &&
+      ${10:-} == -o && $# == 11 ]]; then
+    /usr/bin/curl "${args[@]}" && exit 0
+    rc=$?
+    case $rc in
+        16|18|28|52|55|56|92)
+            echo "Обрыв загрузки пакета (curl $rc). Повтор по HTTP/1.1." >&2
+            exec /usr/bin/curl --http1.1 --retry-all-errors "${args[@]}" ;;
+        *) exit "$rc" ;;
+    esac
+fi
+exec /usr/bin/curl "$@"
+CURL
+    chmod 700 "$work/network-bin/curl"
+    export PATH="$work/network-bin:$PATH"
     "${guard[@]}" "$port/MacBuild/fetch-macos-toolchains" "$mnt/cross-gcc"
     export PATH="$mnt/cross-gcc/bin:$PATH"
     "${guard[@]}" "$port/MacBuild/build-test-boot" "$mnt/kernel" "$mnt/boot" "$aosp"
