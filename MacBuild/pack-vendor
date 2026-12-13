@@ -36,7 +36,9 @@ dir=$(dirname "$out")
 mkdir -p "$dir"
 tmp=$(mktemp "$dir/.k518-vendor.XXXXXXXX")
 trap 'rm -f -- "$tmp"' EXIT
-cp -X "$src" "$tmp"
+# Sequential I/O avoids slow sparse extent copies across SMB-backed APFS images.
+dd if="$src" of="$tmp" bs=1m
+cmp "$src" "$tmp"
 truncate -s "$limit" "$tmp"
 chmod 644 "$tmp"
 mv -fh "$tmp" "$out"
