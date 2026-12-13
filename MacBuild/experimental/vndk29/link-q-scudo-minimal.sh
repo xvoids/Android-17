@@ -86,6 +86,11 @@ restore_core_regs
 SYMBOLS
 inputs=("$objects"/*.o)
 [[ -f ${inputs[0]} ]]
-"$ld" -m armelf -shared --no-undefined -z global -T "$output/boundaries.ld" \
+local_map=()
+if [[ -n ${K518_SCUDO_LOCAL_MAP:-} ]]; then
+    [[ -s $K518_SCUDO_LOCAL_MAP ]]
+    local_map=("--version-script=$K518_SCUDO_LOCAL_MAP")
+fi
+"$ld" -m armelf -shared --no-undefined -z global "${local_map[@]}" -T "$output/boundaries.ld" \
     -soname "$name" -o "$output/$name" "$crtbegin" "${inputs[@]}" "$new_delete" \
     "${keep[@]}" "$libgcc" --no-as-needed "$libc" "$libdl" "$liblog"
