@@ -56,6 +56,10 @@ cp "$boot/boot.img" "$kit/images/boot.img"
 K518_EXPERIMENTAL_C11_APEX="${K518_EXPERIMENTAL_C11_APEX:-1}" \
 K518_EXPECTED_VNDK29_APEX="${apex[0]:-}" K518_VERIFY_TEST_R6=1 "$port/MacBuild/check-images" "$src" "$out" "$kit/images/system.img" "$kit/images/vendor1-prefix.img" \
     "$config" "$tools/fsck.erofs" "$tools/debugfs" "$tools/ext4tar" 2>&1 | tee "$kit/reports/vintf.log"
+cp "$mng_commit_file" "$kit/reports/mng-commit"
+if (( ${#apex[@]} )); then
+    shasum -a 256 "${apex[0]}" | awk '{print $1 "  com.android.vndk.v29.apex"}' > "$kit/reports/vndk29.sha256"
+fi
 cp "$src/device/tcn/k518/test-tablet/tablet-package.json" "$kit/reports/"
 cp "$src/device/tcn/k518/test-mng-trust/SHA256SUMS" "$kit/reports/mng-trust-SHA256SUMS"
 cc -arch arm64 -O2 -Wno-deprecated-declarations "$port/loader/k518-restore.c" -o "$kit/tools/k518-restore"

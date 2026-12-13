@@ -51,6 +51,7 @@ set -- $meta
 size=$1; digest=$2; asset=$3
 [[ $size =~ ^[0-9]+$ && $digest =~ ^sha256:[0-9a-f]{64}$ && $asset =~ ^[0-9]+$ ]] || exit 1
 manifest="$dest/$marker"
+manifest_sha=${digest#sha256:}
 gh api -H 'Accept: application/octet-stream' "$repo/releases/assets/$asset" > "$manifest"
 [[ $(wc -c < "$manifest" | tr -d ' ') == "$size" && $(shasum -a 256 "$manifest" | cut -d ' ' -f 1) == "${digest#sha256:}" ]] || {
     echo 'Контрольная сумма списка SHA-256 не совпадает' >&2; exit 1;
@@ -154,6 +155,7 @@ done < "$queue"
 if ((${#pids[@]})); then wait_batch || exit 1; fi
 stop_monitor
 trap - EXIT INT TERM
+printf "SOURCE_KIT tag=%s release=%s manifest=%s sha256=%s port=%s\n" "$tag" "$release" "$marker" "$manifest_sha" "$ref"
 rm "$releases" "$assets" "$manifest" "$queue"
 if [[ $candidate == --candidate ]]; then
     echo "SOURCE_KIT_CANDIDATE parts=$count bytes=$total"
