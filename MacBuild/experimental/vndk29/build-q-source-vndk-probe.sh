@@ -1,7 +1,7 @@
 #!/bin/bash
 # Diagnostic source Q VNDK pipeline. Not validated for installation on TEST.
 set -euo pipefail
-[[ $# == 8 ]] || { echo "Usage: $0 PREPARED_Q GCC_SOURCE LLVM_PREFIX LLD AOSP AOSP_HOST_OUT OPENSSL NEW_OUTPUT" >&2; exit 2; }
+[[ $# == 7 ]] || { echo "Usage: $0 PREPARED_Q GCC_SOURCE LLVM_PREFIX LLD AOSP AOSP_HOST_OUT NEW_OUTPUT" >&2; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd -P)
 prep=$(cd "$1" && pwd -P)
 gcc=$(cd "$2" && pwd -P)
@@ -9,9 +9,8 @@ llvm=$(cd "$3" && pwd -P)
 ld=$(cd "$(dirname "$4")" && pwd -P)/$(basename "$4")
 aosp=$(cd "$5" && pwd -P)
 host=$(cd "$6" && pwd -P)
-ssl=$(cd "$7" && pwd -P)
-mkdir "$8"
-out=$(cd "$8" && pwd -P)
+mkdir "$7"
+out=$(cd "$7" && pwd -P)
 work=$(mktemp -d "$out/.q-source-vndk.XXXXXXXX")
 cleanup() {
     rc=$?
@@ -26,7 +25,7 @@ export TMPDIR="$work/tmp" TMP="$work/tmp" TEMP="$work/tmp"
 export K518_Q_LIBGCC_ARCHIVE="$prep/q/k518-runtime-arm/libclang_rt.builtins-arm-android.a" K518_Q_LIBATOMIC_ARCHIVE="$work/empty.a"
 export K518_Q_SKIP_APEX=1
 bash "$here/compile-r18-vndk29-from-q-sources.sh" "$prep/q" "$prep/q-host" "$llvm" "$aosp/prebuilts/go/darwin-x86/bin/go" \
-    "$prep/q/prebuilts/build-tools/darwin-x86/bin/bison" "$prep/q/prebuilts/build-tools/common/bison" "$ssl" "$ld" "$aosp" "$host" "$work" "$work/targets"
+    "$prep/q/prebuilts/build-tools/darwin-x86/bin/bison" "$prep/q/prebuilts/build-tools/common/bison" "$ld" "$aosp" "$host" "$work" "$work/targets"
 unset K518_Q_SKIP_APEX
 bash "$here/build-q-shared-runtimes-probe.sh" "$prep/q" "$prep/compiler-rt" "$gcc" "$llvm" "$ld" "$work/targets/target/out" "$work/shared"
 bash "$here/build-r18-vndk29-apex.sh" "$aosp" "$host" "$work/targets/target/out" "$work/shared/payload" "$work/com.android.vndk.v29.apex"

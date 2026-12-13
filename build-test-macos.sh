@@ -243,13 +243,14 @@ build() {
     "${guard[@]}" env JAVA_TOOL_OPTIONS="-XX:-UsePerfData -Djava.io.tmpdir=$mnt/tmp" "$port/system/timezone/build" "$aosp"
     "${guard[@]}" env K518_MACBUILD_WORKSPACE_GUARDED=1 "$port/MacBuild/macbuild" test-images "$aosp"
     "${guard[@]}" "$port/MacBuild/check-thin-archives" "$aosp/out-macbuild/soong/.intermediates" "$work/thin-archives.list"
+    "${guard[@]}" bash "$port/MacBuild/build-test-vndk29" "$aosp" "$mnt/vndk29"
     next 'Упаковка четырёх разделов, проверка VINTF и контрольных сумм'
     if [[ ${K518_SOURCE_KIT_CANDIDATE:-0} != 1 ]]; then
         echo 'Упаковка этого комплекта разрешена только в диагностическом режиме.' >&2
         exit 1
     fi
     "${guard[@]}" "$port/MacBuild/pack-test-kit" "$aosp" "$aosp/out-macbuild/target/product/generic" "$mnt/boot" \
-        "$mnt/boot/kernel.config" "$mnt/image-tools/bin" "$mnt/kit"
+        "$mnt/boot/kernel.config" "$mnt/image-tools/bin" "$mnt/kit" "$mnt/vndk29/com.android.vndk.v29.apex"
     cp -R "$mnt/kit" "$work/publish"
     (cd "$work/publish" && ./tools/k518-restore --check)
     mv "$work/publish" "$result/kit"

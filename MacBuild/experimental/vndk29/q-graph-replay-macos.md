@@ -160,3 +160,22 @@ system tools on PATH, the static build resolved __aeabi_uidiv and linked
 the whole Scudo archive. Extracting the previous GNU and new LLVM archives
 and comparing their directories gave byte-identical object files for all
 216 builtins and 59 Scudo members. The archive hashes themselves differ.
+
+### Integration in the candidate build
+
+MacBuild/build-test-vndk29 takes AOSP and NEW_OUTPUT after the platform
+build. It fetches Q and GCC sources and selects the single Darwin LLVM
+prefix in the kit. The source probe now takes PREPARED_Q GCC_SOURCE
+LLVM_PREFIX LLD AOSP AOSP_HOST_OUT NEW_OUTPUT. The root script passes
+the output to pack-test-kit for comparison with the EROFS payload.
+
+The Darwin arm64 target replay used a fresh output directory, prepared Q
+sources, existing host generators, newly archived builtins and previously
+built shared runtimes. All 3846 Ninja actions completed with system Bash
+and Android LLVM tools. AVB metadata and hash tree verified for APEX
+317479b515244078e10961f9909515364624828855ab363d49f9c7e9861c855b.
+
+Separately rebuilt hidl-gen, aidl-cpp and sbox from bare repositories.
+The CommonCrypto generator linked only libSystem and libc++ and matched
+the prior generator's hash output for android.hardware.power@1.0 types
+and IPower. The combined root build still needs a clean run.
