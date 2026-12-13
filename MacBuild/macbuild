@@ -2,12 +2,12 @@
 set -euo pipefail
 
 usage() {
-    echo 'Usage: MacBuild/macbuild {setup|graph|dry-run|build|test-images|benchmark} /absolute/path/to/AOSP' >&2
+    echo 'Usage: MacBuild/macbuild {setup|graph|dry-run|build|vndk-host-tools|test-images|benchmark} /absolute/path/to/AOSP' >&2
 }
 
 if [[ $# -ne 2 ]]; then usage; exit 2; fi
 action=$1
-case "$action" in setup|graph|dry-run|build|test-images|benchmark) ;; *) usage; exit 2 ;; esac
+case "$action" in setup|graph|dry-run|build|vndk-host-tools|test-images|benchmark) ;; *) usage; exit 2 ;; esac
 [[ $(uname -s)/$(uname -m) == Darwin/arm64 ]] || {
     echo 'Run from native Apple Silicon macOS.' >&2; exit 1;
 }
@@ -128,6 +128,12 @@ case "$action" in
         ;;
     dry-run)
         "$ninja" -f "$out/combined-aosp_arm.ninja" -n systemimage vendorimage
+        ;;
+    vndk-host-tools)
+        host=out-macbuild/host/darwin-arm64
+        targets=("$host"/bin/{apexer,conv_apex_manifest,zipalign,avbtool,aapt2,e2fsdroid,mke2fs,resize2fs,sefcontext_compile}
+                 "$host/framework/signapk.jar" "$host/lib64/libconscrypt_openjdk_jni.dylib")
+        "$out/soong_ui" --make-mode ${args[@]+"${args[@]}"} -j"${MACBUILD_JOBS:-2}" "${targets[@]}"
         ;;
     build|test-images)
         targets=(systemimage vendorimage)

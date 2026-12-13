@@ -233,7 +233,7 @@ build() {
     # Stage 5 installed a private copy of the compiler and both target libraries.
     # Release its bulky bootstrap and LLVM objects before compiling the platform.
     "${guard[@]}" "$port/MacBuild/clean-rust-scratch" "$mnt" "$("$port/MacBuild/aosp-rust-version" "$aosp")"
-    next 'Компиляция платформы Android, system и vendor'
+    next 'Подготовка платформы и сборка инструментов APEX для Mac'
     mkdir "$mnt/sqlite-jdbc"
     "${guard[@]}" "$port/MacBuild/prepare-sqlite-jdbc-arm64" "$aosp" "$aosp/prebuilts/jdk/jdk21/darwin-arm64" "$mnt/sqlite-jdbc"
     mkdir "$mnt/icu"
@@ -241,10 +241,18 @@ build() {
     export K518_GENRB
     K518_GENRB=$(cat "$mnt/icu/genrb-path")
     "${guard[@]}" env JAVA_TOOL_OPTIONS="-XX:-UsePerfData -Djava.io.tmpdir=$mnt/tmp" "$port/system/timezone/build" "$aosp"
-    "${guard[@]}" env K518_MACBUILD_WORKSPACE_GUARDED=1 "$port/MacBuild/macbuild" test-images "$aosp"
-    "${guard[@]}" "$port/MacBuild/check-thin-archives" "$aosp/out-macbuild/soong/.intermediates" "$work/thin-archives.list"
-    next 'Сборка VNDK 29 для K518 и проверка подписи APEX'
+    "${guard[@]}" env K518_MACBUILD_WORKSPACE_GUARDED=1 "$port/MacBuild/macbuild" vndk-host-tools "$aosp"
+    next 'Сборка VNDK 29, system и vendor для K518'
     "${guard[@]}" bash "$port/MacBuild/build-test-vndk29" "$aosp" "$mnt/vndk29"
+    export K518_SOURCE_VNDK29_APEX="$mnt/vndk29/com.android.vndk.v29.apex"
+    local board_apex="$aosp/device/tcn/k518/com.android.vndk.v29.apex"
+    [[ -f $board_apex && ! -L $board_apex ]] || exit 1
+    cp "$K518_SOURCE_VNDK29_APEX" "$board_apex.new"
+    mv -f "$board_apex.new" "$board_apex"
+    "${guard[@]}" "$port/MacBuild/check-source-input-policy" "$aosp"
+    "${guard[@]}" env K518_MACBUILD_WORKSPACE_GUARDED=1 "$port/MacBuild/macbuild" test-images "$aosp"
+    cmp "$K518_SOURCE_VNDK29_APEX" "$aosp/out-macbuild/target/product/generic/system/system_ext/apex/com.android.vndk.v29.apex"
+    "${guard[@]}" "$port/MacBuild/check-thin-archives" "$aosp/out-macbuild/soong/.intermediates" "$work/thin-archives.list"
     next 'Упаковка четырёх разделов, проверка VINTF и контрольных сумм'
     if [[ ${K518_SOURCE_KIT_CANDIDATE:-0} != 1 ]]; then
         echo 'Упаковка этого комплекта разрешена только в диагностическом режиме.' >&2

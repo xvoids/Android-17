@@ -90,6 +90,12 @@ contexts_sha=$(shasum -a 256 "$work/base.contexts" | awk '{print $1}')
 echo "MNG r18 setup-lock context verified: $contexts_sha"
 
 if (( $# == 6 )); then
+    if [[ -n ${K518_SOURCE_VNDK29_APEX:-} ]]; then
+        cmp "$K518_SOURCE_VNDK29_APEX" "${apex[0]}"
+        "$debugfs" -R "dump /system_ext/apex/com.android.vndk.v29.apex $work/platform-vndk.apex" "$src"
+        cmp "$K518_SOURCE_VNDK29_APEX" "$work/platform-vndk.apex"
+        echo "Source VNDK 29 verified in raw system.img"
+    fi
     "$debugfs" -R "dump /etc/vintf/compatibility_matrix.device.xml $work/base.matrix" "$src"
     test -s "$work/base.matrix"
     if grep -Fq '<sepolicy-version>29.0</sepolicy-version>' "$work/base.matrix"; then
