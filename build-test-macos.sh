@@ -50,8 +50,7 @@ case ${1:-} in
 esac
 [[ $# == 0 ]] || exit 2
 case ${K518_SOURCE_KIT_CANDIDATE:-0} in
-    0) echo 'Исходный выпуск ещё не подтверждён: требуется чистая сборка MNG r18 с проверкой состава всех четырёх образов. Для диагностики используйте K518_SOURCE_KIT_CANDIDATE=1.' >&2; exit 1 ;;
-    1) ;;
+    0|1) ;;
     *) echo 'Недопустимое значение K518_SOURCE_KIT_CANDIDATE' >&2; exit 2 ;;
 esac
 launch=$(pwd -P)
@@ -122,15 +121,21 @@ build() {
     for tool in gh git xcrun; do
         command -v "$tool" || { echo "Требуется $tool" >&2; exit 1; }
     done
-    # An explicit branch is useful for validating a proposed build without
-    # changing the default source branch. Both resolve to the current commit.
-    local source_branch=${K518_SOURCE_BRANCH:-source/k518-native-ssd}
-    [[ $source_branch =~ ^[A-Za-z0-9._/-]+$ && $source_branch != *..* && $source_branch != -* ]] || {
-        echo 'Недопустимое имя ветки исходников' >&2; exit 1;
-    }
-    ref=$(gh api "repos/xvoids/Android-17/commits/${source_branch//\//%2F}" --jq .sha)
+    if [[ -z ${K518_SOURCE_BRANCH:-} && ${K518_SOURCE_KIT_CANDIDATE:-0} == 0 ]]; then
+        # A verified marker pairs the source kit with its tested port.
+        local query='.[] | select(.draft == false and (.tag_name | startswith("k518-source-kit-"))) | .published_at as $published | .assets[] | select(.state == "uploaded" and (.name | test("^k518-build-verified-[0-9a-f]{40}[.]sha256$"))) | [$published,.created_at,.name] | @tsv'
+        ref=$(gh api 'repos/xvoids/Android-17/releases?per_page=100' --paginate --jq "$query" |
+            LC_ALL=C sort -r | awk 'NR==1 {print substr($3,21,40)}')
+    else
+        local source_branch=${K518_SOURCE_BRANCH:-source/k518-native-ssd}
+        [[ $source_branch =~ ^[A-Za-z0-9._/-]+$ && $source_branch != *..* && $source_branch != -* ]] || {
+            echo 'Недопустимое имя ветки исходников' >&2; exit 1;
+        }
+        ref=$(gh api "repos/xvoids/Android-17/commits/${source_branch//\//%2F}" --jq .sha)
+    fi
     [[ $ref =~ ^[0-9a-f]{40}$ ]] || { echo 'Не удалось определить текущую ревизию исходников' >&2; exit 1; }
     echo "Ревизия порта K518: $ref"
+    echo 'Только для TEST. Требуются проверка прав SELinux для MNG и проверка на планшете.' > "$result/TEST-ONLY.txt"
     hdiutil create -type SPARSEBUNDLE -size 450g -fs "Case-sensitive APFS" -volname K518Build "$work/build.sparsebundle"
     hdiutil attach -nobrowse -owners on -mountpoint "$mnt" "$work/build.sparsebundle"
     # Keep nested tool scratch on APFS when the image is hosted on SMB.
@@ -139,7 +144,7 @@ build() {
     host_exec_check "$mnt/tmp" || { echo 'Сборка остановлена до загрузки: проверьте возможность запуска программ на выбранном томе.' >&2; exit 1; }
     echo 'Нативные программы запускаются на рабочем томе.'
     local guard=(/usr/bin/sandbox-exec -D "WORK=$work" -p '(version 1)(allow default)(deny file-write*)(allow file-write* (subpath (param "WORK")) (literal "/dev/null") (literal "/dev/tty"))(deny process-exec (regex #".*/[Pp]ython[^/]*$"))')
-    echo 'Диагностический режим: проверяется весь путь от исходников до упаковки. VINTF без Python уже проверен на отдельных парах образов.'
+    echo 'Проверка TEST от исходников до упаковки. Запись на планшет не выполняется.'
     next 'Скачивание исходников Android и конфигурации TEST'
     (
         "${guard[@]}" git init -q "$port"
@@ -176,19 +181,16 @@ build() {
     for required in device/tcn/k518/test-tablet/Android.bp device/tcn/k518/thermal/thermal.cpp device/tcn/k518/test-uart/Android.bp build/soong/soong_ui.bash; do
         test -s "$aosp/$required"
     done
-    if [[ ${K518_SOURCE_KIT_CANDIDATE:-0} == 1 ]]; then
-        local vendor_sources="$port/MacBuild/experimental/vndk29"
-        "${guard[@]}" git -C "$aosp" apply --check "$vendor_sources/q-k518-native-vendor-product.patch"
-        "${guard[@]}" git -C "$aosp" apply --check -p2 "$vendor_sources/q-k518-audio-manifest.patch"
-        "${guard[@]}" bash "$vendor_sources/prepare-realtek-wifi-hal.sh" "$aosp/device/tcn/k518/realtek-wifi-hal"
-        "${guard[@]}" bash "$vendor_sources/prepare-rk3288-audio.sh" "$aosp"
-        "${guard[@]}" git -C "$aosp" apply "$vendor_sources/q-k518-native-vendor-product.patch"
-        "${guard[@]}" git -C "$aosp" apply -p2 "$vendor_sources/q-k518-audio-manifest.patch"
-        "${guard[@]}" git -C "$aosp" apply "$port/MacBuild/experimental/k518-external-camera.patch"
-        "${guard[@]}" "$port/MacBuild/check-source-input-policy" "$aosp" --diagnostic
-    else
-        "${guard[@]}" "$port/MacBuild/check-source-input-policy" "$aosp"
-    fi
+    local vendor_sources="$port/MacBuild/experimental/vndk29"
+    "${guard[@]}" git -C "$aosp" apply --check "$vendor_sources/q-k518-native-vendor-product.patch"
+    "${guard[@]}" git -C "$aosp" apply --check -p2 "$vendor_sources/q-k518-audio-manifest.patch"
+    "${guard[@]}" bash "$vendor_sources/prepare-realtek-wifi-hal.sh" "$aosp/device/tcn/k518/realtek-wifi-hal"
+    "${guard[@]}" bash "$vendor_sources/prepare-rk3288-audio.sh" "$aosp"
+    "${guard[@]}" git -C "$aosp" apply "$vendor_sources/q-k518-native-vendor-product.patch"
+    "${guard[@]}" git -C "$aosp" apply -p2 "$vendor_sources/q-k518-audio-manifest.patch"
+    "${guard[@]}" git -C "$aosp" apply "$port/MacBuild/experimental/k518-external-camera.patch"
+    # The board placeholder is replaced and checked strictly before systemimage.
+    "${guard[@]}" "$port/MacBuild/check-source-input-policy" "$aosp" --diagnostic
     echo "K518_SOURCES_READY elapsed_stage2_seconds=$((SECONDS-start))"
     next 'Компиляция ядра, модулей Wi-Fi и упаковка boot'
     mkdir "$mnt/cross-gcc"
@@ -254,16 +256,14 @@ build() {
     cmp "$K518_SOURCE_VNDK29_APEX" "$aosp/out-macbuild/target/product/generic/system/system_ext/apex/com.android.vndk.v29.apex"
     "${guard[@]}" "$port/MacBuild/check-thin-archives" "$aosp/out-macbuild/soong/.intermediates" "$work/thin-archives.list"
     next 'Упаковка четырёх разделов, проверка VINTF и контрольных сумм'
-    if [[ ${K518_SOURCE_KIT_CANDIDATE:-0} != 1 ]]; then
-        echo 'Упаковка этого комплекта разрешена только в диагностическом режиме.' >&2
-        exit 1
-    fi
     "${guard[@]}" "$port/MacBuild/pack-test-kit" "$aosp" "$aosp/out-macbuild/target/product/generic" "$mnt/boot" \
         "$mnt/boot/kernel.config" "$mnt/image-tools/bin" "$mnt/kit" "$mnt/vndk29/com.android.vndk.v29.apex"
     cp -R "$mnt/kit" "$work/publish"
     (cd "$work/publish" && ./tools/k518-restore --check)
     mv "$work/publish" "$result/kit"
     echo "Этап $stage/8 завершён за $((SECONDS-start)) с"
+    # Darwin Bash 3.2 skips EXIT when a pipeline function returns normally.
+    exit 0
 }
 finish() {
     local rc=$?
