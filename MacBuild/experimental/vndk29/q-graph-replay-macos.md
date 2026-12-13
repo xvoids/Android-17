@@ -234,3 +234,14 @@ against those target outputs passed AVB, hashtree and signing identity
 checks. Result SHA-256 448b0fb6d4c0fe92b8f2ccd49122919c6591bb2f30f5c8840e8b7a0176acbc0a.
 This was a resumed build. The new host-tool order in 5e6aca6 still needs
 a fresh integrated build and VINTF verification with the new package.
+
+### Explicit targets under the macOS workspace sandbox
+
+A standalone clean start at 73d633c completed stages 1–6 including APEX
+host tools. Stage 7 reported a denied here-document temporary file at
+build-vndk29-targets.sh, followed by a missing vtsc dependency for a VTS
+driver. Bash had left the target array empty, so Ninja walked the default
+graph. Split validated paths on newlines with globbing disabled and
+require exactly 248 before executing Ninja. A sandboxed dry run at the
+same directory depth selected 3846 actions without vtsc. Three additional
+runtime libraries are built outside this Ninja graph.

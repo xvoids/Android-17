@@ -32,6 +32,12 @@ targets=$(
 )
 args=(-f "$graph")
 if [[ ${5:-} == --dry-run ]]; then args+=(-n); fi
-while IFS= read -r target; do args+=("$target"); done <<< "$targets"
+# Bash 3.2 can fall back to /tmp for here-strings under deep paths.
+# Split only on newlines, with pathname expansion disabled.
+IFS=$'\n'
+set -f
+set -- $targets
+[[ $# == 248 ]] || { echo "Expected 248 explicit VNDK targets, got $#" >&2; exit 1; }
+args+=("$@")
 cd "$source_root"
 exec "${NINJA:-ninja}" "${args[@]}"
