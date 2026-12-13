@@ -50,13 +50,26 @@ common=()
 for file in "$out/full/"*.o; do case "$file" in */ubsan_*) ;; *) common+=("$file");; esac; done
 o="$soong/.intermediates"
 crt="$o/bionic/libc/crtbegin_so/android_arm_armv7-a-neon_vendor/crtbegin_so.o"
-gcc="$src/prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9/lib/gcc/arm-linux-androideabi/4.9.x/libgcc.a"
-unwind="$o/build/soong/libgcc_stripped/android_arm_armv7-a-neon_vendor_static/libgcc_stripped.a"
+gcc=${K518_Q_GCC_ARCHIVE:-$src/prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9/lib/gcc/arm-linux-androideabi/4.9.x/libgcc.a}
+[[ -f $gcc ]]
+unwind=${K518_Q_UNWIND_ARCHIVE:-$o/build/soong/libgcc_stripped/android_arm_armv7-a-neon_vendor_static/libgcc_stripped.a}
+[[ -f $unwind ]]
 libs=("$o/bionic/libc/libc.llndk/android_arm_armv7-a-neon_vendor_shared/libc.so" "$o/bionic/libdl/libdl.llndk/android_arm_armv7-a-neon_vendor_shared/libdl.so" "$o/system/core/liblog/liblog.llndk/android_arm_armv7-a-neon_vendor_shared/liblog.so" "$o/external/libcxx/libc++/android_arm_armv7-a-neon_vendor_shared/libc++.so")
+probe_flags=()
+if [[ -n ${K518_SCUDO_KEEP_SYMBOLS:-} ]]; then
+    while IFS= read -r symbol; do
+        [[ $symbol =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || exit 1
+        probe_flags+=(-u "$symbol")
+    done < "$K518_SCUDO_KEEP_SYMBOLS"
+fi
+if [[ -n ${K518_SCUDO_LOCAL_MAP:-} ]]; then
+    [[ -s $K518_SCUDO_LOCAL_MAP ]]
+    probe_flags+=("--version-script=$K518_SCUDO_LOCAL_MAP")
+fi
 link() {
     local name=$1
     shift
-    "$ld" -m armelf -shared --no-undefined -z global -T "$out/boundaries.ld" -soname "$name" -o "$out/$name" "$crt" "$@" -u __emutls_register_common "$gcc" "$unwind" --no-as-needed "${libs[@]}"
+    "$ld" -m armelf -shared --no-undefined -z global "${probe_flags[@]}" -T "$out/boundaries.ld" -soname "$name" -o "$out/$name" "$crt" "$@" -u __emutls_register_common "$gcc" "$unwind" --no-as-needed "${libs[@]}"
 }
 link libclang_rt.scudo-arm-android.so "$scudo/objects/"*.o "$scudo/new-delete.o" "$out/full/"*.o
 ubsan_common=()

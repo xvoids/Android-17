@@ -1,0 +1,4 @@
+{ local:
+  __udivmoddi4;
+  __udivmodsi4;
+};

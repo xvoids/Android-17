@@ -22,7 +22,13 @@ for h in include kernel/android/uapi kernel/uapi/asm-arm kernel/uapi; do flags+=
 for src in config/arm/unwind-arm.c config/arm/pr-support.c unwind-c.c config/arm/bpabi.c config/arm/libunwind.S; do
     /usr/bin/clang "${flags[@]}" -c "$lib/$src" -o "$work/$(basename "$src").o"
 done
-/usr/bin/clang "${flags[@]}" -DL_dvmd_tls -E -x assembler-with-cpp "$arm/lib1funcs.S" -o "$work/gcc-div0.s"
+if [[ ${K518_GCC_EMUTLS:-0} == 1 ]]; then
+    printf '#define SUPPORTS_WEAK 1\n' > "$work/tconfig.h"
+    for header in coretypes.h tm.h libgcc_tm.h; do printf '/* Diagnostic target configuration. */\n' > "$work/$header"; done
+    ln -s "$lib/gthr-posix.h" "$work/gthr-default.h"
+    /usr/bin/clang "${flags[@]}" -c "$lib/emutls.c" -o "$work/gcc-emutls.o"
+fi
+/usr/bin/clang "${flags[@]}" -DL_dvmd_lnx -E -x assembler-with-cpp "$arm/lib1funcs.S" -o "$work/gcc-div0.s"
 arm-none-eabi-as -march=armv7-a -mfpu=neon -o "$work/gcc-div0.o" "$work/gcc-div0.s"
 archive="$work/gcc-rt.a"
 builtins="$q/k518-runtime-arm/libclang_rt.builtins-arm-android.a"
@@ -33,6 +39,8 @@ for path in "$archive" "$builtins" "$work"; do [[ $path =~ ^/[A-Za-z0-9_./+-]+$ 
     printf 'SAVE\nEND\n'
 } | "$llvm/bin/llvm-ar" -M
 "$llvm/bin/llvm-ar" d "$archive" aeabi_div0.c.o
+if [[ ${K518_GCC_EMUTLS:-0} == 1 ]]; then "$llvm/bin/llvm-ar" d "$archive" emutls.c.o; fi
+if [[ ${K518_GCC_DYNAMIC_MEMORY:-0} == 1 ]]; then "$llvm/bin/llvm-ar" d "$archive" aeabi_memcpy.S.o aeabi_memset.S.o; fi
 "$llvm/bin/llvm-ranlib" "$archive"
 "$llvm/bin/llvm-nm" --defined-only "$archive" 2>/dev/null | grep -q ' W __aeabi_idiv0$'
 mv "$archive" "$out/gcc-rt.a"
