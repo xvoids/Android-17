@@ -16,20 +16,29 @@ mkdir "$1"
 root=$(cd "$1" && pwd -P)
 mkdir "$root/.fetch-tmp"
 export TMPDIR="$root/.fetch-tmp" TMP="$root/.fetch-tmp" TEMP="$root/.fetch-tmp"
-trap 'rmdir "$root/.fetch-tmp"' EXIT
+trap 'rm -f -- "$root/.fetch-tmp/jobs"; rmdir "$root/.fetch-tmp"' EXIT
 total=$(awk 'END {print NR - 1}' "$manifest")
-index=0
-{
-    read -r header
-    while IFS=$'\t' read -r path upstream revision; do
-        index=$((index+1))
-        printf '[%s/%s] %s\n' "$index" "$total" "$path"
-        directory="$root/$path"
-        mkdir -p "$directory"
-        git -C "$directory" init -q
-        git -C "$directory" remote add origin "$upstream"
-        git -C "$directory" fetch --no-tags --depth=1 origin "$revision"
-        git -C "$directory" checkout -q --detach FETCH_HEAD
-        [[ $(git -C "$directory" rev-parse HEAD) == "$revision" ]]
+jobs=${K518_Q_FETCH_JOBS:-6}
+[[ $jobs =~ ^[1-9][0-9]?$ ]] || { echo 'Invalid K518_Q_FETCH_JOBS' >&2; exit 2; }
+# xargs splits on whitespace. The validated manifest contains only safe tokens.
+# Reject nested checkouts before concurrent writes to the same subtree.
+awk -F '\t' 'NR>1 {
+    for (p in seen) if (index($1,p"/")==1 || index(p,$1"/")==1) exit 1
+    seen[$1]=1
+    print NR-1, $1, $2, $3
+}' "$manifest" > "$root/.fetch-tmp/jobs"
+xargs -P "$jobs" -n 4 /bin/bash -eu -c '
+    root=$1 total=$2 index=$3 path=$4 upstream=$5 revision=$6
+    directory="$root/$path"
+    printf "[%s/%s] %s\n" "$index" "$total" "$path"
+    mkdir -p "$directory"
+    git -C "$directory" init -q
+    git -C "$directory" remote add origin "$upstream"
+    for attempt in 1 2 3; do
+        if git -C "$directory" fetch --no-tags --depth=1 origin "$revision"; then break; fi
+        if ((attempt == 3)); then echo "Fetch failed: $path" >&2; exit 255; fi
+        sleep "$attempt"
     done
-} < "$manifest"
+    git -C "$directory" checkout -q --detach FETCH_HEAD
+    [[ $(git -C "$directory" rev-parse HEAD) == "$revision" ]]
+' fetch-q "$root" "$total" < "$root/.fetch-tmp/jobs"
