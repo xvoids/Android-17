@@ -25,6 +25,6 @@ for f in sanitizer_linux_x86_64.S sanitizer_linux_mips64.S; do compile sanitizer
 for f in $(sources interception INTERCEPTION_SOURCES); do compile interception "$f"; done
 for f in $(sources scudo SCUDO_SOURCES); do compile scudo "$f" -fbuiltin; done
 archive="$out/libclang_rt.scudo_minimal-arm-android.a"
-arm-none-eabi-ar crs "$archive" "$out"/objects/*.o
-arm-none-eabi-ld -r --whole-archive "$archive" --no-whole-archive -o "$out/scudo-linked.o"
-arm-none-eabi-objdump -f "$archive" | awk '/file format/ {n++; if($NF!="elf32-littlearm")bad++} END {print n, "ARM members"; exit (n != 59 || bad)}'
+llvm-ar crs "$archive" "$out"/objects/*.o
+ld.lld -r --whole-archive "$archive" --no-whole-archive -o "$out/scudo-linked.o"
+llvm-objdump -f "$archive" | awk '/file format/ {n++; if($NF!="elf32-littlearm")bad++} END {print n, "ARM members"; exit (n != 59 || bad)}'

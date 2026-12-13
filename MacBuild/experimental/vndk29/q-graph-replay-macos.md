@@ -147,3 +147,16 @@ and hash tree. Observed APEX SHA-256 was
 32ee982193e06b731e32d6e935624ee406c28df258830a90ccceb64ef477907e.
 The run reused prepared sources, host packaging tools and Homebrew LLVM
 utility links. It did not exercise a clean bootstrap or device runtime.
+
+### Static runtime tools on Darwin arm64
+
+build-q-static-runtimes.sh prepends its LLVM_BIN argument to PATH.
+The builtins and Scudo scripts use llvm-ar, llvm-ranlib, llvm-objdump,
+llvm-nm and ld.lld instead of GNU ARM binutils. Standalone callers must
+supply these tools on PATH. The target graph uses Bash from PATH.
+
+With Android clang-r584948b/bin, private CMake and Ninja, and macOS
+system tools on PATH, the static build resolved __aeabi_uidiv and linked
+the whole Scudo archive. Extracting the previous GNU and new LLVM archives
+and comparing their directories gave byte-identical object files for all
+216 builtins and 59 Scudo members. The archive hashes themselves differ.

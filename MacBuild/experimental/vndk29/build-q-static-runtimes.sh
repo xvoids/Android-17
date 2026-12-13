@@ -5,6 +5,7 @@ set -euo pipefail
 root=$(cd "$1" && pwd -P)
 rt=$(cd "$2" && pwd -P)
 llvm=$(cd "$3" && pwd -P)
+export PATH="$llvm:$PATH"
 here=$(cd "$(dirname "$0")" && pwd -P)
 module="$root/k518-runtime-arm"
 compat="$root/prebuilts/clang/host/linux-x86/clang-r353983c1/lib64/clang/9.0.3/lib/linux"

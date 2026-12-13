@@ -17,7 +17,7 @@ lld_version=$("$4" --version | sed -nE '1s/.*LLD ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p
     echo "Clang/LLD version mismatch: clang=${clang_version:-unknown}, lld=${lld_version:-unknown}" >&2
     exit 1
 }
-bash_native=/opt/homebrew/bin/bash
+bash_native=$(type -P bash)
 [[ -x $bash_native ]]
 mkdir "$8"
 work=$(cd "$8" && pwd -P)

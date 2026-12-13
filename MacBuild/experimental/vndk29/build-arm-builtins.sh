@@ -9,8 +9,8 @@ cd "$3"
 out=$(pwd -P)
 mkdir tmp
 export TMPDIR="$out/tmp"
-ar=$(command -v arm-none-eabi-ar)
-ranlib=$(command -v arm-none-eabi-ranlib)
+ar=$(command -v llvm-ar)
+ranlib=$(command -v llvm-ranlib)
 cc=$(xcrun -f clang)
 flags="-march=armv7-a -mfpu=neon"
 for headers in include kernel/android/uapi kernel/uapi/asm-arm kernel/uapi; do
@@ -29,7 +29,7 @@ cmake -S "$src/lib/builtins" -B "$out" -G Ninja \
     -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY -DCMAKE_BUILD_TYPE=Release
 archive=lib/linux/libclang_rt.builtins-arm-android.a
 cmake --build "$out" --target "$archive"
-arm-none-eabi-objdump -f "$archive" | awk '/file format/ {n++; if ($NF!="elf32-littlearm") bad++} END {print n, "archive members"; exit (!n || bad)}'
-arm-none-eabi-ld -r -u __aeabi_uidiv -o probe.o "$archive"
-arm-none-eabi-nm probe.o | grep ' T __aeabi_uidiv$'
+llvm-objdump -f "$archive" | awk '/file format/ {n++; if ($NF!="elf32-littlearm") bad++} END {print n, "archive members"; exit (!n || bad)}'
+ld.lld -r -u __aeabi_uidiv -o probe.o "$archive"
+llvm-nm probe.o | grep ' T __aeabi_uidiv$'
 shasum -a 256 "$archive"
