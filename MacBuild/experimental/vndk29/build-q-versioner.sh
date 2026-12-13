@@ -15,13 +15,18 @@ mkdir tmp
 export TMPDIR="$PWD/tmp"
 git -C "$bionic" archive HEAD tools/versioner/src | tar -xf -
 git apply "$script_dir/q-versioner-llvm22.patch"
+if grep -q 'setVirtualFileSystem(' "$llvm/include/clang/Frontend/CompilerInstance.h"; then
+    sed -i '' 's/Compiler\.createFileManager(vfs);/Compiler.setVirtualFileSystem(vfs);/' tools/versioner/src/Driver.cpp
+fi
 sdk=$(xcrun --show-sdk-path)
 flags=(-std=c++17 -fno-rtti -O1 -isysroot "$sdk" -I"$llvm/include" -I"$core/base/include")
 for file in tools/versioner/src/*.cpp "$core/base/file.cpp" "$core/base/strings.cpp"; do
     obj=$(basename "$file" .cpp).o
     "$llvm/bin/clang++" "${flags[@]}" -c "$file" -o "$obj"
 done
-"$llvm/bin/clang++" -isysroot "$sdk" -Wl,-dead_strip ./*.o -L"$llvm/lib" -lclang-cpp -lLLVM -o versioner
-./versioner -h >/dev/null 2>&1 || [[ $? == 1 ]]
+"$llvm/bin/clang++" --ld-path=/usr/bin/ld -isysroot "$sdk" -Wl,-dead_strip -Wl,-rpath,"$llvm/lib" ./*.o -L"$llvm/lib" -lclang-cpp -lLLVM -o versioner
+status=0
+./versioner -h > "$work/help.log" 2>&1 || status=$?
+if [[ $status != 0 && $status != 1 ]]; then cat "$work/help.log" >&2; exit "$status"; fi
 lipo -verify_arch arm64 versioner
 mv versioner "$out/versioner"

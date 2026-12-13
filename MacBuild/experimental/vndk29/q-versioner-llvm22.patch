@@ -104,7 +104,8 @@
 -  Compiler.setInvocation(std::move(invocation));
 +  clang::CompilerInstance Compiler(std::move(invocation));
    Compiler.setDiagnostics(diags.get());
-   Compiler.setVirtualFileSystem(vfs);
+-  Compiler.setVirtualFileSystem(vfs);
++  Compiler.createFileManager(vfs);
  
 --- a/tools/versioner/src/Preprocessor.cpp
 +++ b/tools/versioner/src/Preprocessor.cpp
