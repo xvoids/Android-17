@@ -53,6 +53,7 @@ if [[ $raw == "$work/raw.img" ]]; then unlink "$raw"; fi
 [[ $(stat -f %z "$boot/boot.img") == 33554432 ]]
 cp "$boot/boot.img" "$kit/images/boot.img"
 "$port/MacBuild/build-test-resource" "$kit/images/resource.img"
+K518_EXPERIMENTAL_C11_APEX="${K518_EXPERIMENTAL_C11_APEX:-1}" \
 K518_EXPECTED_VNDK29_APEX="${apex[0]:-}" K518_VERIFY_TEST_R6=1 "$port/MacBuild/check-images" "$src" "$out" "$kit/images/system.img" "$kit/images/vendor1-prefix.img" \
     "$config" "$tools/fsck.erofs" "$tools/debugfs" "$tools/ext4tar" 2>&1 | tee "$kit/reports/vintf.log"
 cp "$src/device/tcn/k518/test-tablet/tablet-package.json" "$kit/reports/"
