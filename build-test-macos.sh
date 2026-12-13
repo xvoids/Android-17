@@ -162,7 +162,34 @@ build() {
     mkdir "$work/download" "$source_mount" "$mnt/kernel" "$mnt/image-tools"
     "${guard[@]}" gh api -H 'Accept: application/vnd.github.raw+json' "repos/xvoids/Android-17/contents/MacBuild/fetch-verified-source-kit?ref=$ref" > "$work/fetch-source-kit"
     case ${K518_SOURCE_KIT_CANDIDATE:-0} in
-        0) "${guard[@]}" bash "$work/fetch-source-kit" "$work/download" "$ref" ;;
+        0)
+            # Only reuse bytes from interrupted runs below the launch directory.
+            # The verified fetcher checks the release manifest, size and digest again.
+            "${guard[@]}" /bin/bash -c '
+                gh() {
+                    local name size digest asset prior file id
+                    if [[ $1 == api && ${4:-} == repos/xvoids/Android-17/releases/assets/* && -f $K518_QUEUE ]]; then
+                        asset=${4##*/}
+                        while read -r name size digest id; do
+                            [[ $id == "$asset" && $name == platform.* && $name != */* ]] || continue
+                            for prior in "$PWD"/.w.????????; do
+                                file="$prior/download/$name"
+                                [[ $prior != "$K518_CURRENT" && ! -L $prior && ! -L $prior/download && -f $file && ! -L $file ]] || continue
+                                [[ $(stat -f %z "$file") == "$size" ]] || continue
+                                [[ $(shasum -a 256 "$file" | cut -d " " -f1) == "$digest" ]] || continue
+                                echo "Повторное использование проверенной части $name" >&2
+                                cat "$file"
+                                return $?
+                            done
+                        done < "$K518_QUEUE"
+                    fi
+                    command gh "$@"
+                }
+                K518_CURRENT=$1
+                K518_QUEUE=$1/download/queue.tsv
+                source "$1/fetch-source-kit" "$1/download" "$2"
+            ' bash "$work" "$ref"
+            ;;
         1)
             echo 'ДИАГНОСТИКА: сборка из неподтверждённого кандидата; установка не проверена.' >&2
             echo 'Диагностическая сборка из неподтверждённого комплекта исходников. Не считать установочным выпуском.' > "$result/TEST-ONLY.txt"
