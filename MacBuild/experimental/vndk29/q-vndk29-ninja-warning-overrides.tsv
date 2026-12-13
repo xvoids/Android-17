@@ -1069,3 +1069,8 @@ variable	m.libz_android_arm_armv7-a-neon_recovery_static.cflags	-Wno-error=depre
 variable	m.libz_android_arm_armv7-a-neon_vendor_static.cflags	-Wno-error=deprecated-non-prototype -Wno-error=implicit-fallthrough
 variable	m.libz_darwin_arm64_static.cflags	-Wno-error=deprecated-non-prototype -Wno-error=implicit-fallthrough
 variable	m.rsg-generator_darwin_arm64.cflags	-Wno-error=implicit-fallthrough
+source	frameworks/native/libs/ui/DebugUtils.cpp	-Wno-error=format
+source	frameworks/native/libs/ui/Fence.cpp	-Wno-error=format
+source	frameworks/native/libs/ui/GraphicBuffer.cpp	-Wno-error=format
+source	frameworks/native/libs/ui/GraphicBufferAllocator.cpp	-Wno-error=format
+source	frameworks/native/libs/ui/Region.cpp	-Wno-error=format
