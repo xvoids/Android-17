@@ -6,6 +6,7 @@ if [[ $# != 8 ]]; then
     exit 2
 fi
 [[ $(uname -sm) == 'Darwin arm64' ]]
+[[ ${K518_Q_SKIP_APEX:-0} == 0 || ${K518_Q_SKIP_APEX:-0} == 1 ]] || { echo 'Invalid K518_Q_SKIP_APEX' >&2; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd -P)
 src=$(cd "$1" && pwd -P)
 host=$(cd "$3" && pwd -P)
@@ -52,4 +53,8 @@ done
     "$work/helpers/gen-q-llndk-stubs.sh" "$work/helpers/render-q-clang-version.sh"
 "$bash_native" "$here/build-vndk29-targets.sh" "$here/q-vndk29-build-targets.tsv" \
     "$src" "$out" "$out/native.ninja"
-"$bash_native" "$here/build-r18-vndk29-apex.sh" "$5" "$6" "$out" "$7" "$work/com.android.vndk.v29.apex"
+case ${K518_Q_SKIP_APEX:-0} in
+    0) "$bash_native" "$here/build-r18-vndk29-apex.sh" "$5" "$6" "$out" "$7" "$work/com.android.vndk.v29.apex" ;;
+    1) echo 'Q_VNDK_TARGETS_READY' ;;
+    *) echo 'Invalid K518_Q_SKIP_APEX' >&2; exit 2 ;;
+esac

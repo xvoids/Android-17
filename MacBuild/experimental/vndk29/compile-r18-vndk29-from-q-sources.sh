@@ -18,5 +18,7 @@ bash "$here/build-q-host-tools-from-bare.sh" "$repos" "$qsource" "$7" "$5" "$go"
 bash "$here/build-q-versioner.sh" "$qsource/bionic" "$qsource/system/core" "$llvm" "$work/versioner"
 export K518_Q_VERSIONER="$work/versioner/versioner"
 bash "$here/compile-r18-vndk29.sh" "$qsource" "$work/soong/soong_build" "$work/host" "$8" "$9" "${10}" "${11}" "$work/target"
-cp "$work/target/com.android.vndk.v29.apex" "$work/com.android.vndk.v29.apex"
-shasum -a 256 "$work/com.android.vndk.v29.apex"
+if [[ ${K518_Q_SKIP_APEX:-0} == 0 ]]; then
+    cp "$work/target/com.android.vndk.v29.apex" "$work/com.android.vndk.v29.apex"
+    shasum -a 256 "$work/com.android.vndk.v29.apex"
+fi
