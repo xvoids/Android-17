@@ -202,3 +202,18 @@ vendor1-prefix.img 234881024 / 234881024 bytes, Loader LBA [5554176, 6012928), L
 Protected Linux LBA ranges /data [2646016, 4939776), factory userdata [6041600, 30535680)
 Verified MNG installer c16db4e2af34b27afdffe38fe3bea816c13ba2d2 4c996446cca37bd4174c1654f226015b00d838f471f86bd79c3bdf8f511b89d5
 ```
+
+### Sparse NDK inputs
+
+Removing the NDK Blueprint entirely breaks Soong resolution for SDK
+variants such as libnativehelper_compat_libc++. The K518 targets do not
+consume those variants. Fetch only the Blueprint files, current symlink,
+Android support sources and required C++ headers. Preserve the ARM
+directory layout from Git tree metadata for Soong path validation.
+
+For 7602a59fae84a55e87f3b616c4730b643ea70690, git count-objects -vH
+reported 1.23 MiB packed instead of 110.58 MiB. The network checkout
+matched the reduced test tree (excluding .git, checking current separately).
+Soong generated the graph with that tree. Ninja -t inputs for the 248
+selected libraries listed 10504 inputs before rewriting, none under
+prebuilts/ndk. This is a graph check, not a clean firmware build.

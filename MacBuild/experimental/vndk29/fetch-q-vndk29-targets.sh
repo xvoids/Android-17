@@ -28,12 +28,15 @@ awk -F '\t' 'NR>1 {
     print NR-1, $1, $2, $3
 }' "$manifest" > "$root/.fetch-tmp/jobs"
 xargs -P "$jobs" -n 4 /bin/bash -eu -c '
-    root=$1 total=$2 index=$3 path=$4 upstream=$5 revision=$6
+    root=$1 total=$2 here=$3 index=$4 path=$5 upstream=$6 revision=$7
     directory="$root/$path"
     printf "[%s/%s] %s\n" "$index" "$total" "$path"
     mkdir -p "$directory"
     git -C "$directory" init -q
     git -C "$directory" remote add origin "$upstream"
+    if [[ $path == prebuilts/ndk ]]; then
+        exec /bin/bash "$here/fetch-q-ndk-metadata.sh" "$directory" "$revision"
+    fi
     for attempt in 1 2 3; do
         if git -C "$directory" fetch --no-tags --depth=1 origin "$revision"; then break; fi
         if ((attempt == 3)); then echo "Fetch failed: $path" >&2; exit 255; fi
@@ -41,4 +44,4 @@ xargs -P "$jobs" -n 4 /bin/bash -eu -c '
     done
     git -C "$directory" checkout -q --detach FETCH_HEAD
     [[ $(git -C "$directory" rev-parse HEAD) == "$revision" ]]
-' fetch-q "$root" "$total" < "$root/.fetch-tmp/jobs"
+' fetch-q "$root" "$total" "$here" < "$root/.fetch-tmp/jobs"
