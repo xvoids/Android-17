@@ -217,3 +217,20 @@ matched the reduced test tree (excluding .git, checking current separately).
 Soong generated the graph with that tree. Ninja -t inputs for the 248
 selected libraries listed 10504 inputs before rewriting, none under
 prebuilts/ndk. This is a graph check, not a clean firmware build.
+
+### K518 MNG r18 — native VNDK retry on macOS
+
+The fresh a7ac062 checkout completed 3846/3846 target actions using a
+previously prepared Android 17 platform and host tools. With Homebrew
+excluded from PATH, the runtime step then failed on arm-none-eabi-as.
+Clang's integrated assembler rejects the GCC macro promoting both weak
+division handlers to global. Remove that directive inside ARM_FUNC_START
+only in the generated division assembly and check both weak symbols with
+llvm-nm. The next failure was expansion of empty tls under /bin/bash with
+nounset. Guard both optional flags arrays for Bash 3.2.
+
+Replaying build-q-shared-runtimes-probe.sh and build-r18-vndk29-apex.sh
+against those target outputs passed AVB, hashtree and signing identity
+checks. Result SHA-256 448b0fb6d4c0fe92b8f2ccd49122919c6591bb2f30f5c8840e8b7a0176acbc0a.
+This was a resumed build. The new host-tool order in 5e6aca6 still needs
+a fresh integrated build and VINTF verification with the new package.

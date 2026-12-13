@@ -26,7 +26,7 @@ for group in SANITIZER_COVERAGE_SOURCES SANITIZER_SYMBOLIZER_SOURCES; do
         tls=()
         [[ $file != sanitizer_coverage_libcdep_new.cc ]] || tls=(-femulated-tls)
         [[ $file != sanitizer_unwind_linux_libcdep.cc ]] || tls=(-fvisibility=default)
-        "$cc" "${flags[@]}" "${tls[@]}" -c "$rt/lib/sanitizer_common/$file" -o "$out/full/$file.o"
+        "$cc" "${flags[@]}" ${tls[@]+"${tls[@]}"} -c "$rt/lib/sanitizer_common/$file" -o "$out/full/$file.o"
     done
 done
 for file in ubsan_diag.cc ubsan_init.cc ubsan_flags.cc ubsan_handlers.cc ubsan_monitor.cc ubsan_value.cc; do
@@ -70,7 +70,7 @@ fi
 link() {
     local name=$1
     shift
-    "$ld" -m armelf -shared --no-undefined -z global "${probe_flags[@]}" -T "$out/boundaries.ld" -soname "$name" -o "$out/$name" "$crt" "$@" -u __emutls_register_common "$gcc" "$unwind" --no-as-needed "${libs[@]}"
+    "$ld" -m armelf -shared --no-undefined -z global ${probe_flags[@]+"${probe_flags[@]}"} -T "$out/boundaries.ld" -soname "$name" -o "$out/$name" "$crt" "$@" -u __emutls_register_common "$gcc" "$unwind" --no-as-needed "${libs[@]}"
 }
 link libclang_rt.scudo-arm-android.so "$scudo/objects/"*.o "$scudo/new-delete.o" "$out/full/"*.o
 ubsan_common=()

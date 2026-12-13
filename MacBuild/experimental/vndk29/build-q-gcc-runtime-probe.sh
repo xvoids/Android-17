@@ -29,7 +29,12 @@ if [[ ${K518_GCC_EMUTLS:-0} == 1 ]]; then
     /usr/bin/clang "${flags[@]}" -c "$lib/emutls.c" -o "$work/gcc-emutls.o"
 fi
 /usr/bin/clang "${flags[@]}" -DL_dvmd_lnx -E -x assembler-with-cpp "$arm/lib1funcs.S" -o "$work/gcc-div0.s"
-arm-none-eabi-as -march=armv7-a -mfpu=neon -o "$work/gcc-div0.o" "$work/gcc-div0.s"
+# GCC declares these two entry points weak before ARM_FUNC_START.
+# LLVM rejects the macro changing their binding back to global.
+sed '/^[[:space:]]*\.macro ARM_FUNC_START /,/^[[:space:]]*\.endm/ { /^[[:space:]]*\.globl /d; }' "$work/gcc-div0.s" > "$work/llvm-div0.s"
+/usr/bin/clang --target=armv7a-linux-androideabi29 -march=armv7-a -mfpu=neon -c "$work/llvm-div0.s" -o "$work/gcc-div0.o"
+"$llvm/bin/llvm-nm" --defined-only "$work/gcc-div0.o" > "$work/div0.syms"
+for sym in __aeabi_idiv0 __aeabi_ldiv0; do grep -q " W $sym$" "$work/div0.syms"; done
 archive="$work/gcc-rt.a"
 builtins="$q/k518-runtime-arm/libclang_rt.builtins-arm-android.a"
 for path in "$archive" "$builtins" "$work"; do [[ $path =~ ^/[A-Za-z0-9_./+-]+$ ]]; done
