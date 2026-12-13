@@ -10,6 +10,11 @@ done
 llndk=${9:-}
 version=${10:-}
 q_versioner=${K518_Q_VERSIONER:-}
+q_libgcc=${K518_Q_LIBGCC_ARCHIVE:-}
+q_atomic=${K518_Q_LIBATOMIC_ARCHIVE:-}
+for archive in "$q_libgcc" "$q_atomic"; do
+    [[ -z $archive || ( $archive =~ ^/[A-Za-z0-9_./+-]+$ && -f $archive ) ]]
+done
 if [[ -n $q_versioner ]]; then
     [[ $q_versioner == /* && $q_versioner != *[[:space:]]* && -x $q_versioner ]]
 fi
@@ -21,7 +26,7 @@ fi
 [[ ! -e $8 && ! -L $8 ]]
 tmp=$(mktemp "$(dirname "$8")/.graph.XXXXXXXX")
 trap 'unlink "$tmp" 2>/dev/null || true' EXIT
-awk -F '\t' -v lld="$3" -v toc="$4" -v strip="$5" -v constants="$6" -v syscalls="$7" -v llndk="$llndk" -v version="$version" -v q_versioner="$q_versioner" '
+awk -F '\t' -v lld="$3" -v toc="$4" -v strip="$5" -v constants="$6" -v syscalls="$7" -v llndk="$llndk" -v version="$version" -v q_versioner="$q_versioner" -v q_libgcc="$q_libgcc" -v q_atomic="$q_atomic" '
     NR == FNR {
         if (NF != 3 || ($1 != "source" && $1 != "variable") ||
             $3 !~ /^-Wno-error=[A-Za-z0-9_+-]+( -Wno-error=[A-Za-z0-9_+-]+)*$/ ||
@@ -42,6 +47,8 @@ awk -F '\t' -v lld="$3" -v toc="$4" -v strip="$5" -v constants="$6" -v syscalls=
     }
     {
         if (q_versioner != "" && /^g\.cc\.versionerCmd = /) $0="g.cc.versionerCmd = " q_versioner
+        if (q_libgcc != "") gsub(/prebuilts\/gcc\/linux-x86\/arm\/arm-linux-androideabi-4\.9\/lib\/gcc\/arm-linux-androideabi\/4\.9\.x\/libgcc\.a/, q_libgcc)
+        if (q_atomic != "") gsub(/prebuilts\/gcc\/linux-x86\/arm\/arm-linux-androideabi-4\.9\/arm-linux-androideabi\/lib\/libatomic\.a/, q_atomic)
         gsub(/ -format=gnu/," --format=gnu")
         gsub(/-Wno-return-std-move-in-c\+\+11/,"")
         gsub(/-fuse-ld=lld/,"--ld-path=" lld)
