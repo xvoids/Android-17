@@ -179,3 +179,26 @@ Separately rebuilt hidl-gen, aidl-cpp and sbox from bare repositories.
 The CommonCrypto generator linked only libSystem and libc++ and matched
 the prior generator's hash output for android.hardware.power@1.0 types
 and IPower. The combined root build still needs a clean run.
+
+### Offline repack of the Android LLVM target replay
+
+The APEX with SHA-256 317479b515244078e10961f9909515364624828855ab363d49f9c7e9861c855b
+was packaged using the current overlay-tar source and existing MNG r18
+platform, boot and vendor outputs. The extracted EROFS APEX matched byte
+for byte. The native C11 path activated 44 packages and checkvintf
+reported COMPATIBLE. The offline k518-restore --check returned zero for
+all 13 entries. This run predates the two extra provenance reports.
+It did not test a clean platform rebuild or boot the device.
+
+Image SHA-256 values and checked ranges:
+
+```text
+d07ad9e3f167dcd4f3fddd4bf68945f8b71cfc039ff601720f980e8cb5b9018b  images/boot.img
+31364022c5c00f7930cdb01c10bdb19e6256b621ec46dff9fa5f6685da7d39e0  images/resource.img
+b6beea775d878747cd99e900ec0df5ef73e638fe1c8086beb5a8e535f402dc98  images/system.img
+63f8751cfd48df409aea136a729f50e57e3b0f5fd854dc6ce1f1ab1957237d91  images/vendor1-prefix.img
+system.img 973078528 / 973078528 bytes, Loader LBA [737280, 2637824), Linux LBA [745472, 2646016)
+vendor1-prefix.img 234881024 / 234881024 bytes, Loader LBA [5554176, 6012928), Linux LBA [5562368, 6021120)
+Protected Linux LBA ranges /data [2646016, 4939776), factory userdata [6041600, 30535680)
+Verified MNG installer c16db4e2af34b27afdffe38fe3bea816c13ba2d2 4c996446cca37bd4174c1654f226015b00d838f471f86bd79c3bdf8f511b89d5
+```
