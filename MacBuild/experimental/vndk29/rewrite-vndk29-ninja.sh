@@ -40,6 +40,7 @@ awk -F '\t' -v lld="$3" -v toc="$4" -v strip="$5" -v constants="$6" -v syscalls=
         if (("source" SUBSEP unit) in flags) $0=$0 " " flags["source",unit]
     }
     /^m\.libcrypto_no_clang_.*\.asflags = / { sub(/-no-integrated-as/, "-fintegrated-as") }
+    /^g\.config\.DarwinArm64ClangLdflags = / { $0=$0 " --ld-path=/usr/bin/ld" }
     /^m\./ {
         key=$0
         sub(/ = .*/,"",key)
