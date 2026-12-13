@@ -69,6 +69,12 @@ export TMPDIR="$work/tmp" TMP="$work/tmp" TEMP="$work/tmp"
 export XDG_CACHE_HOME="$work/cache" CLANG_MODULE_CACHE_PATH="$work/clang-cache"
 export K518_EXPERIMENTAL_RUST_NO_PYTHON=1 K518_EXPERIMENTAL_C11_TEXT_PROCESSOR=1 K518_EXPERIMENTAL_C11_APEX=1
 export HOMEBREW_NO_AUTO_UPDATE=1 GH_NO_UPDATE_NOTIFIER=1 GIT_TERMINAL_PROMPT=0
+# The network can reset long HTTP/2 streams in both gh and Git.
+export GODEBUG="${GODEBUG:+$GODEBUG,}http2client=0"
+git_cfg_index=${GIT_CONFIG_COUNT:-0}
+[[ $git_cfg_index =~ ^[0-9]+$ ]] || exit 2
+export "GIT_CONFIG_KEY_$git_cfg_index=http.version" "GIT_CONFIG_VALUE_$git_cfg_index=HTTP/1.1"
+export GIT_CONFIG_COUNT=$((git_cfg_index + 1))
 export MACBUILD_JOBS=${MACBUILD_JOBS:-$(sysctl -n hw.ncpu)}
 touch "$result/build.log"
 stage=0
