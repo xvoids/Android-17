@@ -130,3 +130,20 @@ build-q-source-vndk-probe.sh was run on macOS ARM64 using the newly fetched prep
 The Q versioner compatibility patch now selects the available Clang virtual-file-system API. With Homebrew LLVM 22.1.8, the rebuilt versioner generated ARM API 29 Bionic headers. Android 17 provides native LLVM 22.0.1 headers and libraries; using Apple ld and an explicit runtime search path produced an ARM64 versioner, but a real header-generation run aborted with an invalid-free stack involving the two C++ runtimes. Merely forcing the bundled C++ library did not fix the abort. A separate install-name experiment using system libc++ failed to load due to missing unwind symbols. Therefore the bundled LLVM path remains unverified and is not selected as a replacement for the working Homebrew path.
 
 The bundled Android LLVM versioner failure was isolated to two incompatible libc++ runtimes in one process. build-q-versioner.sh now creates a local shim that reexports the macOS C++ runtime and system unwinder when LLVM depends on its private @rpath libc++. The scripted ARM64 AOSP LLVM 22.0.1 versioner generated ARM API 29 headers byte-identical to the Homebrew LLVM 22.1.8 versioner output. The Homebrew build path was also retested. A complete target graph using only the bundled LLVM remains to be verified; the shim has only this header-generation test.
+
+### Android LLVM without an installed NDK
+
+The Q source probe now takes PREPARED_Q GCC_SOURCE LLVM_PREFIX LLD AOSP
+AOSP_HOST_OUT OPENSSL NEW_OUTPUT. The shared runtime probe takes Q_SOURCE
+COMPILER_RT GCC_SOURCE LLVM_PREFIX LLD SOONG_OUT NEW_OUTPUT. Pass the
+Android clang-r584948b prefix for this reproduction. Full Scudo and UBSan
+use the Q libc++, libc++abi and Bionic headers. The minimal build still
+uses Xcode clang++.
+
+On Darwin arm64 the resumed Ninja run finished 2834/2834 actions.
+The shared runtime probe produced three ARM EABI5 shared objects.
+build-r18-vndk29-apex.sh verified the signing identity, AVB metadata
+and hash tree. Observed APEX SHA-256 was
+32ee982193e06b731e32d6e935624ee406c28df258830a90ccceb64ef477907e.
+The run reused prepared sources, host packaging tools and Homebrew LLVM
+utility links. It did not exercise a clean bootstrap or device runtime.

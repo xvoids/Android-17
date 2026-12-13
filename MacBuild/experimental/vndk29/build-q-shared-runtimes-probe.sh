@@ -2,17 +2,16 @@
 # Experimental Q compiler runtimes from sources and a previously built target graph.
 # ELF and device behavior must be checked before using the payload in firmware.
 set -euo pipefail
-[[ $# == 8 ]] || { echo "Usage: $0 Q_SOURCE COMPILER_RT GCC_SOURCE LLVM_PREFIX NDK LLD SOONG_OUT NEW_OUTPUT" >&2; exit 2; }
+[[ $# == 7 ]] || { echo "Usage: $0 Q_SOURCE COMPILER_RT GCC_SOURCE LLVM_PREFIX LLD SOONG_OUT NEW_OUTPUT" >&2; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd -P)
 q=$(cd "$1" && pwd -P)
 rt=$(cd "$2" && pwd -P)
 gcc=$(cd "$3" && pwd -P)
 llvm=$(cd "$4" && pwd -P)
-ndk=$(cd "$5" && pwd -P)
-ld=$(cd "$(dirname "$6")" && pwd -P)/$(basename "$6")
-soong=$(cd "$7" && pwd -P)
-mkdir "$8"
-out=$(cd "$8" && pwd -P)
+ld=$(cd "$(dirname "$5")" && pwd -P)/$(basename "$5")
+soong=$(cd "$6" && pwd -P)
+mkdir "$7"
+out=$(cd "$7" && pwd -P)
 work=$(mktemp -d "$out/.q-shared.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 export TMPDIR="$work" TMP="$work" TEMP="$work"
@@ -28,7 +27,7 @@ bash "$here/link-q-scudo-minimal.sh" "$ld" "$work/scudo/objects" "$work/scudo/ne
     "$o/system/core/liblog/liblog.llndk/android_arm_armv7-a-neon_vendor_shared/liblog.so" "$work/minimal"
 "$llvm/bin/llvm-ar" qc "$work/empty.a"
 export K518_Q_GCC_ARCHIVE="$work/gcc-full/gcc-rt.a" K518_Q_UNWIND_ARCHIVE="$work/empty.a" K518_SCUDO_KEEP_SYMBOLS="$here/q-scudo-keep-probe.txt"
-bash "$here/build-q-scudo-ubsan-shared.sh" "$rt" "$ndk" "$q" "$soong" "$work/scudo" "$work/full"
+bash "$here/build-q-scudo-ubsan-shared.sh" "$rt" "$llvm" "$q" "$soong" "$work/scudo" "$work/full"
 mkdir "$work/payload"
 cp "$work/minimal/libclang_rt.scudo_minimal-arm-android.so" "$work/full/libclang_rt.scudo-arm-android.so" "$work/full/libclang_rt.ubsan_standalone-arm-android.so" "$work/payload/"
 mv "$work/payload" "$out/payload"

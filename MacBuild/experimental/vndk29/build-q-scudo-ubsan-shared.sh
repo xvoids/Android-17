@@ -1,9 +1,9 @@
 #!/bin/bash
 # Build the full Scudo and standalone UBSan ARM shared libraries.
 set -euo pipefail
-[[ $# == 6 ]] || { echo "Usage: $0 COMPILER_RT NDK Q_SOURCE SOONG_OUT SCUDO_OBJECTS NEW_OUTPUT" >&2; exit 2; }
+[[ $# == 6 ]] || { echo "Usage: $0 COMPILER_RT LLVM_PREFIX Q_SOURCE SOONG_OUT SCUDO_OBJECTS NEW_OUTPUT" >&2; exit 2; }
 rt=$(cd "$1" && pwd -P)
-ndk=$(cd "$2" && pwd -P)
+tool=$(cd "$2" && pwd -P)
 src=$(cd "$3" && pwd -P)
 soong=$(cd "$4" && pwd -P)
 scudo=$(cd "$5" && pwd -P)
@@ -12,13 +12,14 @@ mkdir "$6"
 out=$(cd "$6" && pwd -P)
 mkdir "$out/tmp" "$out/full" "$out/ubsan"
 export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp"
-tool="$ndk/toolchains/llvm/prebuilt/darwin-x86_64"
 cc="$tool/bin/clang++"
 ld="$tool/bin/ld.lld"
-sys="$tool/sysroot"
 [[ -x $cc && -x $ld ]]
 lipo -verify_arch arm64 "$cc"
-flags=(-target armv7a-linux-androideabi29 --sysroot="$sys" -fPIC -O2 -fno-exceptions -fno-rtti -fvisibility=hidden -I"$rt/lib")
+flags=(-target armv7a-linux-androideabi29 -nostdinc++ -isystem "$src/external/libcxx/include" -isystem "$src/external/libcxxabi/include" -fPIC -O2 -fno-exceptions -fno-rtti -fvisibility=hidden -I"$rt/lib")
+for path in include kernel/android/uapi kernel/uapi/asm-arm kernel/uapi; do
+    flags+=(-isystem "$src/bionic/libc/$path")
+done
 for group in SANITIZER_COVERAGE_SOURCES SANITIZER_SYMBOLIZER_SOURCES; do
     awk -v n="$group" '$0=="set("n {p=1;next} p {if($0~/\)/)exit; print $1}' "$rt/lib/sanitizer_common/CMakeLists.txt" |
     while IFS= read -r file; do
