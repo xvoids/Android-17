@@ -26,6 +26,7 @@ def transfer(image, expected):
     remote = '/tmp/k518-transfer'
     if shell('/sbin/busybox mkdir ' + remote + ' && echo created') != 'created':
         raise RuntimeError('Temporary directory unavailable')
+    handed_off = False
     try:
         with tempfile.TemporaryDirectory(dir='.') as folder, image.open('rb') as f:
             piece = Path(folder) / 'piece'
@@ -45,12 +46,16 @@ def transfer(image, expected):
         if result.split()[0] != expected:
             raise RuntimeError('Recovery digest mismatch')
         print(result, flush=True)
+        # Recovery owns the tmpfs image once signalled. It can reboot before
+        # ADB returns, and deleting the payload during verification races it.
+        handed_off = True
         status = shell('echo done > /tmp/k518-transfer/complete; while [ "$(cat /cache/recovery/k518-check)" = READY ]; do /sbin/busybox sleep 1; done; cat /cache/recovery/k518-check')
         if status != 'PASS ' + expected:
             raise RuntimeError(status)
         print(status)
     finally:
-        shell(f'/sbin/busybox rm -f {remote}/complete {remote}/piece {remote}/image && /sbin/busybox rmdir {remote}')
+        if not handed_off:
+            shell(f'/sbin/busybox rm -f {remote}/complete {remote}/piece {remote}/image && /sbin/busybox rmdir {remote}')
 
 if __name__ == '__main__':
     transfer(Path(sys.argv[1]), sys.argv[2])
