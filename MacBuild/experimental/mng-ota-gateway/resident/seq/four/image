@@ -1,0 +1,6 @@
+set -eu
+python3 pack.py
+tar cf - build add.tar root.py verify |limactl shell v34-uart-rebuild -- bash -c 'cd /tmp/k518ota14 && tar xf - && bash build >&2 && bash verify' >out.meta 2>log
+limactl shell v34-uart-rebuild -- cat /tmp/k518ota14/new.txt >out.txt
+limactl shell v34-uart-rebuild -- cat /tmp/k518ota14/sys >new
+shasum -a256 new

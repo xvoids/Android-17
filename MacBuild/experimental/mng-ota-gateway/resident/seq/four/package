@@ -1,0 +1,12 @@
+set -eu
+v=$5
+[[ $v =~ ^[1-9][0-9]{0,8}$ && $v -lt 999999999 ]]
+bash sign "$1" "$2" "$3" "$4"
+mkdir delivery
+cp delta.zip delivery/update.zip
+cp delta.zip.sig delivery/update.zip.sig
+cd delivery
+printf 'K518-TEST-17\nmng-ota-%s\n%s\n%s\n' "$v" "$((v+1))" "$(shasum -a256 update.zip |cut -d' ' -f1)" >manifest
+openssl dgst -sha256 -sign "$2" -out manifest.sig manifest
+openssl dgst -sha256 -verify <(openssl x509 -in "$1" -noout -pubkey) -signature manifest.sig manifest
+shasum -a256 *
