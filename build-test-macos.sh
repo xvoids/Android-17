@@ -1,0 +1,407 @@
+#!/bin/bash
+# Standalone bootstrap for the source build of the installed TEST profile.
+set -euo pipefail
+host_exec_check() {
+    local parent=$1 probe_dir pid status=0 i
+    probe_dir=$(mktemp -d "$parent/.exec-check.XXXXXXXX") || return 1
+    if ! printf 'int main(void){return 0;}\n' | /usr/bin/clang -x c - -o "$probe_dir/probe" > "$probe_dir/build.log" 2>&1; then
+        cat "$probe_dir/build.log" >&2
+        status=1
+    else
+        "$probe_dir/probe" > "$probe_dir/run.log" 2>&1 &
+        pid=$!
+        for ((i=0; i<20; i++)); do
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 1
+        done
+        if kill -0 "$pid" 2>/dev/null; then
+            kill "$pid" 2>/dev/null || :
+            wait "$pid" 2>/dev/null || :
+            echo 'Нативная программа не запустилась за 20 секунд на рабочем томе. Проверьте системное окно macOS или выберите локальный том.' >&2
+            status=1
+        elif ! wait "$pid"; then
+            cat "$probe_dir/run.log" >&2
+            echo 'Ошибка запуска нативной программы на рабочем томе.' >&2
+            status=1
+        fi
+    fi
+    [[ ! -e $probe_dir/probe ]] || unlink "$probe_dir/probe" || status=1
+    [[ ! -e $probe_dir/run.log ]] || unlink "$probe_dir/run.log" || status=1
+    unlink "$probe_dir/build.log" || status=1
+    rmdir "$probe_dir" || status=1
+    return "$status"
+}
+detach_work_image() {
+    local path=$1 attempt
+    case "$path" in "$mnt"|"$source_mount") ;; *) echo 'Недопустимый путь тома сборки' >&2; return 1;; esac
+    for ((attempt=0; attempt<3; attempt++)); do
+        if hdiutil detach "$path"; then return 0; fi
+        sleep 1
+    done
+    echo 'Том сборки занят после завершения проверки; повторное принудительное отключение.' >&2
+    hdiutil detach -force "$path"
+}
+ref=
+color=0
+[[ -t 1 && -z ${NO_COLOR:-} ]] && color=1
+check_only=0
+while (( $# )); do
+case $1 in
+    --color) color=1 ;;
+    --check-only) check_only=1 ;;
+    --help|-h) echo 'Usage: ./build-test-macos.sh [--color] [--check-only]   Native source build of K518 TEST on Apple Silicon.'; exit ;;
+    *) echo "Неизвестный аргумент: $1" >&2; exit 2 ;;
+esac
+shift
+done
+case ${K518_SOURCE_KIT_CANDIDATE:-0} in
+    0|1) ;;
+    *) echo 'Недопустимое значение K518_SOURCE_KIT_CANDIDATE' >&2; exit 2 ;;
+esac
+launch=$(pwd -P)
+[[ $(uname -sm) == 'Darwin arm64' ]] || { echo 'Требуется macOS ARM64.' >&2; exit 1; }
+case "$launch" in *[[:space:]]*) echo 'AOSP требует каталог запуска без пробелов.' >&2; exit 1;; esac
+result=$(mktemp -d "$launch/K518-source-result.XXXXXXXX")
+# Keep Unix socket paths within the Darwin limit for Repo and multiprocessing.
+work=$(mktemp -d "$launch/.w.XXXXXXXX")
+mnt="$work/mnt"
+port="$mnt/port"
+source_mount="$work/source"
+aosp="$source_mount/platform"
+port_pid=
+mkdir "$mnt" "$work/tmp"
+export TMPDIR="$work/tmp" TMP="$work/tmp" TEMP="$work/tmp"
+export XDG_CACHE_HOME="$work/cache" CLANG_MODULE_CACHE_PATH="$work/clang-cache"
+export K518_EXPERIMENTAL_RUST_NO_PYTHON=1 K518_EXPERIMENTAL_C11_TEXT_PROCESSOR=1 K518_EXPERIMENTAL_C11_APEX=1
+export HOMEBREW_NO_AUTO_UPDATE=1 GH_NO_UPDATE_NOTIFIER=1 GIT_TERMINAL_PROMPT=0
+# The network can reset long HTTP/2 streams in both gh and Git.
+export GODEBUG="${GODEBUG:+$GODEBUG,}http2client=0"
+git_cfg_index=${GIT_CONFIG_COUNT:-0}
+[[ $git_cfg_index =~ ^[0-9]+$ ]] || exit 2
+export "GIT_CONFIG_KEY_$git_cfg_index=http.version" "GIT_CONFIG_VALUE_$git_cfg_index=HTTP/1.1"
+export GIT_CONFIG_COUNT=$((git_cfg_index + 1))
+export MACBUILD_JOBS=${MACBUILD_JOBS:-$(sysctl -n hw.ncpu)}
+touch "$result/build.log"
+stage=0
+start=$SECONDS
+next() {
+    if (( stage )); then echo "Этап $stage/8 завершён за $((SECONDS-start)) с"; fi
+    stage=$((stage+1))
+    start=$SECONDS
+    echo "[$stage/8] $1"
+}
+bootstrap_gh() {
+    local metadata="$work/gh-release.json" archive="$work/gh.zip"
+    local tag count i name size digest url expected found=0
+    local guard=(/usr/bin/sandbox-exec -D "WORK=$work" -p '(version 1)(allow default)(deny file-write*)(allow file-write* (subpath (param "WORK")) (literal "/dev/null") (literal "/dev/tty"))')
+    "${guard[@]}" /usr/bin/curl -fsSL --retry 3 https://api.github.com/repos/cli/cli/releases/latest -o "$metadata"
+    tag=$(/usr/bin/plutil -extract tag_name raw -o - "$metadata")
+    count=$(/usr/bin/plutil -extract assets raw -o - "$metadata")
+    [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && $count =~ ^[0-9]+$ ]] || return 1
+    expected="gh_${tag#v}_macOS_arm64.zip"
+    for ((i=0; i<count; i++)); do
+        name=$(/usr/bin/plutil -extract "assets.$i.name" raw -o - "$metadata")
+        [[ $name == "$expected" ]] || continue
+        found=$((found+1))
+        size=$(/usr/bin/plutil -extract "assets.$i.size" raw -o - "$metadata")
+        digest=$(/usr/bin/plutil -extract "assets.$i.digest" raw -o - "$metadata")
+        url=$(/usr/bin/plutil -extract "assets.$i.browser_download_url" raw -o - "$metadata")
+    done
+    [[ $found == 1 && $size =~ ^[0-9]+$ && $digest =~ ^sha256:[0-9a-f]{64}$ && $url == "https://github.com/cli/cli/releases/download/$tag/$expected" ]] || {
+        echo 'Не найден проверяемый пакет GitHub CLI для macOS ARM64' >&2; return 1;
+    }
+    echo "Загрузка GitHub CLI: $tag ($size байт)"
+    "${guard[@]}" /usr/bin/curl -fL --retry 3 --progress-bar "$url" -o "$archive"
+    [[ $(wc -c < "$archive" | tr -d ' ') == "$size" && $(shasum -a 256 "$archive" | cut -d ' ' -f 1) == "${digest#sha256:}" ]] || {
+        echo 'Ошибка проверки пакета GitHub CLI' >&2; return 1;
+    }
+    mkdir "$work/bootstrap-bin"
+    "${guard[@]}" /usr/bin/unzip -p "$archive" "gh_${tag#v}_macOS_arm64/bin/gh" > "$work/bootstrap-bin/gh"
+    chmod 755 "$work/bootstrap-bin/gh"
+    lipo -verify_arch arm64 "$work/bootstrap-bin/gh"
+    export PATH="$work/bootstrap-bin:$PATH"
+    rm "$metadata" "$archive"
+    echo 'GitHub CLI подготовлен в рабочей папке.'
+}
+build() {
+    trap finish EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    next 'Подготовка локального тома и проверка инструментов'
+    if ! command -v gh >/dev/null; then bootstrap_gh; fi
+    for tool in gh git xcrun; do
+        command -v "$tool" || { echo "Требуется $tool" >&2; exit 1; }
+    done
+    if [[ -z ${K518_SOURCE_BRANCH:-} && ${K518_SOURCE_KIT_CANDIDATE:-0} == 0 ]]; then
+        # A verified marker pairs the source kit with its tested port.
+        local query='.[] | select(.draft == false and (.tag_name | startswith("k518-source-kit-"))) | .published_at as $published | .assets[] | select(.state == "uploaded" and (.name | test("^k518-build-verified-[0-9a-f]{40}[.]sha256$"))) | [$published,.created_at,.name] | @tsv'
+        ref=$(gh api 'repos/xvoids/Android-17/releases?per_page=100' --paginate --jq "$query" |
+            LC_ALL=C sort -r | awk 'NR==1 {print substr($3,21,40)}')
+    else
+        local source_branch=${K518_SOURCE_BRANCH:-source/k518-native-ssd}
+        [[ $source_branch =~ ^[A-Za-z0-9._/-]+$ && $source_branch != *..* && $source_branch != -* ]] || {
+            echo 'Недопустимое имя ветки исходников' >&2; exit 1;
+        }
+        ref=$(gh api "repos/xvoids/Android-17/commits/${source_branch//\//%2F}" --jq .sha)
+    fi
+    [[ $ref =~ ^[0-9a-f]{40}$ ]] || { echo 'Не удалось определить текущую ревизию исходников' >&2; exit 1; }
+    echo "Ревизия порта K518: $ref"
+    echo 'Только для TEST. Требуются проверка прав SELinux для MNG и проверка на планшете.' > "$result/TEST-ONLY.txt"
+    local available_kib minimum_kib
+    minimum_kib=${K518_MIN_FREE_KIB:-125829120}
+    [[ $minimum_kib =~ ^[1-9][0-9]{0,11}$ ]] || { echo 'Некорректный K518_MIN_FREE_KIB' >&2; exit 2; }
+    available_kib=$(df -kP "$launch" | awk 'END {print $4}')
+    [[ $available_kib =~ ^[0-9]+$ && $available_kib -ge $minimum_kib ]] || {
+        echo "Недостаточно места: доступно ${available_kib:-0} КиБ, требуется $minimum_kib КиБ." >&2
+        exit 1
+    }
+    if ((check_only)); then
+        local marker="k518-build-verified-$ref.sha256" selected
+        selected=$(gh api 'repos/xvoids/Android-17/releases?per_page=100' --paginate \
+            --jq ".[] | select(.draft == false and (.tag_name | startswith(\"k518-source-kit-\"))) | select(any(.assets[]; .name == \"$marker\" and .state == \"uploaded\")) | [.published_at,.tag_name] | @tsv" |
+            LC_ALL=C sort -r | awk 'NR==1 {print $2}')
+        [[ -n $selected ]] || { echo "Для $ref нет проверенного комплекта исходников." >&2; exit 1; }
+        echo "Проверенный комплект исходников: $selected"
+        exit 0
+    fi
+    hdiutil create -type SPARSEBUNDLE -size 450g -fs "Case-sensitive APFS" -volname K518Build "$work/build.sparsebundle"
+    hdiutil attach -nobrowse -owners on -mountpoint "$mnt" "$work/build.sparsebundle"
+    # Keep nested tool scratch on APFS when the image is hosted on SMB.
+    mkdir "$mnt/tmp"
+    export TMPDIR="$mnt/tmp" TMP="$mnt/tmp" TEMP="$mnt/tmp"
+    host_exec_check "$mnt/tmp" || { echo 'Сборка остановлена до загрузки: проверьте возможность запуска программ на выбранном томе.' >&2; exit 1; }
+    echo 'Нативные программы запускаются на рабочем томе.'
+    local guard=(/usr/bin/sandbox-exec -D "WORK=$work" -p '(version 1)(allow default)(deny file-write*)(allow file-write* (subpath (param "WORK")) (literal "/dev/null") (literal "/dev/tty"))(deny process-exec (regex #".*/[Pp]ython[^/]*$"))')
+    echo 'Проверка TEST от исходников до упаковки. Запись на планшет не выполняется.'
+    next 'Скачивание исходников Android и конфигурации TEST'
+    (
+        "${guard[@]}" git init -q "$port"
+        "${guard[@]}" git -C "$port" -c credential.helper= -c 'credential.https://github.com.helper=!gh auth git-credential' fetch --progress --no-tags --depth=1 https://github.com/xvoids/Android-17.git "$ref"
+        "${guard[@]}" git -C "$port" checkout -q --detach FETCH_HEAD
+        test "$(git -C "$port" rev-parse HEAD)" = "$ref"
+    ) &
+    port_pid=$!
+    mkdir "$work/download" "$source_mount" "$mnt/kernel" "$mnt/image-tools"
+    "${guard[@]}" gh api -H 'Accept: application/vnd.github.raw+json' "repos/xvoids/Android-17/contents/MacBuild/fetch-verified-source-kit?ref=$ref" > "$work/fetch-source-kit"
+    case ${K518_SOURCE_KIT_CANDIDATE:-0} in
+        0)
+            # Only reuse bytes from interrupted runs below the launch directory.
+            # The verified fetcher checks the release manifest, size and digest again.
+            "${guard[@]}" /bin/bash -c '
+                gh() {
+                    local name size digest asset prior file id
+                    if [[ $1 == api && ${4:-} == repos/xvoids/Android-17/releases/assets/* && -f $K518_QUEUE ]]; then
+                        asset=${4##*/}
+                        while read -r name size digest id; do
+                            [[ $id == "$asset" && $name == platform.* && $name != */* ]] || continue
+                            for prior in "$PWD"/.w.????????; do
+                                file="$prior/download/$name"
+                                [[ $prior != "$K518_CURRENT" && ! -L $prior && ! -L $prior/download && -f $file && ! -L $file ]] || continue
+                                [[ $(stat -f %z "$file") == "$size" ]] || continue
+                                [[ $(shasum -a 256 "$file" | cut -d " " -f1) == "$digest" ]] || continue
+                                echo "Повторное использование проверенной части $name" >&2
+                                cat "$file"
+                                return $?
+                            done
+                        done < "$K518_QUEUE"
+                    fi
+                    command gh "$@"
+                }
+                K518_CURRENT=$1
+                K518_QUEUE=$1/download/queue.tsv
+                source "$1/fetch-source-kit" "$1/download" "$2"
+            ' bash "$work" "$ref"
+            ;;
+        1)
+            echo 'ДИАГНОСТИКА: сборка из неподтверждённого кандидата; установка не проверена.' >&2
+            echo 'Диагностическая сборка из неподтверждённого комплекта исходников. Не считать установочным выпуском.' > "$result/TEST-ONLY.txt"
+            "${guard[@]}" bash "$work/fetch-source-kit" "$work/download" "$ref" --candidate
+            ;;
+        *) echo 'Недопустимое значение K518_SOURCE_KIT_CANDIDATE' >&2; exit 1 ;;
+    esac
+    wait "$port_pid"
+    port_pid=
+    # Every split image part has already been checked against the GitHub
+    # SHA-256 manifest. Avoid hdiutil's redundant, single-threaded image CRC.
+    hdiutil attach -noverify -nobrowse -owners on -shadow "$work/source.shadow" -mountpoint "$source_mount" "$work/download/platform.dmg"
+    mkdir "$mnt/client-source-build"
+    if [[ -n ${K518_DIAGNOSTIC_TABLET_CLIENT_DIR:-} ]]; then
+        [[ ${K518_SOURCE_KIT_CANDIDATE:-0} == 1 ]] || { echo 'Повторное использование клиента разрешено только для диагностики.' >&2; exit 1; }
+        "${guard[@]}" "$port/MacBuild/reuse-test-tablet-client" "$K518_DIAGNOSTIC_TABLET_CLIENT_DIR" "$mnt/client-source-build"
+    else
+        "${guard[@]}" "$port/MacBuild/prepare-tablet-client-source" "$mnt/client-source-build"
+    fi
+    export K518_SOURCE_TABLET_CLIENT_DIR="$mnt/client-source-build"
+    "${guard[@]}" "$port/MacBuild/apply-platform-overlays" "$port" "$aosp" true
+    for required in device/tcn/k518/test-tablet/Android.bp device/tcn/k518/thermal/thermal.cpp device/tcn/k518/test-uart/Android.bp build/soong/soong_ui.bash; do
+        test -s "$aosp/$required"
+    done
+    local vendor_sources="$port/MacBuild/experimental/vndk29"
+    "${guard[@]}" git -C "$aosp" apply --check "$vendor_sources/q-k518-native-vendor-product.patch"
+    "${guard[@]}" git -C "$aosp" apply --check -p2 "$vendor_sources/q-k518-audio-manifest.patch"
+    "${guard[@]}" bash "$vendor_sources/prepare-realtek-wifi-hal.sh" "$aosp/device/tcn/k518/realtek-wifi-hal"
+    "${guard[@]}" bash "$vendor_sources/prepare-rk3288-audio.sh" "$aosp"
+    "${guard[@]}" git -C "$aosp" apply "$vendor_sources/q-k518-native-vendor-product.patch"
+    "${guard[@]}" git -C "$aosp" apply -p2 "$vendor_sources/q-k518-audio-manifest.patch"
+    "${guard[@]}" git -C "$aosp" apply "$port/MacBuild/experimental/k518-external-camera.patch"
+    # The board placeholder is replaced and checked strictly before systemimage.
+    "${guard[@]}" "$port/MacBuild/check-source-input-policy" "$aosp" --diagnostic
+    echo "K518_SOURCES_READY elapsed_stage2_seconds=$((SECONDS-start))"
+    next 'Компиляция ядра, модулей Wi-Fi и упаковка boot'
+    mkdir "$mnt/cross-gcc"
+    # Keep the verified port immutable. Retry only GHCR bottle GETs that
+    # write to a file, never a streamed response or a non-idempotent request.
+    mkdir "$work/network-bin"
+    cat > "$work/network-bin/curl" <<'CURL'
+#!/bin/bash
+set -u
+args=("$@")
+if [[ ${1:-} == --fail && ${2:-} == --location && ${3:-} == --show-error &&
+      ${4:-} == --progress-bar && ${5:-} == --retry && ${6:-} == 3 &&
+      ${7:-} == --config && ${9:-} == https://ghcr.io/v2/homebrew/core/*/blobs/sha256:* &&
+      ${10:-} == -o && $# == 11 ]]; then
+    /usr/bin/curl "${args[@]}" && exit 0
+    rc=$?
+    case $rc in
+        16|18|28|52|55|56|92)
+            echo "Обрыв загрузки пакета (curl $rc). Повтор по HTTP/1.1." >&2
+            exec /usr/bin/curl --http1.1 --retry-all-errors "${args[@]}" ;;
+        *) exit "$rc" ;;
+    esac
+fi
+exec /usr/bin/curl "$@"
+CURL
+    chmod 700 "$work/network-bin/curl"
+    export PATH="$work/network-bin:$PATH"
+    "${guard[@]}" "$port/MacBuild/fetch-macos-toolchains" "$mnt/cross-gcc"
+    export PATH="$mnt/cross-gcc/bin:$PATH"
+    "${guard[@]}" "$port/MacBuild/build-test-boot" "$mnt/kernel" "$mnt/boot" "$aosp"
+    # The verified boot output and the config are the only kernel-stage inputs to packaging.
+    cp "$mnt/kernel/out/.config" "$mnt/boot/kernel.config"
+    cmp "$mnt/kernel/out/.config" "$mnt/boot/kernel.config"
+    rm -rf -- "$mnt/kernel"
+    rm -f -- "$port/.cache/linux-source.tar.zst" "$port/.cache/parts/"linux-source.tar.zst.part[0-9][0-9][0-9]
+    echo 'Удалены рабочее дерево ядра, исходный архив и его скачанные части.'
+    next 'Подготовка файловых систем и сборочных инструментов Darwin ARM64'
+    "${guard[@]}" "$port/MacBuild/build-image-tools" "$aosp" "$mnt/image-tools"
+    mkdir "$mnt/ninja-source-build"
+    "${guard[@]}" "$port/MacBuild/build-native-ninja" "$mnt/ninja-source-build"
+    local ninja_dir="$aosp/prebuilts/build-tools/darwin-x86/bin"
+    local ninja_candidate="$ninja_dir/ninja.source-candidate"
+    [[ -d $ninja_dir && ! -e $ninja_candidate && ! -L $ninja_candidate ]] || {
+        echo 'Недопустимый путь кандидата Ninja' >&2; exit 1;
+    }
+    cp "$mnt/ninja-source-build/build/ninja" "$ninja_candidate"
+    if ! "${guard[@]}" "$ninja_candidate" --version; then
+        echo 'Нативный Ninja не запускается в каталоге сборки; проверьте политику macOS.' >&2
+        exit 1
+    fi
+    if [[ -e $ninja_dir/ninja || -L $ninja_dir/ninja ]]; then
+        cp -P "$ninja_dir/ninja" "$mnt/ninja-previous"
+    fi
+    mv "$ninja_candidate" "$ninja_dir/ninja"
+    "${guard[@]}" "$port/MacBuild/macbuild" setup "$aosp"
+    "${guard[@]}" "$port/MacBuild/apply-k518-host-patches" "$aosp"
+    "${guard[@]}" git -C "$aosp" apply --reverse --check "$port/MacBuild/darwin-link-thin.patch"
+    echo 'Включены тонкие архивы LLVM для локальной линковки библиотек C/C++ хоста и Android.'
+    "${guard[@]}" "$port/MacBuild/prepare-k518-test-graph" "$aosp"
+    next 'Компиляция Rust для ARM64 и Android ARMv7'
+    "${guard[@]}" env K518_MACBUILD_WORKSPACE_GUARDED=1 "$port/MacBuild/build-native-rust" "$mnt/rust" "$aosp"
+    "${guard[@]}" env K518_MACBUILD_WORKSPACE_GUARDED=1 K518_DISCARD_DOWNLOADS=1 "$port/MacBuild/build-armv7-rust" "$mnt/rust" "$aosp"
+    "${guard[@]}" "$port/MacBuild/install-native-rust" "$mnt/rust" "$aosp"
+    "${guard[@]}" "$port/MacBuild/setup-rustfmt" "$aosp" "$mnt/rust/downloads"
+    "${guard[@]}" "$port/MacBuild/setup-rust-asan" "$aosp"
+    # Stage 5 installed a private copy of the compiler and both target libraries.
+    # Release its bulky bootstrap and LLVM objects before compiling the platform.
+    "${guard[@]}" "$port/MacBuild/clean-rust-scratch" "$mnt" "$("$port/MacBuild/aosp-rust-version" "$aosp")"
+    next 'Подготовка платформы и сборка инструментов APEX для Mac'
+    mkdir "$mnt/sqlite-jdbc"
+    "${guard[@]}" "$port/MacBuild/prepare-sqlite-jdbc-arm64" "$aosp" "$aosp/prebuilts/jdk/jdk21/darwin-arm64" "$mnt/sqlite-jdbc"
+    mkdir "$mnt/icu"
+    "${guard[@]}" "$port/MacBuild/prepare-private-icu" "$aosp" "$mnt/icu"
+    export K518_GENRB
+    K518_GENRB=$(cat "$mnt/icu/genrb-path")
+    "${guard[@]}" env JAVA_TOOL_OPTIONS="-XX:-UsePerfData -Djava.io.tmpdir=$mnt/tmp" "$port/system/timezone/build" "$aosp"
+    "${guard[@]}" env K518_MACBUILD_WORKSPACE_GUARDED=1 "$port/MacBuild/macbuild" vndk-host-tools "$aosp"
+    next 'Сборка VNDK 29, system и vendor для K518'
+    "${guard[@]}" bash "$port/MacBuild/build-test-vndk29" "$aosp" "$mnt/vndk29"
+    export K518_SOURCE_VNDK29_APEX="$mnt/vndk29/com.android.vndk.v29.apex"
+    local board_apex="$aosp/device/tcn/k518/com.android.vndk.v29.apex"
+    [[ -f $board_apex && ! -L $board_apex ]] || exit 1
+    cp "$K518_SOURCE_VNDK29_APEX" "$board_apex.new"
+    mv -f "$board_apex.new" "$board_apex"
+    "${guard[@]}" "$port/MacBuild/check-source-input-policy" "$aosp"
+    "${guard[@]}" env K518_MACBUILD_WORKSPACE_GUARDED=1 "$port/MacBuild/macbuild" test-images "$aosp"
+    cmp "$K518_SOURCE_VNDK29_APEX" "$aosp/out-macbuild/target/product/generic/system/system_ext/apex/com.android.vndk.v29.apex"
+    "${guard[@]}" "$port/MacBuild/check-thin-archives" "$aosp/out-macbuild/soong/.intermediates" "$work/thin-archives.list"
+    next 'Упаковка четырёх разделов, проверка VINTF и контрольных сумм'
+    "${guard[@]}" "$port/MacBuild/pack-test-kit" "$aosp" "$aosp/out-macbuild/target/product/generic" "$mnt/boot" \
+        "$mnt/boot/kernel.config" "$mnt/image-tools/bin" "$mnt/kit" "$mnt/vndk29/com.android.vndk.v29.apex"
+    cp -R "$mnt/kit" "$work/publish"
+    if [[ -x $port/MacBuild/check-kit-layout ]]; then
+        "${guard[@]}" "$port/MacBuild/check-kit-layout" "$work/publish"
+    fi
+    cp "$result/TEST-ONLY.txt" "$work/publish/TEST-ONLY.txt"
+    {
+        printf 'port_commit=%s\n' "$ref"
+    } > "$work/publish/reports/native-build.txt"
+    (cd "$work/publish" &&
+        shasum -a 256 TEST-ONLY.txt reports/native-build.txt >> SHA256SUMS &&
+        ./tools/k518-restore --check)
+    mv "$work/publish" "$result/kit"
+    echo "Этап $stage/8 завершён за $((SECONDS-start)) с"
+    # Darwin Bash 3.2 skips EXIT when a pipeline function returns normally.
+    exit 0
+}
+finish() {
+    local rc=$?
+    trap - EXIT
+    if ((rc)); then
+        echo "Ошибка на этапе $stage/8 через $((SECONDS-start)) с, код $rc" >&2
+    fi
+    # Ninja may put compiler diagnostics only in its compressed verbose log,
+    # including on a successful run. Preserve them before detaching the volume.
+    local log
+    for log in "$aosp"/out-macbuild/error*.log; do
+        [[ ! -s $log ]] || cat "$log" || rc=1
+    done
+    for log in "$aosp"/out-macbuild/verbose.log*.gz; do
+        [[ -s $log ]] || continue
+        if ! gzip -dc "$log" | awk 'tolower($0) ~ /(^|[ :])(warning|error|fatal error)(:|\[)/'; then
+            echo "Ошибка чтения журнала $log" >&2
+            cp "$log" "$result/" || echo "Ошибка сохранения журнала $log" >&2
+            rc=1
+        fi
+    done
+    cd "$launch"
+    if [[ -n $port_pid ]]; then wait "$port_pid" || :; fi
+    if [[ -d $source_mount && $(stat -f %d "$source_mount") != "$(stat -f %d "$work")" ]]; then
+        detach_work_image "$source_mount" || { echo "Не удалось отключить $source_mount"; exit 1; }
+    fi
+    if [[ $(stat -f %d "$mnt") != "$(stat -f %d "$work")" ]]; then
+        detach_work_image "$mnt" || { echo "Не удалось отключить $mnt"; exit 1; }
+    fi
+    if ((rc == 0 || check_only == 1)); then
+        # Restrict deletion to the mktemp directory created in the launch folder.
+        case "$work" in "$launch"/.w.????????) ;; *) echo 'Недопустимый рабочий каталог' >&2; exit 1 ;; esac
+        [[ -d $work && ! -L $work ]] || { echo 'Рабочий каталог недоступен или является ссылкой' >&2; exit 1; }
+        /bin/rm -rf -- "$work" || exit 1
+        [[ ! -e $work ]] || exit 1
+        echo "Временные исходники, загрузки и объекты этой сборки удалены."
+    else
+        echo "Рабочий каталог сохранён для диагностики: $work"
+    fi
+    echo "Журнал: $result/build.log"
+    if ((rc == 0 && check_only == 0)); then echo "Готово: $result/kit"; fi
+    exit "$rc"
+}
+# Darwin tr's unbuffered mode preserves live progress and runs from the system
+# volume, including when the build workspace itself is on an SMB share.
+build 2>&1 | /usr/bin/tr -u '\r' '\n' | tee -a "$result/build.log" | awk -v color="$color" '
+{ if ($0 ~ /^\[2\/8\]/) downloading=1; else if ($0 ~ /^Этап 2\/8 /) downloading=0;
+  if (downloading && match($0, /[0-9]+([.][0-9]+)?%/)) {
+    n=substr($0,RSTART,RLENGTH-1)+0; bar=""; for(i=0;i<20;i++) bar=bar (i<int(n/5)?"#":"-");
+    $0="[" bar "] " $0
+  }
+  c=37; if ($0 ~ /^\[[1-8]\/8\]/) c=95; else if ($0 ~ /^Этап |^Готово:|: OK$/) c=92; else if (tolower($0) ~ /ошибка|требуется|нет полного проверенного комплекта|error:|failed|fatal:/) c=91;
+  if (color) printf "\033[%dm%s\033[0m\n",c,$0; else print; fflush() }'
