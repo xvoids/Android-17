@@ -1,0 +1,4 @@
+set -eu
+export PATH=/opt/homebrew/opt/openjdk/bin:$PATH
+javac --release 11 -cp ~/Library/Android/sdk/platforms/android-35/android.jar Fetch.java
+~/Library/Android/sdk/build-tools/36.0.0/d8 --min-api 35 Fetch.class
