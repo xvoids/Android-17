@@ -338,6 +338,9 @@ CURL
     "${guard[@]}" "$port/MacBuild/pack-test-kit" "$aosp" "$aosp/out-macbuild/target/product/generic" "$mnt/boot" \
         "$mnt/boot/kernel.config" "$mnt/image-tools/bin" "$mnt/kit" "$mnt/vndk29/com.android.vndk.v29.apex"
     cp -R "$mnt/kit" "$work/publish"
+    if [[ -x $port/MacBuild/check-kit-layout ]]; then
+        "${guard[@]}" "$port/MacBuild/check-kit-layout" "$work/publish"
+    fi
     cp "$result/TEST-ONLY.txt" "$work/publish/TEST-ONLY.txt"
     {
         printf 'port_commit=%s\n' "$ref"
