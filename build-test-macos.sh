@@ -406,6 +406,21 @@ CURL
     # Darwin Bash 3.2 skips EXIT when a pipeline function returns normally.
     exit 0
 }
+# Only remove downloads from a run that marked itself stopped after detaching.
+clean_old_downloads() {
+    local prior
+    for prior in "$launch"/.w.????????; do
+        [[ $prior != "$work" && -d $prior && ! -L $prior &&
+           -f $prior/.k518-download-stopped && ! -L $prior/.k518-download-stopped &&
+           -d $prior/download && ! -L $prior/download ]] || continue
+        [[ $(cat "$prior/.k518-download-stopped") == "$prior" ]] || continue
+        [[ $(stat -f %d "$prior") == "$(stat -f %d "$prior/download")" ]] || continue
+        /usr/bin/find "$prior/download" -xdev -depth -delete || return 1
+        unlink "$prior/.k518-download-stopped" || return 1
+        echo "Удалены загрузки прерванной попытки: $prior/download"
+    done
+}
+
 finish() {
     local rc=$?
     trap - EXIT
@@ -439,10 +454,14 @@ finish() {
         # Restrict deletion to the mktemp directory created in the launch folder.
         case "$work" in "$launch"/.w.????????) ;; *) echo 'Недопустимый рабочий каталог' >&2; exit 1 ;; esac
         [[ -d $work && ! -L $work ]] || { echo 'Рабочий каталог недоступен или является ссылкой' >&2; exit 1; }
+        if ((rc == 0 && check_only == 0)); then clean_old_downloads || exit 1; fi
         /bin/rm -rf -- "$work" || exit 1
         [[ ! -e $work ]] || exit 1
         echo "Временные исходники, загрузки и объекты этой сборки удалены."
     else
+        if [[ -d $work/download && ! -L $work/download ]]; then
+            printf '%s\n' "$work" > "$work/.k518-download-stopped"
+        fi
         echo "Рабочий каталог сохранён для диагностики: $work"
     fi
     echo "Очистка заняла $((SECONDS-cleanup_start)) с. Общее время $((SECONDS-run_start)) с."
