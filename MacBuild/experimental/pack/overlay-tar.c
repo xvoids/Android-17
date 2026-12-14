@@ -322,6 +322,22 @@ int main(int argc, char **argv) {
             archive_entry_set_gname(entry, NULL);
         }
         if (ctx) {
+            static const struct { const char *path, *label; } policy_labels[] = {
+                {"system/etc/selinux/plat_file_contexts", "u:object_r:file_contexts_file:s0"},
+                {"system/etc/selinux/plat_mac_permissions.xml", "u:object_r:mac_perms_file:s0"},
+                {"system/etc/selinux/plat_property_contexts", "u:object_r:property_contexts_file:s0"},
+                {"system/etc/selinux/plat_seapp_contexts", "u:object_r:seapp_contexts_file:s0"},
+                {"system/etc/selinux/mapping/29.0.cil", "u:object_r:sepolicy_file:s0"}
+            };
+            if ((!*path || !strcmp(path, ".")) && archive_entry_filetype(entry) == AE_IFDIR)
+                set_metadata(entry, "u:object_r:rootfs:s0", sizeof("u:object_r:rootfs:s0"), AE_IFDIR | 0755);
+            for (size_t n = 0; n < sizeof(policy_labels)/sizeof(*policy_labels); n++) {
+                if (strcmp(path, policy_labels[n].path)) continue;
+                if (archive_entry_filetype(entry) != AE_IFREG || archive_entry_hardlink(entry))
+                    errx(1, "invalid SELinux input %s", path);
+                const char *label = policy_labels[n].label;
+                set_metadata(entry, label, strlen(label)+1, AE_IFREG | 0644);
+            }
             for (size_t j = 0; j < sizeof(executables)/sizeof(*executables); j++) {
                 if (strcmp(path, executables[j].path)) continue;
                 if ((seen_exec & (1u << j)) || archive_entry_filetype(entry) != AE_IFREG ||
@@ -329,6 +345,13 @@ int main(int argc, char **argv) {
                     archive_entry_uid(entry) != 0 || !(archive_entry_perm(entry) & 0111))
                     errx(1, "invalid MNG executable %s", path);
                 seen_exec |= 1u << j;
+                if (!strcmp(path, "system/system_ext/bin/android17-mng") ||
+                    !strcmp(path, "system/system_ext/bin/qw1-uart-cutover") ||
+                    !strcmp(path, "system/system_ext/bin/qw1-uart-guardian")) {
+                    archive_entry_set_perm(entry, 0700);
+                    archive_entry_set_gid(entry, 0);
+                    archive_entry_set_gname(entry, NULL);
+                }
                 const char *key;
                 const void *value;
                 size_t size;
