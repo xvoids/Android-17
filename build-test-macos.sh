@@ -274,8 +274,18 @@ build() {
     else
         "${guard[@]}" "$port/MacBuild/prepare-tablet-client-source" "$mnt/client-source-build"
     fi
+    [[ -s "$mnt/client-source-build/mng-commit" &&
+       $(cat "$mnt/client-source-build/mng-commit") == "$mng_ref" ]] || {
+        echo "Ревизия MNG изменилась после предварительной проверки. Повторите запуск." >&2
+        exit 1
+    }
     export K518_SOURCE_TABLET_CLIENT_DIR="$mnt/client-source-build"
     "${guard[@]}" "$port/MacBuild/apply-platform-overlays" "$port" "$aosp" true
+    [[ -s "$aosp/device/tcn/k518/test-tablet/mng-commit" &&
+       $(cat "$aosp/device/tcn/k518/test-tablet/mng-commit") == "$mng_ref" ]] || {
+        echo "Исходники платформы не совпадают с проверенной ревизией MNG." >&2
+        exit 1
+    }
     for required in device/tcn/k518/test-tablet/Android.bp device/tcn/k518/thermal/thermal.cpp device/tcn/k518/test-uart/Android.bp build/soong/soong_ui.bash; do
         test -s "$aosp/$required"
     done
