@@ -1,0 +1,60 @@
+--- a/include/linux/k518_test_data.h
++++ b/include/linux/k518_test_data.h
+@@ -3,3 +3,9 @@
+ #define K518_DATA_START 2646016ULL
+ #define K518_DATA_SECTORS 2293760ULL
+ #define K518_DATA_PART 16
++
++/* Only the first 4 KiB of misc holds the recovery bootloader message. */
++#define K518_MISC_START 32768ULL
++#define K518_MISC_SECTORS 8192ULL
++#define K518_MISC_PART 3
++#define K518_MISC_BCB_SECTORS 8ULL
+--- a/block/partitions/core.c
++++ b/block/partitions/core.c
+@@ -429,6 +429,11 @@
+ 	    !strcmp(info->volname, "k518-a17-data"))
+ 		p->policy = 0;
+ 
++	if (get_capacity(disk) == K518_CAPACITY && partno == K518_MISC_PART &&
++	    start == K518_MISC_START && len == K518_MISC_SECTORS && info &&
++	    !strcmp(info->volname, "misc"))
++		p->policy = 0;
++
+ 	if (info) {
+ 		struct partition_meta_info *pinfo;
+ 
+--- a/block/blk-core.c
++++ b/block/blk-core.c
+@@ -842,6 +842,23 @@
+ 
+ 		if (bio_op(bio) != REQ_OP_WRITE)
+ 			goto end_io;
++		if (bio->bi_partno == K518_MISC_PART ||
++		    (!bio->bi_partno && pos >= K518_MISC_START &&
++		     pos < K518_MISC_START + K518_MISC_BCB_SECTORS)) {
++			if (!bio->bi_partno)
++				pos -= K518_MISC_START;
++			rcu_read_lock();
++			part = __disk_get_part(bio->bi_disk, K518_MISC_PART);
++			valid = part && part->info && !strcmp(part->info->volname, "misc") &&
++				part->start_sect == K518_MISC_START &&
++				part_nr_sects_read(part) == K518_MISC_SECTORS &&
++				pos < K518_MISC_BCB_SECTORS &&
++				bio_sectors(bio) <= K518_MISC_BCB_SECTORS - pos;
++			rcu_read_unlock();
++			if (!valid)
++				goto end_io;
++			goto k518_write_valid;
++		}
+ 		if (bio->bi_partno == 0) {
+ 			if (pos < K518_DATA_START)
+ 				goto end_io;
+@@ -859,6 +876,7 @@
+ 		if (!valid)
+ 			goto end_io;
+ 	}
++k518_write_valid:
+ 	if (should_fail_bio(bio))
+ 		goto end_io;
+ 
