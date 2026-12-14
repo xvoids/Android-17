@@ -61,7 +61,7 @@ mng_sha=$(shasum -a 256 "$work/base.cil" | awk '{print $1}')
 }
 echo "MNG r18 platform CIL verified: $mng_sha"
 if [[ ${K518_STAGE_EMMC_CID_POLICY:-0} == 1 ]]; then
-    [[ $mng_sha == 49e18d85f62fd69416a2927d9eb756eb086bf4f674788690a43859d38829e6e1 ]]
+    [[ $mng_sha == 49e18d85f62fd69416a2927d9eb756eb086bf4f674788690a43859d38829e6e1 ]] || { echo "Unexpected platform CIL for the diagnostic CID policy" >&2; exit 1; }
     cat "$port/MacBuild/experimental/k518-emmc-cid.cil" >> "$work/base.cil"
 fi
 

@@ -134,7 +134,7 @@ platform="$work/system/system"
 if [[ ${K518_STAGE_EMMC_CID_POLICY:-0} == 1 ]]; then
     (
         cd "$work/vendor/etc/selinux"
-        [[ $(cat plat_sepolicy_vers.txt) == 202604 ]]
+        [[ $(cat plat_sepolicy_vers.txt) == 202604 ]] || { echo "Unexpected vendor policy version for the diagnostic CID policy" >&2; exit 1; }
         shasum -a 256 -c <<'HASHES'
 0a94b4b7b5c940cdb57e3b31f382ab77247fd5b8299c6e03e44ec9f677bebb99  vendor_sepolicy.cil
 e196db0a8307ca7170c9198a9ebb7fffa5d49d60061df11adbb387f18784e65e  plat_pub_versioned.cil
