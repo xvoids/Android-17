@@ -141,15 +141,15 @@ check_kit_layout() (
                 'system.img 737280 1900544 erofs' 'vendor1-prefix.img 5554176 458752 ext4'; do
         read -r name loader sectors format < <(printf '%s\n' "$spec")
         image="images/$name"
-        [[ -f $image && ! -L $image && $(stat -f %z "$image") == "$((sectors * 512))" ]]
-        [[ $(awk -v path="\"$image\"," '$1 == "{" && $2 == path {gsub(/[^0-9]/,"",$3); gsub(/[^0-9]/,"",$4); print $3, $4}' "$root/loader/k518-restore.c") == "$loader $sectors" ]]
+        [[ -f $image && ! -L $image && $(stat -f %z "$image") == "$((sectors * 512))" ]] || { echo "Invalid image size or Loader range: $image" >&2; exit 1; }
+        [[ $(awk -v path="\"$image\"," '$1 == "{" path {gsub(/[^0-9]/,"",$2); gsub(/[^0-9]/,"",$3); print $2, $3}' "$root/loader/k518-restore.c") == "$loader $sectors" ]] || { echo "Invalid image size or Loader range: $image" >&2; exit 1; }
         start=$((loader + 8192))
         end=$((start + sectors))
-        ((end <= 30535680 && (end <= 2646016 || start >= 4939776) && end <= 6041600))
+        ((end <= 30535680 && (end <= 2646016 || start >= 4939776) && end <= 6041600)) || { echo "Invalid image size or Loader range: $image" >&2; exit 1; }
         case $format in
-            RSCE|ANDROID!) [[ $(head -c "${#format}" "$image") == "$format" ]] ;;
-            erofs) [[ $(od -An -tx1 -j1024 -N4 "$image" | tr -d '[:space:]') == e2e1f5e0 ]] ;;
-            ext4) [[ $(od -An -tx1 -j1080 -N2 "$image" | tr -d '[:space:]') == 53ef ]] ;;
+            RSCE|ANDROID!) [[ $(head -c "${#format}" "$image") == "$format" ]] || { echo "Invalid image header: $image" >&2; exit 1; } ;;
+            erofs) [[ $(od -An -tx1 -j1024 -N4 "$image" | tr -d '[:space:]') == e2e1f5e0 ]] || { echo "Invalid image header: $image" >&2; exit 1; } ;;
+            ext4) [[ $(od -An -tx1 -j1080 -N2 "$image" | tr -d '[:space:]') == 53ef ]] || { echo "Invalid image header: $image" >&2; exit 1; } ;;
         esac
         printf '%s %s Linux LBA [%d, %d) OK\n' "$name" "$format" "$start" "$end"
     done
