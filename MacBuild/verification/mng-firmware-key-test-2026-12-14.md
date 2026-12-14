@@ -3,3 +3,5 @@
 On 2026-12-14 the existing manager.c verify function accepted a SHA-256 signature made with the recovery signing key and rejected a modified test message. The test used the DER public key in MacBuild/experimental/k518-firmware-public.der, SHA-256 f8db3d2bf1bd483c95ab9c82927267d5560ad58df7bfc9f1f375ed870378833f. The manager was built as a host test with MNG_HOST_TEST and TRUST pointing to the fixture. This does not test the recovery ZIP signature, a firmware installer, or deployment to TEST.
 
 On TEST, a temporary statically linked ARM build of the experimental manager accepted the signed diagnostic ZIP (exit 0) and rejected the same ZIP after modification (exit 65). Temporary TEST files were removed. The installed manager and firmware were unchanged.
+
+A temporary ARM build of mng-signed-recovery.patch passed check-firmware on TEST with the signed diagnostic recovery ZIP and a temporarily supplied public key. Cache was mounted read-only and the signature supplied in a private mount namespace. No BCB write was issued. Temporary files were removed.
