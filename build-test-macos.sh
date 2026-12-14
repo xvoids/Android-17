@@ -309,6 +309,15 @@ build() {
     # The board placeholder is replaced and checked strictly before systemimage.
     "${guard[@]}" "$port/MacBuild/check-source-input-policy" "$aosp" --diagnostic
     echo "K518_SOURCES_READY elapsed_stage2_seconds=$((SECONDS-start))"
+    # Recheck shared storage after the source download. The verified run
+    # consumed about 80 GiB beyond the source archive.
+    local compile_min_kib=${K518_MIN_COMPILE_FREE_KIB:-83886080}
+    [[ $compile_min_kib =~ ^[1-9][0-9]{0,11}$ ]] || { echo 'Некорректный K518_MIN_COMPILE_FREE_KIB' >&2; exit 2; }
+    available_kib=$(df -kP "$launch" | awk 'END {print $4}')
+    [[ $available_kib =~ ^[0-9]+$ && $available_kib -ge $compile_min_kib ]] || {
+        echo "Недостаточно места после скачивания: доступно ${available_kib:-0} КиБ, требуется $compile_min_kib КиБ." >&2
+        exit 1
+    }
     next 'Компиляция ядра, модулей Wi-Fi и упаковка boot'
     mkdir "$mnt/cross-gcc"
     # Keep the verified port immutable. Retry only GHCR bottle GETs that
