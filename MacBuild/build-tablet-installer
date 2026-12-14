@@ -52,7 +52,7 @@ ANDROID_SDK_ROOT="$sdk" ANDROID_BUILD_TOOLS="$K518_BUILD_TOOLS_VERSION" TABLET_S
 cp "$out/verifier/setupVerifier.jar" "$out/input/setupVerifier.jar"
 link_args=()
 if [[ -n $expected_build_id ]]; then link_args+=("-DCMAKE_EXE_LINKER_FLAGS=-Wl,--build-id=0x$expected_build_id"); fi
-cmake -G Ninja -S "$src" -B "$out/build" -DFETCHCONTENT_SOURCE_DIR_MONGOOSE="$mongoose" "${link_args[@]}" \
+cmake -G Ninja -S "$src" -B "$out/build" -DFETCHCONTENT_SOURCE_DIR_MONGOOSE="$mongoose" ${link_args[@]+"${link_args[@]}"} \
     -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" -DANDROID_ABI=armeabi-v7a \
     -DANDROID_PLATFORM="$platform" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DTABLET_BUILD_TOOLS="$build_tools" \
     -DTABLET_SETUP_PAYLOAD_DIR="$out/input" -DTABLET_SOURCE_REVISION="$revision" -DTABLET_BUILD_API37_CAPTURE=ON

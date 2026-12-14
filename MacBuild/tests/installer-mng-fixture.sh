@@ -35,7 +35,7 @@ else
 fi
 EOF
 chmod +x "$t/bin/"*
-for path in "$t/jdk/bin/java" "$t/jdk/bin/javac" "$t/ndk/toolchains/llvm/prebuilt/darwin-x86_64/bin/clang" "$t/ndk/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-strip"; do cp /usr/bin/true "$path"; done
+for path in "$t/jdk/bin/java" "$t/jdk/bin/javac" "$t/ndk/toolchains/llvm/prebuilt/darwin-x86_64/bin/clang" "$t/ndk/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-strip"; do printf '#!/bin/bash\nexit 0\n' > "$path"; chmod +x "$path"; done
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$t/private.pem" 2>/dev/null
 openssl pkey -in "$t/private.pem" -pubout -outform DER -out "$t/anchor.der" 2>/dev/null
 printf 'TBLBND1\n' > "$t/manifest"
