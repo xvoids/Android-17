@@ -29,3 +29,18 @@ then PASS 1e28216172a0846a5a7e24137cf22a13099e086664c2d3d72add7a9a3b699142
 for 116 chunks of 8 MiB. This checks transport and signature dispatch only.
 Installed vendor_sepolicy.cil SHA256 838e4e1b764a5593639a87c857c4227cd5f140a094090866163936763ffacba5
 differs from candidate vendor. Do not infer mixed system/vendor compatibility.
+
+Recovery last_install recorded success (1), 137 seconds, retry 0. TEST
+restarted again during the first Settings launch. The next boot opened
+Settings and returned to QuickstepLauncher. Vending data inode 3156 UID
+10114 unchanged. SELinux denied the shell watchdog service writes to
+hardwareDog. This observation alone does not establish the reset cause.
+
+Run sudo bash check-mng-upgrade MOUNTPOINT/system on a read-only Linux
+EROFS mount. This compares specific r18 invariants and is not a full
+VINTF or sepolicy compile. The installed backup a93d88d5153e7fe1876a8a530c23e63ccdaebe54c65db2984b8bdf24cac960be
+passes. The candidate above passed fsck.erofs --extract but failed all five
+checks. pack-system reconstructs platform CIL and the setup-lock context,
+which does not also restore the manager inode label, file context, vending
+seapp, signer binding or VNDK 29 mapping. Do not deploy this candidate.
+Post-test factory userdata SHA-256 matched the preflight baseline.
