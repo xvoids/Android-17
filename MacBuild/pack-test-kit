@@ -54,7 +54,7 @@ if [[ $raw == "$work/raw.img" ]]; then unlink "$raw"; fi
 cp "$boot/boot.img" "$kit/images/boot.img"
 "$port/MacBuild/build-test-resource" "$kit/images/resource.img"
 K518_EXPERIMENTAL_C11_APEX="${K518_EXPERIMENTAL_C11_APEX:-1}" \
-K518_EXPECTED_VNDK29_APEX="${apex[0]:-}" K518_VERIFY_TEST_R6=1 "$port/MacBuild/check-images" "$src" "$out" "$kit/images/system.img" "$kit/images/vendor1-prefix.img" \
+K518_STAGE_EMMC_CID_POLICY="${K518_STAGE_EMMC_CID_POLICY:-0}" K518_EXPECTED_VNDK29_APEX="${apex[0]:-}" K518_VERIFY_TEST_R6=1 "$port/MacBuild/check-images" "$src" "$out" "$kit/images/system.img" "$kit/images/vendor1-prefix.img" \
     "$config" "$tools/fsck.erofs" "$tools/debugfs" "$tools/ext4tar" 2>&1 | tee "$kit/reports/vintf.log"
 cp "$mng_commit_file" "$kit/reports/mng-commit"
 if (( ${#apex[@]} )); then
