@@ -1,0 +1,10 @@
+set -eu
+cd /data/android17-mng
+umask 077
+mkdir ota2
+cd ota2
+for i in classes.dex android17-mng run SHA256SUMS; do cp /data/local/tmp/k518ota2live/$i .; done
+chmod 400 classes.dex run SHA256SUMS
+chmod 500 android17-mng
+sha256sum -c SHA256SUMS
+./android17-mng status cube-server || echo status=$?

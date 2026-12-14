@@ -1,0 +1,12 @@
+set -eu
+cd /data/android17-mng/ota2
+umask 077
+sha256sum -c SHA256SUMS
+[ ! -e incoming.zip ] && [ ! -e incoming.sig ] && [ ! -e install.log ] || exit 1
+[ "$(cat /proc/sys/kernel/random/boot_id)" = ${EXPECTED_BOOT_ID:?} ]
+[ "$(getprop sys.boot_completed)" = 1 ]
+[ "$(getprop init.svc.k518watchdog)" = running ]
+[ "$(dd if=/dev/block/mmcblk1p3 bs=2048 skip=8 count=1 2>/dev/null |sha256sum |cut -d' ' -f1)" = e5a00aa9991ac8a5ee3109844d84a55583bd20572ad3ffcd42792f3c36b183ad ]
+setsid /system/bin/sh -c 'sleep 20; exec /system/bin/sh run' </dev/null >install.log 2>&1 &
+echo "Scheduled local pid $!"
+date

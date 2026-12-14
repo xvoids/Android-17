@@ -1,0 +1,89 @@
+--- a/manager.c
++++ b/manager.c
+@@ -1106,12 +1106,86 @@
+     }
+ }
+ #endif
++
++static int geometry(const char *path, unsigned long expected) {
++    FILE *f = fopen(path, "r");
++    unsigned long value;
++    if (!f) return 0;
++    int ok = fscanf(f, "%lu", &value) == 1 && value == expected;
++    fclose(f);
++    return ok;
++}
++
++static int pending(void) {
++    unsigned char *data=NULL,*sig=NULL;
++    size_t n=0,s=0;
++    int ok=read_file(ROOT "/ota-inbox/pending.zip",&data,&n,LIMIT)
++        && read_file(ROOT "/ota-inbox/pending.zip.sig",&sig,&s,SIGNATURE_LIMIT)
++        && n>=28 && !memcmp(data,"PK\003\004",4)
++        && ota_matches(data,n,"6bdb85a27ad15e08f8c65f54ff79373061ba7206caa60b7283e42598fdf5cd2d") && verify("firmware",data,n,sig,s);
++    free(data);free(sig);
++    return ok;
++}
++static int firmware_check(int apply) {
++    static const char package[] = "/cache/recovery/k518-mng-bridge.zip";
++    static const char signature[] = "/cache/recovery/k518-mng-bridge.zip.sig";
++    unsigned char *bytes = NULL, old[2048], msg[2048] = {0}, readback[2048];
++    size_t package_size = 0;
++    unsigned char *sig = NULL; size_t sig_size = 0;
++    struct stat st;
++    if (geteuid() || !geometry("/sys/class/block/mmcblk1/size",30535680) ||
++        !geometry("/sys/class/block/mmcblk1p3/start",32768) ||
++        !geometry("/sys/class/block/mmcblk1p3/size",8192) ||
++        !geometry("/sys/class/block/mmcblk1p16/start",2646016)) return 78;
++    if (!read_file(package, &bytes, &package_size, LIMIT) ||
++        !read_file(signature, &sig, &sig_size, SIGNATURE_LIMIT)) {
++        free(bytes); free(sig); return 65;
++    }
++    bool signed_ok = ota_matches(bytes,package_size,"33cf35c2f1e29fbc03975f7aef45a769af1b4a017c1493ac838a6e1dcf75e35a") && verify("firmware", bytes, package_size, sig, sig_size);
++    free(bytes); free(sig);
++    if (!signed_ok || !pending()) return 65;
++    int fd = open("/dev/block/mmcblk1p3",(apply ? O_RDWR : O_RDONLY)|O_CLOEXEC|O_NOFOLLOW);
++    if (fd < 0 || fstat(fd,&st) || !S_ISBLK(st.st_mode) || flock(fd,LOCK_EX|LOCK_NB) ||
++        pread(fd,old,sizeof(old),16384)!=sizeof(old)) {perror("misc");return 74;}
++    if (memcmp(old,msg,sizeof(old))) return 75;
++    puts("K518 package and idle BCB verified");
++    if (!apply) {close(fd);return 0;}
++    strcpy((char*)msg,"boot-recovery");
++    snprintf((char*)msg+64,768,"recovery\n--update_package=%s\n",package);
++    if (pwrite(fd,msg,sizeof(msg),16384)!=sizeof(msg) || fsync(fd) ||
++        pread(fd,readback,sizeof(readback),16384)!=sizeof(readback) || memcmp(msg,readback,sizeof(msg))) {
++        perror("BCB verification");return 74;
++    }
++    close(fd);
++    puts("BCB verified; starting recovery");
++    fflush(stdout);
++    sync();
++    execl("/system/bin/reboot","reboot",(char*)NULL);
++    return 71;
++}
+ 
++
++static int ota_install(void) {
++    unsigned char *z=NULL,*s=NULL;
++    size_t n=0,sn=0;
++    int rc=65;
++    if(read_file(ROOT "/ota2/incoming.zip",&z,&n,LIMIT) &&
++       read_file(ROOT "/ota2/incoming.sig",&s,&sn,SIGNATURE_LIMIT) &&
++       ota_matches(z,n,"6bdb85a27ad15e08f8c65f54ff79373061ba7206caa60b7283e42598fdf5cd2d"))
++        rc=stage_ota(z,n,s,sn);
++    free(z); free(s);
++    if(rc) return rc;
++    puts("MNG staged signed OTA 2");
++    fflush(stdout);
++    if(firmware_check(0)) return 74;
++    return firmware_check(1);
++}
+ int main(int argc, char **argv) {
+ #ifndef MNG_HOST_TEST
+     if (geteuid() != 0) return 77;
+ #endif
+     umask(0077);
++    if(argc==2 && !strcmp(argv[1],"install-ota2")) return ota_install();
+ #ifdef MNG_HOST_TEST
+     if(argc==4 && !strcmp(argv[1],"stage-ota")) {
+         unsigned char *z=NULL,*s=NULL;
