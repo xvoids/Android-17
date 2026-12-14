@@ -1,0 +1,14 @@
+set -eu
+cd /tmp/k518ota14
+export LD_LIBRARY_PATH=$PWD/usr/lib/aarch64-linux-gnu
+cp old sys; truncate -s $((234446*4096)) sys
+sha256sum sys >&2
+usr/bin/dump.erofs -s sys >&2
+usr/bin/mkfs.erofs --all-root --incremental=data -Eforce-inode-extended -T 1796072400 -zlz4hc,9 -x0 --tar=f -b4096 sys < add.tar >&2
+stat -c%s sys >&2
+usr/bin/dump.erofs -s sys >&2
+usr/bin/fsck.erofs --extract sys >&2
+test "$(stat -c%s sys)" -le 973078528
+truncate -s 973078528 sys
+python3 root.py
+usr/bin/fsck.erofs --extract sys

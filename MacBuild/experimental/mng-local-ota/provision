@@ -1,0 +1,12 @@
+set -eu
+cd /data/android17-mng
+umask 077
+mkdir ota-inbox
+cd ota-inbox
+cp /data/local/tmp/mng14/mng mng
+chmod 700 mng
+cp /data/local/tmp/mng14/delta.zip pending.zip
+cp /data/local/tmp/mng14/delta.zip.sig pending.zip.sig
+sha256sum *
+./mng check-firmware || echo expected-no-bridge-$?
+sync

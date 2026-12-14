@@ -1,0 +1,8 @@
+set -eu
+test "$(adb -d get-state)" = recovery
+test "$(adb -d shell 'cat /sys/class/block/mmcblk1p10/start /sys/class/block/mmcblk1p10/size /sys/class/block/mmcblk1p11/start'|xargs)" = "483328 262144 745472"
+adb -d shell '/sbin/busybox mount -t ext4 /dev/block/mmcblk1p10 /cache'
+p=/cache/recovery/k518-mng-bridge.zip
+for ext in '' .sig; do adb -d push bridge.zip$ext $p$ext.tmp; test "$(adb -d shell "/sbin/busybox sha256sum $p$ext.tmp"|awk '{print $1}')" = "$(shasum -a 256 bridge.zip$ext|awk '{print $1}')"; done
+test "$(adb -d shell "cd /cache/recovery && b=/sbin/busybox && \$b chmod 600 $p.tmp $p.sig.tmp && \$b mv $p.tmp $p && \$b mv $p.sig.tmp $p.sig && \$b sync && cd / && \$b umount /cache && echo STAGED"|tail -1)" = STAGED
+adb -d reboot

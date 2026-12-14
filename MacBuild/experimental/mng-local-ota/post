@@ -1,0 +1,14 @@
+set -eu
+cd /data/android17-mng/ota-inbox
+cat run.log
+cat /proc/sys/kernel/random/boot_id
+getprop sys.boot_completed
+getprop init.svc.k518watchdog
+mount -t ext4 -o ro,noload /dev/block/mmcblk1p9 /cache
+trap 'umount /cache' EXIT
+cat /cache/recovery/k518-check
+cat /cache/recovery/last_result
+echo
+blkid /dev/block/mmcblk1p16
+sha256sum /data/data/com.tcn.vending/databases/TcnVending.db
+cat /system/etc/k518-mng-version

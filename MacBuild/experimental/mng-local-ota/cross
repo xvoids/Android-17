@@ -1,0 +1,7 @@
+set -eu
+cd ~/mng-check
+mkdir -p ota14
+cat >ota14/manager.c
+arm-linux-gnueabihf-gcc --sysroot="$PWD/sysroot" -O2 -L"$PWD/sysroot/usr/lib/arm-linux-gnueabihf" -Wall -static -I sysroot/usr/include/arm-linux-gnueabihf -I sysroot/usr/include ota14/manager.c sysroot/usr/lib/arm-linux-gnueabihf/libcrypto.a -pthread -ldl -o ota14/mng
+arm-linux-gnueabihf-strip ota14/mng
+cat ota14/mng
