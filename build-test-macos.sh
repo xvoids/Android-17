@@ -178,6 +178,17 @@ build() {
     fi
     [[ $ref =~ ^[0-9a-f]{40}$ ]] || { echo 'Не удалось определить текущую ревизию исходников' >&2; exit 1; }
     echo "Ревизия порта K518: $ref"
+    case ${K518_STAGE_EMMC_CID_POLICY:-0} in
+        0) ;;
+        1)
+            if ! gh api "repos/xvoids/Android-17/contents/MacBuild/experimental/k518-emmc-cid.cil?ref=$ref" --jq .sha >/dev/null 2>&1; then
+                echo "Порт $ref не поддерживает диагностическую политику CID." >&2
+                exit 1
+            fi
+            ;;
+        *) echo 'Некорректный K518_STAGE_EMMC_CID_POLICY' >&2; exit 2 ;;
+    esac
+
     local mng_ref
     gh api -H 'Accept: application/vnd.github.raw+json' \
         "repos/xvoids/Android-17/contents/MacBuild/select-mng-source?ref=$ref" > "$work/select-mng-source"
