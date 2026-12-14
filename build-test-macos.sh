@@ -44,11 +44,16 @@ detach_work_image() {
 ref=
 color=0
 [[ -t 1 && -z ${NO_COLOR:-} ]] && color=1
-case ${1:-} in
-    --color) color=1; shift ;;
-    --help|-h) echo 'Usage: ./build-test-macos.sh [--color]   Native source build of K518 TEST on Apple Silicon.'; exit ;;
+check_only=0
+while (( $# )); do
+case $1 in
+    --color) color=1 ;;
+    --check-only) check_only=1 ;;
+    --help|-h) echo 'Usage: ./build-test-macos.sh [--color] [--check-only]   Native source build of K518 TEST on Apple Silicon.'; exit ;;
+    *) echo "Неизвестный аргумент: $1" >&2; exit 2 ;;
 esac
-[[ $# == 0 ]] || exit 2
+shift
+done
 case ${K518_SOURCE_KIT_CANDIDATE:-0} in
     0|1) ;;
     *) echo 'Недопустимое значение K518_SOURCE_KIT_CANDIDATE' >&2; exit 2 ;;
@@ -142,6 +147,23 @@ build() {
     [[ $ref =~ ^[0-9a-f]{40}$ ]] || { echo 'Не удалось определить текущую ревизию исходников' >&2; exit 1; }
     echo "Ревизия порта K518: $ref"
     echo 'Только для TEST. Требуются проверка прав SELinux для MNG и проверка на планшете.' > "$result/TEST-ONLY.txt"
+    local available_kib minimum_kib
+    minimum_kib=${K518_MIN_FREE_KIB:-125829120}
+    [[ $minimum_kib =~ ^[1-9][0-9]{0,11}$ ]] || { echo 'Некорректный K518_MIN_FREE_KIB' >&2; exit 2; }
+    available_kib=$(df -kP "$launch" | awk 'END {print $4}')
+    [[ $available_kib =~ ^[0-9]+$ && $available_kib -ge $minimum_kib ]] || {
+        echo "Недостаточно места: доступно ${available_kib:-0} КиБ, требуется $minimum_kib КиБ." >&2
+        exit 1
+    }
+    if ((check_only)); then
+        local marker="k518-build-verified-$ref.sha256" selected
+        selected=$(gh api 'repos/xvoids/Android-17/releases?per_page=100' --paginate \
+            --jq ".[] | select(.draft == false and (.tag_name | startswith(\"k518-source-kit-\"))) | select(any(.assets[]; .name == \"$marker\" and .state == \"uploaded\")) | [.published_at,.tag_name] | @tsv" |
+            LC_ALL=C sort -r | awk 'NR==1 {print $2}')
+        [[ -n $selected ]] || { echo "Для $ref нет проверенного комплекта исходников." >&2; exit 1; }
+        echo "Проверенный комплект исходников: $selected"
+        exit 0
+    fi
     hdiutil create -type SPARSEBUNDLE -size 450g -fs "Case-sensitive APFS" -volname K518Build "$work/build.sparsebundle"
     hdiutil attach -nobrowse -owners on -mountpoint "$mnt" "$work/build.sparsebundle"
     # Keep nested tool scratch on APFS when the image is hosted on SMB.
@@ -316,7 +338,13 @@ CURL
     "${guard[@]}" "$port/MacBuild/pack-test-kit" "$aosp" "$aosp/out-macbuild/target/product/generic" "$mnt/boot" \
         "$mnt/boot/kernel.config" "$mnt/image-tools/bin" "$mnt/kit" "$mnt/vndk29/com.android.vndk.v29.apex"
     cp -R "$mnt/kit" "$work/publish"
-    (cd "$work/publish" && ./tools/k518-restore --check)
+    cp "$result/TEST-ONLY.txt" "$work/publish/TEST-ONLY.txt"
+    {
+        printf 'port_commit=%s\n' "$ref"
+    } > "$work/publish/reports/native-build.txt"
+    (cd "$work/publish" &&
+        shasum -a 256 TEST-ONLY.txt reports/native-build.txt >> SHA256SUMS &&
+        ./tools/k518-restore --check)
     mv "$work/publish" "$result/kit"
     echo "Этап $stage/8 завершён за $((SECONDS-start)) с"
     # Darwin Bash 3.2 skips EXIT when a pipeline function returns normally.
@@ -350,7 +378,7 @@ finish() {
     if [[ $(stat -f %d "$mnt") != "$(stat -f %d "$work")" ]]; then
         detach_work_image "$mnt" || { echo "Не удалось отключить $mnt"; exit 1; }
     fi
-    if ((rc == 0)); then
+    if ((rc == 0 || check_only == 1)); then
         # Restrict deletion to the mktemp directory created in the launch folder.
         case "$work" in "$launch"/.w.????????) ;; *) echo 'Недопустимый рабочий каталог' >&2; exit 1 ;; esac
         [[ -d $work && ! -L $work ]] || { echo 'Рабочий каталог недоступен или является ссылкой' >&2; exit 1; }
@@ -361,7 +389,7 @@ finish() {
         echo "Рабочий каталог сохранён для диагностики: $work"
     fi
     echo "Журнал: $result/build.log"
-    if ((rc == 0)); then echo "Готово: $result/kit"; fi
+    if ((rc == 0 && check_only == 0)); then echo "Готово: $result/kit"; fi
     exit "$rc"
 }
 # Darwin tr's unbuffered mode preserves live progress and runs from the system
