@@ -221,7 +221,7 @@ verify_profile() {
             echo "Недоступны исходники $source" >&2; return 1; }
         echo "github=$source" >> "$result/TEST-inputs.txt"
     done
-    local extra=7aff3fab0579f47391055a62f0130c7e23cbf318
+    local extra=3f47eac9a03ed16580bb8c625d6483b98beeec71
     fetch_commit xvoids/Android-17 "$extra" "$work/addons"
     git -C "$work/addons" archive FETCH_HEAD tools/test-inputs | tar -xf - -C "$work"
     local kit="$work/tools/test-inputs"
