@@ -26,6 +26,16 @@ while read -r rev; do
     [[ $(cat "$repo/shallow") == "$rev" ]]
     git init -q --bare "$repo"
     git -C "$repo" cat-file -e "$rev^{commit}"
-    git -C "$repo" ls-tree "$rev" >/dev/null
+    git -C "$repo" ls-tree -r "$rev" >/dev/null
+    if [[ -f $repo/info/sparse-checkout ]]; then
+        case "$rev" in
+            7602a59fae84a55e87f3b616c4730b643ea70690) mode=ndk ;;
+            7fc85b5c7cbbab59b0dbae07441a2d02f0c527ee) mode=gcc ;;
+            *) exit 1 ;;
+        esac
+        bash "$d/restore" "$mode" "$d/probe-$mode"
+    else
+        git -C "$repo" fsck --full --no-dangling "$rev"
+    fi
 done < revisions
 echo 'VNDK 29: 80 Git revisions, 85 inputs. Rockchip: 10 ARM32 libraries.'

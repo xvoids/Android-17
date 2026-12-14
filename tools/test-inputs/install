@@ -20,3 +20,17 @@ grep -Fq OMX.rk.video_encoder.avc "$work/vendor/etc/media_codecs.xml"\
 grep -Fq OMX.rk.video_decoder.avc "$work/vendor/etc/media_codecs.xml"\
 grep -Fxq "/dev/mpp_service 0600 mediacodec root" "$work/vendor/etc/ueventd.rc"
 ' "$port/MacBuild/check-images"
+bash "$d/audit" "$port"
+sed -i '' '/^ext4tar "\$src" |/i\
+cp "$port/test-inputs/plat_file_contexts" "$work/base.contexts"
+' "$port/MacBuild/pack-system"
+sed -i '' '/^test -f "\$work\/vendor\/etc\/vintf\/manifest.xml"$/a\
+bash "$root/test-inputs/media" "$platform" "$work/vendor"
+' "$port/MacBuild/check-images"
+sed -i '' '/^for pkg in tzdata tzcode;/,/^sha256sum --check/c\
+cp "$here"/../../test-inputs/tz/* .\
+shasum -a 256 -c "$here/sources.sha256"
+' "$port/system/timezone/build"
+grep -Fq 'cp "$port/test-inputs/plat_file_contexts"' "$port/MacBuild/pack-system"
+grep -Fq 'bash "$root/test-inputs/media"' "$port/MacBuild/check-images"
+grep -Fq '../../test-inputs/tz/' "$port/system/timezone/build"
