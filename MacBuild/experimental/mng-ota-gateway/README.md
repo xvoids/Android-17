@@ -6,9 +6,15 @@ The current TEST has tmpfs /cache and a separate read-only physical cache.
 The standard RecoverySystem.installPackage call still needs qualification:
 verify that the service sees the signed bridge persistently and understands
 the K518 misc layout. No boot image, BCB or SELinux changes in this patch.
-The previous local trial left pending.zip present. The receiver deliberately
-returns busy on duplicates. Reconcile a verified successful prior job before
-deploying; never delete an unconfirmed pending package. No automatic retry.
+The gateway requires an exact bridge hash and valid detached signature before staging.
+For the TEST 1 -> 2 migration only, the manager archives the previous signed ZIP and
+signature under completed-1.* when the installed marker and both payload hashes match
+the recorded run. Unknown jobs and duplicates remain busy. An interrupted replacement
+can still require manual reconciliation. No automatic retry.
+Optional host test arguments after DER ZIP SIG are PREVIOUS_ZIP PREVIOUS_SIG BRIDGE_ZIP
+(with adjacent .sig). Verified on Mac with the two TEST fixtures and original bridge.
+No new device run. The signed OTA 2 delta only changes the marker, so cannot provision
+the resident updater. A separate integrated system deployment is required first.
 
 The built-in HTTPS base is github.com/xvoids/Android-17/releases/download/
 with tag k518-test-ota-N-to-(N+1) derived from the exact installed marker.
