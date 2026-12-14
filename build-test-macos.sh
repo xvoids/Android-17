@@ -83,6 +83,7 @@ export GIT_CONFIG_COUNT=$((git_cfg_index + 1))
 export MACBUILD_JOBS=${MACBUILD_JOBS:-$(sysctl -n hw.ncpu)}
 touch "$result/build.log"
 stage=0
+run_start=$SECONDS
 start=$SECONDS
 next() {
     if (( stage )); then echo "Этап $stage/8 завершён за $((SECONDS-start)) с"; fi
@@ -373,6 +374,7 @@ finish() {
             rc=1
         fi
     done
+    local cleanup_start=$SECONDS
     cd "$launch"
     if [[ -n $port_pid ]]; then wait "$port_pid" || :; fi
     if [[ -d $source_mount && $(stat -f %d "$source_mount") != "$(stat -f %d "$work")" ]]; then
@@ -391,6 +393,7 @@ finish() {
     else
         echo "Рабочий каталог сохранён для диагностики: $work"
     fi
+    echo "Очистка заняла $((SECONDS-cleanup_start)) с. Общее время $((SECONDS-run_start)) с."
     echo "Журнал: $result/build.log"
     if ((rc == 0 && check_only == 0)); then echo "Готово: $result/kit"; fi
     exit "$rc"
