@@ -44,6 +44,7 @@ detach_work_image() {
 ref=
 color=0
 [[ -t 1 && -z ${NO_COLOR:-} ]] && color=1
+launch_args=("$@")
 check_only=0
 while (( $# )); do
 case $1 in
@@ -61,6 +62,14 @@ esac
 launch=$(pwd -P)
 [[ $(uname -sm) == 'Darwin arm64' ]] || { echo 'Требуется macOS ARM64.' >&2; exit 1; }
 case "$launch" in *[[:space:]]*) echo 'AOSP требует каталог запуска без пробелов.' >&2; exit 1;; esac
+# Serialize reuse and cleanup of interrupted downloads in this launch directory.
+if [[ ${K518_LAUNCH_LOCK_HELD:-} != "$launch" ]]; then
+    lock="$launch/.k518-build.lock"
+    [[ ! -L $lock && ( ! -e $lock || -f $lock ) ]] || exit 1
+    export K518_LAUNCH_LOCK_HELD="$launch"
+    exec /usr/bin/lockf -t 0 "$lock" /bin/bash "$0" ${launch_args[@]+"${launch_args[@]}"}
+fi
+unset K518_LAUNCH_LOCK_HELD
 result=$(mktemp -d "$launch/K518-source-result.XXXXXXXX")
 # Keep Unix socket paths within the Darwin limit for Repo and multiprocessing.
 work=$(mktemp -d "$launch/.w.XXXXXXXX")
