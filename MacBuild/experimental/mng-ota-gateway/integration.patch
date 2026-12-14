@@ -1,0 +1,165 @@
+--- a/aosp/device/tcn/k518/manager/manager.c
++++ b/aosp/device/tcn/k518/manager/manager.c
+@@ -176,6 +176,28 @@
+     if (written && closed && renameat(dir, pending, dir, name) == 0) return fsync(dir) == 0;
+     unlinkat(dir, pending, 0);
+     return false;
++}
++
++static int stage_ota(const unsigned char *zip,size_t n,const unsigned char *sig,size_t sn) {
++    if (!zip || n<28 || n>LIMIT || !sig || sn!=256 || memcmp(zip,"PK\003\004",4)
++        || zip[n-4]!=255 || zip[n-3]!=255 || !verify("firmware",zip,n,sig,sn)) return 65;
++    int base=open(ROOT,O_DIRECTORY|O_NOFOLLOW|O_RDONLY|O_CLOEXEC);
++    if (base<0) return 74;
++    int rc=74;
++    if (directory_ok(base) && (!mkdirat(base,"ota-inbox",0700) || errno==EEXIST)) {
++        int dir=openat(base,"ota-inbox",O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
++        if (dir>=0) {
++            if (directory_ok(dir) && !flock(dir,LOCK_EX|LOCK_NB)) {
++                struct stat st;
++                if (!fstatat(dir,"pending.zip",&st,AT_SYMLINK_NOFOLLOW)) rc=75;
++                else if (errno==ENOENT && replace(dir,"pending.zip.sig",sig,sn,0600)
++                         && replace(dir,"pending.zip",zip,n,0600) && !fsync(base)) rc=0;
++            }
++            close(dir);
++        }
++    }
++    close(base);
++    return rc;
+ }
+ 
+ static bool cube_address_allowed(uint32_t address) {
+@@ -949,7 +971,9 @@
+ #if defined(__ANDROID__) || defined(MNG_LIFECYCLE_TEST)
+     const struct runtime *profile = runtime_for(product);
+ #endif
+-    if (enrolling) {
++    if (!strcmp(product,"firmware")) {
++        if (op==INSTALL) result=stage_ota(bundle,size,signature,signature_size);
++    } else if (enrolling) {
+ #if defined(__ANDROID__) || defined(MNG_LIFECYCLE_TEST)
+         result = enroll_cube(bundle, &state);
+         running = state.current && ready(profile);
+@@ -1057,6 +1081,16 @@
+     if (geteuid() != 0) return 77;
+ #endif
+     umask(0077);
++#ifdef MNG_HOST_TEST
++    if(argc==4 && !strcmp(argv[1],"stage-ota")) {
++        unsigned char *z=NULL,*s=NULL;
++        size_t n=0,sn=0;
++        int rc=65;
++        if(read_file(argv[2],&z,&n,LIMIT) && read_file(argv[3],&s,&sn,SIGNATURE_LIMIT))
++            rc=stage_ota(z,n,s,sn);
++        free(z); free(s); return rc;
++    }
++#endif
+     enum operation op = 0;
+     if (argc == 5 && !strcmp(argv[1], "install")) op = INSTALL;
+     if (argc == 3 && !strcmp(argv[1], "status")) op = STATUS;
+--- a/aosp/new/frameworks/base/services/core/java/com/android/server/K518ManagerGateway.java
++++ b/aosp/new/frameworks/base/services/core/java/com/android/server/K518ManagerGateway.java
+@@ -56,12 +56,102 @@
+     private static final int SIGNATURE_LIMIT = 4096;
+ 
+     private final AtomicBoolean busy = new AtomicBoolean();
++
++    // The endpoint is provisioned in the read-only system image. Never accept a URL from a broadcast.
++    private static byte[] download(String url, int limit) throws IOException {
++        java.net.URL u = java.net.URI.create(url).toURL();
++        if (!"https".equals(u.getProtocol()) || u.getUserInfo()!=null || u.getHost().isEmpty()
++                || u.getQuery()!=null || u.getRef()!=null) throw new IOException("OTA endpoint");
++        javax.net.ssl.HttpsURLConnection c=(javax.net.ssl.HttpsURLConnection)u.openConnection();
++        c.setInstanceFollowRedirects(false);
++        c.setUseCaches(false);
++        c.setConnectTimeout(15000);
++        c.setReadTimeout(30000);
++        try {
++            if(c.getResponseCode()!=200 || c.getContentLengthLong()>limit) throw new IOException("OTA HTTP");
++            try(InputStream in=c.getInputStream()) {
++                java.io.ByteArrayOutputStream data=new java.io.ByteArrayOutputStream();
++                byte[] buf=new byte[32768];
++                for(int n;(n=in.read(buf))!=-1;) {
++                    if(n>limit-data.size()) throw new IOException("OTA oversize");
++                    data.write(buf,0,n);
++                }
++                return data.toByteArray();
++            }
++        } finally { c.disconnect(); }
++    }
++
++    private static void validate(byte[] manifest,byte[] sig,byte[] der,String current,byte[] zip)
++            throws java.security.GeneralSecurityException,IOException {
++        java.security.Signature verifier=java.security.Signature.getInstance("SHA256withRSA");
++        verifier.initVerify(java.security.KeyFactory.getInstance("RSA").generatePublic(
++                new java.security.spec.X509EncodedKeySpec(der)));
++        verifier.update(manifest);
++        if(!verifier.verify(sig)) throw new IOException("OTA manifest signature");
++        String[] f=new String(manifest,StandardCharsets.US_ASCII).split("\n",-1);
++        if(f.length!=5 || !f[4].isEmpty() || !"K518-TEST-17".equals(f[0])
++            || !current.matches("mng-ota-[1-9][0-9]{0,8}") || !current.equals(f[1])
++            || !Integer.toString(Integer.parseInt(current.substring(8))+1).equals(f[2])
++            || !f[3].matches("[a-f0-9]{64}")) throw new IOException("OTA target");
++        if(zip!=null) {
++            String actual=String.format(java.util.Locale.ROOT,"%064x",
++                new java.math.BigInteger(1,MessageDigest.getInstance("SHA-256").digest(zip)));
++            if(!actual.equals(f[3])) throw new IOException("OTA digest");
++        }
++    }
++
++    private static void deliver(DataOutputStream out,DataInputStream in,byte[] zip,byte[] sig)
++            throws IOException {
++        if(zip.length<28 || zip.length>LIMIT || sig.length!=256) throw new IOException("OTA length");
++        out.writeInt(MAGIC); out.writeInt(INSTALL<<24);
++        out.writeInt(zip.length); out.writeInt(sig.length);
++        out.write(Arrays.copyOf("firmware".getBytes(StandardCharsets.US_ASCII),32));
++        out.write(zip); out.write(sig); out.flush();
++        if(in.readInt()!=MAGIC || in.readInt()!=0) throw new IOException("MNG refused OTA");
++        in.readInt(); in.readInt(); in.readInt();
++    }
++
++    private void updateFirmware(Context context) {
++        if(!busy.compareAndSet(false,true)) return;
++        try {
++            String base=Files.readString(PROFILES.resolve("firmware.url")).trim();
++            String current=Files.readString(Path.of("/system/etc/k518-mng-version")).trim();
++            byte[] der=Files.readAllBytes(PROFILES.resolve("firmware"));
++            byte[] meta=download(base+"/manifest",512), auth=download(base+"/manifest.sig",256);
++            validate(meta,auth,der,current,null);
++            byte[] zip=download(base+"/update.zip",LIMIT), sig=download(base+"/update.zip.sig",256);
++            validate(meta,auth,der,current,zip);
++            try(LocalSocket socket=new LocalSocket(LocalSocket.SOCKET_STREAM)) {
++                socket.connect(SOCKET);
++                socket.setSoTimeout(30000);
++                deliver(new DataOutputStream(socket.getOutputStream()),
++                        new DataInputStream(socket.getInputStream()),zip,sig);
++            }
++            // Fail closed until the platform maps cache and BCB for K518.
++            if(!SystemProperties.getBoolean("ro.k518.ota_recovery_ready",false))
++                throw new IOException("K518 recovery not qualified");
++            android.os.RecoverySystem.installPackage(context,
++                    new java.io.File("/cache/recovery/k518-mng-bridge.zip"));
++        } catch(Exception error) {
++            Log.e("K518ManagerGateway","Firmware update failed: "+error.getClass().getSimpleName());
++        } finally { busy.set(false); }
++    }
+ 
+     static void registerOnBoot(Context context) {
+         try {
+             if (Files.isDirectory(PROFILES)) {
+-                context.registerReceiver(new K518ManagerGateway(), new IntentFilter(ACTION),
++                K518ManagerGateway gateway=new K518ManagerGateway();
++                context.registerReceiver(gateway, new IntentFilter(ACTION),
+                         Context.RECEIVER_EXPORTED);
++                if (Files.isRegularFile(PROFILES.resolve("firmware.url"))
++                        && SystemProperties.getBoolean("ro.k518.ota_recovery_ready",false)) {
++                    context.registerReceiver(new BroadcastReceiver() {
++                        @Override public void onReceive(Context c, Intent i) {
++                            if (Intent.ACTION_BOOT_COMPLETED.equals(i.getAction()))
++                                new Thread(() -> gateway.updateFirmware(context),"K518-OTA").start();
++                        }
++                    },new IntentFilter(Intent.ACTION_BOOT_COMPLETED),Context.RECEIVER_NOT_EXPORTED);
++                }
+                 if (Files.isRegularFile(VENDING_CERT)) registerVendingOwner(context);
+             }
+         } catch (RuntimeException error) {
