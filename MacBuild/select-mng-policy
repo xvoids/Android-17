@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+[[ $# == 1 && $1 =~ ^[0-9a-f]{40}$ ]] || exit 2
+here=$(cd "$(dirname "$0")" && pwd -P)
+if ! recipe=$(awk -F '\t' -v ref="$1" '$1 == ref {if (NF != 6 || seen++) exit 1; sub(/^[^\t]*\t/, ""); print} END {if (!seen) exit 1}' "$here/mng-policy-inputs.tsv"); then
+    echo "Нет проверенного преобразования политики SELinux для MNG $1" >&2
+    exit 1
+fi
+IFS=$'\t' read -r patch base cil base_contexts contexts < <(printf '%s\n' "$recipe")
+[[ $patch =~ ^mng-r[0-9]+-policy-cil[.]patch$ && -s $here/$patch && ! -L $here/$patch ]]
+for digest in "$base" "$cil" "$base_contexts" "$contexts"; do [[ $digest =~ ^[0-9a-f]{64}$ ]]; done
+printf '%s\n' "$recipe"

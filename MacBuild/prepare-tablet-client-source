@@ -8,6 +8,7 @@ mkdir "$out/tmp" "$out/package" "$out/client" "$out/reference" "$out/mongoose" "
 export TMPDIR="$out/tmp" TMP="$out/tmp" TEMP="$out/tmp" GIT_TERMINAL_PROMPT=0
 anchor="$here/test-mng-trust/tablet-client"
 ref=$("$here/select-mng-source")
+"$here/select-mng-policy" "$ref" >/dev/null
 inputs=$("$here/select-mng-installer-inputs" "$ref")
 IFS=$'\t' read -r mng tag payload base overlay build_id installer_hash < <(printf '%s\n' "$inputs")
 echo "Fetching the authenticated Tablet Client release associated with MNG: $tag"
