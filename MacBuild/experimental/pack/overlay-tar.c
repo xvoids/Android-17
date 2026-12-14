@@ -280,6 +280,23 @@ int main(int argc, char **argv) {
     int found_verifier = 0;
     int found_policy = 0;
     int found_contexts = 0;
+    const char *ctx = getenv("K518_MNG_CONTEXTS");
+    static const struct { const char *path, *label; } executables[] = {
+        {"system/bin/mng-bootlog", "u:object_r:logcat_exec:s0"},
+        {"system/system_ext/bin/android17-mng", "u:object_r:android17_mng_exec:s0"},
+        {"system/system_ext/bin/qw1-tablet-boot", "u:object_r:qw1_tablet_exec:s0"},
+        {"system/system_ext/bin/qw1-tablet-setup", "u:object_r:qw1_tablet_setup_exec:s0"},
+        {"system/system_ext/bin/qw1-uart-cutover", "u:object_r:android17_mng_bridge_guardian_exec:s0"},
+        {"system/system_ext/bin/qw1-uart-guardian", "u:object_r:android17_mng_bridge_guardian_exec:s0"},
+    };
+    static const char *const rules[] = {
+        "system/etc/selinux/plat_property_contexts",
+        "system/etc/selinux/plat_sepolicy_and_mapping.sha256",
+        "system/etc/selinux/plat_seapp_contexts",
+        "system/etc/selinux/plat_mac_permissions.xml",
+        "system/etc/selinux/mapping/29.0.cil"
+    };
+    unsigned seen_exec = 0, seen_rule = 0;
     int found_vndk29 = 0;
     int found_matrix = 0;
     struct archive_entry *entry;
@@ -303,6 +320,39 @@ int main(int argc, char **argv) {
             archive_entry_set_gid(entry, 0);
             archive_entry_set_uname(entry, NULL);
             archive_entry_set_gname(entry, NULL);
+        }
+        if (ctx) {
+            for (size_t j = 0; j < sizeof(executables)/sizeof(*executables); j++) {
+                if (strcmp(path, executables[j].path)) continue;
+                if ((seen_exec & (1u << j)) || archive_entry_filetype(entry) != AE_IFREG ||
+                    archive_entry_hardlink(entry) || archive_entry_symlink(entry) ||
+                    archive_entry_uid(entry) != 0 || !(archive_entry_perm(entry) & 0111))
+                    errx(1, "invalid MNG executable %s", path);
+                seen_exec |= 1u << j;
+                const char *key;
+                const void *value;
+                size_t size;
+                archive_entry_xattr_reset(entry);
+                while (archive_entry_xattr_next(entry, &key, &value, &size) == ARCHIVE_OK)
+                    if (strcmp(key, "security.selinux"))
+                        errx(1, "unexpected xattr %s on %s", key, path);
+                archive_entry_xattr_clear(entry);
+                archive_entry_xattr_add_entry(entry, "security.selinux", executables[j].label,
+                                              strlen(executables[j].label) + 1);
+            }
+            int replaced = 0;
+            for (size_t j = 0; j < sizeof(rules)/sizeof(*rules); j++) {
+                if (strcmp(path, rules[j])) continue;
+                if (seen_rule & (1u << j)) errx(1, "duplicate %s", path);
+                seen_rule |= 1u << j;
+                char *name;
+                if (asprintf(&name, "%s/%s", ctx, path + strlen("system/etc/selinux/")) < 0)
+                    err(1, "asprintf");
+                replace_member(out, entry, name);
+                free(name);
+                replaced = 1;
+            }
+            if (replaced) continue;
         }
         int compressed_apex = remember_apex(&apex_names, path);
         if (strcmp(path, "system/etc/ueventd.rc") == 0) {
@@ -336,6 +386,9 @@ int main(int argc, char **argv) {
         }
     }
     if (status != ARCHIVE_EOF) check(status, in);
+    if (ctx && (argc < 5 || seen_exec != (1u << (sizeof(executables)/sizeof(*executables))) - 1 ||
+                seen_rule != (1u << (sizeof(rules)/sizeof(*rules))) - 1))
+        errx(1, "missing MNG executable or policy input");
     if (!label || !found_props) errx(1, "missing ueventd.rc or build.prop");
     if (argc >= 5 && (found_policy != 1 || found_contexts != 1))
         errx(1, "expected one existing platform CIL and file-contexts entry to replace");
