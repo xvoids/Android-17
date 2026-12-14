@@ -1,0 +1,20 @@
+2026-12-14 K518 TEST 4 to 5. Code 4e376cfbf7fdb90478ac01bc359212a9b8614e63.
+https://github.com/xvoids/Android-17/releases/tag/k518-test-ota-4-to-5
+All four anonymous HTTPS downloads matched. CMS and simulated guarded
+write passed. 26 blocks, marker and OTA dex only. Metadata unchanged.
+fca1cdfde5a05b2c491d3286df7d283e2979c86bccc2465200aa797ced6ff967  manifest
+1141369a9686a7101ca637d00f52540aa92d0a813d23ed80c75ad26bbb7db52e  manifest.sig
+c758620a8de9ecf0b2bd1b3dd6dc11fe3bdef7e5c8ccd81f0f7ca01f168cedd7  update.zip
+9ce6a264cf5f050787eb3f9e73fc82b9523dd1799ad786652dda6b085c4664c2  update.zip.sig
+13:21:26 UTC normal ADB reboot ended preparation. Cable stayed attached.
+Passive USB only until 13:25:59. Android 13:21:48, disconnected 13:22:26,
+recovery 13:22:50, disconnected 13:23:46, Android 13:24:11. No Loader.
+Recovery PASS 72dd1354077c62a1bed4f0d9058b8c691e39cd3485f33cd327ac4167b2800c1f
+time_total 65, retry 0, BCB idle. Signed receipt and pending.zip matched.
+mng-ota-5, Wi-Fi rejoined, watchdog and MNG running, enforcing, Launcher
+focused. Settings and Home passed. Screenshot confirmed icons.
+Installed ota.dex SHA256 f8a12cae91224d85f6de5ccedaffba27bc13c171607271ecd6480326a85c2e1b
+Same boot, requests for 5-to-6 at 16:27:38.901 and 16:28:39.380 MSK.
+60.479 seconds between requests, 60.085 after prior response at 16:27:39.295.
+Full factory userdata SHA-256, working data UUID and vending database
+SHA-256 all matched preflight.
