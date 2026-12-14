@@ -1,0 +1,7 @@
+
+(type k518_board_watchdog_proc)
+(typeattributeset fs_type (k518_board_watchdog_proc))
+(typeattributeset proc_type (k518_board_watchdog_proc))
+(roletype object_r k518_board_watchdog_proc)
+(genfscon proc "/driver/hardwareDog" (u object_r k518_board_watchdog_proc ((s0) (s0))))
+(allow shell k518_board_watchdog_proc (file (getattr open write)))

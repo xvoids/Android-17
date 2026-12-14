@@ -1,0 +1,61 @@
+--- a/manager.c
++++ b/manager.c
+@@ -176,6 +176,30 @@
+     if (written && closed && renameat(dir, pending, dir, name) == 0) return fsync(dir) == 0;
+     unlinkat(dir, pending, 0);
+     return false;
++}
++
++// Only stage the signed ZIP. Recovery must independently verify its CMS signature.
++static int stage_ota(const unsigned char *zip, size_t n,
++                     const unsigned char *sig, size_t sn) {
++    if (!zip || n < 28 || n > LIMIT || !sig || !sn || sn > SIGNATURE_LIMIT ||
++        memcmp(zip,"PK\003\004",4) || zip[n-4]!=255 || zip[n-3]!=255 ||
++        !verify("firmware",zip,n,sig,sn)) return 65;
++    int fd=open(ROOT,O_DIRECTORY|O_NOFOLLOW|O_RDONLY|O_CLOEXEC);
++    if(fd<0) return 74;
++    int rc=74;
++    if(directory_ok(fd) && (!mkdirat(fd,"ota-inbox",0700) || errno==EEXIST)) {
++        int dir=openat(fd,"ota-inbox",O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
++        if(dir>=0) {
++            if(directory_ok(dir) && !flock(dir,LOCK_EX|LOCK_NB)) {
++                struct stat st;
++                if(!fstatat(dir,"pending.zip",&st,AT_SYMLINK_NOFOLLOW)) rc=75;
++                else if(errno==ENOENT && replace(dir,"pending.zip",zip,n,0600) && !fsync(fd)) rc=0;
++            }
++            close(dir);
++        }
++    }
++    close(fd);
++    return rc;
+ }
+ 
+ static bool cube_address_allowed(uint32_t address) {
+@@ -949,7 +973,9 @@
+ #if defined(__ANDROID__) || defined(MNG_LIFECYCLE_TEST)
+     const struct runtime *profile = runtime_for(product);
+ #endif
+-    if (enrolling) {
++    if (!strcmp(product, "firmware")) {
++        if (op == INSTALL) result = stage_ota(bundle,size,signature,signature_size);
++    } else if (enrolling) {
+ #if defined(__ANDROID__) || defined(MNG_LIFECYCLE_TEST)
+         result = enroll_cube(bundle, &state);
+         running = state.current && ready(profile);
+@@ -1057,6 +1083,16 @@
+     if (geteuid() != 0) return 77;
+ #endif
+     umask(0077);
++    if (argc==4 && !strcmp(argv[1],"stage-ota")) {
++        unsigned char *zip=NULL,*sig=NULL;
++        size_t n=0,sn=0;
++        int rc=65;
++        if (read_file(argv[2],&zip,&n,LIMIT) && read_file(argv[3],&sig,&sn,SIGNATURE_LIMIT))
++            rc=stage_ota(zip,n,sig,sn);
++        free(zip);
++        free(sig);
++        return rc;
++    }
+     enum operation op = 0;
+     if (argc == 5 && !strcmp(argv[1], "install")) op = INSTALL;
+     if (argc == 3 && !strcmp(argv[1], "status")) op = STATUS;
