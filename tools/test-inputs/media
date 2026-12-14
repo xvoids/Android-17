@@ -17,7 +17,11 @@ filter && /="content"/ {content=1}
 filter && /="video\/mp4"/ {mp4=1}
 filter && view && def && content && mp4 {ok=1}
 END {if(!ok){print "Missing Gallery2 MP4 intent filter";exit 1}}'
-find "$vendor/bin/hw" -type f -name 'android.hardware.drm*-service.clearkey*' -size +0c | grep .
+service=$(find "$vendor/bin/hw" -type f -name 'android.hardware.drm*-service.clearkey*' -size +0c)
+[[ -f $service ]]
+file "$service" | grep -F 'ELF 32-bit LSB'
+file "$vendor/lib/mediadrm/libdrmclearkeyplugin.so" | grep -F 'ELF 32-bit LSB shared object'
+grep -Fq "/vendor/bin/hw/$(basename "$service")" "$vendor"/etc/init/*clearkey*.rc
 find "$vendor/etc/init" -type f -iname '*clearkey*.rc' -size +0c | grep .
 grep -riE 'I(Crypto|Drm)Factory/clearkey' "$vendor/etc/vintf" > "$TMPDIR/k518-clearkey.txt"
 for api in ICryptoFactory IDrmFactory; do grep -Fq "$api/clearkey" "$TMPDIR/k518-clearkey.txt"; done
