@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+platform=$1
+vendor=$2
+cmp "$(dirname "$0")/plat_file_contexts" "$platform/etc/selinux/plat_file_contexts"
+apk="$platform/product/app/Gallery2/Gallery2.apk"
+[[ -s $apk ]] || { echo "Missing Gallery2" >&2; exit 1; }
+sdk=${K518_SOURCE_TABLET_CLIENT_DIR:?}/sdk
+aapt="$sdk/sdk/build-tools/$(cat "$sdk/build-tools-version")/aapt"
+"$aapt" dump xmltree "$apk" AndroidManifest.xml | awk '
+/E: activity / {movie=0; filter=0}
+/android:name.*com.android.gallery3d.app.MovieActivity/ {movie=1}
+/E: intent-filter / {filter=movie; view=def=content=mp4=0}
+filter && /android.intent.action.VIEW/ {view=1}
+filter && /android.intent.category.DEFAULT/ {def=1}
+filter && /="content"/ {content=1}
+filter && /="video\/mp4"/ {mp4=1}
+filter && view && def && content && mp4 {ok=1}
+END {if(!ok){print "Missing Gallery2 MP4 intent filter";exit 1}}'
+find "$vendor/bin/hw" -type f -name 'android.hardware.drm*-service.clearkey*' -size +0c | grep .
+find "$vendor/etc/init" -type f -iname '*clearkey*.rc' -size +0c | grep .
+grep -riE 'I(Crypto|Drm)Factory/clearkey' "$vendor/etc/vintf" > "$TMPDIR/k518-clearkey.txt"
+for api in ICryptoFactory IDrmFactory; do grep -Fq "$api/clearkey" "$TMPDIR/k518-clearkey.txt"; done
