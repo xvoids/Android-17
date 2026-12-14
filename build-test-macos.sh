@@ -155,6 +155,75 @@ check_kit_layout() (
     done
 )
 
+# The profile is applied over a previously verified base. Its output needs its own qualification.
+profile_ref=57e567bdb31fd5e848e6e9717058a026b622b662
+profile_sha=ecbe55b04072673058e95980f881796d38a405f661275a987fc21ea6fe77848e
+verified_base=9a183fe8ba211df9de10805f9fe3976a53efc299
+fetch_commit() {
+    local repo=$1 commit=$2 dir=$3
+    git init -q "$dir"
+    git -C "$dir" -c credential.helper= -c 'credential.https://github.com.helper=!gh auth git-credential' fetch -q --depth=1 --no-tags "https://github.com/$repo.git" "$commit"
+    [[ $(git -C "$dir" rev-parse FETCH_HEAD) == "$commit" ]] || { echo "Проверка входов не пройдена, строка $LINENO" >&2; return 1; }
+}
+verify_release() {
+    local tag=$1 sums=$2
+    gh api "repos/xvoids/Android-17/releases/tags/$tag" --jq 'select(.draft==false) | .assets[] | select(.state=="uploaded") | [.name,.digest,.size] | @tsv' > "$work/assets.tsv"
+    awk 'NR==FNR {hash[$1]=$2; bytes[$1]=$3; next}
+         NF!=2 || hash[$2]!="sha256:"$1 || bytes[$2]<=0 || seen[$2]++ {print "Invalid asset: "$2; bad=1}
+         {n++; total+=bytes[$2]}
+         END {if(!n||bad)exit 1; printf "%d assets, %.0f bytes (GitHub SHA-256 metadata)\n",n,total}' "$work/assets.tsv" "$sums"
+}
+verify_profile() {
+    local p="$work/inputs" tag payload base overlay build_id installer mng rev name
+    [[ "$ref" == "$verified_base" && "$mng_ref" == c16db4e2af34b27afdffe38fe3bea816c13ba2d2 ]] || {
+        echo 'Для выбранного порта или MNG требуется обновить профиль TEST v5.' >&2; return 1; }
+    echo 'TEST v5 • проверка GitHub и подписанного моста'
+    fetch_commit xvoids/Android-17_Priv "$profile_ref" "$p"
+    git -C "$p" archive FETCH_HEAD profile | tar -xf - -C "$p"
+    echo "$profile_sha  $p/profile/SHA256SUMS" | shasum -a 256 -c -
+    bash "$p/profile/verify"
+    fetch_commit xvoids/Android-17 "$ref" "$work/base"
+    git -C "$work/base" checkout -q --detach FETCH_HEAD
+    git -C "$work/base" apply --check "$p/profile/port.patch"
+    grep -Fq '{"recovery", 188416, 65536}' "$work/base/board/early-init/geometry.h"
+    cp "$p/profile/SHA256SUMS" "$result/TEST-inputs.sha256"
+    local kitsha=5cb1bf087aeddd0877027c525437cb231aa9bc2557e4ccd7b6d31c9b2d5b7843
+    gh api -H 'Accept: application/octet-stream' repos/xvoids/Android-17/releases/assets/875207525 > "$work/platform.sha256"
+    echo "$kitsha  $work/platform.sha256" | shasum -a 256 -c -
+    verify_release k518-source-kit-c02-lzma "$work/platform.sha256"
+    grep '  linux-source.tar.zst.part' "$work/base/parts.sha256" > "$work/linux.sha256"
+    verify_release k518-a17-build16-r1 "$work/linux.sha256"
+    IFS=$'\t' read -r mng tag payload base overlay build_id installer < <("$work/base/MacBuild/select-mng-installer-inputs" "$mng_ref")
+    [[ "$mng" == "$mng_ref" ]] || { echo "Проверка входов не пройдена, строка $LINENO" >&2; return 1; }
+    for rev in "$payload" "$base" "$overlay"; do
+        [[ $(gh api "repos/xvoids/Tablet_client/commits/$rev" --jq .sha) == "$rev" ]] || { echo "Проверка входов не пройдена, строка $LINENO" >&2; return 1; }
+    done
+    [[ $(gh api "repos/xvoids/Tablet_client/commits/$tag" --jq .sha) == "$payload" ]] || { echo "Проверка входов не пройдена, строка $LINENO" >&2; return 1; }
+    gh api "repos/xvoids/Tablet_client/releases/tags/$tag" --jq 'select(.draft==false) | .assets[] | select(.state=="uploaded") | [.name,.digest] | @tsv' > "$work/client.tsv"
+    for name in tabletSetup manifest.bin manifest.sig anchor.der; do
+        awk -v file="$name" '$1==file && $2~/^sha256:/ {n++} END{exit n!=1}' "$work/client.tsv"
+    done
+    # The upstream signed package and the installer rebuilt for MNG differ.
+    local source_sha=472e1c9bfcccebbb5dce1009578d4b763f5346a28d69e51ed2a2a9b6e534bd8c
+    [[ $(awk '$1=="tabletSetup"{print $2}' "$work/client.tsv") == "sha256:$source_sha" ]] || {
+        echo 'Изменился исходный пакет Tablet Client' >&2; return 1; }
+    echo "Ожидаемый SHA-256 после сборки установщика MNG: $installer"
+    local uart=acced4385c7afc5f0ccde7b19c53c0211e893346
+    [[ $(gh api "repos/xvoids/UART-PTY-Bridge/commits/$uart" --jq .sha) == "$uart" ]] || { echo "Проверка входов не пройдена, строка $LINENO" >&2; return 1; }
+    {
+        printf 'port=%s\nmng=%s\nprofile=%s\nuart=%s\nclient=%s\n' "$ref" "$mng_ref" "$profile_ref" "$uart" "$payload"
+        printf 'installer_base=%s\nbootstrap=%s\nbuild_id=%s\nrebuilt_sha256=%s\n' "$base" "$overlay" "$build_id" "$installer"
+        cat "$work/client.tsv" "$work/platform.sha256" "$work/linux.sha256" "$p/profile/SHA256SUMS"
+    } > "$result/TEST-inputs.txt"
+    local source
+    for source in lwfinger/rtw88/f1dd7c3a5b87478ab23c3dbb1f8f0d6b82f3f71c TinkerBoard-Android/rockchip-android-hardware-realtek/4186ab6687e85043c725b7f6a5c40cd38cebbd9b TinkerBoard-Android/rockchip-android-rk-hardware-rockchip-audio/997bbe87ff092f54fd0e271bb8fe75fd39833237; do
+        [[ $(gh api "repos/${source%/*}/commits/${source##*/}" --jq .sha) == "${source##*/}" ]] || {
+            echo "Недоступны исходники $source" >&2; return 1; }
+        echo "github=$source" >> "$result/TEST-inputs.txt"
+    done
+    echo 'TEST v5 • профиль и метаданные исходников проверены. Компиляция и VINTF не выполнялись.'
+}
+
 build() {
     trap finish EXIT
     trap 'exit 130' INT
@@ -193,7 +262,7 @@ build() {
     gh api -H 'Accept: application/vnd.github.raw+json' \
         "repos/xvoids/Android-17/contents/MacBuild/select-mng-source?ref=$ref" > "$work/select-mng-source"
     mng_ref=$(/bin/bash "$work/select-mng-source")
-    [[ $mng_ref =~ ^[0-9a-f]{40}$ ]]
+    [[ $mng_ref =~ ^[0-9a-f]{40}$ ]] || exit 1
     if [[ $ref == 9a183fe8ba211df9de10805f9fe3976a53efc299 ]]; then
         [[ $mng_ref == c16db4e2af34b27afdffe38fe3bea816c13ba2d2 ]] || {
             echo "Для проверенного порта пока нет преобразования политики MNG $mng_ref." >&2
@@ -209,12 +278,17 @@ build() {
     fi
     echo "Совместимая ревизия MNG: $mng_ref"
 
+    verify_profile
     echo 'Только для TEST. Требуются проверка прав SELinux для MNG и проверка на планшете.' > "$result/TEST-ONLY.txt"
     local available_kib minimum_kib
     minimum_kib=${K518_MIN_FREE_KIB:-125829120}
     [[ $minimum_kib =~ ^[1-9][0-9]{0,11}$ ]] || { echo 'Некорректный K518_MIN_FREE_KIB' >&2; exit 2; }
     available_kib=$(df -kP "$launch" | awk 'END {print $4}')
     [[ $available_kib =~ ^[0-9]+$ && $available_kib -ge $minimum_kib ]] || {
+        if ((check_only)); then
+            echo "Входы проверены. Для сборки мало места: $available_kib КиБ из $minimum_kib." >&2
+            exit 0
+        fi
         echo "Недостаточно места: доступно ${available_kib:-0} КиБ, требуется $minimum_kib КиБ." >&2
         exit 1
     }
@@ -239,7 +313,7 @@ build() {
     next 'Скачивание исходников Android и конфигурации TEST'
     (
         "${guard[@]}" git init -q "$port"
-        "${guard[@]}" git -C "$port" -c credential.helper= -c 'credential.https://github.com.helper=!gh auth git-credential' fetch --progress --no-tags --depth=1 https://github.com/xvoids/Android-17.git "$ref"
+        "${guard[@]}" git -C "$port" fetch --no-tags --depth=1 "file://$work/base" "$ref"
         "${guard[@]}" git -C "$port" checkout -q --detach FETCH_HEAD
         test "$(git -C "$port" rev-parse HEAD)" = "$ref"
     ) &
@@ -284,6 +358,8 @@ build() {
     esac
     wait "$port_pid"
     port_pid=
+    cp -R "$work/inputs/profile" "$port/profile"
+    git -C "$port" apply "$port/profile/port.patch"
     # Every split image part has already been checked against the GitHub
     # SHA-256 manifest. Avoid hdiutil's redundant, single-threaded image CRC.
     hdiutil attach -noverify -nobrowse -owners on -shadow "$work/source.shadow" -mountpoint "$source_mount" "$work/download/platform.dmg"
@@ -317,6 +393,7 @@ build() {
     "${guard[@]}" git -C "$aosp" apply "$vendor_sources/q-k518-native-vendor-product.patch"
     "${guard[@]}" git -C "$aosp" apply -p2 "$vendor_sources/q-k518-audio-manifest.patch"
     "${guard[@]}" git -C "$aosp" apply "$port/MacBuild/experimental/k518-external-camera.patch"
+    "${guard[@]}" bash "$port/profile/prepare" "$aosp"
     # The board placeholder is replaced and checked strictly before systemimage.
     "${guard[@]}" "$port/MacBuild/check-source-input-policy" "$aosp" --diagnostic
     echo "K518_SOURCES_READY elapsed_stage2_seconds=$((SECONDS-start))"
@@ -358,6 +435,7 @@ CURL
     "${guard[@]}" "$port/MacBuild/fetch-macos-toolchains" "$mnt/cross-gcc"
     export PATH="$mnt/cross-gcc/bin:$PATH"
     "${guard[@]}" "$port/MacBuild/build-test-boot" "$mnt/kernel" "$mnt/boot" "$aosp"
+    "${guard[@]}" bash "$port/profile/dex" "$aosp" "$mnt/client-source-build"
     # The verified boot output and the config are the only kernel-stage inputs to packaging.
     cp "$mnt/kernel/out/.config" "$mnt/boot/kernel.config"
     cmp "$mnt/kernel/out/.config" "$mnt/boot/kernel.config"
@@ -416,11 +494,14 @@ CURL
     "${guard[@]}" env K518_MACBUILD_WORKSPACE_GUARDED=1 "$port/MacBuild/macbuild" test-images "$aosp"
     cmp "$K518_SOURCE_VNDK29_APEX" "$aosp/out-macbuild/target/product/generic/system/system_ext/apex/com.android.vndk.v29.apex"
     "${guard[@]}" "$port/MacBuild/check-thin-archives" "$aosp/out-macbuild/soong/.intermediates" "$work/thin-archives.list"
-    next 'Упаковка четырёх разделов, проверка VINTF и контрольных сумм'
+    next 'Упаковка TEST и recovery, проверка VINTF и контрольных сумм'
     "${guard[@]}" "$port/MacBuild/pack-test-kit" "$aosp" "$aosp/out-macbuild/target/product/generic" "$mnt/boot" \
         "$mnt/boot/kernel.config" "$mnt/image-tools/bin" "$mnt/kit" "$mnt/vndk29/com.android.vndk.v29.apex"
     cp -R "$mnt/kit" "$work/publish"
     check_kit_layout "$work/publish" "$port"
+    cp "$result/TEST-inputs.txt" "$work/publish/reports/"
+    echo "Recovery SHA-256 проверен. Хранится отдельно, обычная команда Loader его не записывает." >> "$result/TEST-ONLY.txt"
+    cmp "$port/profile/recovery.img" "$work/publish/images/recovery.img"
     cp "$result/TEST-ONLY.txt" "$work/publish/TEST-ONLY.txt"
     {
         printf 'port_commit=%s\n' "$ref"
@@ -428,7 +509,7 @@ CURL
         awk '/^SOURCE_KIT / { print; count++ } END { if (count != 1) exit 1 }' "$work/source-kit.log"
     } > "$work/publish/reports/native-build.txt"
     (cd "$work/publish" &&
-        shasum -a 256 TEST-ONLY.txt reports/native-build.txt >> SHA256SUMS &&
+        shasum -a 256 TEST-ONLY.txt reports/native-build.txt reports/TEST-inputs.txt >> SHA256SUMS &&
         ./tools/k518-restore --check)
     mv "$work/publish" "$result/kit"
     echo "Этап $stage/8 завершён за $((SECONDS-start)) с"
