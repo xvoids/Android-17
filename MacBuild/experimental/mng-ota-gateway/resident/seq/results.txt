@@ -1,0 +1,23 @@
+2026-12-14 UTC, TEST only. Code 455ffc07c268174a7bd6ad42c45bb5e04ad2e5cb.
+Version 3 previously could only recognize 2-to-3. One-time signed setup
+with ADB and BCB kept v3, changed only OTA binary and dex. Verified recovery
+PASS b6db5fa2d1ee743adf25f8491c498ce219ea3f0a0c57d610d770f2f29a7d3b1e
+Original signed v3 inbox entry restored before release publication.
+No host commands to TEST from publication through return to Launcher.
+Cable connected. No Loader. Observed USB transitions:
+12:52:36 Android, 12:53:57 disconnect, 12:54:23 recovery, 12:55:22
+disconnect, 12:55:46 Android. Post-run inspection after 12:56:28.
+https://github.com/xvoids/Android-17/releases/tag/k518-test-ota-3-to-4
+Only the version marker changed. 19 EROFS blocks. All published assets
+matched original bytes. Pending ZIP and signed receipt matched release.
+8bb8819ea78d14fe8a6176b48fadcc137ce6213bbd862032fda60b98040ae253  manifest
+1ede7ba651a95e56a5e70d0a7287c7030323a24cd974aa7eecaf940e17919675  manifest.sig
+7efa640b5b5f18db5c14987898876dbf22d1dc39f45430023631f4743740bafd  update.zip
+76513d62e9e85b883d51d18120b8a7baf521aa954c776c2bc2763ab543438dbc  update.zip.sig
+Recovery PASS 115ce46b231715414d783c61cd04c9f5cc0aebc732bd8ebbd67ae6e235b6ae11
+time_total 68, retry 0, BCB idle, mng-ota-4. Enforcing, MNG control and
+watchdog running. Saved Wi-Fi rejoined. Next tag 4-to-5 requested, HTTP 404
+(expected, unpublished). No 4-to-5 installation attempted. Settings opened
+and returned to Launcher, icons verified by screenshot.
+Working data UUID and vending database SHA-256 matched preflight.
+Full factory userdata SHA-256 matched before and after.
