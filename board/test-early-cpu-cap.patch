@@ -1,0 +1,25 @@
+--- a/etc/init/hw/init.rk30board.rc
++++ b/etc/init/hw/init.rk30board.rc
+@@ -26,7 +26,7 @@
+     mkdir /data/vendor/audio 0755 system system
+ 
+ on early-init
+-    write /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq 1200000
++    write /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq 1608000
+     write /sys/devices/system/cpu/cpufreq/policy0/scaling_governor performance
+     write /sys/system_monitor/system_status p
+ 
+@@ -260,6 +260,7 @@
+ # cpu min freq must change to 126M when boot completed
+ 
+ on property:sys.boot_completed=1
++    write /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq 1200000
+     write /sys/devices/system/cpu/cpu0/cpufreq/scaling_min_freq 0
+     write /sys/devices/system/cpu/cpu4/cpufreq/scaling_min_freq 0
+     write /sys/devices/system/cpu/cpufreq/policy0/scaling_governor interactive
+@@ -384,4 +385,5 @@
+     start flash_img
+ 
+ on property:sys.boot_completed=1
++    write /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq 1200000
+     start cmdserver
