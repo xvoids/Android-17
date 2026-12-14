@@ -5,3 +5,5 @@ On 2026-12-14 the existing manager.c verify function accepted a SHA-256 signatur
 On TEST, a temporary statically linked ARM build of the experimental manager accepted the signed diagnostic ZIP (exit 0) and rejected the same ZIP after modification (exit 65). Temporary TEST files were removed. The installed manager and firmware were unchanged.
 
 A temporary ARM build of mng-signed-recovery.patch passed check-firmware on TEST with the signed diagnostic recovery ZIP and a temporarily supplied public key. Cache was mounted read-only and the signature supplied in a private mount namespace. No BCB write was issued. Temporary files were removed.
+
+The host replay test was rerun on the 928 MiB baseline and candidate. It rejected a tampered signed manifest, repaired an interrupted chunk on resume, verified idempotent retry and preserved a 64 KiB guard after the image. No device block was written.
