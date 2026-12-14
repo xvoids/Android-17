@@ -1,0 +1,55 @@
+#!/bin/bash
+# Restore only git objects and sparse patterns. Never import remotes or hooks.
+set -euo pipefail
+d=$(cd "$(dirname "$0")" && pwd -P)
+mode=$1
+root=$2
+restore() {
+    local dst=$1 rev=$2 kind=$3 src="$d/db/$2" g
+    [[ -d $src && ! -e $dst ]]
+    mkdir -p "$dst"
+    if [[ $kind == bare ]]; then
+        git -C "$dst" init -q --bare
+        g=$dst
+    else
+        git -C "$dst" init -q
+        g=$dst/.git
+    fi
+    cp -R "$src/objects/." "$g/objects/"
+    cp "$src/shallow" "$g/"
+    git -C "$dst" update-ref --no-deref HEAD "$rev"
+    [[ $(git -C "$dst" rev-parse HEAD) == "$rev" ]]
+    if [[ $kind != bare ]]; then
+        if [[ -f $src/info/sparse-checkout ]]; then
+            cp "$src/info/sparse-checkout" "$g/info/"
+            git -C "$dst" config core.sparseCheckout true
+        fi
+        git -C "$dst" read-tree --reset -u HEAD
+    fi
+}
+case "$mode" in
+targets|host)
+    mkdir "$root"
+    if [[ $mode == targets ]]; then range=1,74; else range=75,82; fi
+    sed -n "${range}p" "$d/inventory" | while read -r path upstream rev; do
+        echo "VNDK GitHub $path $rev"
+        if [[ $mode == host ]]; then restore "$root/$path" "$rev" bare
+        else
+            restore "$root/$path" "$rev" tree
+            if [[ $path == prebuilts/ndk ]]; then
+                (cd "$root/$path"; git ls-tree -rd --name-only HEAD r18/platforms r18/sources/cxx-stl/llvm-libc++/libs |
+                    grep -E '/arch-arm/|/armeabi-v7a' | while read -r dir; do mkdir -p "$dir"; done
+                 [[ -s Android.bp && -s stl.bp && $(readlink current) == r18 && ! -e r16 ]])
+            fi
+        fi
+    done ;;
+fs)
+    restore "$root/build/k518-fs" "$(awk 'NR==83{print $3}' "$d/inventory")" bare
+    mkdir -p "$root/build/tools/fs_config"
+    git -C "$root/build/k518-fs" show HEAD:tools/fs_config/fs_config_generator.py > "$root/build/tools/fs_config/fs_config_generator.py"
+    echo "b7b0fa30781e54d3b4ea630d967680bde6a60f7606561d056bcd817a8f6136ec  $root/build/tools/fs_config/fs_config_generator.py" | shasum -a 256 -c -
+    rm -rf "$root/build/k518-fs" ;;
+rt) restore "$root" "$(awk 'NR==84{print $3}' "$d/inventory")" tree ;;
+gcc) restore "$root" "$(awk 'NR==85{print $3}' "$d/inventory")" tree ;;
+*) exit 2 ;;
+esac

@@ -1,0 +1,31 @@
+#!/bin/bash
+set -euo pipefail
+d=$(cd "$(dirname "$0")" && pwd -P)
+cd "$d"
+q="$1/MacBuild/experimental/vndk29"
+[[ $(wc -l < inventory) -eq 85 && $(wc -l < video.sha256) -eq 10 ]]
+grep -Fxq '/dev/mpp_service 0600 mediacodec root' "$1/MacBuild/test-vendor/ueventd.rc"
+for codec in encoder decoder; do
+    grep -Fq "OMX.rk.video_${codec}.avc" "$1/MacBuild/test-vendor/media_codecs.xml"
+done
+for lib in libui libstagefright_foundation libbinder; do
+    grep -q "^$lib[.]so[[:space:]]" "$q/q-vndk29-build-targets.tsv"
+done
+mkdir db lib
+shasum -a 256 -c assets.sha256
+cat vndk.tar.?? | tar -xf - -C db
+tar -xf video.tar -C lib
+(cd lib && shasum -a 256 -c ../video.sha256)
+for f in lib/*.so; do
+    file "$f" | grep -q 'ELF 32-bit LSB shared object, ARM'
+done
+cut -f3 inventory | LC_ALL=C sort -u > revisions
+[[ $(wc -l < revisions) -eq 80 ]]
+while read -r rev; do
+    repo="$d/db/$rev"
+    [[ $(cat "$repo/shallow") == "$rev" ]]
+    git init -q --bare "$repo"
+    git -C "$repo" cat-file -e "$rev^{commit}"
+    git -C "$repo" ls-tree "$rev" >/dev/null
+done < revisions
+echo 'VNDK 29: 80 Git revisions, 85 inputs. Rockchip: 10 ARM32 libraries.'

@@ -221,6 +221,27 @@ verify_profile() {
             echo "Недоступны исходники $source" >&2; return 1; }
         echo "github=$source" >> "$result/TEST-inputs.txt"
     done
+    local extra=6c515335a4ec0a65608bccd6be1a4e3dc854fc53
+    fetch_commit xvoids/Android-17 "$extra" "$work/addons"
+    git -C "$work/addons" archive FETCH_HEAD tools/test-inputs | tar -xf - -C "$work"
+    local kit="$work/tools/test-inputs"
+    echo "VNDK 29 и аппаратное видео TEST • проверка GitHub"
+    bash "$kit/fetch" "$work/base"
+    {
+        echo "test_inputs=$extra"
+        cat "$kit/assets.sha256" "$kit/video.sha256" "$kit/inventory"
+    } >> "$result/TEST-inputs.txt"
+    if ((check_only)); then
+        local probe="$work/probe" board="$work/probe/device/tcn/k518"
+        mkdir -p "$board"
+        cp "$work/base/aosp/device/tcn/k518/vendor.mk" "$board/"
+        git -C "$work/base" apply "$p/profile/port.patch"
+        bash "$kit/install" "$work/base"
+        bash "$kit/video" "$probe"
+        [[ $(grep -c '^PRODUCT_PACKAGES += k518-video-' "$board/vendor.mk") == 10 ]]
+        (cd "$board/rkvideo" && shasum -a 256 -c "$kit/video.sha256")
+        bash "$work/base/MacBuild/experimental/vndk29/fetch-r18-vndk29-signing.sh" "$work" >/dev/null
+    fi
     echo 'TEST v5 • профиль и метаданные исходников проверены. Компиляция и VINTF не выполнялись.'
 }
 
@@ -287,10 +308,10 @@ build() {
     [[ $available_kib =~ ^[0-9]+$ && $available_kib -ge $minimum_kib ]] || {
         if ((check_only)); then
             echo "Входы проверены. Для сборки мало места: $available_kib КиБ из $minimum_kib." >&2
-            exit 0
+        else
+            echo "Недостаточно места: доступно ${available_kib:-0} КиБ, требуется $minimum_kib КиБ." >&2
+            exit 1
         fi
-        echo "Недостаточно места: доступно ${available_kib:-0} КиБ, требуется $minimum_kib КиБ." >&2
-        exit 1
     }
     if ((check_only)); then
         local marker="k518-build-verified-$ref.sha256" selected
@@ -360,6 +381,8 @@ build() {
     port_pid=
     cp -R "$work/inputs/profile" "$port/profile"
     git -C "$port" apply "$port/profile/port.patch"
+    mv "$work/tools/test-inputs" "$port/test-inputs"
+    bash "$port/test-inputs/install" "$port"
     # Every split image part has already been checked against the GitHub
     # SHA-256 manifest. Avoid hdiutil's redundant, single-threaded image CRC.
     hdiutil attach -noverify -nobrowse -owners on -shadow "$work/source.shadow" -mountpoint "$source_mount" "$work/download/platform.dmg"
@@ -394,6 +417,7 @@ build() {
     "${guard[@]}" git -C "$aosp" apply -p2 "$vendor_sources/q-k518-audio-manifest.patch"
     "${guard[@]}" git -C "$aosp" apply "$port/MacBuild/experimental/k518-external-camera.patch"
     "${guard[@]}" bash "$port/profile/prepare" "$aosp"
+    "${guard[@]}" bash "$port/test-inputs/video" "$aosp"
     # The board placeholder is replaced and checked strictly before systemimage.
     "${guard[@]}" "$port/MacBuild/check-source-input-policy" "$aosp" --diagnostic
     echo "K518_SOURCES_READY elapsed_stage2_seconds=$((SECONDS-start))"
@@ -485,6 +509,7 @@ CURL
     "${guard[@]}" env K518_MACBUILD_WORKSPACE_GUARDED=1 "$port/MacBuild/macbuild" vndk-host-tools "$aosp"
     next 'Сборка VNDK 29, system и vendor для K518'
     "${guard[@]}" bash "$port/MacBuild/build-test-vndk29" "$aosp" "$mnt/vndk29"
+    rm -rf -- "$port/test-inputs/db"
     export K518_SOURCE_VNDK29_APEX="$mnt/vndk29/com.android.vndk.v29.apex"
     local board_apex="$aosp/device/tcn/k518/com.android.vndk.v29.apex"
     [[ -f $board_apex && ! -L $board_apex ]] || exit 1

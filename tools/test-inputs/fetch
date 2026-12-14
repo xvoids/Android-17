@@ -1,0 +1,19 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+repo=xvoids/Android-17_Priv
+tag=k518-vndk29-video-1
+gh api "repos/$repo/releases/tags/$tag" --jq 'select(.draft==false) | .assets[] | select(.state=="uploaded") | [.name,.digest,.id] | @tsv' > release.tsv
+awk 'NR==FNR {hash[$1]=$2; id[$1]=$3; next}
+    NF!=2 || hash[$2]!="sha256:"$1 || id[$2]!~/^[0-9]+$/ || seen[$2]++ { print "Missing or changed GitHub asset " $2 > "/dev/stderr"; exit 1 }
+    { print id[$2],$2 }' release.tsv assets.sha256 > jobs
+xargs -P 4 -n 2 /bin/bash -eu -c '
+    echo "GitHub • $2"
+    for attempt in 1 2 3; do
+        if gh api -H "Accept: application/octet-stream" "repos/xvoids/Android-17_Priv/releases/assets/$1" > "$2"; then exit 0; fi
+        sleep "$attempt"
+    done
+    exit 1
+' fetch < jobs
+bash check "$1"
+rm -f video.tar vndk.tar.?? jobs release.tsv

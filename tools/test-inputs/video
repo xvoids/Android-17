@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+d=$(cd "$(dirname "$0")" && pwd -P)
+board="$1/device/tcn/k518"
+target="$board/rkvideo"
+(cd "$d/lib" && shasum -a 256 -c "$d/video.sha256")
+mkdir "$target"
+while read -r sha name; do
+    stem=${name%.so}
+    cp "$d/lib/$name" "$target/"
+    cat >> "$target/Android.bp" <<EOF
+cc_prebuilt_library_shared {
+    name: "k518-video-$stem",
+    stem: "$stem",
+    srcs: ["$name"],
+    vendor: true,
+    compile_multilib: "32",
+    strip: { none: true },
+    check_elf_files: false,
+}
+EOF
+    printf '\nPRODUCT_PACKAGES += k518-video-%s\n' "$stem" >> "$board/vendor.mk"
+done < "$d/video.sha256"
