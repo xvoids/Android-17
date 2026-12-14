@@ -124,6 +124,28 @@ bootstrap_gh() {
     rm "$metadata" "$archive"
     echo 'GitHub CLI подготовлен в рабочей папке.'
 }
+check_kit_layout() (
+    [[ $# == 2 ]] || exit 2
+    root=$2
+    cd "$1"
+    for spec in 'resource.img 32768 32768 RSCE' 'boot.img 114688 65536 ANDROID!' \
+                'system.img 737280 1900544 erofs' 'vendor1-prefix.img 5554176 458752 ext4'; do
+        read -r name loader sectors format < <(printf '%s\n' "$spec")
+        image="images/$name"
+        [[ -f $image && ! -L $image && $(stat -f %z "$image") == "$((sectors * 512))" ]]
+        [[ $(awk -v path="\"$image\"," '$1 == "{" && $2 == path {gsub(/[^0-9]/,"",$3); gsub(/[^0-9]/,"",$4); print $3, $4}' "$root/loader/k518-restore.c") == "$loader $sectors" ]]
+        start=$((loader + 8192))
+        end=$((start + sectors))
+        ((end <= 30535680 && (end <= 2646016 || start >= 4939776) && end <= 6041600))
+        case $format in
+            RSCE|ANDROID!) [[ $(head -c "${#format}" "$image") == "$format" ]] ;;
+            erofs) [[ $(od -An -tx1 -j1024 -N4 "$image" | tr -d '[:space:]') == e2e1f5e0 ]] ;;
+            ext4) [[ $(od -An -tx1 -j1080 -N2 "$image" | tr -d '[:space:]') == 53ef ]] ;;
+        esac
+        printf '%s %s Linux LBA [%d, %d) OK\n' "$name" "$format" "$start" "$end"
+    done
+)
+
 build() {
     trap finish EXIT
     trap 'exit 130' INT
@@ -339,9 +361,7 @@ CURL
     "${guard[@]}" "$port/MacBuild/pack-test-kit" "$aosp" "$aosp/out-macbuild/target/product/generic" "$mnt/boot" \
         "$mnt/boot/kernel.config" "$mnt/image-tools/bin" "$mnt/kit" "$mnt/vndk29/com.android.vndk.v29.apex"
     cp -R "$mnt/kit" "$work/publish"
-    if [[ -x $port/MacBuild/check-kit-layout ]]; then
-        "${guard[@]}" "$port/MacBuild/check-kit-layout" "$work/publish"
-    fi
+    check_kit_layout "$work/publish" "$port"
     cp "$result/TEST-ONLY.txt" "$work/publish/TEST-ONLY.txt"
     {
         printf 'port_commit=%s\n' "$ref"
