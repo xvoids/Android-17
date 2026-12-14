@@ -2,7 +2,7 @@ diff --git a/src/com/android/launcher3/Launcher.java b/src/com/android/launcher3
 index 986e748..a08e125 100644
 --- a/src/com/android/launcher3/Launcher.java
 +++ b/src/com/android/launcher3/Launcher.java
-@@ -511,6 +511,59 @@ public class Launcher extends StatefulActivity<LauncherState>
+@@ -511,6 +511,65 @@ public class Launcher extends StatefulActivity<LauncherState>
                      RuleController.parseRules(this, R.xml.split_configuration));
          }
          mStartupLatencyLogger.logEnd(LAUNCHER_LATENCY_STARTUP_ACTIVITY_ON_CREATE);
@@ -40,12 +40,18 @@ index 986e748..a08e125 100644
 +                if (sK518BootFrameSent || isDestroyed()
 +                        || android.os.SystemClock.elapsedRealtime() > 180000) return;
 +                if (!root.isAttachedToWindow()
-+                        || !hasVisibleK518Icon(getHotseat()) && !hasVisibleK518Icon(getWorkspace())) {
++                        || (!hasVisibleK518Icon(getHotseat()) && !hasVisibleK518Icon(getWorkspace()))) {
 +                    root.postDelayed(this, 80);
 +                    return;
 +                }
 +                Runnable committed = () -> {
 +                    if (isDestroyed() || sK518BootFrameSent) return;
++                    if (!root.isAttachedToWindow()
++                            || (!hasVisibleK518Icon(getHotseat())
++                                && !hasVisibleK518Icon(getWorkspace()))) {
++                        root.postDelayed(this, 80);
++                        return;
++                    }
 +                    sK518BootFrameSent = true;
 +                    notifyK518Progress(100);
 +                    android.util.Log.i("K518Progress", "Launcher icon frame ready");
