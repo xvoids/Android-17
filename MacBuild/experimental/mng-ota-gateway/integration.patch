@@ -59,23 +59,39 @@
      if (argc == 3 && !strcmp(argv[1], "status")) op = STATUS;
 --- a/aosp/new/frameworks/base/services/core/java/com/android/server/K518ManagerGateway.java
 +++ b/aosp/new/frameworks/base/services/core/java/com/android/server/K518ManagerGateway.java
-@@ -56,12 +56,102 @@
+@@ -56,12 +56,118 @@
      private static final int SIGNATURE_LIMIT = 4096;
  
      private final AtomicBoolean busy = new AtomicBoolean();
 +
-+    // The endpoint is provisioned in the read-only system image. Never accept a URL from a broadcast.
 +    private static byte[] download(String url, int limit) throws IOException {
++        return fetch(url,limit,false);
++    }
++    private static String releaseBase(String marker) throws IOException {
++        if(!marker.matches("mng-ota-[1-9][0-9]{0,8}")) throw new IOException("OTA marker");
++        int v=Integer.parseInt(marker.substring(8));
++        return "https://github.com/xvoids/Android-17/releases/download/k518-test-ota-"+v+"-to-"+(v+1);
++    }
++    private static byte[] fetch(String url,int limit,boolean redirected) throws IOException {
 +        java.net.URL u = java.net.URI.create(url).toURL();
 +        if (!"https".equals(u.getProtocol()) || u.getUserInfo()!=null || u.getHost().isEmpty()
-+                || u.getQuery()!=null || u.getRef()!=null) throw new IOException("OTA endpoint");
++                || u.getRef()!=null || u.getPort()!=-1
++                || (redirected ? !"release-assets.githubusercontent.com".equals(u.getHost())
++                : !"github.com".equals(u.getHost()) || u.getQuery()!=null
++                || !u.getPath().matches("/xvoids/Android-17/releases/download/k518-test-ota-[0-9]+-to-[0-9]+/(manifest|update[.]zip)([.]sig)?"))) throw new IOException("OTA endpoint");
 +        javax.net.ssl.HttpsURLConnection c=(javax.net.ssl.HttpsURLConnection)u.openConnection();
 +        c.setInstanceFollowRedirects(false);
 +        c.setUseCaches(false);
 +        c.setConnectTimeout(15000);
 +        c.setReadTimeout(30000);
 +        try {
-+            if(c.getResponseCode()!=200 || c.getContentLengthLong()>limit) throw new IOException("OTA HTTP");
++            int code=c.getResponseCode();
++            if(!redirected && (code==302 || code==307)) {
++                String location=c.getHeaderField("Location");
++                if(location==null) throw new IOException("Missing asset");
++                return fetch(location,limit,true);
++            }
++            if(code!=200 || c.getContentLengthLong()>limit) throw new IOException("OTA HTTP");
 +            try(InputStream in=c.getInputStream()) {
 +                java.io.ByteArrayOutputStream data=new java.io.ByteArrayOutputStream();
 +                byte[] buf=new byte[32768];
@@ -121,8 +137,8 @@
 +    private void updateFirmware(Context context) {
 +        if(!busy.compareAndSet(false,true)) return;
 +        try {
-+            String base=Files.readString(PROFILES.resolve("firmware.url")).trim();
 +            String current=Files.readString(Path.of("/system/etc/k518-mng-version")).trim();
++            String base=releaseBase(current);
 +            byte[] der=Files.readAllBytes(PROFILES.resolve("firmware"));
 +            byte[] meta=download(base+"/manifest",512), auth=download(base+"/manifest.sig",256);
 +            validate(meta,auth,der,current,null);
@@ -151,7 +167,7 @@
 +                K518ManagerGateway gateway=new K518ManagerGateway();
 +                context.registerReceiver(gateway, new IntentFilter(ACTION),
                          Context.RECEIVER_EXPORTED);
-+                if (Files.isRegularFile(PROFILES.resolve("firmware.url"))
++                if (Files.isRegularFile(PROFILES.resolve("firmware"))
 +                        && SystemProperties.getBoolean("ro.k518.ota_recovery_ready",false)) {
 +                    context.registerReceiver(new BroadcastReceiver() {
 +                        @Override public void onReceive(Context c, Intent i) {

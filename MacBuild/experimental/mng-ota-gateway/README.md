@@ -10,8 +10,10 @@ The previous local trial left pending.zip present. The receiver deliberately
 returns busy on duplicates. Reconcile a verified successful prior job before
 deploying; never delete an unconfirmed pending package. No automatic retry.
 
-The read-only firmware.url profile specifies an HTTPS base without credentials,
-query or fragment. No endpoint or GitHub credentials are bundled. On boot
+The built-in HTTPS base is github.com/xvoids/Android-17/releases/download/
+with tag k518-test-ota-N-to-(N+1) derived from the exact installed marker.
+Allow one HTTPS redirect to release-assets.githubusercontent.com only.
+No credentials required. Do not select arbitrary latest releases. On boot
 with the platform readiness gate enabled the gateway requests manifest,
 manifest.sig, update.zip, update.zip.sig. Manifest is ASCII LF terminated:
 K518-TEST-17, current marker (e.g. mng-ota-1), next integer (2), lowercase
@@ -26,5 +28,9 @@ a trusted endpoint, post-install reconciliation and a controlled maintenance win
 For host checks copy patched manager.c and K518ManagerGateway.java beside
 test.sh. On Mac with Homebrew OpenSSL and JDK run bash test.sh DER ZIP SIG.
 Passed with the prior signed TEST fixture. C host CLI and extracted Java
-methods only. No Android framework compilation, actual network fetch, on-device
-socket test or autonomous installation in this run.
+methods only. Public release k518-test-ota-1-to-2 checked anonymously against all four files.
+On TEST over Wi-Fi the extracted Java downloader/validator ran via app_process
+started by ADB, D8 min API 35. Using the installed firmware public key it
+verified the signed manifest, SHA256 and detached ZIP signature in memory
+(106333 bytes). No Android framework compilation, on-device socket handoff
+or autonomous installation in this run. Earlier next/NOTES.md predates this test.

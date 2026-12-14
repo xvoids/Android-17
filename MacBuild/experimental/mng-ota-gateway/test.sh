@@ -19,6 +19,13 @@ class Trial { static final int MAGIC=0x4d4e4732,INSTALL=2,LIMIT=33554432;'
 sed -n '/private static byte\[\] download/,/private void updateFirmware/{ /private void updateFirmware/!p; }' K518ManagerGateway.java
 cat <<'JAVA'
 public static void main(String[] args) throws Exception {
+ String base=releaseBase("mng-ota-1"); byte[] pin=java.nio.file.Files.readAllBytes(java.nio.file.Path.of(args[0]));
+ byte[] meta=download(base+"/manifest",512),auth=download(base+"/manifest.sig",256);
+ validate(meta,auth,pin,"mng-ota-1",null); byte[] pkg=download(base+"/update.zip",LIMIT);
+ validate(meta,auth,pin,"mng-ota-1",pkg); Signature verifier=Signature.getInstance("SHA256withRSA");
+ verifier.initVerify(KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(pin)));
+ verifier.update(pkg); if(!verifier.verify(download(base+"/update.zip.sig",256)))throw new Error();
+ System.out.println("GitHub OTA verified bytes="+pkg.length);
  KeyPairGenerator gen=KeyPairGenerator.getInstance("RSA"); gen.initialize(2048);
  KeyPair k=gen.generateKeyPair(); byte[] der=k.getPublic().getEncoded();
  byte[] z=new byte[1024],s=new byte[256];
@@ -39,4 +46,4 @@ public static void main(String[] args) throws Exception {
 }}
 JAVA
 } >"$d/Trial.java"
-java "$d/Trial.java"
+java "$d/Trial.java" "$1"
