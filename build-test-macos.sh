@@ -211,12 +211,12 @@ build() {
                 K518_CURRENT=$1
                 K518_QUEUE=$1/download/queue.tsv
                 source "$1/fetch-source-kit" "$1/download" "$2"
-            ' bash "$work" "$ref"
+            ' bash "$work" "$ref" | tee "$work/source-kit.log"
             ;;
         1)
             echo 'ДИАГНОСТИКА: сборка из неподтверждённого кандидата; установка не проверена.' >&2
             echo 'Диагностическая сборка из неподтверждённого комплекта исходников. Не считать установочным выпуском.' > "$result/TEST-ONLY.txt"
-            "${guard[@]}" bash "$work/fetch-source-kit" "$work/download" "$ref" --candidate
+            "${guard[@]}" bash "$work/fetch-source-kit" "$work/download" "$ref" --candidate | tee "$work/source-kit.log"
             ;;
         *) echo 'Недопустимое значение K518_SOURCE_KIT_CANDIDATE' >&2; exit 1 ;;
     esac
@@ -345,6 +345,8 @@ CURL
     cp "$result/TEST-ONLY.txt" "$work/publish/TEST-ONLY.txt"
     {
         printf 'port_commit=%s\n' "$ref"
+        printf 'host_arch=%s\n' "$(uname -m)"
+        awk '/^SOURCE_KIT / { print; count++ } END { if (count != 1) exit 1 }' "$work/source-kit.log"
     } > "$work/publish/reports/native-build.txt"
     (cd "$work/publish" &&
         shasum -a 256 TEST-ONLY.txt reports/native-build.txt >> SHA256SUMS &&
