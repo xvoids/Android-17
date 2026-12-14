@@ -71,12 +71,22 @@ cd out
 gh api -H 'Accept: application/vnd.github.raw+json' 'repos/xvoids/Android-17/contents/build-test-macos.sh?ref=main' > build-test-macos.sh && /bin/bash build-test-macos.sh --color
 ```
 
-Добавьте `--check-only` для предварительной проверки инструментов, места и
-опубликованного комплекта без скачивания AOSP. Скрипт выбирает последний
-подтверждённый комплект и загружает соответствующую ревизию порта. Результат
-содержит четыре образа, журнал VINTF и контрольные суммы. Комплект помечается
-TEST-ONLY. Сведения о проверенной сборке доступны в
-[отчёте](https://github.com/xvoids/Android-17/blob/a31576aa507c968557995f566de10a17f215fc93/MacBuild/benchmarks/k518-r18-verified-2026-12-14.md).
+Сначала можно проверить комплектность без компиляции и создания образов.
+
+```bash
+/bin/bash build-test-macos.sh --check-only --color
+```
+
+[Профиль TEST с MNG OTA 5](docs/test-v5.md) требует доступа к Android-17,
+Android-17_Priv, Tablet_client и UART-PTY-Bridge. Закрытые ключи при сборке
+не расшифровываются. Все проектные входы загружаются с GitHub.
+Публичные инструменты и стандартные зависимости скачиваются у поставщиков.
+
+Комплект TEST-ONLY содержит system, vendor1-prefix, boot, resource и отдельный
+проверенный recovery. Команда Loader по-прежнему восстанавливает первые четыре
+раздела. Включение профиля OTA 5 ещё не проверено полной сборкой.
+[Предыдущая проверка r18](https://github.com/xvoids/Android-17/blob/a31576aa507c968557995f566de10a17f215fc93/MacBuild/benchmarks/k518-r18-verified-2026-12-14.md)
+относится к базовому порту.
 
 По умолчанию нужно 120 ГиБ свободного места в начале работы и 80 ГиБ
 после подготовки исходников. Пороги задаются в КиБ переменными
