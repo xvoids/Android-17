@@ -1,0 +1,7 @@
+; Diagnostic overlay for the 202604 vendor policy. Test with the unmodified
+; platform CIL and the remaining inputs from the same kit.
+(type sysfs_mmc)
+(roletype object_r sysfs_mmc)
+(typeattributeset fs_type (sysfs_mmc))
+(typeattributeset sysfs_type (sysfs_mmc))
+(genfscon sysfs /devices/platform/ff0f0000.dwmmc/mmc_host/mmc1/mmc1:0001/cid (u object_r sysfs_mmc ((s0) (s0))))

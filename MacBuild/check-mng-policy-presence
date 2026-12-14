@@ -13,3 +13,14 @@ grep -Fxq '/data/tabletSetup\.lock u:object_r:qw1_tablet_setup_lock:s0' "$contex
     echo 'Missing MNG setup lock file context' >&2; exit 1;
 }
 echo 'MNG policy presence checks passed; policy compilation and access checks are still required.'
+(
+    cd "$selinux"
+    shasum -a 256 -c <<'R18'
+fbde20e556deb239ea3b26a464a4e0ca0455c13c6653306808abbfd5cb55a507  plat_file_contexts
+ceced11eaeb3f5d1ca317d8c84e2686991efbe8eaf3df0cefd116039ad901f21  plat_seapp_contexts
+bdd422a0d2f4c90f14b1e475921720982969e8a11d92368703242cda7f92e351  plat_mac_permissions.xml
+044e73ac1f8b484d9786c2e0e06995d14b5f31405e1349f4df044a8f16d564b8  mapping/29.0.cil
+c37859f4fb8f6732339632018f8f084334d947ba1669143736f2ea27a5d435cc  plat_property_contexts
+R18
+    test "$(cat plat_sepolicy.cil mapping/202604.cil | shasum -a 256 | cut -d' ' -f1)" = "$(cat plat_sepolicy_and_mapping.sha256)"
+)

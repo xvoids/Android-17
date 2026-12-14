@@ -1,0 +1,5 @@
+library	status	missing_exports	additional_exports	missing_object_sizes
+libadf.so	pass	0	0	0
+libdumpstateutil.so	fail	2	0	0
+libmemtrack.so	pass	0	0	0
+libwifi-system-iface.so	pass	0	0	0

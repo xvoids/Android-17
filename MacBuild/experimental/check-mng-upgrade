@@ -1,0 +1,25 @@
+#!/bin/bash
+# Check the mounted EROFS system subtree, including its real security xattrs.
+set -eu
+[ "$#" = 1 ] || exit 2
+cd "$1"
+python3 - <<'PY'
+import os
+import pathlib
+import xml.etree.ElementTree as ET
+base = pathlib.Path('etc/selinux')
+failures = []
+def require(condition, label):
+    if not condition:
+        failures.append(label)
+label = 'u:object_r:android17_mng_exec:s0'
+require(os.getxattr('system_ext/bin/android17-mng','security.selinux').rstrip(b'\0') == label.encode(), 'manager inode')
+require(any(row.split() == ['/(system_ext|system/system_ext)/bin/android17-mng',label] for row in (base/'plat_file_contexts').read_text().splitlines()),'manager file context')
+domain = 'android17_mng_vending'
+require(any({'name=com.tcn.vending','seinfo='+domain,'domain='+domain}.issubset(row.split()) for row in (base/'plat_seapp_contexts').read_text().splitlines() if not row.lstrip().startswith('#')), 'vending seapp')
+require(any(e.get('value') == domain for e in ET.parse(base/'plat_mac_permissions.xml').findall('.//package[@name="com.tcn.vending"]/seinfo')), 'vending signer mapping')
+require('(typeattributeset untrusted_app_27_29_0 (untrusted_app_27 android17_mng_vending))' in (base/'mapping/29.0.cil').read_text().splitlines(), 'vendor 29 mapping')
+if failures:
+    raise SystemExit('Missing TEST r18 invariants: '+', '.join(failures))
+print('TEST r18 MNG upgrade label checks passed')
+PY

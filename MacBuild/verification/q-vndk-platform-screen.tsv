@@ -1,0 +1,8 @@
+library	status	missing_exports	additional_exports	missing_object_sizes
+libfmq.so	fail	2	1	0
+libgatekeeper.so	fail	6	0	0
+libhardware_legacy.so	fail	1	1	0
+libnetutils.so	fail	2	0	0
+libpower.so	fail	1	1	0
+libselinux.so	pass	0	0	0
+libyuv.so	pass	0	0	0

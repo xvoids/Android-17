@@ -1,0 +1,42 @@
+diff --git a/http.c b/http.c
+index f5a2ef9..94be8f3 100644
+--- a/http.c
++++ b/http.c
+@@ -3057,17 +3057,12 @@ static const char uri_chars[256] = {
+ char *
+ evhttp_uriencode(const char *uri, ev_ssize_t len, int space_as_plus)
+ {
+-	struct evbuffer *buf = evbuffer_new();
++	struct evbuffer *buf;
+ 	const char *p, *end;
+ 	char *result;
+ 
+-	if (buf == NULL) {
+-		return (NULL);
+-	}
+-
+-
+ 	if (len >= 0) {
+-		if (uri + len < uri) {
++		if ((uintptr_t)len > UINTPTR_MAX - (uintptr_t)uri) {
+ 			return (NULL);
+ 		}
+ 
+@@ -3080,13 +3075,13 @@ evhttp_uriencode(const char *uri, ev_ssize_t len, int space_as_plus)
+ 			return (NULL);
+ 		}
+ 
+-		if (uri + slen < uri) {
+-			return (NULL);
+-		}
+-
+ 		end = uri + slen;
+ 	}
+ 
++	buf = evbuffer_new();
++	if (buf == NULL)
++		return (NULL);
++
+ 	for (p = uri; p < end; p++) {
+ 		if (CHAR_IS_UNRESERVED(*p)) {
+ 			evbuffer_add(buf, p, 1);

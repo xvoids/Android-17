@@ -1,0 +1,17 @@
+set -eu
+cat /data/android17-mng/ota2/install.log
+cat /proc/sys/kernel/random/boot_id
+cat /system/etc/k518-mng-version
+getprop sys.boot_completed
+getprop init.svc.k518watchdog
+getprop init.svc.android17_mng_control
+getenforce
+[ "$(cat /sys/class/block/mmcblk1p9/start)" = 483328 ]
+[ "$(cat /sys/class/block/mmcblk1p9/ro)" = 1 ]
+mount -t ext4 -o ro,noload /dev/block/mmcblk1p9 /cache
+trap 'umount /cache' EXIT
+cat /cache/recovery/k518-check
+head -4 /cache/recovery/last_install
+blkid /dev/block/mmcblk1p16
+sha256sum /data/data/com.tcn.vending/databases/TcnVending.db /data/android17-mng/ota-inbox/*.zip
+dd if=/dev/block/mmcblk1p3 bs=2048 skip=8 count=1 2>/dev/null | sha256sum

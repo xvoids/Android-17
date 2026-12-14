@@ -1,0 +1,45 @@
+cc_defaults {
+    name: "rs-version",
+    cflags: [
+        "-DRS_VERSION=24",
+    ],
+}
+
+cc_defaults {
+    name: "slang-defaults",
+    defaults: [
+        "clang-defaults",
+        "rs-version",
+    ],
+
+    cflags: [
+        "-Wall",
+        "-Werror",
+        "-std=c++11",
+
+        "-D__DISABLE_ASSERTS",
+
+        "-DTARGET_BUILD_VARIANT=user",
+    ],
+
+    product_variables: {
+        debuggable: {
+            cflags: [
+                "-U__DISABLE_ASSERTS",
+
+                "-UTARGET_BUILD_VARIANT",
+                "-DTARGET_BUILD_VARIANT=userdebug",
+            ],
+        },
+        eng: {
+            cflags: [
+                "-O0",
+                "-D__ENABLE_INTERNAL_OPTIONS",
+
+                "-UTARGET_BUILD_VARIANT",
+                "-DTARGET_BUILD_VARIANT=eng",
+            ],
+        },
+    },
+}
+

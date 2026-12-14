@@ -1,0 +1,7 @@
+set -eu
+bash image >changes
+cat changes
+python3 ranges.py
+python3 delta.py old new ~/.config/k518-ota-test/signing-{cert,key}.pem
+python3 verify-package.py delta.zip delta.zip.sig ~/.config/k518-ota-test/signing-cert.pem
+python3 simulate.py |grep PASS

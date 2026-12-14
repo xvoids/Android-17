@@ -1,0 +1,28 @@
+--- a/Android.bp
++++ b/Android.bp
+@@ -88,6 +88,12 @@
+ // Target and host library
+ cc_library {
+     name: "libcrypto",
++    // Preserve the Q ARM exception ABI exported by the static C++ runtime.
++    target: {
++        android_arm: {
++            ldflags: ["-Wl,-u,__gxx_personality_v0"],
++        },
++    },
+     vendor_available: true,
+     vndk: {
+         enabled: true,
+@@ -155,6 +161,12 @@
+ // Static and Shared library
+ cc_library {
+     name: "libssl",
++    // Preserve the Q ARM exception ABI exported by the static C++ runtime.
++    target: {
++        android_arm: {
++            ldflags: ["-Wl,-u,__gxx_personality_v0"],
++        },
++    },
+     recovery_available: true,
+     vendor_available: true,
+     vndk: {

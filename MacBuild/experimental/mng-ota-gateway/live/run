@@ -1,0 +1,24 @@
+set -eu
+cd /data/android17-mng/ota2
+umask 077
+[ "$(getprop sys.boot_completed)" = 1 ]
+[ "$(getprop init.svc.k518watchdog)" = running ]
+[ "$(cat /system/etc/k518-mng-version)" = mng-ota-1 ]
+[ "$(cat /sys/class/block/mmcblk1p9/start)" = 483328 ]
+[ "$(cat /sys/class/block/mmcblk1p9/size)" = 262144 ]
+[ "$(cat /sys/class/block/mmcblk1p9/ro)" = 1 ]
+[ "$(cat /sys/class/block/mmcblk1p10/start)" = 745472 ]
+[ "$(cat /sys/class/block/mmcblk1p15/start)" = 6041600 ]
+[ "$(cat /sys/class/block/mmcblk1p16/start)" = 2646016 ]
+[ "$(cat /sys/class/block/mmcblk1p16/size)" = 2293760 ]
+sha256sum -c SHA256SUMS
+date
+cat /proc/sys/kernel/random/boot_id
+mount -t ext4 -o ro,noload /dev/block/mmcblk1p9 /cache
+trap 'umount /cache' EXIT
+[ "$(cat /cache/recovery/k518-check)" = "PASS 42288f27ba91a2fc312c92501aab6fa6d0262964d2e3398b62e8db2b96946440" ]
+CLASSPATH=$PWD/classes.dex app_process /system/bin Fetch "$@"
+[ "$#" = 0 ] || exit 0
+date
+sha256sum incoming.zip
+./android17-mng install-ota2

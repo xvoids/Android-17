@@ -1,0 +1,67 @@
+--- a/system-libfmq/Android.bp
++++ b/system-libfmq/Android.bp
+@@ -14,6 +14,14 @@
+ 
+ cc_library {
+     name: "libfmq",
++    arch: {
++        arm: {
++            ldflags: [
++                "-Wl,-u,__aeabi_uidivmod",
++                "-Wl,-u,__udivmodsi4",
++            ],
++        },
++    },
+     shared_libs: [
+         "libbase",
+         "liblog",
+--- a/system-gatekeeper/Android.bp
++++ b/system-gatekeeper/Android.bp
+@@ -16,6 +16,18 @@
+ // GoogleGateKeeper implementation, e.g. one running in TrustZone.
+ cc_library_shared {
+     name: "libgatekeeper",
++    arch: {
++        arm: {
++            ldflags: [
++                "-Wl,-u,__aeabi_memclr",
++                "-Wl,-u,__aeabi_memclr4",
++                "-Wl,-u,__aeabi_memclr8",
++                "-Wl,-u,__aeabi_memset",
++                "-Wl,-u,__aeabi_memset4",
++                "-Wl,-u,__aeabi_memset8",
++            ],
++        },
++    },
+     vendor_available: true,
+     vndk: {
+         enabled: true,
+--- a/core/libnetutils/Android.bp
++++ b/core/libnetutils/Android.bp
+@@ -1,5 +1,13 @@
+ cc_library_shared {
+     name: "libnetutils",
++    arch: {
++        arm: {
++            ldflags: [
++                "-Wl,-u,__aeabi_uidivmod",
++                "-Wl,-u,__udivmodsi4",
++            ],
++        },
++    },
+     vendor_available: true,
+     vndk: {
+         enabled: true,
+--- a/libyuv/files/Android.bp
++++ b/libyuv/files/Android.bp
+@@ -1,5 +1,10 @@
+ cc_library {
+     name: "libyuv",
++    arch: {
++        arm: {
++            ldflags: ["-Wl,-u,__aeabi_uidivmod", "-Wl,-u,__udivmodsi4"],
++        },
++    },
+     vendor_available: true,
+     host_supported: true,
+     vndk: {

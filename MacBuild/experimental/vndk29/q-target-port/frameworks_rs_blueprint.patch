@@ -1,0 +1,43 @@
+--- a/Android.bp
++++ b/Android.bp
+@@ -68,11 +68,6 @@
+         "libnativebase_headers",
+     ],
+ 
+-    product_variables: {
+-        pdk: {
+-            enabled: false,
+-        },
+-    },
+ 
+     // Bug: http://b/77445194 - Disable x86 asan where rsdRuntimeStubs.cpp has
+     // undefined reference to half-conversion routines (__gnu_h2f_ieee,
+@@ -211,7 +206,6 @@
+         "libft2",
+ 
+         "libbcinfo",
+-        "libmediandk",
+     ],
+ 
+     static_libs: ["libarect"],
+@@ -235,6 +229,7 @@
+         },
+ 
+         arm: {
++            ldflags: ["-Wl,-u,__aeabi_uidivmod", "-Wl,-u,__udivmodsi4"],
+             neon: {
+                 required: ["libclcore_neon.bc"],
+             },
+@@ -245,8 +240,10 @@
+         override_rs_driver: {
+             cflags: ["-DOVERRIDE_RS_DRIVER=%s"],
+         },
+-        pdk: {
+-            enabled: false,
++    },
++    target: {
++        vendor: {
++            shared_libs: ["libmediandk"],
+         },
+     },
+ }

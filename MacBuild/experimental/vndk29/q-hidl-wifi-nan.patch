@@ -1,0 +1,14 @@
+--- a/hidl-tools/generateCpp.cpp
++++ b/hidl-tools/generateCpp.cpp
+@@ -255,6 +255,11 @@
+     out << "#include <utils/NativeHandle.h>\n";
+     out << "#include <utils/misc.h>\n\n"; /* for report_sysprop_change() */
+ 
++    // Recent Clang headers define NAN before the Wi-Fi HAL enum is emitted.
++    if (!iface && mPackage.string() == "android.hardware.wifi@1.0") {
++        out << "#ifdef NAN\n#undef NAN\n#endif\n\n";
++    }
++
+     enterLeaveNamespace(out, true /* enter */);
+     out << "\n";
+ 

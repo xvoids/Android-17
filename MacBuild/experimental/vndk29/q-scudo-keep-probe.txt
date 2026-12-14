@@ -1,0 +1,8 @@
+__aeabi_llsl
+__aeabi_llsr
+__ashldi3
+__divdi3
+__gnu_ldivmod_helper
+__gnu_uldivmod_helper
+__lshrdi3
+__udivdi3

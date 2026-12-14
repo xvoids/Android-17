@@ -1,0 +1,2 @@
+cc_defaults { name: "VtsHalDriverDefaults" }
+cc_defaults { name: "VtsHalProfilerDefaults" }

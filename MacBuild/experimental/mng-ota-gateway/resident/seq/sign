@@ -1,0 +1,4 @@
+set -eu
+python3 delta.py old new "$1" "$2" "$3" "$4"
+python3 verify-package.py delta.zip delta.zip.sig "$1"
+python3 simulate.py |grep "^PASS $4"

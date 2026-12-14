@@ -1,0 +1,11 @@
+--- a/media/libstagefright/xmlparser/MediaCodecsXmlParser.cpp
++++ b/media/libstagefright/xmlparser/MediaCodecsXmlParser.cpp
+@@ -406,7 +406,7 @@
+         const std::vector<std::string> &fileNames,
+         const std::vector<std::string> &searchDirs) {
+     status_t res = NO_INIT;
+-    for (const std::string fileName : fileNames) {
++    for (const std::string& fileName : fileNames) {
+         status_t err = NO_INIT;
+         std::string path;
+         if (findFileInDirs(searchDirs, fileName, &path)) {

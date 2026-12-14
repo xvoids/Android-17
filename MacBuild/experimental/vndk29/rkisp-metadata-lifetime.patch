@@ -1,0 +1,13 @@
+--- a/modules/isp/Metadata2Str.cpp
++++ b/modules/isp/Metadata2Str.cpp
+@@ -27,8 +27,8 @@
+             return array[i].name;
+     }
+ 
+-    std::string out("id not found ");
+-    out = out + std::to_string(value);
++    static thread_local std::string out;
++    out = "id not found " + std::to_string(value);
+     return out.c_str();
+ }
+ }

@@ -1,0 +1,27 @@
+--- a/C/Android.bp
++++ b/C/Android.bp
+@@ -2,6 +2,7 @@
+ 
+ cc_library {
+     name: "liblzma",
++    defaults: ["k518_q_arm_liblzma_exports"],
+     host_supported: true,
+     vendor_available: true,
+     recovery_available: true,
+@@ -82,3 +83,16 @@
+         },
+     },
+ }
++
++// Retain the ARM compiler helpers exported by the Q vendor library.
++cc_defaults {
++    name: "k518_q_arm_liblzma_exports",
++    target: {
++        android_arm: {
++            ldflags: [
++                "-Wl,-u,__aeabi_uidivmod",
++                "-Wl,-u,__udivmodsi4",
++            ],
++        },
++    },
++}

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Diagnostic compatibility screen, not proof of C++ ABI or runtime behavior.
 set -euo pipefail
-if (( $# != 4 )) || [[ ! -x $1 || ! -f $2 || ! -f $3 || -e $4 || -L $4 ]]; then
-    echo "usage: $0 LLVM_READELF REFERENCE_SO CANDIDATE_SO NEW_OUTPUT_DIR" >&2
+if (( $# < 4 || $# > 5 )) || [[ ! -x $1 || ! -f $2 || ! -f $3 || -e $4 || -L $4 || ( $# == 5 && $5 != --allow-empty-exports ) ]]; then
+    echo "usage: $0 LLVM_READELF REFERENCE_SO CANDIDATE_SO NEW_OUTPUT_DIR [--allow-empty-exports]" >&2
     exit 2
 fi
 readelf=$1
@@ -24,7 +24,7 @@ for label in reference candidate; do
         "$output/$label.symbols" | sort -u > "$output/$label.objects"
     awk '/\(SONAME\)/ {line=$0; sub(/^.*\[/,"",line); sub(/\].*/,"",line); print line}' "$output/$label.dynamic" > "$output/$label.soname"
     awk '/\(NEEDED\)/ {line=$0; sub(/^.*\[/,"",line); sub(/\].*/,"",line); print line}' "$output/$label.dynamic" | sort -u > "$output/$label.needed"
-    [[ -s $output/$label.exports && $(wc -l < "$output/$label.soname") -eq 1 && $(wc -l < "$output/$label.abi-header") -eq 7 ]] || { echo "Missing exports, ELF header or SONAME: $input" >&2; exit 1; }
+    [[ ( -s $output/$label.exports || ${5:-} == --allow-empty-exports ) && $(wc -l < "$output/$label.soname") -eq 1 && $(wc -l < "$output/$label.abi-header") -eq 7 ]] || { echo "Missing exports, ELF header or SONAME: $input" >&2; exit 1; }
 done
 comm -23 "$output/reference.exports" "$output/candidate.exports" > "$output/missing-exports"
 comm -13 "$output/reference.exports" "$output/candidate.exports" > "$output/additional-exports"

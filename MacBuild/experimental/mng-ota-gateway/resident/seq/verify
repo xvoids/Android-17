@@ -1,0 +1,16 @@
+set -eu
+cd /tmp/k518ota14
+sha256sum sys >&2
+mkdir -p m
+sudo mount -t erofs -o loop,ro sys m
+trap 'sudo umount m' EXIT
+cd m
+sudo find . -type f -exec sha256sum {} + >../new.txt
+sudo python3 - <<'PY'
+import os
+for d,ds,fs in os.walk('.'):
+ for p in [d]+[d+'/'+f for f in fs]:
+  st=os.lstat(p)
+  print(p,oct(st.st_mode),st.st_uid,st.st_gid,{a:os.getxattr(p,a,follow_symlinks=False) for a in os.listxattr(p,follow_symlinks=False)},os.readlink(p) if os.path.islink(p) else '')
+PY
+cd ..

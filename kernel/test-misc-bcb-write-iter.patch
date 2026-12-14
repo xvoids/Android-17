@@ -1,0 +1,34 @@
+--- a/fs/block_dev.c
++++ b/fs/block_dev.c
+@@ -15,6 +15,7 @@
+ #include <linux/device_cgroup.h>
+ #include <linux/highmem.h>
+ #include <linux/blkdev.h>
++#include <linux/k518_test_data.h>
+ #include <linux/backing-dev.h>
+ #include <linux/module.h>
+ #include <linux/blkpg.h>
+@@ -1902,8 +1903,21 @@
+ 	size_t shorted = 0;
+ 	ssize_t ret;
+ 
+-	if (bdev_read_only(I_BDEV(bd_inode)))
+-		return -EPERM;
++	if (bdev_read_only(I_BDEV(bd_inode))) {
++		struct block_device *bdev = I_BDEV(bd_inode);
++		struct hd_struct *part = bdev->bd_part;
++		loff_t limit = K518_MISC_BCB_SECTORS << 9;
++
++		/* The matching BIO guard also enforces this absolute range. */
++		if (get_capacity(bdev->bd_disk) != K518_CAPACITY ||
++		    bdev->bd_partno != K518_MISC_PART || !part || !part->info ||
++		    strcmp(part->info->volname, "misc") ||
++		    part->start_sect != K518_MISC_START ||
++		    size != (K518_MISC_SECTORS << 9) ||
++		    iocb->ki_pos < 0 || iocb->ki_pos >= limit ||
++		    iov_iter_count(from) > limit - iocb->ki_pos)
++			return -EPERM;
++	}
+ 
+ 	if (IS_SWAPFILE(bd_inode) && !is_hibernate_resume_dev(bd_inode->i_rdev))
+ 		return -ETXTBSY;

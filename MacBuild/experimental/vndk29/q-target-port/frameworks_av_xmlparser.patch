@@ -1,0 +1,12 @@
+--- a/media/libstagefright/xmlparser/Android.bp
++++ b/media/libstagefright/xmlparser/Android.bp
+@@ -43,9 +43,4 @@
+ 
+ }
+ 
+-xsd_config {
+-    name: "media_codecs",
+-    srcs: ["media_codecs.xsd"],
+-    package_name: "media.codecs",
+-}
+ 

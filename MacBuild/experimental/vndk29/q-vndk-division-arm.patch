@@ -1,0 +1,83 @@
+--- a/system/core/libdiskconfig/Android.bp
++++ b/system/core/libdiskconfig/Android.bp
+@@ -33,4 +33,10 @@
+             ],
+         },
+     },
++
++    arch: {
++        arm: {
++            ldflags: ["-Wl,-u,__aeabi_uidivmod", "-Wl,-u,__udivmodsi4"],
++        },
++    },
+ }
+--- a/external/libnl/Android.bp
++++ b/external/libnl/Android.bp
+@@ -63,5 +63,11 @@
+     sanitize: {
+         integer_overflow: true,
+     },
++
++    arch: {
++        arm: {
++            ldflags: ["-Wl,-u,__aeabi_uidivmod", "-Wl,-u,__udivmodsi4"],
++        },
++    },
+ }
+ 
+--- a/external/libpng/Android.bp
++++ b/external/libpng/Android.bp
+@@ -88,6 +88,12 @@
+             enabled: true,
+         },
+     },
++
++    arch: {
++        arm: {
++            ldflags: ["-Wl,-u,__aeabi_uidivmod", "-Wl,-u,__udivmodsi4"],
++        },
++    },
+ }
+ 
+ // For the device (static) for NDK
+--- a/external/piex/Android.bp
++++ b/external/piex/Android.bp
+@@ -74,4 +74,10 @@
+             enabled: true,
+         },
+     },
++
++    arch: {
++        arm: {
++            ldflags: ["-Wl,-u,__aeabi_uidivmod", "-Wl,-u,__udivmodsi4"],
++        },
++    },
+ }
+--- a/system/keymaster/Android.bp
++++ b/system/keymaster/Android.bp
+@@ -141,6 +141,12 @@
+     sanitize: {
+         integer_overflow: false,
+     },
++
++    arch: {
++        arm: {
++            ldflags: ["-Wl,-u,__aeabi_uidivmod", "-Wl,-u,__udivmodsi4"],
++        },
++    },
+ }
+ 
+ // libsoftkeymaster provides a software-based keymaster HAL implementation.
+@@ -195,6 +201,12 @@
+     ],
+ 
+     export_include_dirs: ["include"],
++
++    arch: {
++        arm: {
++            ldflags: ["-Wl,-u,__aeabi_uidivmod", "-Wl,-u,__udivmodsi4"],
++        },
++    },
+ }
+ 
+ cc_library {

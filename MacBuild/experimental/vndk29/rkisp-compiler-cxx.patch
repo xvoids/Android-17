@@ -1,0 +1,22 @@
+--- a/rkisp/ia-engine/include/linux/compiler.h
++++ b/rkisp/ia-engine/include/linux/compiler.h
+@@ -14,7 +14,9 @@
+ # define __acquires(x)  __attribute__((context(x,0,1)))
+ # define __releases(x)  __attribute__((context(x,1,0)))
+ # define __acquire(x) __context__(x,1)
++#ifndef __cplusplus
+ # define __release(x) __context__(x,-1)
++#endif
+ # define __cond_lock(x,c) ((c) ? ({ __acquire(x); 1; }) : 0)
+ # define __percpu __attribute__((noderef, address_space(3)))
+ #ifdef CONFIG_SPARSE_RCU_POINTER
+@@ -38,7 +40,9 @@
+ # define __acquires(x)
+ # define __releases(x)
+ # define __acquire(x) (void)0
++#ifndef __cplusplus
+ # define __release(x) (void)0
++#endif
+ # define __cond_lock(x,c) (c)
+ # define __percpu
+ # define __rcu

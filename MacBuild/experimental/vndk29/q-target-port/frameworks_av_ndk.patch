@@ -1,0 +1,27 @@
+--- a/media/ndk/Android.bp
++++ b/media/ndk/Android.bp
+@@ -154,24 +154,3 @@
+     },
+ }
+ 
+-cc_test {
+-    name: "AImageReaderWindowHandleTest",
+-    srcs: ["tests/AImageReaderWindowHandleTest.cpp"],
+-    shared_libs: [
+-        "libbinder",
+-        "libmediandk",
+-        "libmediautils",
+-        "libnativewindow",
+-        "libgui",
+-        "libutils",
+-        "libui",
+-        "libcutils",
+-        "android.hardware.graphics.bufferqueue@1.0",
+-    ],
+-    cflags: [
+-        "-D__ANDROID_VNDK__",
+-    ],
+-    include_dirs: [
+-        "frameworks/av/media/ndk/",
+-    ],
+-}

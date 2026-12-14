@@ -1,0 +1,63 @@
+--- a/manager.c
++++ b/manager.c
+@@ -1052,11 +1052,60 @@
+ }
+ #endif
+ 
++#include <openssl/sha.h>
++static int geometry(const char *path, unsigned long expected) {
++    FILE *f = fopen(path, "r");
++    unsigned long value;
++    if (!f) return 0;
++    int ok = fscanf(f, "%lu", &value) == 1 && value == expected;
++    fclose(f);
++    return ok;
++}
++static int firmware_check(int apply) {
++    static const char package[] = "/cache/recovery/k518-final.zip";
++    static const char signature[] = "/cache/recovery/k518-final.zip.sig";
++    unsigned char *bytes = NULL, old[2048], msg[2048] = {0}, readback[2048];
++    size_t package_size = 0;
++    unsigned char *sig = NULL; size_t sig_size = 0;
++    struct stat st;
++    if (geteuid() || !geometry("/sys/class/block/mmcblk1/size",30535680) ||
++        !geometry("/sys/class/block/mmcblk1p3/start",32768) ||
++        !geometry("/sys/class/block/mmcblk1p3/size",8192) ||
++        !geometry("/sys/class/block/mmcblk1p16/start",2646016)) return 78;
++    if (!read_file(package, &bytes, &package_size, LIMIT) ||
++        !read_file(signature, &sig, &sig_size, SIGNATURE_LIMIT)) {
++        free(bytes); free(sig); return 65;
++    }
++    bool signed_ok = verify("firmware", bytes, package_size, sig, sig_size);
++    free(bytes); free(sig);
++    if (!signed_ok) return 65;
++    int fd = open("/dev/block/mmcblk1p3",(apply ? O_RDWR : O_RDONLY)|O_CLOEXEC|O_NOFOLLOW);
++    if (fd < 0 || fstat(fd,&st) || !S_ISBLK(st.st_mode) || flock(fd,LOCK_EX|LOCK_NB) ||
++        pread(fd,old,sizeof(old),16384)!=sizeof(old)) {perror("misc");return 74;}
++    if (memcmp(old,msg,sizeof(old))) return 75;
++    puts("K518 package and idle BCB verified");
++    if (!apply) {close(fd);return 0;}
++    strcpy((char*)msg,"boot-recovery");
++    snprintf((char*)msg+64,768,"recovery\n--update_package=%s\n",package);
++    if (pwrite(fd,msg,sizeof(msg),16384)!=sizeof(msg) || fsync(fd) ||
++        pread(fd,readback,sizeof(readback),16384)!=sizeof(readback) || memcmp(msg,readback,sizeof(msg))) {
++        perror("BCB verification");return 74;
++    }
++    close(fd);
++    puts("BCB verified; starting recovery");
++    fflush(stdout);
++    sync();
++    execl("/system/bin/reboot","reboot",(char*)NULL);
++    return 71;
++}
++
+ int main(int argc, char **argv) {
+ #ifndef MNG_HOST_TEST
+     if (geteuid() != 0) return 77;
+ #endif
+     umask(0077);
++    if (argc == 2 && !strcmp(argv[1],"check-firmware")) return firmware_check(0);
++    if (argc == 2 && !strcmp(argv[1],"verify-in-recovery")) return firmware_check(1);
+     enum operation op = 0;
+     if (argc == 5 && !strcmp(argv[1], "install")) op = INSTALL;
+     if (argc == 3 && !strcmp(argv[1], "status")) op = STATUS;

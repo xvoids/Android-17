@@ -1,0 +1,45 @@
+--- a/lib/Support/regcomp.c
++++ b/lib/Support/regcomp.c
+@@ -150,7 +150,7 @@
+ #else
+ #define	DUPMAX	255
+ #endif
+-#define	INFINITY	(DUPMAX + 1)
++#define	REGEX_UNBOUNDED	(DUPMAX + 1)
+ 
+ #ifndef NDEBUG
+ static int never = 0;		/* for use in asserts; shuts lint up */
+@@ -454,7 +454,7 @@
+ 				count2 = p_count(p);
+ 				REQUIRE(count <= count2, REG_BADBR);
+ 			} else		/* single number with comma */
+-				count2 = INFINITY;
++				count2 = REGEX_UNBOUNDED;
+ 		} else		/* just a single number */
+ 			count2 = count;
+ 		repeat(p, pos, count, count2);
+@@ -625,7 +625,7 @@
+ 				count2 = p_count(p);
+ 				REQUIRE(count <= count2, REG_BADBR);
+ 			} else		/* single number with comma */
+-				count2 = INFINITY;
++				count2 = REGEX_UNBOUNDED;
+ 		} else		/* just a single number */
+ 			count2 = count;
+ 		repeat(p, pos, count, count2);
+@@ -983,13 +983,13 @@
+ repeat(struct parse *p,
+     sopno start,		/* operand from here to end of strip */
+     int from,			/* repeated from this number */
+-    int to)			/* to this number of times (maybe INFINITY) */
++    int to)			/* to this number of times (maybe REGEX_UNBOUNDED) */
+ {
+ 	sopno finish = HERE();
+ #	define	N	2
+ #	define	INF	3
+ #	define	REP(f, t)	((f)*8 + (t))
+-#	define	MAP(n)	(((n) <= 1) ? (n) : ((n) == INFINITY) ? INF : N)
++#	define	MAP(n)	(((n) <= 1) ? (n) : ((n) == REGEX_UNBOUNDED) ? INF : N)
+ 	sopno copy;
+ 
+ 	if (p->error != 0)	/* head off possible runaway recursion */

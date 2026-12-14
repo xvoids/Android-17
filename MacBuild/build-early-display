@@ -7,7 +7,7 @@ dest=${2:?expected new JAR path}
 port=$(cd "$(dirname "$0")/.." && pwd -P)
 jdk="$aosp/prebuilts/jdk/jdk21/darwin-arm64/bin"
 api="$aosp/prebuilts/sdk/35/public/android.jar"
-[[ $(git hash-object "$api") == 1c91b02611ddcf9aba606e01e28b0cdab9c57af1 ]]
+[[ $(git -C "$port" hash-object "$api") == 1c91b02611ddcf9aba606e01e28b0cdab9c57af1 ]]
 work=$(mktemp -d "$(dirname "$dest")/early-display.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 export TMPDIR="$work" TMP="$work" TEMP="$work"

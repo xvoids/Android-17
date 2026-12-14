@@ -1,0 +1,22 @@
+--- a/hidl-tools/EnumType.cpp
++++ b/hidl-tools/EnumType.cpp
+@@ -289,7 +289,7 @@
+         elementCount += type->mValues.size();
+     }
+ 
+-    out << "template<> constexpr std::array<" << getCppStackType() << ", " << elementCount
++    out << "template<> inline constexpr std::array<" << getCppStackType() << ", " << elementCount
+         << "> hidl_enum_values<" << getCppStackType() << "> = ";
+     out.block([&] {
+         auto enumerators = typeChain();
+--- a/libhidl/transport/HidlBinderSupport.cpp
++++ b/libhidl/transport/HidlBinderSupport.cpp
+@@ -258,7 +258,7 @@
+         LOG_ALWAYS_FATAL_IF(sBnObj == nullptr, "%s Bn constructor function returned null for %s",
+                             __func__, descriptor.c_str());
+ 
+-        details::gBnMap->setLocked(ifacePtr, static_cast<BHwBinder*>(sBnObj.get()));
++        details::gBnMap->setLocked(static_cast<const ::android::hidl::base::V1_0::IBase*>(ifacePtr), static_cast<BHwBinder*>(sBnObj.get()));
+     }
+ 
+     return sBnObj;

@@ -1,0 +1,33 @@
+#!/bin/bash
+# Build the K518 compatibility APEX inside the private build volume.
+set -euo pipefail
+[[ $# == 2 ]] || { echo "Usage: $0 AOSP NEW_OUTPUT" >&2; exit 2; }
+here=$(cd "$(dirname "$0")/experimental/vndk29" && pwd -P)
+aosp=$(cd "$1" && pwd -P)
+host="$aosp/out-macbuild/host/darwin-arm64"
+[[ -x $host/bin/conv_apex_manifest ]]
+prefixes=()
+for candidate in "$aosp"/prebuilts/clang/host/darwin-x86/clang-r*; do
+    if [[ -x $candidate/bin/clang && -x $candidate/bin/ld.lld ]]; then
+        prefixes+=("$candidate")
+    fi
+done
+[[ ${#prefixes[@]} == 1 ]] || { echo 'Expected one Darwin LLVM toolchain in the source kit' >&2; exit 1; }
+llvm=${prefixes[0]}
+mkdir "$2"
+out=$(cd "$2" && pwd -P)
+scratch=$(mktemp -d "$out/.sources.XXXXXXXX")
+export TMPDIR="$scratch" TMP="$scratch" TEMP="$scratch"
+export NINJA="$aosp/prebuilts/build-tools/darwin-x86/bin/ninja"
+[[ -x $NINJA ]]
+echo '[VNDK 1/3] Подготовка исходников и статических библиотек ARM'
+bash "$here/prepare-q-vndk29-sources.sh" "$aosp" "$llvm" "$scratch/prepared"
+echo '[VNDK 2/3] Получение исходников libgcc'
+bash "$here/fetch-q-gcc-source-probe.sh" "$scratch/gcc"
+echo '[VNDK 3/3] Компиляция библиотек, упаковка и проверка APEX'
+bash "$here/build-q-source-vndk-probe.sh" "$scratch/prepared" "$scratch/gcc" "$llvm" \
+    "$llvm/bin/ld.lld" "$aosp" "$host" "$scratch/result"
+apex=com.android.vndk.v29.apex
+[[ -s $scratch/result/$apex ]]
+mv "$scratch/result/$apex" "$out/$apex"
+rm -rf -- "$scratch"

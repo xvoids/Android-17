@@ -1,0 +1,24 @@
+set -eu
+b=/sbin/busybox
+[ "$($b cat /sys/class/block/mmcblk1p11/start)" = 745472 ]
+[ "$($b cat /sys/class/block/mmcblk1p11/size)" = 4194304 ]
+[ "$($b cat /sys/class/block/mmcblk1p16/start)" = 6041600 ]
+cd /tmp
+$b mkdir mng-install
+cd mng-install
+$b mkdir work
+loop=/dev/block/loop5
+[ -b "$loop" ] || $b mknod "$loop" b 7 5
+$b losetup -r -o 973078528 "$loop" /dev/block/mmcblk1p11
+trap '$b losetup -d "$loop"' EXIT
+[ "$($b cat /sys/class/block/loop5/ro)" = 1 ]
+[ "$($b cat /sys/class/block/loop5/size)" = 2293760 ]
+$b mount -t ext4 -o ro,noload "$loop" work
+trap '$b umount work; $b losetup -d "$loop"' EXIT
+$b blkid "$loop" | $b grep -q 74f69f0d-2484-4334-88f6-7f90686d0936
+dir=work/android17-mng/ota-inbox
+$b dd if="$dir/pending.zip" of=pending.zip bs=65536 count=513
+$b dd if="$dir/pending.zip.sig" of=pending.sig bs=512 count=1
+$b umount work
+trap - EXIT
+$b losetup -d "$loop"

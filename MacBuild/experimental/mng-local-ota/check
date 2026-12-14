@@ -1,0 +1,9 @@
+set -eu
+cd /data/android17-mng/ota-inbox
+mount -t ext4 -o ro,noload /dev/block/mmcblk1p9 /cache
+trap 'umount /cache' EXIT
+sha256sum /cache/recovery/k518-mng-bridge.zip
+./mng check-firmware
+echo verified
+cat /proc/sys/kernel/random/boot_id
+getprop init.svc.k518watchdog

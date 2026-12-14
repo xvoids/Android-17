@@ -1,0 +1,12 @@
+--- a/aosp/device/tcn/k518/vendor.mk
++++ b/aosp/device/tcn/k518/vendor.mk
+@@ -16,3 +16,9 @@
+     device/tcn/k518/vendor/k518-power.sh:$(TARGET_COPY_OUT_VENDOR)/etc/k518-power.sh
+ 
+ PRODUCT_PACKAGES += k518-libGLES_mali k518-gralloc.rk30board k518-hwcomposer.rk30board k518-libdrm_rockchip k518-libgralloc_drm k518-librga k518-libsync_vendor
++
++# Wi-Fi userspace for RTL8723DS. Prepare libwifi-hal-rtk before generating Soong.
++PRODUCT_PACKAGES += android.hardware.wifi-service wpa_supplicant hostapd
++$(call soong_config_set,wifi,board_wlan_device,realtek)
++$(call soong_config_set_bool,wpa_supplicant_8,wpa_build_hostapd,true)
++$(call soong_config_set_bool,wpa_supplicant_8,wifi_hidl_unified_supplicant_service_rc_entry,true)

@@ -1,0 +1,14 @@
+--- a/Android.bp
++++ b/Android.bp
+@@ -89,3 +89,11 @@
+         misc_undefined: ["bounds"],
+     },
+ }
++
++cc_library_static {
++    name: "k518-speex-denoise",
++    vendor: true,
++    srcs: ["libspeexdsp/preprocess.c", "libspeexdsp/mdf.c", "libspeexdsp/filterbank.c", "libspeexdsp/fftwrap.c", "libspeexdsp/kiss_fft.c", "libspeexdsp/kiss_fftr.c"],
++    local_include_dirs: ["include"],
++    cflags: ["-DFIXED_POINT", "-DUSE_KISS_FFT", "-DHAVE_STDINT_H", "-DEXPORT="],
++}

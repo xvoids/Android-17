@@ -1,0 +1,65 @@
+--- a/include/linux/k518_test_data.h
++++ b/include/linux/k518_test_data.h
+@@ -4,8 +4,18 @@
+ #define K518_DATA_SECTORS 2293760ULL
+ #define K518_DATA_PART 16
+ 
+-/* Only the first 4 KiB of misc holds the recovery bootloader message. */
++/* Android uses offset zero. Rockchip recovery uses offset 16 KiB. */
+ #define K518_MISC_START 32768ULL
+ #define K518_MISC_SECTORS 8192ULL
+ #define K518_MISC_PART 3
+ #define K518_MISC_BCB_SECTORS 8ULL
++
++static inline bool k518_bcb_range(u64 offset, u64 length)
++{
++	const u64 rockchip = 16384;
++	const u64 page_bytes = K518_MISC_BCB_SECTORS << 9;
++
++	if (offset >= rockchip)
++		offset -= rockchip;
++	return offset < page_bytes && length <= page_bytes - offset;
++}
+--- a/block/blk-core.c
++++ b/block/blk-core.c
+@@ -844,7 +844,7 @@
+ 			goto end_io;
+ 		if (bio->bi_partno == K518_MISC_PART ||
+ 		    (!bio->bi_partno && pos >= K518_MISC_START &&
+-		     pos < K518_MISC_START + K518_MISC_BCB_SECTORS)) {
++		     pos < K518_MISC_START + K518_MISC_SECTORS)) {
+ 			if (!bio->bi_partno)
+ 				pos -= K518_MISC_START;
+ 			rcu_read_lock();
+@@ -852,8 +852,8 @@
+ 			valid = part && part->info && !strcmp(part->info->volname, "misc") &&
+ 				part->start_sect == K518_MISC_START &&
+ 				part_nr_sects_read(part) == K518_MISC_SECTORS &&
+-				pos < K518_MISC_BCB_SECTORS &&
+-				bio_sectors(bio) <= K518_MISC_BCB_SECTORS - pos;
++				pos < K518_MISC_SECTORS &&
++				k518_bcb_range(pos << 9, bio->bi_iter.bi_size);
+ 			rcu_read_unlock();
+ 			if (!valid)
+ 				goto end_io;
+--- a/fs/block_dev.c
++++ b/fs/block_dev.c
+@@ -1906,7 +1906,6 @@
+ 	if (bdev_read_only(I_BDEV(bd_inode))) {
+ 		struct block_device *bdev = I_BDEV(bd_inode);
+ 		struct hd_struct *part = bdev->bd_part;
+-		loff_t limit = K518_MISC_BCB_SECTORS << 9;
+ 
+ 		/* The matching BIO guard also enforces this absolute range. */
+ 		if (get_capacity(bdev->bd_disk) != K518_CAPACITY ||
+@@ -1914,8 +1913,8 @@
+ 		    strcmp(part->info->volname, "misc") ||
+ 		    part->start_sect != K518_MISC_START ||
+ 		    size != (K518_MISC_SECTORS << 9) ||
+-		    iocb->ki_pos < 0 || iocb->ki_pos >= limit ||
+-		    iov_iter_count(from) > limit - iocb->ki_pos)
++		    iocb->ki_pos < 0 ||
++		    !k518_bcb_range(iocb->ki_pos, iov_iter_count(from)))
+ 			return -EPERM;
+ 	}
+ 

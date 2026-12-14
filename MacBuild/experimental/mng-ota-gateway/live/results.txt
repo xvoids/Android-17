@@ -1,0 +1,19 @@
+2026-12-14 K518 TEST | live 1 -> 2, one-shot integration only
+15:01:08 MSK provisioning session scheduled local task; USB remained connected.
+15:01:29 MNG fetching https://github.com/xvoids/Android-17/releases/download/k518-test-ota-1-to-2
+15:01:32 Manifest, digest and signature verified: 106333 bytes
+6bdb85a27ad15e08f8c65f54ff79373061ba7206caa60b7283e42598fdf5cd2d incoming.zip
+MNG staged signed OTA 2. BCB verified; starting recovery.
+No ADB commands until after the device returned to Android. No Loader.
+Recovery last_install success=1 time_total=68 retry=0.
+PASS 640d7b4b887861e785872fd07a444361961546e8e5003921b2c152a3c2ede037
+Marker mng-ota-2. Boot ID changed. BCB 2048 bytes zero.
+sys.boot_completed=1. SELinux Enforcing. Watchdog pulse=6. r18 running.
+QuickstepLauncher focused. SettingsHomepageActivity Status ok TotalTime=2713ms.
+Returned HOME; full screenshot confirmed app icons.
+Working /data UUID and TcnVending.db SHA-256 unchanged.
+Previous pair archived by MNG. New ZIP hash matched the GitHub asset.
+Wi-Fi did not reconnect unaided. Empty firmware_class path, rtw_8723ds error -2.
+Restored the runtime firmware path and rebound the SDIO device after the test;
+Wi-Fi reconnected. This version marker update does not fix Wi-Fi at boot.
+Full 24494080-sector factory userdata SHA-256 identical before and after.

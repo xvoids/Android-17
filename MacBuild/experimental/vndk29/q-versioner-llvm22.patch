@@ -1,0 +1,179 @@
+--- a/tools/versioner/src/DeclarationDatabase.cpp
++++ b/tools/versioner/src/DeclarationDatabase.cpp
+@@ -72,7 +72,7 @@
+ 
+     // <math.h> maps fool onto foo on 32-bit, since long double is the same as double.
+     if (auto asm_attr = decl->getAttr<AsmLabelAttr>()) {
+-      return asm_attr->getLabel();
++      return asm_attr->getLabel().str();
+     }
+ 
+     // The decl might not have a name (e.g. bitfields).
+@@ -84,7 +84,7 @@
+         return mangled;
+       }
+ 
+-      return identifier->getName();
++      return identifier->getName().str();
+     }
+ 
+     return "<unnamed>";
+@@ -103,7 +103,7 @@
+     }
+ 
+     std::string declaration_name = getDeclName(named_decl);
+-    bool is_extern = named_decl->getFormalLinkage() == ExternalLinkage;
++    bool is_extern = named_decl->getFormalLinkage() == Linkage::External;
+     bool is_definition = false;
+     bool no_guard = false;
+ 
+@@ -173,7 +173,7 @@
+               &arch_availability[Arch::x86_64].introduced } },
+         };
+ 
+-        if (auto it = prefix_map.find(fragments[0]); it != prefix_map.end()) {
++        if (auto it = prefix_map.find(fragments[0].str()); it != prefix_map.end()) {
+           int value;
+           if (fragments[1].getAsInteger(10, value)) {
+             errx(1, "invalid __ANDROID_AVAILABILITY_DUMP__ annotation: '%s'",
+@@ -201,7 +201,7 @@
+     }
+ 
+     Location location = {
+-      .filename = filename,
++      .filename = filename.str(),
+       .start = {
+         .line = src_manager.getExpansionLineNumber(expansion_range.getBegin()),
+         .column = src_manager.getExpansionColumnNumber(expansion_range.getBegin()),
+--- a/tools/versioner/src/Driver.cpp
++++ b/tools/versioner/src/Driver.cpp
+@@ -42,6 +42,7 @@
+ #include <llvm/ADT/SmallVector.h>
+ #include <llvm/ADT/StringRef.h>
+ #include <llvm/Option/Option.h>
++#include <llvm/TargetParser/Host.h>
+ #include <llvm/Support/VirtualFileSystem.h>
+ 
+ #include "Arch.h"
+@@ -81,12 +82,11 @@
+   }
+ };
+ 
+-static IntrusiveRefCntPtr<DiagnosticsEngine> constructDiags() {
+-  IntrusiveRefCntPtr<DiagnosticOptions> diag_opts(new DiagnosticOptions());
+-  auto diag_printer = std::make_unique<TextDiagnosticPrinter>(llvm::errs(), diag_opts.get());
++static IntrusiveRefCntPtr<DiagnosticsEngine> constructDiags(DiagnosticOptions& diag_opts) {
++  auto diag_printer = std::make_unique<TextDiagnosticPrinter>(llvm::errs(), diag_opts);
+   IntrusiveRefCntPtr<DiagnosticIDs> diag_ids(new DiagnosticIDs());
+   IntrusiveRefCntPtr<DiagnosticsEngine> diags(
+-      new DiagnosticsEngine(diag_ids.get(), diag_opts.get(), diag_printer.release()));
++      new DiagnosticsEngine(diag_ids.get(), diag_opts, diag_printer.release()));
+   return diags;
+ }
+ 
+@@ -153,8 +153,9 @@
+   cmd.push_back(filename_placeholder);
+   cmd.push_back("-");
+ 
+-  auto diags = constructDiags();
+-  driver::Driver driver("versioner", llvm::sys::getDefaultTargetTriple(), *diags, vfs);
++  DiagnosticOptions diag_opts;
++  auto diags = constructDiags(diag_opts);
++  driver::Driver driver("versioner", llvm::sys::getDefaultTargetTriple(), *diags, "versioner", vfs);
+   driver.setCheckInputsExist(false);
+ 
+   llvm::SmallVector<const char*, 32> driver_args;
+@@ -246,17 +247,15 @@
+ void compileHeader(llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> vfs,
+                    HeaderDatabase* header_database, CompilationType type,
+                    const std::string& filename) {
+-  auto diags = constructDiags();
++  DiagnosticOptions diag_opts;
++  auto diags = constructDiags(diag_opts);
+   std::vector<const char*> cc1_flags = getCC1Command(type, filename);
+-  auto invocation = std::make_unique<CompilerInvocation>();
+-  if (!CompilerInvocation::CreateFromArgs(*invocation.get(), &cc1_flags.front(),
+-                                          &cc1_flags.front() + cc1_flags.size(), *diags)) {
++  auto invocation = std::make_shared<CompilerInvocation>();
++  if (!CompilerInvocation::CreateFromArgs(*invocation, cc1_flags, *diags)) {
+     errx(1, "failed to create CompilerInvocation");
+   }
+ 
+-  clang::CompilerInstance Compiler;
+-
+-  Compiler.setInvocation(std::move(invocation));
++  clang::CompilerInstance Compiler(std::move(invocation));
+   Compiler.setDiagnostics(diags.get());
+-  Compiler.setVirtualFileSystem(vfs);
++  Compiler.createFileManager(vfs);
+ 
+--- a/tools/versioner/src/Preprocessor.cpp
++++ b/tools/versioner/src/Preprocessor.cpp
+@@ -441,7 +441,7 @@
+ 
+   while (FTSENT* ent = fts_read(fts.get())) {
+     llvm::StringRef path = ent->fts_path;
+-    if (!path.startswith(src_dir)) {
++    if (!path.starts_with(src_dir)) {
+       err(1, "path '%s' doesn't start with source dir '%s'", ent->fts_path, src_dir.c_str());
+     }
+ 
+@@ -449,7 +449,7 @@
+       continue;
+     }
+ 
+-    std::string rel_path = path.substr(src_dir.length() + 1);
++    std::string rel_path = path.substr(src_dir.length() + 1).str();
+     std::string dst_path = dst_dir + "/" + rel_path;
+     llvm::StringRef parent_path = llvm::sys::path::parent_path(dst_path);
+     if (llvm::sys::fs::create_directories(parent_path)) {
+@@ -474,15 +474,15 @@
+     GuardMap guard_map;
+     for (const auto& it : orig_guard_map) {
+       Location loc = it.first;
+-      loc.end = findNextSemicolon(file_lines[file_path], loc.end);
++      loc.end = findNextSemicolon(file_lines[file_it.first], loc.end);
+       guard_map[loc] = it.second;
+     }
+ 
+     // TODO: Make sure that the Locations don't overlap.
+     // TODO: Merge adjacent non-identical guards.
+-    mergeGuards(file_lines[file_path], guard_map);
++    mergeGuards(file_lines[file_it.first], guard_map);
+ 
+-    if (!file_path.startswith(src_dir)) {
++    if (!file_path.starts_with(src_dir)) {
+       errx(1, "input file %s is not in %s\n", file_path.str().c_str(), src_dir.c_str());
+     }
+ 
+@@ -490,7 +490,7 @@
+     llvm::StringRef rel_path = file_path.substr(src_dir.size(), file_path.size() - src_dir.size());
+     std::string output_path = (llvm::Twine(dst_dir) + rel_path).str();
+ 
+-    rewriteFile(output_path, file_lines[file_path], guard_map);
++    rewriteFile(output_path, file_lines[file_it.first], guard_map);
+   }
+ 
+   return true;
+--- a/tools/versioner/src/Utils.cpp
++++ b/tools/versioner/src/Utils.cpp
+@@ -83,7 +83,7 @@
+ }
+ 
+ llvm::StringRef StripPrefix(llvm::StringRef string, llvm::StringRef prefix) {
+-  if (string.startswith(prefix)) {
++  if (string.starts_with(prefix)) {
+     return string.drop_front(prefix.size());
+   }
+   return string;
+--- a/tools/versioner/src/versioner.cpp
++++ b/tools/versioner/src/versioner.cpp
+@@ -146,7 +146,7 @@
+         continue;
+       }
+ 
+-      if (header.endswith("/" + it.first)) {
++      if (header.ends_with("/" + it.first)) {
+         return true;
+       }
+     }

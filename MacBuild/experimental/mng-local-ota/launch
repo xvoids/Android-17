@@ -1,0 +1,13 @@
+set -eu
+cd /data/android17-mng/ota-inbox
+[ "$(getprop sys.boot_completed)" = 1 ]
+[ "$(cat /sys/class/block/mmcblk1p9/start)" = 483328 ]
+[ "$(cat /sys/class/block/mmcblk1p9/size)" = 262144 ]
+[ "$(cat /sys/class/block/mmcblk1p15/start)" = 6041600 ]
+[ ! -e /system/etc/k518-mng-version ]
+mount -t ext4 -o ro,noload /dev/block/mmcblk1p9 /cache
+trap 'umount /cache' EXIT
+./mng check-firmware
+cat /proc/sys/kernel/random/boot_id
+date
+./mng verify-in-recovery

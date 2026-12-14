@@ -1,0 +1,11 @@
+--- a/external/boringssl/src/crypto/asn1/tasn_enc.c
++++ b/external/boringssl/src/crypto/asn1/tasn_enc.c
+@@ -192,7 +192,7 @@
+         /* Use indefinite length constructed if requested */
+         if (aclass & ASN1_TFLG_NDEF)
+             ndef = 2;
+-        /* fall through */
++        __attribute__((fallthrough));
+ 
+     case ASN1_ITYPE_SEQUENCE:
+         i = asn1_enc_restore(&seqcontlen, out, pval, it);

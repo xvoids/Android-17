@@ -1,0 +1,44 @@
+diff --git a/cc/builder.go b/cc/builder.go
+index a9ee4e9..e2baa56 100644
+--- a/cc/builder.go
++++ b/cc/builder.go
+@@ -520,7 +520,7 @@ func TransformObjToStaticLib(ctx android.ModuleContext, objFiles android.Paths,
+ 	arCmd := "${config.ClangBin}/llvm-ar"
+ 	arFlags := "crsD"
+ 	if !ctx.Darwin() {
+-		arFlags += " -format=gnu"
++		arFlags += " --format=gnu"
+ 	}
+ 	if flags.arFlags != "" {
+ 		arFlags += " " + flags.arFlags
+diff --git a/scripts/strip.sh b/scripts/strip.sh
+index 0f77da8..1a3d193 100755
+--- a/scripts/strip.sh
++++ b/scripts/strip.sh
+@@ -57,7 +57,7 @@ do_strip() {
+     # ${CROSS_COMPILE}strip --strip-all does not strip .ARM.attributes,
+     # so we tell llvm-strip to keep it too.
+     if [ -z "${use_gnu_strip}" ]; then
+-        "${CLANG_BIN}/llvm-strip" --strip-all -keep-section=.ARM.attributes "${infile}" -o "${outfile}.tmp"
++        "${CLANG_BIN}/llvm-strip" --strip-all --keep-section=.ARM.attributes "${infile}" -o "${outfile}.tmp"
+     else
+         "${CROSS_COMPILE}strip" --strip-all "${infile}" -o "${outfile}.tmp"
+     fi
+@@ -90,7 +90,7 @@ do_strip_keep_mini_debug_info() {
+     rm -f "${outfile}.dynsyms" "${outfile}.funcsyms" "${outfile}.keep_symbols" "${outfile}.debug" "${outfile}.mini_debuginfo" "${outfile}.mini_debuginfo.xz"
+     local fail=
+     if [ -z "${use_gnu_strip}" ]; then
+-        "${CLANG_BIN}/llvm-strip" --strip-all -keep-section=.ARM.attributes -remove-section=.comment "${infile}" -o "${outfile}.tmp" || fail=true
++        "${CLANG_BIN}/llvm-strip" --strip-all --keep-section=.ARM.attributes --remove-section=.comment "${infile}" -o "${outfile}.tmp" || fail=true
+     else
+         "${CROSS_COMPILE}strip" --strip-all -R .comment "${infile}" -o "${outfile}.tmp" || fail=true
+     fi
+@@ -129,7 +129,7 @@ do_add_gnu_debuglink() {
+ 
+ do_remove_build_id() {
+     if [ -z "${use_gnu_strip}" ]; then
+-        "${CLANG_BIN}/llvm-strip" -remove-section=.note.gnu.build-id "${outfile}.tmp" -o "${outfile}.tmp.no-build-id"
++        "${CLANG_BIN}/llvm-strip" --remove-section=.note.gnu.build-id "${outfile}.tmp" -o "${outfile}.tmp.no-build-id"
+     else
+         "${CROSS_COMPILE}strip" --remove-section=.note.gnu.build-id "${outfile}.tmp" -o "${outfile}.tmp.no-build-id"
+     fi

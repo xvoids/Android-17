@@ -1,0 +1,22 @@
+# Native ARMv7 BLAS on macOS
+
+Source revisions used by the diagnostic Soong graph.
+
+- `external-eigen` at `50a475f73bc2eeda76fd972bf71b7acf4dd15cf6`
+- `external-cblas` at `b9f9bfc8cde5c44f5b1bde83dc1863dd414c3bd3`
+
+Apply `q-eigen-transpose-clang22.patch` at the Eigen checkout root.
+The BLAS Ninja invocation retained `-fno-sized-deallocation` and downgraded just `int-in-bool-context` and `tautological-negation-compare` diagnostics for this probe.
+The latter warning comes from the existing deliberately unreachable call in `cblas_xerbla.c`.
+
+The resulting ARM EABI5 `libblas.so` matched the MNG r18 VNDK 29 reference ELF identity, SONAME and DT_NEEDED set.
+All 642 reference exports and all reference exported object sizes were present. Three extra exports were reported.
+Execution on TEST and final image integration remain unverified.
+
+Additional exports:
+
+```text
+_ZNK5Eigen9DenseBaseINS_13CwiseBinaryOpINS_8internal17scalar_product_opINSt3__17complexIfEES6_EEKNS_5BlockINS8_INS_12CwiseUnaryOpINS2_19scalar_conjugate_opIS6_EENS_3MapIKNS_6MatrixIS6_Lin1ELin1ELi1ELin1ELin1EEELi0ENS_11OuterStrideILin1EEEEEEELi1ELin1ELb1EEELi1ELin1ELb0EEEKNS_9TransposeIKNS8_IKNSC_IKNSD_IS6_Lin1ELi1ELi0ELin1ELi1EEELi0ENS_6StrideILi0ELi0EEEEELin1ELi1ELb0EEEEEEEE5reduxINS2_13scalar_sum_opIS6_S6_EEEES6_RKT_ FUNC WEAK DEFAULT
+_ZNK5Eigen9DenseBaseINS_13CwiseBinaryOpINS_8internal17scalar_product_opINSt3__17complexIfEES6_EEKNS_7ReverseINS_3MapINS_6MatrixIS6_Lin1ELi1ELi0ELin1ELi1EEELi0ENS_11InnerStrideILin1EEEEELi2EEESG_EEE5reduxINS2_13scalar_sum_opIS6_S6_EEEES6_RKT_ FUNC WEAK DEFAULT
+_ZNK5Eigen9DenseBaseINS_13CwiseBinaryOpINS_8internal17scalar_product_opINSt3__17complexIfEES6_EEKNS_9TransposeIKNS_5BlockIKNS9_IKNS_12CwiseUnaryOpINS2_19scalar_conjugate_opIS6_EENS_3MapIKNS_6MatrixIS6_Lin1ELin1ELi1ELin1ELin1EEELi0ENS_11OuterStrideILin1EEEEEEELi1ELin1ELb1EEELi1ELin1ELb0EEEEEKNSD_IKNSE_IS6_Lin1ELi1ELi0ELin1ELi1EEELi0ENS_6StrideILi0ELi0EEEEEEEE5reduxINS2_13scalar_sum_opIS6_S6_EEEES6_RKT_ FUNC WEAK DEFAULT
+```

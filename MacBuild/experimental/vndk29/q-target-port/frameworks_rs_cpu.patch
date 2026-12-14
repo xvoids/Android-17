@@ -1,0 +1,14 @@
+--- a/cpu_ref/Android.bp
++++ b/cpu_ref/Android.bp
+@@ -120,11 +120,4 @@
+         "-Wno-unused-variable",
+     ],
+ 
+-    product_variables: {
+-        pdk: {
+-            // Not building RenderScript modules in PDK builds, as libmediandk
+-            // is not available in PDK.
+-            enabled: false,
+-        },
+-    },
+ }

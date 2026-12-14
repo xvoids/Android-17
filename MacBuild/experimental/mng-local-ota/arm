@@ -1,0 +1,13 @@
+set -eu
+cd /data/android17-mng/ota-inbox
+[ ! -e run.log ]
+[ "$(getprop sys.boot_completed)" = 1 ]
+[ "$(getprop init.svc.k518watchdog)" = running ]
+[ "$(sha256sum mng |cut -d' ' -f1)" = 7090f9d5ed12b3abb53d6d6b8fbf830e3d30081fca20633627671174f978b6ba ]
+cp /data/local/tmp/mng14/launch launch
+chmod 600 launch
+rm /data/local/tmp/mng14/launch /data/local/tmp/mng14/mng /data/local/tmp/mng14/delta.zip /data/local/tmp/mng14/delta.zip.sig
+rmdir /data/local/tmp/mng14
+umask 077
+setsid /system/bin/sh -c 'sleep 20; exec /system/bin/sh launch' </dev/null >run.log 2>&1 &
+echo "Local task $!"

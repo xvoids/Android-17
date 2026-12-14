@@ -1,0 +1,189 @@
+diff --git a/base/Android.bp b/base/Android.bp
+index 38f301a..133f599 100644
+--- a/base/Android.bp
++++ b/base/Android.bp
+@@ -96,7 +96,7 @@ cc_defaults {
+ 
+ cc_library {
+     name: "libbase",
+-    defaults: ["libbase_defaults"],
++    defaults: ["k518_q_arm_libbase_exports", "libbase_defaults"],
+     vendor_available: true,
+     recovery_available: true,
+     host_supported: true,
+@@ -171,3 +171,18 @@ cc_test {
+     },
+     test_suites: ["device-tests"],
+ }
++
++// Retain the ARM compiler helpers exported by the Q vendor library.
++cc_defaults {
++    name: "k518_q_arm_libbase_exports",
++    target: {
++        android_arm: {
++            ldflags: [
++                "-Wl,-u,__aeabi_uidivmod",
++                "-Wl,-u,__aeabi_uldivmod",
++                "-Wl,-u,__mulodi4",
++                "-Wl,-u,__udivmodsi4",
++            ],
++        },
++    },
++}
+diff --git a/libdiskconfig/Android.bp b/libdiskconfig/Android.bp
+index b92f086..43d8244 100644
+--- a/libdiskconfig/Android.bp
++++ b/libdiskconfig/Android.bp
+@@ -33,4 +33,10 @@ cc_library {
+             ],
+         },
+     },
++
++    arch: {
++        arm: {
++            ldflags: ["-Wl,-u,__aeabi_uidivmod", "-Wl,-u,__udivmodsi4"],
++        },
++    },
+ }
+diff --git a/libnetutils/Android.bp b/libnetutils/Android.bp
+index 268496f..0ac0081 100644
+--- a/libnetutils/Android.bp
++++ b/libnetutils/Android.bp
+@@ -1,5 +1,13 @@
+ cc_library_shared {
+     name: "libnetutils",
++    arch: {
++        arm: {
++            ldflags: [
++                "-Wl,-u,__aeabi_uidivmod",
++                "-Wl,-u,__udivmodsi4",
++            ],
++        },
++    },
+     vendor_available: true,
+     vndk: {
+         enabled: true,
+diff --git a/libutils/Android.bp b/libutils/Android.bp
+index 4f194c7..9881a49 100644
+--- a/libutils/Android.bp
++++ b/libutils/Android.bp
+@@ -120,7 +120,7 @@ cc_defaults {
+ 
+ cc_library {
+     name: "libutils",
+-    defaults: ["libutils_defaults"],
++    defaults: ["k518_q_arm_libutils_exports", "libutils_defaults"],
+ 
+     srcs: [
+         "FileMap.cpp",
+@@ -160,7 +160,7 @@ cc_library {
+ 
+ cc_library {
+     name: "libutilscallstack",
+-    defaults: ["libutils_defaults"],
++    defaults: ["k518_q_arm_libutilscallstack_exports", "libutils_defaults"],
+ 
+     srcs: [
+         "CallStack.cpp",
+@@ -287,3 +287,33 @@ cc_test_library {
+     ],
+     shared_libs: ["libutils_test_singleton1"],
+ }
++
++// Retain the ARM compiler helpers exported by the Q vendor library.
++cc_defaults {
++    name: "k518_q_arm_libutils_exports",
++    target: {
++        android_arm: {
++            ldflags: [
++                "-Wl,-u,__aeabi_uidivmod",
++                "-Wl,-u,__udivmodsi4",
++            ],
++        },
++    },
++}
++
++// Retain the ARM compiler helpers exported by the Q vendor library.
++cc_defaults {
++    name: "k518_q_arm_libutilscallstack_exports",
++    target: {
++        android_arm: {
++            ldflags: [
++                "-Wl,-u,__aeabi_memclr",
++                "-Wl,-u,__aeabi_memclr4",
++                "-Wl,-u,__aeabi_memclr8",
++                "-Wl,-u,__aeabi_memset",
++                "-Wl,-u,__aeabi_memset4",
++                "-Wl,-u,__aeabi_memset8",
++            ],
++        },
++    },
++}
+diff --git a/libutils/include/utils/RefBase.h b/libutils/include/utils/RefBase.h
+index a105474..36480d0 100644
+--- a/libutils/include/utils/RefBase.h
++++ b/libutils/include/utils/RefBase.h
+@@ -630,8 +630,8 @@ void wp<T>::clear()
+ {
+     if (m_ptr) {
+         m_refs->decWeak(this);
+-        m_refs = 0;
+-        m_ptr = 0;
++        m_refs = nullptr;
++        m_ptr = nullptr;
+     }
+ }
+ 
+diff --git a/libziparchive/Android.bp b/libziparchive/Android.bp
+index bc1543b..2827c65 100644
+--- a/libziparchive/Android.bp
++++ b/libziparchive/Android.bp
+@@ -88,7 +88,7 @@ cc_library {
+     double_loadable: true,
+     export_shared_lib_headers: ["libbase"],
+ 
+-    defaults: [
++    defaults: ["k518_q_arm_libziparchive_exports", 
+         "libziparchive_defaults",
+         "libziparchive_flags",
+     ],
+@@ -177,3 +177,16 @@ cc_binary {
+     ],
+     recovery_available: true,
+ }
++
++// Retain the ARM compiler helpers exported by the Q vendor library.
++cc_defaults {
++    name: "k518_q_arm_libziparchive_exports",
++    target: {
++        android_arm: {
++            ldflags: [
++                "-Wl,-u,__aeabi_uidivmod",
++                "-Wl,-u,__udivmodsi4",
++            ],
++        },
++    },
++}
+diff --git a/mkbootimg/Android.bp b/mkbootimg/Android.bp
+index c3cf746..1283a55 100644
+--- a/mkbootimg/Android.bp
++++ b/mkbootimg/Android.bp
+@@ -21,6 +21,18 @@ cc_library_headers {
+ 
+ cc_library {
+     name: "libmkbootimg_abi_check",
++    arch: {
++        arm: {
++            ldflags: [
++                "-Wl,-u,__aeabi_memclr",
++                "-Wl,-u,__aeabi_memclr4",
++                "-Wl,-u,__aeabi_memclr8",
++                "-Wl,-u,__aeabi_memset",
++                "-Wl,-u,__aeabi_memset4",
++                "-Wl,-u,__aeabi_memset8",
++            ],
++        },
++    },
+     vendor_available: true,
+     vndk: {
+         enabled: true,

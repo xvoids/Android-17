@@ -1,0 +1,34 @@
+--- a/core/libutils/include/utils/RefBase.h
++++ b/core/libutils/include/utils/RefBase.h
+@@ -630,8 +630,8 @@
+ {
+     if (m_ptr) {
+         m_refs->decWeak(this);
+-        m_refs = 0;
+-        m_ptr = 0;
++        m_refs = nullptr;
++        m_ptr = nullptr;
+     }
+ }
+ 
+--- a/hardware-interfaces/confirmationui/support/Android.bp
++++ b/hardware-interfaces/confirmationui/support/Android.bp
+@@ -16,6 +16,18 @@
+ 
+ cc_library {
+     name: "android.hardware.confirmationui-support-lib",
++    arch: {
++        arm: {
++            ldflags: [
++                "-Wl,-u,__aeabi_memclr",
++                "-Wl,-u,__aeabi_memclr4",
++                "-Wl,-u,__aeabi_memclr8",
++                "-Wl,-u,__aeabi_memset",
++                "-Wl,-u,__aeabi_memset4",
++                "-Wl,-u,__aeabi_memset8",
++            ],
++        },
++    },
+     vendor_available: true,
+     host_supported: true,
+     vndk: {

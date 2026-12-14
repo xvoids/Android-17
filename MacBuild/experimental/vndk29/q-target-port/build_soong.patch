@@ -1,0 +1,180 @@
+diff --git a/Android.bp b/Android.bp
+index 2692b1b..b467e21 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -117,6 +117,7 @@ bootstrap_go_package {
+         "cc/config/x86_64_device.go",
+         "cc/config/x86_64_fuchsia_device.go",
+ 
++        "cc/config/arm64_darwin_host.go",
+         "cc/config/x86_darwin_host.go",
+         "cc/config/x86_linux_host.go",
+         "cc/config/x86_linux_bionic_host.go",
+diff --git a/android/arch.go b/android/arch.go
+index 957a659..34e805a 100644
+--- a/android/arch.go
++++ b/android/arch.go
+@@ -604,7 +604,7 @@ var (
+ 	osArchTypeMap = map[OsType][]ArchType{
+ 		Linux:       []ArchType{X86, X86_64},
+ 		LinuxBionic: []ArchType{X86_64},
+-		Darwin:      []ArchType{X86_64},
++		Darwin:      []ArchType{X86_64, Arm64},
+ 		Windows:     []ArchType{X86, X86_64},
+ 		Android:     []ArchType{Arm, Arm64, Mips, Mips64, X86, X86_64},
+ 		Fuchsia:     []ArchType{Arm64, X86_64},
+diff --git a/android/variable.go b/android/variable.go
+index e643c0e..9cd88b5 100644
+--- a/android/variable.go
++++ b/android/variable.go
+@@ -328,6 +328,11 @@ func (v *productVariables) SetDefaultConfig() {
+ 		Safestack:         boolPtr(false),
+ 	}
+ 
++	if runtime.GOOS == "darwin" && runtime.GOARCH == "arm64" {
++		v.HostArch = stringPtr("arm64")
++		v.HostSecondaryArch = nil
++	}
++
+ 	if runtime.GOOS == "linux" {
+ 		v.CrossHost = stringPtr("windows")
+ 		v.CrossHostArch = stringPtr("x86")
+diff --git a/cc/builder.go b/cc/builder.go
+index a9ee4e9..07368ef 100644
+--- a/cc/builder.go
++++ b/cc/builder.go
+@@ -55,6 +55,16 @@ var (
+ 		},
+ 		"ccCmd", "cFlags")
+ 
++	// Restore the legacy Itanium spelling in the ARMv7 vendor object.
++	k518WifiCc = pctx.AndroidGomaStaticRule("k518WifiCc",
++		blueprint.RuleParams{
++			Depfile: "${out}.d",
++			Deps: blueprint.DepsGCC,
++			Command: "$relPwd ${config.CcWrapper}$ccCmd -c $cFlags -MD -MF ${out}.d -o $out $in && ${config.ClangBin}/llvm-objcopy --redefine-sym=$vtableRename $out",
++			CommandDeps: []string{"$ccCmd", "${config.ClangBin}/llvm-objcopy"},
++		},
++		"ccCmd", "cFlags", "vtableRename")
++
+ 	ccNoDeps = pctx.AndroidGomaStaticRule("ccNoDeps",
+ 		blueprint.RuleParams{
+ 			Command:     "$relPwd ${config.CcWrapper}$ccCmd -c $cFlags -o $out $in",
+@@ -448,6 +458,15 @@ func TransformSourceToObj(ctx android.ModuleContext, subdir string, srcFiles and
+ 			coverageFiles = append(coverageFiles, gcnoFile)
+ 		}
+ 
++		args := map[string]string{"cFlags": moduleCflags, "ccCmd": ccCmd}
++		if ctx.Config().IsEnvTrue("K518_VNDK_ONLY") && ctx.Arch().ArchType == android.Arm &&
++			ctx.ModuleName() == "android.hardware.wifi.supplicant@1.0" &&
++			filepath.Base(srcFile.String()) == "SupplicantP2pNetworkCallbackAll.cpp" {
++			rule = k518WifiCc
++			const prefix = "_ZTCN7android8hardware11BpInterfaceINS0_4wifi10supplicant4V1_029ISupplicantP2pNetworkCallbackEEE0_"
++			args["vtableRename"] = prefix + "S5_=" + prefix + "NS4_29ISupplicantP2pNetworkCallbackE"
++		}
++
+ 		ctx.Build(pctx, android.BuildParams{
+ 			Rule:            rule,
+ 			Description:     ccDesc + " " + srcFile.Rel(),
+@@ -456,10 +475,7 @@ func TransformSourceToObj(ctx android.ModuleContext, subdir string, srcFiles and
+ 			Input:           srcFile,
+ 			Implicits:       cFlagsDeps,
+ 			OrderOnly:       pathDeps,
+-			Args: map[string]string{
+-				"cFlags": moduleCflags,
+-				"ccCmd":  ccCmd,
+-			},
++			Args: args,
+ 		})
+ 
+ 		if tidy {
+@@ -520,7 +536,7 @@ func TransformObjToStaticLib(ctx android.ModuleContext, objFiles android.Paths,
+ 	arCmd := "${config.ClangBin}/llvm-ar"
+ 	arFlags := "crsD"
+ 	if !ctx.Darwin() {
+-		arFlags += " -format=gnu"
++		arFlags += " --format=gnu"
+ 	}
+ 	if flags.arFlags != "" {
+ 		arFlags += " " + flags.arFlags
+diff --git a/cc/config/x86_darwin_host.go b/cc/config/x86_darwin_host.go
+index 1026370..f80b2eb 100644
+--- a/cc/config/x86_darwin_host.go
++++ b/cc/config/x86_darwin_host.go
+@@ -57,14 +57,6 @@ var (
+ 
+ 	darwinClangLldflags = ClangFilterUnknownLldflags(darwinClangLdflags)
+ 
+-	darwinSupportedSdkVersions = []string{
+-		"10.10",
+-		"10.11",
+-		"10.12",
+-		"10.13",
+-		"10.14",
+-	}
+-
+ 	darwinAvailableLibraries = append(
+ 		addPrefix([]string{
+ 			"c",
+@@ -135,28 +127,8 @@ func xcrun(ctx android.PackageVarContext, args ...string) string {
+ }
+ 
+ func xcrunSdk(ctx android.PackageVarContext, arg string) string {
+-	xcrun := ctx.Config().HostSystemTool("xcrun")
+-	if selected := ctx.Config().Getenv("MAC_SDK_VERSION"); selected != "" {
+-		if !inList(selected, darwinSupportedSdkVersions) {
+-			ctx.Errorf("MAC_SDK_VERSION %s isn't supported: %q", selected, darwinSupportedSdkVersions)
+-			return ""
+-		}
+-
+-		bytes, err := exec.Command(xcrun, "--sdk", "macosx"+selected, arg).Output()
+-		if err != nil {
+-			ctx.Errorf("MAC_SDK_VERSION %s is not installed", selected)
+-		}
+-		return strings.TrimSpace(string(bytes))
+-	}
+-
+-	for _, sdk := range darwinSupportedSdkVersions {
+-		bytes, err := exec.Command(xcrun, "--sdk", "macosx"+sdk, arg).Output()
+-		if err == nil {
+-			return strings.TrimSpace(string(bytes))
+-		}
+-	}
+-	ctx.Errorf("Could not find a supported mac sdk: %q", darwinSupportedSdkVersions)
+-	return ""
++	sdk := "macosx" + ctx.Config().Getenv("MAC_SDK_VERSION")
++	return xcrun(ctx, "--sdk", sdk, arg)
+ }
+ 
+ type toolchainDarwin struct {
+diff --git a/scripts/strip.sh b/scripts/strip.sh
+index 0f77da8..1a3d193 100755
+--- a/scripts/strip.sh
++++ b/scripts/strip.sh
+@@ -57,7 +57,7 @@ do_strip() {
+     # ${CROSS_COMPILE}strip --strip-all does not strip .ARM.attributes,
+     # so we tell llvm-strip to keep it too.
+     if [ -z "${use_gnu_strip}" ]; then
+-        "${CLANG_BIN}/llvm-strip" --strip-all -keep-section=.ARM.attributes "${infile}" -o "${outfile}.tmp"
++        "${CLANG_BIN}/llvm-strip" --strip-all --keep-section=.ARM.attributes "${infile}" -o "${outfile}.tmp"
+     else
+         "${CROSS_COMPILE}strip" --strip-all "${infile}" -o "${outfile}.tmp"
+     fi
+@@ -90,7 +90,7 @@ do_strip_keep_mini_debug_info() {
+     rm -f "${outfile}.dynsyms" "${outfile}.funcsyms" "${outfile}.keep_symbols" "${outfile}.debug" "${outfile}.mini_debuginfo" "${outfile}.mini_debuginfo.xz"
+     local fail=
+     if [ -z "${use_gnu_strip}" ]; then
+-        "${CLANG_BIN}/llvm-strip" --strip-all -keep-section=.ARM.attributes -remove-section=.comment "${infile}" -o "${outfile}.tmp" || fail=true
++        "${CLANG_BIN}/llvm-strip" --strip-all --keep-section=.ARM.attributes --remove-section=.comment "${infile}" -o "${outfile}.tmp" || fail=true
+     else
+         "${CROSS_COMPILE}strip" --strip-all -R .comment "${infile}" -o "${outfile}.tmp" || fail=true
+     fi
+@@ -129,7 +129,7 @@ do_add_gnu_debuglink() {
+ 
+ do_remove_build_id() {
+     if [ -z "${use_gnu_strip}" ]; then
+-        "${CLANG_BIN}/llvm-strip" -remove-section=.note.gnu.build-id "${outfile}.tmp" -o "${outfile}.tmp.no-build-id"
++        "${CLANG_BIN}/llvm-strip" --remove-section=.note.gnu.build-id "${outfile}.tmp" -o "${outfile}.tmp.no-build-id"
+     else
+         "${CROSS_COMPILE}strip" --remove-section=.note.gnu.build-id "${outfile}.tmp" -o "${outfile}.tmp.no-build-id"
+     fi

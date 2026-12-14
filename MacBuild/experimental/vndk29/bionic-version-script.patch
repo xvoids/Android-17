@@ -1,0 +1,30 @@
+diff --git a/tools/Android.bp b/tools/Android.bp
+index c540c3c..cfea078 100644
+--- a/tools/Android.bp
++++ b/tools/Android.bp
+@@ -2,5 +2,5 @@ subdirs = ["*"]
+ 
+ filegroup {
+     name: "bionic-generate-version-script",
+-    srcs: ["generate-version-script.py"],
++    srcs: ["generate-version-script.sh"],
+ }
+diff --git a/tools/generate-version-script.sh b/tools/generate-version-script.sh
+new file mode 100755
+index 0000000..d083650
+--- /dev/null
++++ b/tools/generate-version-script.sh
+@@ -0,0 +1,13 @@
++#!/bin/bash
++set -euo pipefail
++[[ $# == 3 ]] || { echo "usage: $0 ARCH INPUT OUTPUT" >&2; exit 2; }
++export LC_ALL=C
++awk -v arch="$1" '{
++    hash = index($0, "#")
++    if (hash) {
++        tags = " " substr($0, hash + 1) " "
++        gsub(/[[:space:]]+/, " ", tags)
++        if (tags ~ / (arm|arm64|x86|x86_64) / && !index(tags, " " arch " ")) next
++    }
++    print
++}' "$2" > "$3"

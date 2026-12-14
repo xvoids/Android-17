@@ -1,0 +1,122 @@
+--- a/system-keymaster/Android.bp
++++ b/system-keymaster/Android.bp
+@@ -16,6 +16,7 @@
+ // AndroidKeymaster implementation, e.g. one running in TrustZone.
+ cc_library_shared {
+     name: "libkeymaster_messages",
++    cppflags: ["-fno-sized-deallocation"],
+     vendor_available: true,
+     vndk: {
+         enabled: true,
+@@ -57,6 +58,7 @@
+ // the function-based keymaster HAL API to the message-based AndroidKeymaster API.
+ cc_library {
+     name: "libkeymaster_portable",
++    cppflags: ["-fno-sized-deallocation"],
+     vendor_available: true,
+     vndk: {
+         enabled: true,
+@@ -146,6 +148,7 @@
+ // not support the request.
+ cc_library {
+     name: "libsoftkeymasterdevice",
++    cppflags: ["-fno-sized-deallocation"],
+     vendor_available: true,
+     vndk: {
+         enabled: true,
+@@ -196,6 +199,7 @@
+ 
+ cc_library {
+     name: "libpuresoftkeymasterdevice",
++    cppflags: ["-fno-sized-deallocation"],
+     vendor_available: true,
+     vndk: {
+         enabled: true,
+--- a/system-keymaster/contexts/keymaster2_passthrough_context.cpp
++++ b/system-keymaster/contexts/keymaster2_passthrough_context.cpp
+@@ -52,7 +52,7 @@
+     auto keyfactory = GetKeyFactory(algorithm);
+     return keyfactory->GetOperationFactory(purpose);
+ }
+-keymaster_algorithm_t* Keymaster2PassthroughContext::GetSupportedAlgorithms(
++const keymaster_algorithm_t* Keymaster2PassthroughContext::GetSupportedAlgorithms(
+         size_t* algorithms_count) const {
+     if (algorithms_count) *algorithms_count = 0;
+     return nullptr;
+--- a/system-keymaster/contexts/keymaster1_passthrough_context.cpp
++++ b/system-keymaster/contexts/keymaster1_passthrough_context.cpp
+@@ -84,7 +84,7 @@
+     auto keyfactory = GetKeyFactory(algorithm);
+     return keyfactory->GetOperationFactory(purpose);
+ }
+-keymaster_algorithm_t* Keymaster1PassthroughContext::GetSupportedAlgorithms(
++const keymaster_algorithm_t* Keymaster1PassthroughContext::GetSupportedAlgorithms(
+         size_t* algorithms_count) const {
+     if (algorithms_count) *algorithms_count = 0;
+     return nullptr;
+--- a/system-keymaster/contexts/pure_soft_keymaster_context.cpp
++++ b/system-keymaster/contexts/pure_soft_keymaster_context.cpp
+@@ -91,7 +91,7 @@
+ static keymaster_algorithm_t supported_algorithms[] = {KM_ALGORITHM_RSA, KM_ALGORITHM_EC,
+                                                        KM_ALGORITHM_AES, KM_ALGORITHM_HMAC};
+ 
+-keymaster_algorithm_t*
++const keymaster_algorithm_t*
+ PureSoftKeymasterContext::GetSupportedAlgorithms(size_t* algorithms_count) const {
+     *algorithms_count = array_length(supported_algorithms);
+     return supported_algorithms;
+--- a/system-keymaster/contexts/soft_keymaster_context.cpp
++++ b/system-keymaster/contexts/soft_keymaster_context.cpp
+@@ -126,7 +126,7 @@
+ static keymaster_algorithm_t supported_algorithms[] = {KM_ALGORITHM_RSA, KM_ALGORITHM_EC,
+                                                        KM_ALGORITHM_AES, KM_ALGORITHM_HMAC};
+ 
+-keymaster_algorithm_t*
++const keymaster_algorithm_t*
+ SoftKeymasterContext::GetSupportedAlgorithms(size_t* algorithms_count) const {
+     *algorithms_count = array_length(supported_algorithms);
+     return supported_algorithms;
+--- a/system-keymaster/include/keymaster/contexts/keymaster1_passthrough_context.h
++++ b/system-keymaster/include/keymaster/contexts/keymaster1_passthrough_context.h
+@@ -60,7 +60,7 @@
+     KeyFactory* GetKeyFactory(keymaster_algorithm_t algorithm) const override;
+     OperationFactory* GetOperationFactory(keymaster_algorithm_t algorithm,
+                                           keymaster_purpose_t purpose) const override;
+-    keymaster_algorithm_t* GetSupportedAlgorithms(size_t* algorithms_count) const override;
++    const keymaster_algorithm_t* GetSupportedAlgorithms(size_t* algorithms_count) const override;
+ 
+     /**
+      * UpgradeKeyBlob takes an existing blob, parses out key material and constructs a new blob with
+--- a/system-keymaster/include/keymaster/contexts/soft_keymaster_context.h
++++ b/system-keymaster/include/keymaster/contexts/soft_keymaster_context.h
+@@ -69,7 +69,7 @@
+     KeyFactory* GetKeyFactory(keymaster_algorithm_t algorithm) const override;
+     OperationFactory* GetOperationFactory(keymaster_algorithm_t algorithm,
+                                           keymaster_purpose_t purpose) const override;
+-    keymaster_algorithm_t* GetSupportedAlgorithms(size_t* algorithms_count) const override;
++    const keymaster_algorithm_t* GetSupportedAlgorithms(size_t* algorithms_count) const override;
+     keymaster_error_t UpgradeKeyBlob(const KeymasterKeyBlob& key_to_upgrade,
+                                      const AuthorizationSet& upgrade_params,
+                                      KeymasterKeyBlob* upgraded_key) const override;
+--- a/system-keymaster/include/keymaster/contexts/keymaster2_passthrough_context.h
++++ b/system-keymaster/include/keymaster/contexts/keymaster2_passthrough_context.h
+@@ -53,7 +53,7 @@
+     KeyFactory* GetKeyFactory(keymaster_algorithm_t algorithm) const override;
+     OperationFactory* GetOperationFactory(keymaster_algorithm_t algorithm,
+                                           keymaster_purpose_t purpose) const override;
+-    keymaster_algorithm_t* GetSupportedAlgorithms(size_t* algorithms_count) const override;
++    const keymaster_algorithm_t* GetSupportedAlgorithms(size_t* algorithms_count) const override;
+ 
+     /**
+      * UpgradeKeyBlob takes an existing blob, parses out key material and constructs a new blob with
+--- a/system-keymaster/include/keymaster/contexts/pure_soft_keymaster_context.h
++++ b/system-keymaster/include/keymaster/contexts/pure_soft_keymaster_context.h
+@@ -55,7 +55,7 @@
+     KeyFactory* GetKeyFactory(keymaster_algorithm_t algorithm) const override;
+     OperationFactory* GetOperationFactory(keymaster_algorithm_t algorithm,
+                                           keymaster_purpose_t purpose) const override;
+-    keymaster_algorithm_t* GetSupportedAlgorithms(size_t* algorithms_count) const override;
++    const keymaster_algorithm_t* GetSupportedAlgorithms(size_t* algorithms_count) const override;
+     keymaster_error_t UpgradeKeyBlob(const KeymasterKeyBlob& key_to_upgrade,
+                                      const AuthorizationSet& upgrade_params,
+                                      KeymasterKeyBlob* upgraded_key) const override;

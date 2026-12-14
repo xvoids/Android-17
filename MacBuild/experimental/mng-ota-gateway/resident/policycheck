@@ -1,0 +1,6 @@
+set -eu
+cd /data/local/tmp
+for p in /system/etc/selinux/plat_sepolicy.cil k518-ota3.cil; do
+secilc -m -M true -G -N -c 33 "$p" /system/etc/selinux/mapping/29.0{,.compat}.cil /system_ext/etc/selinux/system_ext_sepolicy.cil /product/etc/selinux/product_sepolicy.cil /vendor/etc/selinux/{plat_pub_versioned,vendor_sepolicy}.cil -o /dev/null -f /dev/null
+echo "$p OK"
+done

@@ -2,8 +2,8 @@
 # Package the raw AOSP system filesystem for the K518 Loader on macOS.
 set -euo pipefail
 
-if (( $# != 5 )); then
-    echo "usage: MacBuild/pack-system AOSP_SYSTEM_IMG RADIO_DIR OUTPUT_IMG DEBUGFS MNG_COMMIT" >&2
+if (( $# != 5 && $# != 6 )); then
+    echo "usage: MacBuild/pack-system AOSP_SYSTEM_IMG RADIO_DIR OUTPUT_IMG DEBUGFS MNG_COMMIT [VNDK29_APEX]" >&2
     exit 2
 fi
 
@@ -12,6 +12,11 @@ radio=$(realpath "$2")
 out="$3"
 debugfs=$(realpath "$4")
 mng_commit=$5
+apex=()
+if (( $# == 6 )); then
+    apex=("$(realpath "$6")")
+    test -s "${apex[0]}"
+fi
 case "$out" in
     /*) ;;
     *) out="$PWD/$out" ;;
@@ -22,16 +27,14 @@ test -d "$radio"
     echo 'Apple Silicon debugfs is required to read the generated platform policy' >&2
     exit 1
 }
-[[ $mng_commit == c16db4e2af34b27afdffe38fe3bea816c13ba2d2 ]] || {
-    echo "No verified platform-policy transform for MNG commit $mng_commit" >&2
-    exit 1
-}
+port=$(cd "$(dirname "$0")/.." && pwd -P)
+policy=$("$port/MacBuild/select-mng-policy" "$mng_commit")
+IFS=$'\t' read -r policy_patch expected_base expected_cil expected_contexts_base expected_contexts < <(printf '%s\n' "$policy")
 if [[ -L "$out" || -d "$out" || "$src" -ef "$out" ]]; then
     echo "output must be a separate regular file" >&2
     exit 2
 fi
 
-port=$(cd "$(dirname "$0")/.." && pwd -P)
 dir=$(dirname "$out")
 mkdir -p "$dir"
 work=$(mktemp -d "$dir/.k518-system.XXXXXXXX")
@@ -46,17 +49,22 @@ trap 'rm -rf -- "$work"' EXIT
     exit 1
 }
 base_sha=$(shasum -a 256 "$work/base.cil" | awk '{print $1}')
-[[ $base_sha == e7faa00663db62c1b8dc7f26f870aea1eeffb50a0a41c344358c65461126a87c ]] || {
+[[ $base_sha == $expected_base ]] || {
     echo "Unexpected base platform CIL SHA-256: $base_sha" >&2
     exit 1
 }
-(cd "$work" && patch -s -p0 < "$port/MacBuild/mng-r18-policy-cil.patch")
+(cd "$work" && patch -s -p0 < "$port/MacBuild/$policy_patch")
 mng_sha=$(shasum -a 256 "$work/base.cil" | awk '{print $1}')
-[[ $mng_sha == 49e18d85f62fd69416a2927d9eb756eb086bf4f674788690a43859d38829e6e1 ]] || {
+[[ $mng_sha == $expected_cil ]] || {
     echo "MNG r18 platform CIL differs from the accepted reference: $mng_sha" >&2
     exit 1
 }
 echo "MNG r18 platform CIL verified: $mng_sha"
+if [[ ${K518_STAGE_EMMC_CID_POLICY:-0} == 1 ]]; then
+    [[ $mng_sha == 49e18d85f62fd69416a2927d9eb756eb086bf4f674788690a43859d38829e6e1 ]] || { echo "Unexpected platform CIL for the diagnostic CID policy" >&2; exit 1; }
+    cat "$port/MacBuild/experimental/k518-emmc-cid.cil" >> "$work/base.cil"
+fi
+
 
 # The accepted r18 system carries this setup-lock file context, while the
 # source-built platform context file does not. Add only that exact mapping,
@@ -67,7 +75,7 @@ echo "MNG r18 platform CIL verified: $mng_sha"
     exit 1
 }
 contexts_base_sha=$(shasum -a 256 "$work/base.contexts" | awk '{print $1}')
-[[ $contexts_base_sha == bc6f2ee366442c84221049130b8052578f1d9873cfac8d40f90efacd76521d96 ]] || {
+[[ $contexts_base_sha == $expected_contexts_base ]] || {
     echo "Unexpected base platform file-contexts SHA-256: $contexts_base_sha" >&2
     exit 1
 }
@@ -78,14 +86,61 @@ if grep -Fqx "$lock_context" "$work/base.contexts"; then
 fi
 printf '%s\n' "$lock_context" >> "$work/base.contexts"
 contexts_sha=$(shasum -a 256 "$work/base.contexts" | awk '{print $1}')
-[[ $contexts_sha == 81b17bf6d724f4d065366fbb38ca6cb7b1befa78abf24684610c9b3dbdd57cbe ]] || {
+[[ $contexts_sha == $expected_contexts ]] || {
     echo "Unexpected MNG r18 platform file-contexts SHA-256: $contexts_sha" >&2
     exit 1
 }
 echo "MNG r18 setup-lock context verified: $contexts_sha"
 
+ctx="$work/r18"
+mkdir -p "$ctx/mapping"
+cp "$work/base.contexts" "$ctx/plat_file_contexts"
+for f in plat_property_contexts plat_seapp_contexts plat_mac_permissions.xml mapping/29.0.cil; do
+    "$debugfs" -R "dump /etc/selinux/$f $ctx/$f" "$src"
+done
+(
+    "$debugfs" -R "dump /etc/selinux/mapping/202604.cil $ctx/current.cil" "$src"
+    test -s "$ctx/current.cil"
+    cd "$ctx"
+    cat "$work/base.cil" current.cil | shasum -a 256 | cut -d' ' -f1 > plat_sepolicy_and_mapping.sha256
+    shasum -a 256 -c <<'BASE'
+81b17bf6d724f4d065366fbb38ca6cb7b1befa78abf24684610c9b3dbdd57cbe  plat_file_contexts
+37211f7e67111828257e67ab9fb9457c75162abcc3c4d503847f777d3097c64d  plat_seapp_contexts
+67f265e22e80f86e55450bbc16cf2c9a7e870743379f86883f8bb8fb479a3ec3  plat_mac_permissions.xml
+723356f82fb06da6d0a8e4919af2c946021a1e34b2f032477b87f50ae7515279  mapping/29.0.cil
+cff843e180523c58e694312a55f04cfe090235a14c116a3bea80c5f236a8423e  plat_property_contexts
+BASE
+    patch -f -F 0 -p1 < "$port/MacBuild/mng-r18-contexts.patch"
+    shasum -a 256 -c <<'FINAL'
+fbde20e556deb239ea3b26a464a4e0ca0455c13c6653306808abbfd5cb55a507  plat_file_contexts
+ceced11eaeb3f5d1ca317d8c84e2686991efbe8eaf3df0cefd116039ad901f21  plat_seapp_contexts
+bdd422a0d2f4c90f14b1e475921720982969e8a11d92368703242cda7f92e351  plat_mac_permissions.xml
+044e73ac1f8b484d9786c2e0e06995d14b5f31405e1349f4df044a8f16d564b8  mapping/29.0.cil
+c37859f4fb8f6732339632018f8f084334d947ba1669143736f2ea27a5d435cc  plat_property_contexts
+FINAL
+)
+
+
+if (( $# == 6 )); then
+    if [[ -n ${K518_SOURCE_VNDK29_APEX:-} ]]; then
+        cmp "$K518_SOURCE_VNDK29_APEX" "${apex[0]}"
+        "$debugfs" -R "dump /system_ext/apex/com.android.vndk.v29.apex $work/platform-vndk.apex" "$src"
+        cmp "$K518_SOURCE_VNDK29_APEX" "$work/platform-vndk.apex"
+        echo "Source VNDK 29 verified in raw system.img"
+    fi
+    "$debugfs" -R "dump /etc/vintf/compatibility_matrix.device.xml $work/base.matrix" "$src"
+    test -s "$work/base.matrix"
+    if grep -Fq '<sepolicy-version>29.0</sepolicy-version>' "$work/base.matrix"; then
+        cp "$work/base.matrix" "$work/device.matrix"
+    else
+        test "$(grep -c '<sepolicy-version>31.0</sepolicy-version>' "$work/base.matrix")" -eq 1
+        awk '/<sepolicy-version>31.0<\/sepolicy-version>/ {sub(/31[.]0/, "29.0"); print; sub(/29[.]0/, "31.0")} {print}'             "$work/base.matrix" > "$work/device.matrix"
+    fi
+    apex+=("$work/device.matrix")
+fi
+
 ext4tar "$src" |
-    TMPDIR="$work" overlay-tar "$radio" "$port/system" "$work/base.cil" "$work/base.contexts" |
+    K518_MNG_CONTEXTS="$ctx" TMPDIR="$work" overlay-tar "$radio" "$port/system" "$work/base.cil" "$ctx/plat_file_contexts" ${apex[@]+"${apex[@]}"} |
     mkfs.erofs --quiet --tar=f -b4096 -zlz4hc,9 -T "${SOURCE_DATE_EPOCH:-1796072400}" \
         -U 8ca70395-f432-4fe7-ad5a-8fbdce37b911 "$work/system.img"
 fsck.erofs --extract "$work/system.img"

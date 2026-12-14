@@ -1,0 +1,79 @@
+diff --git a/Android.bp b/Android.bp
+index 2692b1b..b467e21 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -117,6 +117,7 @@ bootstrap_go_package {
+         "cc/config/x86_64_device.go",
+         "cc/config/x86_64_fuchsia_device.go",
+ 
++        "cc/config/arm64_darwin_host.go",
+         "cc/config/x86_darwin_host.go",
+         "cc/config/x86_linux_host.go",
+         "cc/config/x86_linux_bionic_host.go",
+diff --git a/android/arch.go b/android/arch.go
+index 957a659..34e805a 100644
+--- a/android/arch.go
++++ b/android/arch.go
+@@ -604,7 +604,7 @@ var (
+ 	osArchTypeMap = map[OsType][]ArchType{
+ 		Linux:       []ArchType{X86, X86_64},
+ 		LinuxBionic: []ArchType{X86_64},
+-		Darwin:      []ArchType{X86_64},
++		Darwin:      []ArchType{X86_64, Arm64},
+ 		Windows:     []ArchType{X86, X86_64},
+ 		Android:     []ArchType{Arm, Arm64, Mips, Mips64, X86, X86_64},
+ 		Fuchsia:     []ArchType{Arm64, X86_64},
+diff --git a/android/variable.go b/android/variable.go
+index e643c0e..9cd88b5 100644
+--- a/android/variable.go
++++ b/android/variable.go
+@@ -328,6 +328,11 @@ func (v *productVariables) SetDefaultConfig() {
+ 		Safestack:         boolPtr(false),
+ 	}
+ 
++	if runtime.GOOS == "darwin" && runtime.GOARCH == "arm64" {
++		v.HostArch = stringPtr("arm64")
++		v.HostSecondaryArch = nil
++	}
++
+ 	if runtime.GOOS == "linux" {
+ 		v.CrossHost = stringPtr("windows")
+ 		v.CrossHostArch = stringPtr("x86")
+diff --git a/cc/config/arm64_darwin_host.go b/cc/config/arm64_darwin_host.go
+new file mode 100644
+index 0000000..1e4bcde
+--- /dev/null
++++ b/cc/config/arm64_darwin_host.go
+@@ -0,0 +1,32 @@
++package config
++
++import (
++	"strings"
++
++	"android/soong/android"
++)
++
++// Apple Silicon first shipped with macOS 11. Keep Intel's deployment target
++// separate so explicit Intel host variants continue using their original flags.
++type toolchainDarwinArm64 struct {
++	toolchainDarwin
++}
++
++func (toolchainDarwinArm64) Name() string          { return "arm64" }
++func (toolchainDarwinArm64) ClangTriple() string   { return "arm64-apple-darwin" }
++func (toolchainDarwinArm64) YasmFlags() string     { return "" }
++func (toolchainDarwinArm64) ClangCflags() string   { return "${config.DarwinArm64ClangCflags}" }
++func (toolchainDarwinArm64) ClangLdflags() string  { return "${config.DarwinArm64ClangLdflags}" }
++func (toolchainDarwinArm64) ClangLldflags() string { return "${config.DarwinArm64ClangLldflags}" }
++
++func init() {
++	flags := func(list []string) string {
++		return strings.Replace(strings.Join(list, " "), "${macMinVersion}", "11.0", -1)
++	}
++	pctx.StaticVariable("DarwinArm64ClangCflags", flags(darwinClangCflags))
++	pctx.StaticVariable("DarwinArm64ClangLdflags", flags(darwinClangLdflags))
++	pctx.StaticVariable("DarwinArm64ClangLldflags", flags(darwinClangLldflags))
++	registerToolchainFactory(android.Darwin, android.Arm64, func(android.Arch) Toolchain {
++		return &toolchainDarwinArm64{}
++	})
++}

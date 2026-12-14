@@ -1,0 +1,22 @@
+0ae6b41a10d3e354f4b77cdb1d30844573a7c151f3d9d700e3679f9f916ec06e  old
+42288f27ba91a2fc312c92501aab6fa6d0262964d2e3398b62e8db2b96946440  new
+7090f9d5ed12b3abb53d6d6b8fbf830e3d30081fca20633627671174f978b6ba  mng
+9b839795a8610e306c62ca194a77592b7f28bff9c1bf610d750dbefc8c6cf19b  verifier
+33cf35c2f1e29fbc03975f7aef45a769af1b4a017c1493ac838a6e1dcf75e35a  bridge.zip
+e523b80930e2f3563744d4b74ed057c5e8955c0a3715b7a65e92277e3864d5b8  delta.zip
+
+2026-12-14 TEST Android 17. Local installer configured via adb, USB left connected.
+ADB harness started at 14:04:07 MSK. MNG log 14:04:34 MSK after delay:
+K518 package and idle BCB verified
+BCB verified; starting recovery
+No host commands to TEST until post-boot checks at 14:06:57 MSK.
+Recovery last_install /cache/recovery/k518-mng-bridge.zip success=1 time_total=65 retry=0
+PASS 42288f27ba91a2fc312c92501aab6fa6d0262964d2e3398b62e8db2b96946440
+BCB all 2048 bytes zero on return. Boot ID changed. SELinux Enforcing.
+sys.boot_completed=1. k518watchdog running pulse=6. /system/etc/k518-mng-version=mng-ota-1
+QuickstepLauncher focused. SettingsHomepageActivity Status ok TotalTime=2278 ms.
+HOME returned to QuickstepLauncher. Screenshot shows icons.
+Working /data UUID and TcnVending.db SHA-256 match before/after.
+Recovery dry test: valid payload extracted exactly; altered tmpfs copy rejected (1).
+Local file simulation reproduced all 928 MiB with trailing guard unchanged.
+Full factory userdata SHA-256 matched before and after (24494080 sectors).

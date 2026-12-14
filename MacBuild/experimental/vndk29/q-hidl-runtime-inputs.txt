@@ -1,0 +1,13 @@
+frameworks/native/libs/binder/
+system/libhidl/libhidlcache/
+system/libhidl/libhidlmemory/
+system/libhidl/transport/allocator/1.0/Android.bp
+system/libhidl/transport/allocator/1.0/IAllocator.hal
+system/libhidl/transport/allocator/1.0/utils/Android.bp
+system/libhidl/transport/allocator/1.0/utils/FrameworkUtils.cpp
+system/libhidl/transport/allocator/1.0/utils/include/hidlmemory/FrameworkUtils.h
+system/libhidl/transport/token/1.0/Android.bp
+system/libhidl/transport/token/1.0/ITokenManager.hal
+system/libhidl/transport/token/1.0/utils/Android.bp
+system/libhidl/transport/token/1.0/utils/HybridInterface.cpp
+system/libhidl/transport/token/1.0/utils/include/hidl/HybridInterface.h

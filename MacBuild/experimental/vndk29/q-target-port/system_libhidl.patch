@@ -1,0 +1,13 @@
+diff --git a/transport/HidlBinderSupport.cpp b/transport/HidlBinderSupport.cpp
+index 352ed78..271424a 100644
+--- a/transport/HidlBinderSupport.cpp
++++ b/transport/HidlBinderSupport.cpp
+@@ -258,7 +258,7 @@ sp<IBinder> getOrCreateCachedBinder(::android::hidl::base::V1_0::IBase* ifacePtr
+         LOG_ALWAYS_FATAL_IF(sBnObj == nullptr, "%s Bn constructor function returned null for %s",
+                             __func__, descriptor.c_str());
+ 
+-        details::gBnMap->setLocked(ifacePtr, static_cast<BHwBinder*>(sBnObj.get()));
++        details::gBnMap->setLocked(static_cast<const ::android::hidl::base::V1_0::IBase*>(ifacePtr), static_cast<BHwBinder*>(sBnObj.get()));
+     }
+ 
+     return sBnObj;
