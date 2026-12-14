@@ -169,6 +169,26 @@ build() {
     fi
     [[ $ref =~ ^[0-9a-f]{40}$ ]] || { echo 'Не удалось определить текущую ревизию исходников' >&2; exit 1; }
     echo "Ревизия порта K518: $ref"
+    local mng_ref
+    gh api -H 'Accept: application/vnd.github.raw+json' \
+        "repos/xvoids/Android-17/contents/MacBuild/select-mng-source?ref=$ref" > "$work/select-mng-source"
+    mng_ref=$(/bin/bash "$work/select-mng-source")
+    [[ $mng_ref =~ ^[0-9a-f]{40}$ ]]
+    if [[ $ref == 9a183fe8ba211df9de10805f9fe3976a53efc299 ]]; then
+        [[ $mng_ref == c16db4e2af34b27afdffe38fe3bea816c13ba2d2 ]] || {
+            echo "Для проверенного порта пока нет преобразования политики MNG $mng_ref." >&2
+            exit 1
+        }
+    else
+        gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/xvoids/Android-17/contents/MacBuild/mng-policy-inputs.tsv?ref=$ref" > "$work/mng-policy-inputs.tsv"
+        awk -F '\t' -v ref="$mng_ref" '$1 == ref && NF == 6 { count++ } END { exit (count != 1) }' "$work/mng-policy-inputs.tsv" || {
+            echo "Для порта $ref нет проверенного преобразования политики MNG $mng_ref." >&2
+            exit 1
+        }
+    fi
+    echo "Совместимая ревизия MNG: $mng_ref"
+
     echo 'Только для TEST. Требуются проверка прав SELinux для MNG и проверка на планшете.' > "$result/TEST-ONLY.txt"
     local available_kib minimum_kib
     minimum_kib=${K518_MIN_FREE_KIB:-125829120}
