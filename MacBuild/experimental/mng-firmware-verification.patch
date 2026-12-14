@@ -1,0 +1,27 @@
+--- a/manager.c
++++ b/manager.c
+@@ -1052,11 +1052,24 @@
+ }
+ #endif
+ 
++static int verify_firmware_package(const char *package, const char *sig_path) {
++    unsigned char *data = NULL, *sig = NULL;
++    size_t n = 0, m = 0;
++    bool ok = read_file(package, &data, &n, LIMIT) &&
++              read_file(sig_path, &sig, &m, SIGNATURE_LIMIT) &&
++              verify("firmware", data, n, sig, m);
++    free(data);
++    free(sig);
++    return ok ? 0 : 65;
++}
++
+ int main(int argc, char **argv) {
+ #ifndef MNG_HOST_TEST
+     if (geteuid() != 0) return 77;
+ #endif
+     umask(0077);
++    if (argc == 4 && !strcmp(argv[1], "verify-firmware-package"))
++        return verify_firmware_package(argv[2], argv[3]);
+     enum operation op = 0;
+     if (argc == 5 && !strcmp(argv[1], "install")) op = INSTALL;
+     if (argc == 3 && !strcmp(argv[1], "status")) op = STATUS;
