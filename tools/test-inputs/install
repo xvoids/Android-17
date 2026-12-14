@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+d=$(cd "$(dirname "$0")" && pwd -P)
+port=$1
+q="$port/MacBuild/experimental/vndk29"
+# Preserve the old TSV as provenance only. No fallback to a network remote.
+tail -n +2 "$q/q-vndk29-target-repositories.tsv" | cmp - <(head -74 "$d/inventory")
+awk '/^fetch / {print $2 "\thttps://android.googlesource.com/platform/" $3 "\t" $4}' "$q/fetch-q-soong-sources.sh" | cmp - <(sed -n '75,82p' "$d/inventory")
+for pair in vndk29-targets:targets soong-sources:host fs-config:fs compiler-rt:rt gcc-source-probe:gcc; do
+    file="$q/fetch-q-${pair%:*}.sh"
+    test -f "$file"
+    printf '%s\n' '#!/bin/bash' "exec /bin/bash \"\$(dirname \"\$0\")/../../../test-inputs/restore\" ${pair#*:} \"\$1\"" > "$file"
+done
+sed -i '' -e 's|https://android.googlesource.com/platform/packages/modules/vndk/+/|https://raw.githubusercontent.com/aosp-mirror-neo/platform_packages_modules_vndk/|' -e 's|?format=TEXT" \(.*\)base64 -D >|" >|' "$q/fetch-r18-vndk29-signing.sh"
+grep -Fq 'curl -fsSL --retry 3 "$base/$name" > "$name"' "$q/fetch-r18-vndk29-signing.sh"
+grep -Fq 'test -f "$work/vendor/etc/vintf/manifest.xml"' "$port/MacBuild/check-images"
+sed -i '' '/^test -f "\$work\/vendor\/etc\/vintf\/manifest.xml"$/a\
+(cd "$work/vendor/lib" && shasum -a 256 -c "$root/test-inputs/video.sha256")\
+grep -Fq OMX.rk.video_encoder.avc "$work/vendor/etc/media_codecs.xml"\
+grep -Fq OMX.rk.video_decoder.avc "$work/vendor/etc/media_codecs.xml"\
+grep -Fxq "/dev/mpp_service 0600 mediacodec root" "$work/vendor/etc/ueventd.rc"
+' "$port/MacBuild/check-images"
