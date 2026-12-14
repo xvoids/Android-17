@@ -11,3 +11,5 @@ The host replay test was rerun on the 928 MiB baseline and candidate. It rejecte
 The corrected 928 MiB system image SHA-256 c5205e7e9400eb5bd69f0b7b02e0fcdd684fce7c98ae8fd12a90bca85f93ed5d passed the host replay test against the saved working system. The test rejected a modified manifest, repaired an interrupted chunk and preserved the guard beyond the image. TEST was not flashed.
 
 The recovery installer draft ran on a Linux regular-file fixture with BusyBox 1.35. Device geometry checks and paths were adapted for the fixture. The corrected image SHA-256 verified before and after the 928 MiB write, and a guard following the image remained intact. This is not a TEST installation or a test of recovery failure handling. Fixture files were removed.
+
+In the adapted Linux regular-file recovery fixture, a 928 MiB image with an incorrect SHA-256 was rejected before the target file was modified. Temporary fixture files were removed.
