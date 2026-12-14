@@ -1,0 +1,8 @@
+set -eu
+python3 pack.py
+tar cf - build add.tar root.py verify|limactl shell v34-uart-rebuild -- bash -c 'set -eu; cd /tmp/k518ota14; tar xf -; echo "935099840e3db917baf55452846c27fb28f854279e22aef0bfde88d783ce9e5c  old"|sha256sum -c - >&2; rm sys; bash build >&2; bash verify' >out.meta 2>log
+limactl shell v34-uart-rebuild -- cat /tmp/k518ota14/new.txt >out.txt
+diff <(sort ../out.meta) <(sort out.meta) || true
+diff <(sort ../out.txt) <(sort out.txt) || true
+limactl shell v34-uart-rebuild -- cat /tmp/k518ota14/sys >new
+shasum -a 256 new

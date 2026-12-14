@@ -1,0 +1,24 @@
+
+service android17_mng_ota /system_ext/bin/android17-mng-ota serve-ota
+    class late_start
+    user root
+    group root
+    disabled
+    oneshot
+    socket k518_ota stream 0600 shell shell
+
+service android17_mng_fetch /system/bin/sh /system_ext/etc/android17-mng/fetch.sh
+    class late_start
+    user shell
+    group shell inet log
+    setenv CLASSPATH /system_ext/etc/android17-mng/ota.dex
+    seclabel u:r:shell:s0
+    disabled
+    oneshot
+
+on property:sys.boot_completed=1
+    start android17_mng_ota
+    start android17_mng_fetch
+
+on property:sys.k518.ota_verified=1
+    setprop sys.powerctl reboot

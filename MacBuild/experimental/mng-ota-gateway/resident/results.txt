@@ -1,0 +1,27 @@
+K518 TEST / 2026-12-14 UTC
+Prepared version 2 with resident services over ADB. Use fix/services.rc and
+fix/fetch.sh for the final baseline. The first polling window overlapped
+publication and ended with IOException. A separate download-only check
+verified the signatures. No version 3 payload was staged by the host.
+Release https://github.com/xvoids/Android-17/releases/tag/k518-test-ota-2-to-3
+All four anonymous HTTPS downloads matched local bytes.
+4ba6d6002323bd39351511fa144baa0eef970eaf60f5aa43182517dca04009e5  manifest
+e84f3876f601b9de90d52d5b210425f0d542bb704c0e3a6e3e0a99600a96b1de  manifest.sig
+7070569511a20d48c44fa0c3434babce6d42e93aa644ac27f065db9f22138f81  update.zip
+1aabd2eb904f46e19e135f352e8293205704b9551f1fd431bf6b2958678e805d  update.zip.sig
+12:38:32 ordinary reboot by ADB ended preparation. Cable remained attached.
+Passive USB observations only during the run, no host update commands.
+12:38:58 Android
+12:39:30 dropped off USB
+12:39:56 K518 recovery
+12:40:51 dropped off USB
+12:41:13 Android
+12:42:25 observation ended. ADB resumed for verification.
+Recovery last_install success 1, time_total 64, retry 0.
+System before 76ed1237841c9dfe6099b3b8a63491aac903f9f087f070aedfaf084592420842
+Recovery PASS bd425416c2e72ab243fa44ecacd09bffbf903742c6cd18d054d95d7b589e2565
+mng-ota-3, BCB reset, pending.zip matched release, boot_completed=1.
+SELinux enforcing, watchdog and MNG control running. Wi-Fi rejoined saved
+network automatically. Launcher focused, Settings opened, Home returned
+with icons in screenshot. Working data UUID and vending DB SHA-256 equal.
+Full factory userdata SHA-256 matched the baseline after installation.
