@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Q Bionic versioner for Debian 13 amd64. System libLLVM19, GCC 14, C++17.
+set -euo pipefail
+umask 077
+[[ $# == 1 ]] || { echo "Usage: $0 WORK" >&2; exit 2; }
+cd "$1/run"
+root=$PWD
+bionic=$root/q-targets/bionic
+core=$root/q-targets/system/core
+patch=$root/base/MacBuild/experimental/vndk29/q-versioner-llvm22.patch
+[[ $(git -C "$bionic" rev-parse HEAD) == 97d681690cf9f5f8ffd2cc121716be7f6a08d77a ]]
+[[ $(git -C "$core" rev-parse HEAD) == 3221700bc24f9bd3f54127319bb83b69d0a608a7 ]]
+echo "5be4162ae51ac3525cceefc8d4025acbd1ee15972186ffa69c8b7238dd8113d8  $patch" | sha256sum -c -
+echo '3523f50f635d2a1ea47518a392451f2854b92823ceaf1345fb806099dd1a3b8a  /usr/lib/x86_64-linux-gnu/libLLVM.so.19.1' | sha256sum -c -
+mkdir -p q-versioner
+cd q-versioner
+out=$PWD
+work=$(mktemp -d "$out/build.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+cd "$work"
+# Debian trixie 19.1.7-3+b1. Extract headers and the shared Clang API only.
+while read -r hash file; do
+    if [[ ! -f $file ]]; then
+        curl -fsSL --retry 3 "https://deb.debian.org/debian/pool/main/l/llvm-toolchain-19/$file" -o "$file.tmp"
+        mv "$file.tmp" "$file"
+    fi
+    echo "$hash  $file" |sha256sum -c -
+    if [[ $file == libclang-cpp* ]]; then
+        dpkg-deb --fsys-tarfile "$file" |tar xf - './usr/lib/x86_64-linux-gnu/libclang-cpp.so.19.1'
+    elif [[ $file == llvm-19-dev* ]]; then
+        dpkg-deb --fsys-tarfile "$file" |tar xf - ./usr/lib/llvm-19/include ./usr/include/llvm-19 ./usr/include/llvm-c-19
+    else
+        dpkg-deb --fsys-tarfile "$file" |tar xf - ./usr/lib/llvm-19/include
+    fi
+    rm -f -- "$file"
+done <<'PACKAGES'
+4d36b8f25a556e2746fd17853b5a066af947d6c6df58fa8f79cf0588e981e4a1 libclang-19-dev_19.1.7-3+b1_amd64.deb
+a7d2b6df51050834f6ea5c0d5e34869c2298b0bcdaa91eff17ba3db2cd545c47 libclang-cpp19_19.1.7-3+b1_amd64.deb
+b518fad63beae8e64ec40766c634d00b64ec4ca91ed6d32b3c93efafc1b9e20d llvm-19-dev_19.1.7-3+b1_amd64.deb
+PACKAGES
+git -C "$bionic" archive HEAD tools/versioner/src tools/versioner/tests | tar xf -
+git -C "$core" archive HEAD base/file.cpp base/strings.cpp base/include | tar xf -
+git apply "$patch"
+# LLVM 19 retains refcounted diagnostic options and a separate setInvocation.
+sed -i '
+s/constructDiags(DiagnosticOptions\& diag_opts) {/constructDiags() {\n  IntrusiveRefCntPtr<DiagnosticOptions> diag_opts(new DiagnosticOptions());/
+s/llvm::errs(), diag_opts);/llvm::errs(), diag_opts.get());/
+s/diag_ids.get(), diag_opts,/diag_ids.get(), diag_opts.get(),/
+s/constructDiags(diag_opts)/constructDiags()/
+ /  DiagnosticOptions diag_opts;/d
+s/clang::CompilerInstance Compiler(std::move(invocation));/clang::CompilerInstance Compiler;\n  Compiler.setInvocation(std::move(invocation));/
+' tools/versioner/src/Driver.cpp
+# libstdc++ needs explicit pair construction and include declarations.
+sed -i '/^inline std::ostream\& operator<<.*string_pointer)/i[[gnu::warning("Unexpected logging of string pointer")]]
+s/^    OSTREAM_STRING_POINTER_USAGE_WARNING {/{/' base/include/android-base/logging.h
+sed -i 's/\[\[clang::fallthrough\]\]/[[fallthrough]]/' base/include/android-base/macros.h
+sed -i 's/return std::tie(arch_, map_\[arch_\]);/return {arch_, map_[arch_]};/' tools/versioner/src/Arch.h
+sed -i '/^#include <string>$/i#include <memory>\n#include <cstring>' tools/versioner/src/Utils.h
+sed -i '/^#include "Arch.h"/i#include <cstring>' tools/versioner/src/CompilationType.h
+printf '%s\n' tools/versioner/src/*.cpp base/file.cpp base/strings.cpp | xargs -P2 -n1 bash -ec '
+    obj=$(basename "$1" .cpp).o
+    echo "$obj"
+    g++ -std=c++17 -include limits.h -include cstring -fno-rtti -O0 -ffunction-sections -fdata-sections -Iusr/lib/llvm-19/include -Ibase/include -c "$1" -o "$obj"
+' _
+g++ -Wl,--gc-sections -Wl,-rpath,'$ORIGIN/usr/lib/x86_64-linux-gnu' ./*.o \
+    -Lusr/lib/x86_64-linux-gnu -l:libclang-cpp.so.19.1 -lLLVM-19 -o versioner
+export PATH="$work:$PATH"
+export ANDROID_BUILD_TOP="$root/q-targets"
+for test in smoke dependencies preprocessor; do
+    (cd "tools/versioner/tests/$test" && bash run.sh)
+done
+mkdir -p "$out/usr/lib/x86_64-linux-gnu"
+mv usr/lib/x86_64-linux-gnu/libclang-cpp.so.19.1 "$out/usr/lib/x86_64-linux-gnu/"
+mv versioner "$out/"
+cd "$out"
+sha256sum versioner usr/lib/x86_64-linux-gnu/libclang-cpp.so.19.1 >versioner.sha256
+sha256sum -c versioner.sha256

@@ -8,7 +8,7 @@ import posixpath
 import sys
 import time
 import pyfsapfs
-from k518_dmg import Partition
+from k518_dmg import Partition, exact_child
 
 start = time.monotonic()
 work = Path(sys.argv[1])
@@ -34,12 +34,8 @@ sizes = Counter()
 def walk(folder, base, subset, actual):
     for name, children in subset.items():
         path = base + name
-        entry = folder.get_sub_file_entry_by_name(name) if folder is not None else None
-        key = actual + '/' + name
-        # libfsapfs can miss a name in a subdirectory lookup on this volume.
-        # Retry by absolute path before treating an input as missing.
-        if entry is None and folder is not None:
-            entry = volume.get_file_entry_by_path(key)
+        entry = exact_child(folder, name)
+        key = actual + '/' + (entry.name if entry else name)
         for _ in range(40):
             if entry is None or not stat.S_ISLNK(entry.file_mode):
                 break

@@ -14,6 +14,10 @@ xargs -P3 -n2 bash -ec '
     [[ $(git hash-object "$2") == "$1" ]]
     echo "$2 OK"
 ' _ <<'BLOBS'
+d75ae4a2e2bb3e680c942e8c07a7d2fe83366257 bin/llvm-nm
+1facfabc03ee3bc15bb50fc9dc1d8c7646648101 bin/llvm-objcopy
+6299b9d66d45b98d475615ebc405f775107836bc bin/llvm-objdump
+b757a4f753f225cc5b6dc92c0ec64690a8a5100c bin/llvm-readobj
 ef25a2240bd42d3167098eac2a4aec33141d4856 bin/clang-22
 cbdf7d2cbf76bc4b23cabffca837a94ca69c8e3e bin/lld
 9b60f04bdc513ccb626e195a84337e4450ace948 bin/llvm-ar
@@ -22,7 +26,7 @@ dfd612802af1525aa0b4838bdf5755cb9389bc44 lib/libxml2.so.16
 02ad44fa01c5d1ab040363eed22353baf9901718 lib/x86_64-unknown-linux-gnu/libc++.so
 1298131e975bb4c71e6af53cf4e4130881231a10 lib/x86_64-unknown-linux-gnu/libc++abi.so
 BLOBS
-chmod +x bin/{clang,clang-22,lld,llvm-ar}
+chmod +x bin/{clang,clang-22,lld,llvm-ar,llvm-nm,llvm-objcopy,llvm-objdump,llvm-readobj}
 for name in libc++ libc++abi; do
     ln -sfn "x86_64-unknown-linux-gnu/$name.so" "lib/$name.so.1"
 done
@@ -30,6 +34,9 @@ ln -sfn clang-22 bin/clang-real
 ln -sfn clang-real bin/clang++-real
 ln -sfn clang bin/clang++
 ln -sfn lld bin/ld.lld
+ln -sfn llvm-objcopy bin/llvm-strip
+ln -sfn llvm-readobj bin/llvm-readelf
+ln -sfn llvm-ar bin/llvm-ranlib
 bin/clang --version
 bin/ld.lld --version
 bin/llvm-ar --version

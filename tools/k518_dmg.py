@@ -107,3 +107,18 @@ class Partition(io.RawIOBase):
             output.extend(bytes(n) if kind == 2 else self.block(i)[rel:rel+n])
             self.pos += n
         return bytes(output)
+
+
+def exact_child(folder, name):
+    """Some libfsapfs short-name lookups return the parent directory."""
+    from unicodedata import normalize
+    if folder is None:
+        return None
+    entry = folder.get_sub_file_entry_by_name(name)
+    if entry and entry.name == name:
+        return entry
+    matches = [e for e in folder.sub_file_entries
+               if normalize('NFC', e.name) == normalize('NFC', name)]
+    if len(matches) > 1:
+        raise ValueError('Ambiguous APFS name: '+name)
+    return matches[0] if matches else None

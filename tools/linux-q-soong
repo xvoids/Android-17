@@ -92,7 +92,38 @@ if [[ $mode == --dry-run ]]; then
     [[ ${3:-} =~ ^(strict|native)-graph\.[[:alnum:]]{8}$ ]] || exit 2
     stage=$out/$3
     [[ -s $stage/graph.ninja && -s $stage/targets.txt ]]
-    cd "$out/source-$3"
+    # Keep a separate view of prebuilts. The graph source tree points at
+    # q-targets, whose ARM runtime outputs must survive later graph probes.
+    view=$(mktemp -d "$stage/dry-source.XXXXXXXX")
+    for item in "$out/source-$3/"*; do
+        [[ ${item##*/} == prebuilts ]] || ln -s "$item" "$view/"
+    done
+    cd "$view"
+    mkdir prebuilts
+    for item in "$root/q-targets/prebuilts/"*; do
+        [[ ${item##*/} == clang ]] || ln -s "$item" prebuilts/
+    done
+    if [[ -x $root/q-versioner/versioner ]]; then
+        mkdir -p prebuilts/clang-tools/linux-x86/bin
+        ln -s "$root/q-versioner/versioner" prebuilts/clang-tools/linux-x86/bin/
+    fi
+    snap=$(dirname "$root")/snapshot
+    xz=prebuilts/build-tools/linux-x86/bin/xz
+    if [[ -x $snap/$xz ]]; then
+        (cd "$snap" && grep -F "  $xz" ../reports/snapshot.sha256 | sha256sum -c -)
+        "$snap/$xz" --version
+        ln -s "$snap/prebuilts/build-tools" prebuilts/
+    fi
+    prefix=prebuilts/clang/host/linux-x86/clang-r353983c1
+    mkdir -p "$prefix"
+    ln -s "$root/q-targets/$prefix/lib64" "$prefix/"
+    # Same legacy slot as the pinned port's native staging recipe. Report
+    # the real compiler version explicitly. This check never invokes a build.
+    llvm="$(dirname "$root")/clang-r584948b"
+    if [[ -x $llvm/bin/clang++ ]]; then
+        "$llvm/bin/clang++" --version
+        ln -s "$llvm/bin" "$prefix/"
+    fi
     mapfile -t targets < <(awk -F '\t' -v root="$stage" '$3=="soong"{print root"/"$2}' "$q/q-vndk29-build-targets.tsv")
     [[ ${#targets[@]} == 248 ]]
     # Bound Ninja's address space, including its loaded graph. Never build.
