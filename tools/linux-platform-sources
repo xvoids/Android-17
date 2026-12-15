@@ -32,7 +32,7 @@ srtp = 'external/libsrtp2/exported_include/srtp2'
 srtp_header = 'external/libsrtp2/include/srtp.h'
 paths.update((sqlite,srtp,srtp_header))
 # Both hostapd and wpa_supplicant refer to shared sources via relative links.
-resources = {'external/wpa_supplicant_8/src'}
+resources = {'external/wpa_supplicant_8/src','packages/services/DeviceAsWebcam/tests'}
 # Remember partial directories across retries. A single recovered file does
 # not mean the other headers in that directory were also available.
 selection = reports/'header-selection.txt'
@@ -87,6 +87,9 @@ with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
             links.add(path)
         # The TEST cp2a release flag selects this directory through a Blueprint expression.
         if path.startswith('toolchain/pgo-profiles/sampling/15119254-next/') and path.endswith('.afdo'):
+            paths.add(path)
+        # RSTest genrules consume recursive source globs and the script API.
+        if path.startswith('frameworks/rs/') and path.endswith(('.rscript','.rsh')):
             paths.add(path)
         parent = path.rpartition('/')[0]
         while parent:
@@ -317,3 +320,10 @@ if not (tree/sqlite).is_file() or not (tree/srtp).is_symlink() or not (tree/srtp
 if hashlib.sha256((tree/srtp/'srtp.h').read_bytes()).hexdigest()!='365be6511c027e932dd564790c100ce174df3a6da33a69d92035fc4bb53b4175':
     sys.exit('SRTP header differs from the verified kit')
 print('Verified cp2a SQLite and SRTP inputs')
+
+for folder,pattern in (('frameworks/rs/tests/java_api/RsTest_11/src','**/*.rscript'),
+                       ('frameworks/rs/script_api/include','*.rsh'),
+                       ('packages/services/DeviceAsWebcam/tests','*')):
+    if not any(path.is_file() for path in (tree/folder).glob(pattern)):
+        sys.exit('Empty Blueprint input '+folder+'/'+pattern)
+print('Verified RenderScript and DeviceAsWebcam globs')
