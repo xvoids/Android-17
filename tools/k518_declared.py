@@ -12,7 +12,7 @@ def select(work):
         if relative.parts[0]=='out' or '.git' in relative.parts or bp.resolve()!=bp or not bp.is_file():
             continue
         body = re.sub(r'//.*','',bp.read_text(errors='replace'))
-        for name in re.findall(r'"([\w./+-]+)"',body):
+        for name in re.findall(r'"([\w./+@-]+)"',body):
             path = relative.parent/name
             if '..' not in path.parts and not path.is_absolute():
                 paths.add(str(path))

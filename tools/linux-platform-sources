@@ -29,24 +29,26 @@ for bp in tree.rglob('*.bp'):
     if relative.parts[0]=='out' or '.git' in relative.parts or bp.resolve()!=bp or not bp.is_file():
         continue
     body = bp.read_text(errors='replace')
-    for name in re.findall(r'^\s*(?!name:)[a-zA-Z_][a-zA-Z_0-9]*:\s*"([\w./+-]+)"',body,re.M):
+    for name in re.findall(r'^\s*(?!name:)[a-zA-Z_][a-zA-Z_0-9]*:\s*"([\w./+@-]+)"',body,re.M):
+        paths.add(str(relative.parent/name))
+    for name in re.findall(r'"([\w./+@-]*@[\w./+@-]+)"',body):
         paths.add(str(relative.parent/name))
     for group in re.findall(r'^(?:filegroup|[a-z_]*genrule|gensrcs)\s*\{(.*?)^\}',body,re.M|re.S):
         for items in re.findall(r'^\s*(?:srcs|tool_files):\s*\[([^\]]+)\]',group,re.M):
-            for name in re.findall(r'"([\w./+-]+)"',items):
+            for name in re.findall(r'"([\w./+@-]+)"',items):
                 paths.add(str(relative.parent/name))
     for items in re.findall(r'^\s*(?:license_text|data):\s*\[([^\]]+)\]',body,re.M):
-        for name in re.findall(r'"([\w./+-]+)"',re.sub(r'//.*','',items)):
+        for name in re.findall(r'"([\w./+@-]+)"',re.sub(r'//.*','',items)):
             paths.add(str(relative.parent/name))
     for group in re.findall(r'^cc_library_headers\s*\{(.*?)^\}',body,re.M|re.S):
         for items in re.findall(r'^\s*export_include_dirs:\s*\[([^\]]+)\]',group,re.M):
-            for name in re.findall(r'"([\w./+-]+)"',re.sub(r'//.*','',items)):
+            for name in re.findall(r'"([\w./+@-]+)"',re.sub(r'//.*','',items)):
                 directory = relative.parent/name
                 if not (tree/directory).is_dir():
                     headers.add(str(directory))
     # Test fixtures are restricted to original projects in the pinned AOSP manifest.
     for group in re.findall(r'^android_app_certificate\s*\{(.*?)^\}',body,re.M|re.S):
-        for name in re.findall(r'^\s*certificate:\s*"([\w./+-]+)"',group,re.M):
+        for name in re.findall(r'^\s*certificate:\s*"([\w./+@-]+)"',group,re.M):
             for suffix in ('.x509.pem','.pk8'):
                 paths.add(str(relative.parent/(name+suffix)))
 selection.write_text(''.join(name+'\n' for name in sorted(headers)))
