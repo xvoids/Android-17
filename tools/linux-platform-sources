@@ -26,13 +26,13 @@ for bp in tree.rglob('Android.bp'):
     if relative.parts[0]=='out' or '.git' in relative.parts or bp.resolve()!=bp or not bp.is_file():
         continue
     body = bp.read_text(errors='replace')
-    for name in re.findall(r'^\s*src:\s*"([\w./+-]+)"',body,re.M):
+    for name in re.findall(r'^\s*(?:src|test_config):\s*"([\w./+-]+)"',body,re.M):
         paths.add(str(relative.parent/name))
     for group in re.findall(r'^(?:filegroup|[a-z_]*genrule|gensrcs)\s*\{(.*?)^\}',body,re.M|re.S):
         for items in re.findall(r'^\s*(?:srcs|tool_files):\s*\[([^\]]+)\]',group,re.M):
             for name in re.findall(r'"([\w./+-]+)"',items):
                 paths.add(str(relative.parent/name))
-    for items in re.findall(r'^\s*license_text:\s*\[([^\]]+)\]',body,re.M):
+    for items in re.findall(r'^\s*(?:license_text|data):\s*\[([^\]]+)\]',body,re.M):
         for name in re.findall(r'"([\w./+-]+)"',re.sub(r'//.*','',items)):
             paths.add(str(relative.parent/name))
     for group in re.findall(r'^cc_library_headers\s*\{(.*?)^\}',body,re.M|re.S):
