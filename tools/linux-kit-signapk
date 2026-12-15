@@ -281,12 +281,17 @@ def wear_inputs(partition,volume=None):
     overlay = 'packages/services/display_safety/service/ivi/rro/'
     toolkit = 'packages/services/display_safety/service/ds-toolkit/'
     selected = {}
+    groups = (base+'/',overlay,toolkit,'packages/services/display_safety/utils/gauge-test/src/',
+              'packages/modules/NpuManager/')
     with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
         for line in stream:
             kind,size,name = line.rstrip('\n').split('\t')
             if kind=='symlink':
                 continue
-            if (name.startswith(base+'/') or name.startswith(overlay) or name.startswith(toolkit)) and not (tree/name).exists():
+            if name.startswith(groups) and not (tree/name).exists():
+                if name.startswith(('packages/modules/NpuManager/tests/cts/DelegateApp/assets/','packages/modules/NpuManager/tests/cts/DelegateApp/res/')):
+                    # Loaded by the indexed resources pass, possibly not merged yet.
+                    continue
                 selected[name] = int(size)
     entry = volume.get_file_entry_by_path('/platform/'+base+'/latest')
     if not entry or not stat.S_ISLNK(entry.file_mode):
@@ -329,6 +334,12 @@ def wear_inputs(partition,volume=None):
     if template.stat().st_size!=1733 or not json.loads(template.read_bytes()):
         sys.exit('Incomplete display safety template')
     print('Verified display safety template',template.stat().st_size)
+    from xml.etree import ElementTree
+    layout = tree/'packages/modules/NpuManager/tests/cts/SapiApp/res/layout/activity_main.xml'
+    if layout.stat().st_size!=396:
+        sys.exit('Unexpected SapiApp layout')
+    ElementTree.parse(layout)
+    print('Verified SapiApp layout')
     (reports/'wear-target.txt').write_text(link+'\n')
 
 
