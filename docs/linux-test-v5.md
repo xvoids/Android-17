@@ -50,3 +50,5 @@ JOBS=4 tools/test-linux-boot "$work"
 |builtins|6c3facc054993e525e7802d2fe95f4bb0cdf7d594225d6075c6e3e1987921da1|
 |scudo_minimal|6ffe5fd8022b1ae65a59864af7a2c03f4974caa563161a3f4f7513a2d5895255|
 |ubsan_minimal|0bcc585e02e8478607f838a8053b018bc92f7b511ce8a1a7ec3cf9d441b6e3d9|
+
+[Замеры, ошибки и границы контрольной сборки 15 декабря 2026](linux-control-2026-12-15.md)

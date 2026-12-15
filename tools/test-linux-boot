@@ -30,6 +30,10 @@ kbuild olddefconfig
 next_stage kernel-build
 kbuild zImage modules
 [[ $(cat out/include/config/kernel.release) == 5.10.275-k518-ro ]]
+# A disconnect can leave a completed .o without the __crc_* postprocessing.
+grep -qx 'CONFIG_MODVERSIONS=y' out/.config
+awk '$1=="0x00000000" {print "Missing symbol CRC:", $2 > "/dev/stderr"; bad++}
+     END {if(!NR || bad) exit 1; print NR, "versioned symbols"}' out/Module.symvers
 sha256sum out/.config out/arch/arm/boot/zImage
 echo "kernel_seconds=$SECONDS"
 next_stage wifi
@@ -74,6 +78,12 @@ echo 'obj-m := goodix.o es8323.o k518_analog.o' > modules/Makefile
 kbuild M="$stage/modules" KCFLAGS="-ffile-prefix-map=$stage/modules=k518-board-modules" modules
 for ko in modules/*.ko "$dest"/*.ko; do
     [[ $(modinfo -F vermagic "$ko") == '5.10.275-k518-ro '* ]]
+done
+for ko in modules/*.ko; do
+    modprobe --dump-modversions "$ko" | awk '
+        NR==FNR {crc[$2]=$1;next}
+        !($2 in crc) || $1!=crc[$2] {print "Module ABI mismatch:", $2 > "/dev/stderr"; bad=1}
+        END {if(FILENAME!="-" || !FNR || bad)exit 1; print FNR, "board symbol versions verified"}' "$root/out/Module.symvers" -
 done
 next_stage display-tools
 api=1c91b02611ddcf9aba606e01e28b0cdab9c57af1
