@@ -16,6 +16,11 @@ for group, path in [('mobile','mobile/archives.bytes'),('llvm','run/q-versioner/
         for row in receipt.read_text().splitlines():
             size,name = row.split(' ',1)
             files[group+'/'+name] = int(size)
+if not any(key.startswith("platform/") for key in files):
+    for row in (root/"reports/segments.tsv").read_text().splitlines():
+        name, _, size, _, _ = row.split("\t")
+        if name.endswith((".dmg",".dmgpart")):
+            files["platform/parts/"+name] = int(size)
 report = root/'reports/downloads.tsv'
 with report.open('w') as stream:
     for name in sorted(files):

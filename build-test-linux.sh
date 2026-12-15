@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 [[ $# == 2 && $(uname -sm) == 'Linux x86_64' ]] || {
-    echo 'Usage: build-test-linux.sh WORK {host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qcompile|mng|policy|report|save|resume|all}' >&2
+    echo 'Usage: build-test-linux.sh WORK {host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qcompile|mng|policy|report|save|retire-kit|resume|all}' >&2
     exit 2
 }
 mkdir -p -- "$1"
@@ -11,7 +11,7 @@ work=$(realpath "$1")
 [[ $work != / && $work != *[[:space:]]* ]]
 cd "$(dirname "$0")"
 exec 9>"$work/.linux-build.lock"
-if [[ $2 == all || $2 == resume || $2 == save || $2 == inputs || $2 == host || $2 == mobile ]]; then
+if [[ $2 == all || $2 == resume || $2 == save || $2 == retire-kit || $2 == inputs || $2 == host || $2 == mobile ]]; then
     flock -n 9
 else
     flock -sn 9
@@ -29,6 +29,7 @@ tree=$work/run
 step() (
     case $1 in
         report) tools/linux-report "$work" ;;
+        retire-kit) run retire-kit tools/linux-retire-kit "$work" ;;
         save)
             tools/linux-report "$work"
             run save tools/linux-save-results "$work" "$work-results"
