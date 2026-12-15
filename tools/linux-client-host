@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Install local Linux client tools. No system SDK or JDK is modified.
+set -euo pipefail
+umask 077
+[[ $# == 1 && $(uname -sm) == 'Linux x86_64' ]] || { echo "Usage: $0 TOOL_DIRECTORY" >&2; exit 2; }
+mkdir -p -- "$1"
+cd -- "$1"
+root=$PWD
+[[ $root != *[[:space:]]* ]]
+exec 9>.setup.lock
+flock -n 9 || exit 1
+google=https://dl.google.com/android/repository
+jdk=https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_x64_linux_hotspot_17.0.21.1_2.tar.gz
+# Google repository2-3.xml and Temurin 17 package checksums.
+install_tool() {
+    local url=$1 digest=$2 dest=$3 own=0 name=${1##*/} start checksum=sha256sum work
+    start=$(date +%s%3N)
+    if [[ -d $dest ]]; then
+        [[ $(cat "$dest/.archive-digest") == "$digest" ]] || return 1
+        echo "Reusing $dest"
+        return
+    fi
+    [[ ! -L $name && ! -L $name.part ]]
+    if [[ ! -f $name ]]; then
+        curl --retry 3 -fsSL "$url" -o "$name.part"
+        mv "$name.part" "$name"
+        own=1
+    fi
+    if [[ ${#digest} == 40 ]]; then checksum=sha1sum; fi
+    echo "$digest  $name" | "$checksum" -c -
+    if [[ $4 != "$digest" ]]; then echo "$4  $name" | sha256sum -c -; fi
+    echo "$4  $name" >> archives.sha256
+    echo "$name fetch_verify_ms=$(($(date +%s%3N)-start))"
+    work=$(mktemp -d "$root/.extract.XXXXXXXX")
+    if [[ $name == *.zip ]]; then
+        unzip -q "$name" -d "$work"
+    else
+        tar -xzf "$name" -C "$work"
+    fi
+    local dirs=("$work"/*)
+    [[ ${#dirs[@]} == 1 && -d ${dirs[0]} ]]
+    echo "$digest" > "${dirs[0]}/.archive-digest"
+    mkdir -p "$(dirname "$dest")"
+    mv -T "${dirs[0]}" "$dest"
+    rmdir "$work"
+    # Delete the archive only after installing our own download.
+    if [[ $own == 1 ]]; then rm -- "$name"; fi
+    echo "$name install_total_ms=$(($(date +%s%3N)-start))"
+}
+install_tool "$google/android-ndk-r30-linux.zip" 5107f898313790e449e87eee2183d9a20602dee9 sdk/ndk/30.0.16248370 753611f410d002cfcd3f3dc2ef49aad532089d3180b436c060a90bf0fcb64df2
+install_tool "$google/platform-37.0_r02.zip" ed8ebf7f8822a4de5686d427f237d2fa30ff7410 sdk/platforms/android-37.0 840b23e827f96e64aea4c89a1194aac3dc5f6bad37edb231c5c795d890330e8d
+install_tool "$google/build-tools_r35_linux.zip" 2cfaa0bbb2336e9ec18ed3ecea84fa2e2af607bc sdk/build-tools/35.0.1 bd3a4966912eb8b30ed0d00b0cda6b6543b949d5ffe00bea54c04c81e1561d88
+install_tool "$jdk" 0b0ac5eab6db6abaec68c9913bcddb31321e5da411c45073d520d9c125e6f7b4 jdk17 0b0ac5eab6db6abaec68c9913bcddb31321e5da411c45073d520d9c125e6f7b4
+echo 'bf1b4387cc7ca94fc6ef684f040d9d16fbf16248e181819f020736ea2053f177  sdk/platforms/android-37.0/android.jar' | sha256sum -c -
+echo '305622ad00535684534eb8f742cbf5e628a9abc09d8ea4d39d1babb95bf0cee5  sdk/build-tools/35.0.1/lib/d8.jar' | sha256sum -c -
+{
+    printf 'export JAVA_HOME=%q\n' "$root/jdk17"
+    printf 'export ANDROID_SDK_ROOT=%q\n' "$root/sdk"
+    printf 'export ANDROID_NDK_ROOT=%q\n' "$root/sdk/ndk/30.0.16248370"
+    echo 'export PATH="$JAVA_HOME/bin:$ANDROID_SDK_ROOT/build-tools/35.0.1:$PATH"'
+    if [[ -x /workspace/.native-tools/cmake/data/bin/cmake && -x /workspace/.native-tools/bin/ninja ]]; then
+        echo 'export PATH="/workspace/.native-tools/cmake/data/bin:/workspace/.native-tools/bin:$PATH"'
+    fi
+} > env.part
+source ./env.part
+javac -version | grep '^javac 17\.'
+grep -Eq '^Pkg.Revision *= *30\.0\.16248370' "$ANDROID_NDK_ROOT/source.properties"
+"$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" --version
+cmake --version
+ninja --version
+d8 --version
+mv env.part env
