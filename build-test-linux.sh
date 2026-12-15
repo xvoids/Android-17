@@ -110,7 +110,15 @@ step() (
         qstrict|qnative|qdry)
             source "$work/mobile/env"
             if [[ $1 == qstrict ]]; then
-                run q-graph tools/linux-q-soong "$tree" --strict-graph
+                if run q-graph tools/linux-q-soong "$tree" --strict-graph; then
+                    exit 0
+                else
+                    rc=$?
+                fi
+                if [[ $rc == 1 ]] && grep -Fq 'failed to find dex jar path for module' "$work/reports/q-graph.log"; then
+                    run q-java-audit tools/linux-q-java-audit "$work" || echo 'Q Java source audit incomplete' >&2
+                fi
+                exit "$rc"
             elif [[ $1 == qnative ]]; then
                 run q-graph-native tools/linux-q-soong "$tree" --native-graph
                 sed -n 's@^graph destination \([^ ]*\)/\(native-graph\.[[:alnum:]]*\).*@\2@p' "$work/reports/q-graph-native.log" | tail -1 > "$work/reports/native-dir"

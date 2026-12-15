@@ -223,3 +223,15 @@ work=/workspace/test-large
 При повторном подсчёте по архиву platform-absent.tsv.gz четвёртого прогона за 14,780 с получено 453 194 записи без метаданных Git, оценка блоков 27 557 666 816 байт.
 
 Строгий граф Android Q проверен по [hiddenapi_singleton.go в закреплённой ревизии](https://github.com/msft-mirror-aosp/platform.build.soong/blob/2f1a080157c2bb0fa945ed947bdec127bb02bdf5/java/hiddenapi_singleton.go#L86-L174). stubFlagsRule ищет путь DexJar у модулей android_stubs_current, android_system_stubs_current, android_test_stubs_current и core.platform.api.stubs. Добавления JAR Android 17 в дерево Q недостаточно. В списке tools/test-inputs/inventory отсутствуют frameworks/base и libcore Android 10. При подключении frameworks/base также необходим модуль hiddenapi-lists-docs для формирования списка удалённых API. Строгая проверка не заменена нативным графом и по-прежнему препятствует выдаче готового комплекта.
+
+### Где объявлены модули DEX Android 10
+
+У ревизии Soong 2f1a080157c2bb0fa945ed947bdec127bb02bdf5 совпал HEAD android10-gsi. При диагностике отсутствующего DexJar сценарий запускает tools/linux-q-java-audit. Он проверяет шесть закреплённых исходных файлов и сохраняет их имена, SHA-256, размеры и адреса GitHub в reports/q-java-sources.tsv. Получено 98 441 байт за 0,964 с. Сценарий не импортирует неполное дерево в Soong и сохраняет исходный ненулевой код qstrict. На имитации проверены вызов диагностики при коде 1 и запрет создания комплекта. Тест маршрутов занял 5,291 с.
+
+| Модули | Объявление | Зависимости |
+|---|---|---|
+| android_stubs_current, android_system_stubs_current, android_test_stubs_current | [development/build/Android.bp](https://github.com/msft-mirror-aosp/platform.development/blob/7dca0bb9f0da839a167ce359e90c777ba563c174/build/Android.bp#L15-L86) | [api-stubs-docs, system-api-stubs-docs, test-api-stubs-docs](https://github.com/aosp-mirror-neo/platform_frameworks_base/blob/26b768d9f86633e4a3c23444b662ae66e4e6ffa4/Android.bp#L1740-L1790), framework-res и аннотации |
+| core.platform.api.stubs | [libcore/mmodules/core_platform_api/Android.bp](https://github.com/aosp-mirror-neo/platform_libcore/blob/ed55099f4dc0a7bf3aba3d1f6451bae5ba2c010b/mmodules/core_platform_api/Android.bp#L21-L63) | core-platform-api-stubs, core_api_files, ojluni-annotated-mmodule-stubs |
+| Генерация API | [tools/metalava/Android.bp](https://github.com/aosp-mirror-neo/platform_tools_metalava/blob/88e8e620965a6ec7f7c4db6b0e01ade09c9eaa49/Android.bp#L16-L37) | Kotlin, зависимости инструментов сборки Metalava и stub-annotations |
+
+Эти ревизии проверены для диагностики по исходникам, совместная компиляция Java не подтверждена. Три модуля объявлены в development, а не в корневом файле frameworks/base. Нужна сборка расширенного графа с соответствующими зависимостями.

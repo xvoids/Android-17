@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Resolve the Android 10 DEX diagnostics against pinned upstream definitions.
+# This is a source audit. Do not copy these extracts into a Soong source tree.
+set -euo pipefail
+umask 077
+cd "${1:?WORK}/reports"
+tmp=$(mktemp -d .q-java.XXXXXXXX)
+trap 'rm -rf -- "$tmp"' EXIT
+cd "$tmp"
+fetch() {
+    local file=$1 repo=$2 rev=$3 path=$4 sha=$5
+    local url="https://raw.githubusercontent.com/$repo/$rev/$path"
+    curl -fsSL --retry 2 --max-time 60 "$url" -o "$file"
+    printf '%s  %s\n' "$sha" "$file" |sha256sum -c -
+    printf '%s\t%s\t%s\t%s\n' "$file" "$sha" "$(stat -c %s "$file")" "$url" >> sources.tsv
+}
+fetch hidden.go msft-mirror-aosp/platform.build.soong 2f1a080157c2bb0fa945ed947bdec127bb02bdf5 java/hiddenapi_singleton.go 609d2223fae5d3581c260d56b9f904c0d13ce2769d11d53e724e1c0a1b7410ad
+fetch development.bp msft-mirror-aosp/platform.development 7dca0bb9f0da839a167ce359e90c777ba563c174 build/Android.bp b5d51f829d4ff798a8f71f892ab9d3ad6fb61f3a71a559972938f89549f0e34e
+fetch frameworks.bp aosp-mirror-neo/platform_frameworks_base 26b768d9f86633e4a3c23444b662ae66e4e6ffa4 Android.bp 1a4a26c2ac317bd063396e414855d56c888cdaaff967323319681e005187217e
+fetch libcore.bp aosp-mirror-neo/platform_libcore ed55099f4dc0a7bf3aba3d1f6451bae5ba2c010b Android.bp 3fe0c22160e49027372270ed98d725cdb7032156ba63a6c3b198ed8d7db5199e
+fetch core.bp aosp-mirror-neo/platform_libcore ed55099f4dc0a7bf3aba3d1f6451bae5ba2c010b mmodules/core_platform_api/Android.bp efbadb67487e7cb37c01dcff55b0817102705eb3e415fafdfbf17a38328cd441
+fetch metalava.bp aosp-mirror-neo/platform_tools_metalava 88e8e620965a6ec7f7c4db6b0e01ade09c9eaa49 Android.bp 946ec8a39ee670febe3a1d6449110487f746472a96a7acfb454c0955f1793445
+while read -r name definition generator provider;do
+    grep -Fq "\"$name\"" hidden.go
+    grep -Fq "name: \"$name\"" "$definition"
+    grep -Fq "\":$generator\"" "$definition"
+    grep -Fq "name: \"$generator\"" "$provider"
+    printf '%s -> %s -> %s (%s)\n' "$name" "$definition" "$generator" "$provider"
+done <<'MODULES'
+android_stubs_current development.bp api-stubs-docs frameworks.bp
+android_system_stubs_current development.bp system-api-stubs-docs frameworks.bp
+android_test_stubs_current development.bp test-api-stubs-docs frameworks.bp
+core.platform.api.stubs core.bp core-platform-api-stubs core.bp
+MODULES
+grep -Fq 'name: "hiddenapi-lists-docs"' frameworks.bp
+grep -Fq 'name: "notices-for-framework-stubs"' libcore.bp
+grep -Fq 'name: "stub-annotations"' metalava.bp
+mv -T sources.tsv ../q-java-sources.tsv
+cd ..
+echo 'Checked Q source definitions only. The strict graph still requires real DEX providers.'

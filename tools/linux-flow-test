@@ -20,6 +20,11 @@ echo "$s" >> "$d/trace"
 echo "${K518_BUDGET_GIB-45}" >> "$d/budgets"
 if [[ $s == "${FAIL:-}" ]];then rc=37;fi
 case $s in
+    q-graph)
+        if [[ $d == */all-strict ]];then
+            echo 'failed to find dex jar path for module "android_stubs_current"'
+            rc=1
+        fi ;;
     mobile-host) mkdir "$d/mobile"; echo export JAVA_HOME=/fixture > "$d/mobile/env" ;;
     host) mkdir "$d/host-deb";touch "$d/host-deb/env"; ln -s /bin/true "$d/host-deb/xmllint"; echo "export PATH=$d/host-deb:\$PATH" > "$d/host-deb/env" ;;
     client) x=$d/run/client-build.fixture; mkdir -p "$x"; echo test > "$x/tabletSetup"; echo "K518_SOURCE_TABLET_CLIENT_DIR=$x" ;;
@@ -47,6 +52,7 @@ for fail in none q-graph images check-images native-host all-ok all-strict all-w
     FAIL=$failed_stage clone/build-test-linux.sh "${args[@]}" >"$tmp/log" 2>&1 || rc=$?
     [[ $(sort -u "$d/budgets") == "$expected" ]]
     if [[ $fail == none || $fail == all-ok ]]; then [[ $rc == 0 ]] || { cat "$tmp/log";exit 1; }
+    elif [[ $fail == all-strict ]];then [[ $rc == 1 ]];grep -Fxq q-java-audit "$d/trace"
     else [[ $rc == 37 ]] || { cat "$tmp/log";exit 1; };fi
     case $fail in
         none|all-ok) diff -u <(printf '%s\n' images system-host system-image vendor-prefix check-images final-kit save) <(tail -7 "$d/trace") ;;

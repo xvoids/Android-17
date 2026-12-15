@@ -35,6 +35,11 @@ for group in ('literal','extra-api'):
         if not path.is_relative_to(root/'run/platform17') or '..' in path.parts or path.is_symlink():
             sys.exit('Invalid receipt path '+name)
         files['raw/'+name] = path.stat().st_size
+java = root/'reports/q-java-sources.tsv'
+if java.is_file():
+    for line in java.read_text().splitlines():
+        name, _, size, _ = line.split('\t')
+        files['q-java/'+name] = int(size)
 report = root/'reports/downloads.tsv'
 with report.open('w') as stream:
     for name in sorted(files):
