@@ -28,11 +28,11 @@ for bp in tree.rglob('Android.bp'):
         for items in re.findall(r'^\s*(?:srcs|tool_files):\s*\[([^\]]+)\]',group,re.M):
             for name in re.findall(r'"([\w./+-]+)"',items):
                 paths.add(str(relative.parent/name))
-    if relative.parts[0]=='cts':
-        for group in re.findall(r'^android_app_certificate\s*\{(.*?)^\}',body,re.M|re.S):
-            for name in re.findall(r'^\s*certificate:\s*"([\w./+-]+)"',group,re.M):
-                for suffix in ('.x509.pem','.pk8'):
-                    paths.add(str(relative.parent/(name+suffix)))
+    # Test fixtures are restricted to original projects in the pinned AOSP manifest.
+    for group in re.findall(r'^android_app_certificate\s*\{(.*?)^\}',body,re.M|re.S):
+        for name in re.findall(r'^\s*certificate:\s*"([\w./+-]+)"',group,re.M):
+            for suffix in ('.x509.pem','.pk8'):
+                paths.add(str(relative.parent/(name+suffix)))
 files = {}
 with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
     for row in stream:
