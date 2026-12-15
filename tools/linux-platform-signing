@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# The pinned reduced TEST tree uses the local apksigner, without AWS/GCP KMS.
+set -euo pipefail
+umask 077
+cd "${1:?expected work}"
+root=$PWD
+input=definitions/tools/apksig/Android.bp
+patch=$root/run/base/MacBuild/apksig-local-signing.patch
+dst=$root/run/platform17/tools/apksig/Android.bp
+sha256sum -c - <<HASH
+afc1f7ebab3d50aedffb0afe633fe6200da2d31633666f80e76bb37eb10ce82e  $patch
+22f86ab11f2470d9e34861f7273dd92c0ba4e9b914710a71c22dc374ebbac2fb  $input
+HASH
+[[ $(realpath -e "$dst") == "$dst" ]]
+tmp=$(mktemp -d "$root/.apksig.XXXXXXXX")
+trap 'rm -rf -- "$tmp"' EXIT
+cp "$input" "$tmp/Android.bp"
+(
+    cd "$tmp"
+    git apply --no-index --check "$patch"
+    git apply --no-index "$patch"
+    git apply --no-index --reverse --check "$patch"
+    for module in apksig apksigner apksig-test; do grep -Fq "name: \"$module\"," Android.bp; done
+)
+if ! cmp -s "$dst" "$tmp/Android.bp"; then
+    cmp "$input" "$dst"
+    mv -T "$tmp/Android.bp" "$dst"
+fi
+sha256sum "$dst" >reports/local-signing.sha256

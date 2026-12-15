@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 [[ $# == 2 && $(uname -sm) == 'Linux x86_64' ]] || {
-    echo 'Usage: build-test-linux.sh WORK {host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|sdk-api|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|api|extra-api|coverage|expand|images|platform|report|save|retire-kit|retire-build|compact|resume|all}' >&2
+    echo 'Usage: build-test-linux.sh WORK {host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|sdk-api|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|api|extra-api|local-signing|cmake|coverage|expand|images|platform|report|save|retire-kit|retire-build|compact|resume|all}' >&2
     exit 2
 }
 mkdir -p -- "$1"
@@ -168,6 +168,8 @@ step() (
         sepolicy) run platform-sepolicy tools/linux-platform-sepolicy "$work" ;;
         api) run platform-api env PYTHONPATH="$work/apfs-lib" tools/linux-kit-signapk "$work" --platform-api ;;
         extra-api) run extra-api tools/linux-platform-api-extra "$work" ;;
+        local-signing) run local-signing tools/linux-platform-signing "$work" ;;
+        cmake) run cmake tools/linux-platform-cmake "$work" ;;
         interfaces) run platform-interfaces tools/linux-platform-interfaces "$work" ;;
         platform) run platform tools/linux-graph-budget "$tree" --tree "$work/snapshot" ;;
         graph) run graph tools/linux-graph-budget "$tree" ;;
@@ -228,7 +230,7 @@ main() {
         # Keep each independent diagnostic and propagate any failure. A
         # subshell with errexit runs each step even when another check fails.
         local status=0 rc
-        for stage in qlibs qlink qcompile qpayload qpack contents qstrict policy bootstrap platform-host tree config sepolicy interfaces modules extra-api coverage images; do
+        for stage in qlibs qlink qcompile qpayload qpack contents qstrict policy bootstrap platform-host tree config sepolicy interfaces modules extra-api local-signing cmake coverage images; do
             set +e
             (set -e; step "$stage")
             rc=$?
