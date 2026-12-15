@@ -135,6 +135,10 @@ with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
         # The TEST cp2a release flag selects this directory through a Blueprint expression.
         if path.startswith('toolchain/pgo-profiles/sampling/15119254-next/') and path.endswith('.afdo'):
             paths.add(path)
+        # APEX modules can resolve these defaults without explicit src fields.
+        if path.endswith(('/file_contexts','/apex_manifest.json')) or (
+                path.startswith('cts/') and '/arm/' in path and path.endswith('.apex')):
+            paths.add(path)
         # RSTest genrules consume recursive source globs and the script API.
         if path.startswith(('frameworks/rs/','frameworks/compile/','cts/tests/')) and path.endswith(('.rscript','.rsh')):
             paths.add(path)
@@ -426,3 +430,9 @@ fixes = list((tree/'cts/backported_fixes/approved').glob('*.txtpb'))
 if len(fixes)!=6 or sum(p.stat().st_size for p in fixes)!=4374:
     sys.exit('Incomplete CTS backported fixes')
 print('Verified CTS backported fixes',len(fixes))
+
+for name in ('cts/hostsidetests/stagedinstall/testdata/apex/arm/com.android.apex.cts.shim.v2_sign_payload_with_different_key.apex',
+             'system/software_defined_vehicle/samples/service_bundles_registry/apex_configurable/file_contexts'):
+    if not (tree/name).is_file() or (tree/name).stat().st_size!=sizes[name]:
+        sys.exit('Missing test APEX input '+name)
+print('Verified CTS and SDV test input sizes')
