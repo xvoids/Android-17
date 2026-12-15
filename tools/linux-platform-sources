@@ -20,7 +20,9 @@ projects = {p.get('path',p.get('name')):p for p in ET.fromstring(manifest).iter(
 boot_jars = {'prebuilts/jdk/jdk8/linux-x86/jre/lib/jce.jar':'16eb259b604def6ab246152bde7601c76582895d',
              'prebuilts/jdk/jdk8/linux-x86/jre/lib/rt.jar':'cf81d9945ac61c957c0d562f1ff92dc4879bfda0'}
 icu_data = 'external/icu/icu4c/source/stubdata/icudt78l.dat'
-paths = set(boot_jars) | {icu_data}
+# The nanopb rule computes the options file from the proto basename.
+sap_options = 'hardware/ril/librilutils/proto/sap-api.options'
+paths = set(boot_jars) | {icu_data,sap_options}
 # cp2a expands sqlite-autoconf-%s via RELEASE_PACKAGE_LIBSQLITE3.
 variables = tree/'out/soong/soong.aosp_arm.variables'
 if variables.is_file():
@@ -525,3 +527,6 @@ alias = tree/health/'tests/res'
 if not alias.is_symlink() or alias.resolve()!=(tree/health/'res') or not any(alias.rglob('*.xml')):
     sys.exit('Incomplete HealthConnectToolboxUITests resources')
 print('Verified HealthConnectToolboxUITests resources')
+
+if hashlib.sha256((tree/sap_options).read_bytes()).hexdigest()!='f807c33d62b806cb244c500ec082cddb47f1323f25df3258c72755722c080d3e':
+    sys.exit('Unexpected librilutils nanopb options')
