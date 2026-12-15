@@ -20,7 +20,8 @@ projects = {p.get('path',p.get('name')):p for p in ET.fromstring(manifest).iter(
 boot_jars = {'prebuilts/jdk/jdk8/linux-x86/jre/lib/jce.jar':'16eb259b604def6ab246152bde7601c76582895d',
              'prebuilts/jdk/jdk8/linux-x86/jre/lib/rt.jar':'cf81d9945ac61c957c0d562f1ff92dc4879bfda0'}
 paths = set(boot_jars)
-resources = set()
+# Both hostapd and wpa_supplicant refer to shared sources via relative links.
+resources = {'external/wpa_supplicant_8/src'}
 # Remember partial directories across retries. A single recovered file does
 # not mean the other headers in that directory were also available.
 selection = reports/'header-selection.txt'
