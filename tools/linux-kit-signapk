@@ -279,13 +279,14 @@ def wear_inputs(partition,volume=None):
     tree = root/'run/platform17'
     base = 'prebuilts/sdk/opt/wear'
     overlay = 'packages/services/display_safety/service/ivi/rro/'
+    toolkit = 'packages/services/display_safety/service/ds-toolkit/'
     selected = {}
     with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
         for line in stream:
             kind,size,name = line.rstrip('\n').split('\t')
             if kind=='symlink':
                 continue
-            if (name.startswith(base+'/') or name.startswith(overlay)) and not (tree/name).exists():
+            if (name.startswith(base+'/') or name.startswith(overlay) or name.startswith(toolkit)) and not (tree/name).exists():
                 selected[name] = int(size)
     entry = volume.get_file_entry_by_path('/platform/'+base+'/latest')
     if not entry or not stat.S_ISLNK(entry.file_mode):
@@ -323,6 +324,11 @@ def wear_inputs(partition,volume=None):
             sys.exit('Bad Wear SDK archive')
     if (reports/'wear.sha256').stat().st_size:
         subprocess.run(['sha256sum','-c','--quiet',reports/'wear.sha256'],cwd=tree,check=True)
+    import json
+    template = tree/toolkit/'res/ds-multi-cvd-config-template.json'
+    if template.stat().st_size!=1733 or not json.loads(template.read_bytes()):
+        sys.exit('Incomplete display safety template')
+    print('Verified display safety template',template.stat().st_size)
     (reports/'wear-target.txt').write_text(link+'\n')
 
 
