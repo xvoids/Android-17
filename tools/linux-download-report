@@ -29,3 +29,30 @@ with report.open('w') as stream:
     for name in sorted(files):
         print(name,files[name],sep='\t',file=stream)
 print('Known distinct input files in bytes, excluding Git, retries and unrecorded downloads',sum(files.values()))
+
+# Distinguish unique files from bytes fetched again during staged restoration.
+manifest = root/'platform.sha256'
+segments = root/'reports/segments.tsv'
+if manifest.exists() and segments.exists():
+    import collections
+    pins = {name:sha for sha,name in map(str.split,manifest.read_text().splitlines())}
+    fetched = collections.Counter()
+    for line in segments.read_text().splitlines():
+        name,status,size,_,sha = line.split('\t')
+        if status=='downloaded' and name in pins:
+            if pins[name]!=sha:
+                sys.exit('Unexpected downloaded digest '+name)
+            fetched[name]+=int(size)
+    restored = root/'reports/restored.tsv'
+    if restored.exists():
+        for line in restored.read_text().splitlines():
+            name,size,_,sha = line.split('\t')
+            if pins.get(name)!=sha:
+                sys.exit('Unexpected restored digest '+name)
+            fetched[name]+=int(size)
+    repeated = sum(max(0,size-files['platform/parts/'+name]) for name,size in fetched.items())
+    distinct = sum(files.values())
+    result = (f'known_distinct_bytes\t{distinct}\nrepeated_dmg_bytes\t{repeated}\n'
+              f'known_total_bytes\t{distinct+repeated}\n')
+    (root/'reports/download-totals.tsv').write_text(result)
+    print(result,end='')
