@@ -6,8 +6,9 @@ echo "c7fe9e7a9ae97144873b03f4861c47298627f8d42f78319968c989c407e48f4e  $d/plat_
 grep -Fxq '/dev/socket/k518_ota -s u:object_r:k518_mng_ota_socket:s0' "$d/plat_file_contexts"
 grep -Fxq '/data/tabletSetup\.lock u:object_r:qw1_tablet_setup_lock:s0' "$d/plat_file_contexts"
 (cd "$d/tz" && shasum -a256 -c "$port/system/timezone/sources.sha256")
-for path in packages/apps/Gallery2 hardware/interfaces; do
+for path in packages/apps/Gallery2 hardware/interfaces frameworks/av; do
     rev=$(awk -v path="$path" '$1==path {print $3}' "$port/MacBuild/experimental/graph/projects.tsv")
+    if [[ $path == frameworks/av ]]; then [[ $rev == 3ee29495c2d0ac277114aa2d3ef69b2171e5630a ]]; fi
     [[ $rev =~ ^[0-9a-f]{40}$ ]]
     grep -Fq "path=\"$path\" revision=\"$rev\"" "$port/default.xml"
 done
