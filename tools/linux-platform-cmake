@@ -6,7 +6,7 @@ cd "${1:?expected work}"
 echo '9a6418a8ce9312da1c8c48496e782f50cfcf89d30876e6d4fdd2b17bd6ba5672  run/base/default.xml' | sha256sum -c -
 fetch_project() {
     local path=$1 rev=$2 repo=$3 tmp
-    target=$PWD/run/platform17/$path
+    target=${4:-$PWD/run/platform17/$path}
     grep -Fq "path=\"$path\" revision=\"$rev\"" run/base/default.xml
     if [[ ! -e $target ]]; then
         tmp=$(mktemp -d "$PWD/.cmake.XXXXXXXX")
@@ -54,3 +54,13 @@ done
 vndk=$target
 fetch_project prebuilts/abi-dumps/platform ef217c4b8e3b217fb32938a4ddb016afc2c53dc0 msft-mirror-aosp/platform.prebuilts.abi-dumps.platform
 test -z "$(find "$vndk" -xtype l -print -quit)"
+# Trusty dirgroup checks whole directories, including ones omitted by compiler lists.
+fetch_project external/libcxx 88894a62bb97313ed9bf79a546f1486de4b2e723 msft-mirror-aosp/platform.external.libcxx "$PWD/run/libcxx-trusty"
+dest=$PWD/run/platform17/external/libcxx
+[[ $(realpath -e "$dest") == "$dest" ]]
+cmp "$dest/Android.bp" "$target/Android.bp"
+for folder in include lib src; do
+    [[ ! -L $dest/$folder ]]
+    cp -aln "$target/$folder" "$dest/"
+    diff -qr --no-dereference "$target/$folder" "$dest/$folder"
+done
