@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Resolve pinned reduced AOSP projects on GitHub, or verify a synced tree."""
+import argparse
+import concurrent.futures
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+
+
+def identity(p):
+    return p.get("path", p.get("name")), p.get("name"), p.get("revision")
+
+
+def pinned_xml(name, digest):
+    data = (args.work / "base" / name).read_bytes()
+    if hashlib.sha256(data).hexdigest() != digest:
+        sys.exit(f"Unexpected {name} for TEST port 9a183fe8")
+    return ET.fromstring(data)
+
+
+def verify(project):
+    path, _, rev = identity(project)
+    checkout = args.verify / path
+    if not (checkout / ".git").exists():
+        return "MISSING"
+    git = ["git", "-C", str(checkout)]
+    actual = subprocess.check_output(git + ["rev-parse", "HEAD"], text=True).strip()
+    if actual == rev:
+        # Test tracked files against HEAD before applying any overlay.
+        if subprocess.run(git + ["diff", "--quiet", "HEAD", "--"]).returncode:
+            return "MODIFIED"
+    return actual
+
+
+def resolve(project):
+    path, name, rev = identity(project)
+    choices = ["msft-mirror-aosp/" + name.replace("/", "."),
+               "aosp-mirror-neo/" + name.replace("/", "_")]
+    if path in extra:
+        choices.insert(0, extra[path])
+    record = cache / rev
+    if not args.refresh and record.exists():
+        known = record.read_text().strip()
+        if known in choices:
+            return known
+    for repo in choices:
+        result = subprocess.run(["gh", "api", "--hostname", "github.com",
+                                 f"repos/{repo}/git/commits/{rev}"],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if result.returncode:
+            if b"HTTP 404" in result.stderr or b"HTTP 422" in result.stderr:
+                continue
+            raise RuntimeError(f"{repo}: {result.stderr.decode()[:150]}")
+        if json.loads(result.stdout)["sha"] != rev:
+            raise ValueError(repo)
+        record.write_text(repo + "\n")
+        return repo
+    return ""
+
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("work", type=Path, help="directory prepared by tools/test-linux")
+parser.add_argument("--verify", type=Path, metavar="AOSP", help="check the clean tree offline")
+parser.add_argument("--extra", type=Path, help="additional mirrors TSV: project path, owner/repo")
+parser.add_argument("--refresh", action="store_true", help="ignore previous positive API results")
+args = parser.parse_args()
+manifest = pinned_xml("macbuild-reduced.xml", "ceb2fba375f4e6d4a55dd2c608584374077238cc84ded75ae600ee727c7bd2a1")
+full = pinned_xml("default.xml", "9a6418a8ce9312da1c8c48496e782f50cfcf89d30876e6d4fdd2b17bd6ba5672")
+projects = manifest.findall("project")
+approved = {identity(p) for p in full.findall("project")}
+if len(projects) != 732 or any(identity(p) not in approved for p in projects):
+    sys.exit("Unexpected reduced manifest")
+reports = args.work / "reports"
+if args.verify:
+    failed = 0
+    with (reports / "aosp-checkout.tsv").open("w") as log:
+        for project in projects:
+            path, name, rev = identity(project)
+            actual = verify(project)
+            print(path, name, rev, actual, sep="\t", file=log)
+            failed += actual != rev
+    print(f"{len(projects)} projects, {failed} checkout errors")
+    sys.exit(int(failed != 0))
+
+extra = {}
+if args.extra:
+    paths = {identity(p)[0] for p in projects}
+    for line in args.extra.read_text().splitlines():
+        path, repo = line.split("\t")
+        if (path not in paths or path in extra or
+                not re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9_][A-Za-z0-9_.-]*", repo)):
+            sys.exit(f"Invalid extra mirror for {path}")
+        extra[path] = repo
+cache = reports / "mirrors"
+cache.mkdir(exist_ok=True)
+missing = 0
+with concurrent.futures.ThreadPoolExecutor(4) as pool, (reports / "aosp.tsv").open("w") as log:
+    for project, repo in zip(projects, pool.map(resolve, projects)):
+        path, name, rev = identity(project)
+        print(path, name, rev, repo or "UNRESOLVED", sep="\t", file=log, flush=True)
+        if not repo:
+            missing += 1
+        project.set("path", path)
+        project.set("name", repo)
+        project.attrib.pop("upstream", None)
+        project.attrib.pop("dest-branch", None)
+print(f"{len(projects)} projects, {missing} unresolved")
+if missing:
+    sys.exit(1)
+remote = manifest.find("remote")
+remote.set("fetch", "https://github.com/")
+remote.attrib.pop("review", None)
+xml = ET.tostring(manifest, encoding="utf-8", xml_declaration=True)
+dest = args.work / "github.xml"
+if dest.exists():
+    if dest.read_bytes() != xml:
+        sys.exit(f"Different manifest already exists at {dest}")
+else:
+    with dest.open("xb") as out:
+        out.write(xml)

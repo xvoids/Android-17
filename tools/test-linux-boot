@@ -3,6 +3,7 @@
 set -euo pipefail
 started_ms=$(date +%s%3N)
 source "$(dirname "$0")/linux-timing.sh"
+checker=$(realpath "$(dirname "$0")/linux-check-boot")
 umask 077
 [[ $(uname -sm) == 'Linux x86_64' && $# == 1 ]] || exit 2
 cd "$1"
@@ -114,6 +115,7 @@ cc -std=c11 -O2 -Wall -Wextra -Werror -Wno-deprecated-declarations pack.c -lcryp
 ./pack "$port/boot/header.bin" "$root/out/arch/arm/boot/zImage" ramdisk.gz second/second.bin images/boot.img
 next_stage boot-verify
 cd images
+"$checker" "$root" "$stage" "$PWD"
 [[ $(stat -c %s boot.img) == 33554432 && $(stat -c %s recovery.img) == 33554432 && $(stat -c %s resource.img) == 16777216 ]]
 sha256sum *.img > SHA256SUMS
 sha256sum -c SHA256SUMS

@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# Authenticate the signed reference before attempting any installer rebuild.
+set -euo pipefail
+umask 077
+SECONDS=0
+last=0
+elapsed() {
+    local now=$SECONDS
+    printf '%s_seconds=%d total_seconds=%d\n' "$1" "$((now-last))" "$now"
+    last=$now
+}
+[[ $# == 1 || ( $# == 2 && $2 == --build ) ]] || { echo "Usage: $0 WORKSPACE [--build]" >&2; exit 2; }
+cd "${1:?expected test-linux workspace}"
+here=$PWD/base/MacBuild
+anchor=$here/test-mng-trust/tablet-client
+dest=$PWD/client-reference
+mkdir -p "$dest/.verify"
+payloads=$(mktemp -d "$dest/.verify/payload.XXXXXXXX")
+mng=$(awk -F= '$1=="mng"{print $2}' reports/TEST-inputs.txt)
+IFS=$'\t' read -r selected tag revision base overlay build expected < <("$here/select-mng-installer-inputs" "$mng")
+api=repos/xvoids/Tablet_client
+[[ $selected == "$mng" && $(gh api "$api/commits/$tag" --jq .sha) == "$revision" ]]
+for name in tabletSetup manifest.bin manifest.sig anchor.der; do
+    digest=$(awk -v key="$name" '$1==key{print $2}' client.tsv)
+    [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
+    if [[ ! -f $dest/$name ]]; then
+        gh release download "$tag" -R xvoids/Tablet_client -p "$name" -D "$dest"
+    fi
+    echo "${digest#sha256:}  $dest/$name" | sha256sum -c -
+done
+cmp "$anchor" "$dest/anchor.der" || { echo 'Unexpected Tablet Client signing anchor' >&2; exit 1; }
+openssl pkey -pubin -inform DER -in "$anchor" -out "$dest/.verify/public.pem"
+openssl dgst -sha256 -verify "$dest/.verify/public.pem" -signature "$dest/manifest.sig" "$dest/manifest.bin"
+hex_at() { dd if="$1" bs=1 skip="$2" count="$3" 2>/dev/null | od -An -tx1 | tr -d ' \n'; }
+[[ $(hex_at "$dest/tabletSetup" 0 7) == 7f454c46010101 && $(hex_at "$dest/tabletSetup" 16 4) == 03002800 ]] || { echo 'Expected ARM32 PIE installer' >&2; exit 1; }
+[[ $(wc -c < "$dest/manifest.bin" | tr -d ' ') == 200 && $(wc -c < "$dest/manifest.sig" | tr -d ' ') == 384 ]] || { echo 'Invalid signed manifest size' >&2; exit 1; }
+cc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror "$here/extract-tablet-payloads.c" -o "$dest/.verify/extract"
+"$dest/.verify/extract" "$dest/tabletSetup" "$dest/manifest.bin" "$dest/manifest.sig" "$payloads"
+for i in 1 2 3 4; do
+    offset=$((40 + (i - 1) * 40)); f="$payloads/payload-$i"
+    kind=$(hex_at "$dest/manifest.bin" "$offset" 4)
+    size=$(hex_at "$dest/manifest.bin" "$((offset + 4))" 4)
+    hash=$(hex_at "$dest/manifest.bin" "$((offset + 8))" 32)
+    [[ $kind == "$(printf '%08x' "$i")" && $size =~ ^[0-9a-f]{8}$ && $hash =~ ^[0-9a-f]{64}$ ]] || { echo "Invalid payload metadata: $i" >&2; exit 1; }
+    [[ $(wc -c < "$f" | tr -d ' ') -eq $((16#$size)) && $(shasum -a 256 "$f" | cut -d ' ' -f1) == "$hash" ]] || { echo "Invalid signed payload: $i" >&2; exit 1; }
+done
+[[ $(gh api "$api/commits/$tag" --jq .sha) == "$revision" ]] || { echo 'Release tag moved during verification' >&2; exit 1; }
+echo 'Tablet Client: signed reference and four payloads verified.'
+elapsed authenticate
+if [[ ${2:-} != --build ]]; then exit 0; fi
+jdk=${JAVA_HOME:?JDK 17 required}
+sdk=${ANDROID_SDK_ROOT:?Android SDK 37.0 required}
+ndk=${ANDROID_NDK_ROOT:?Android NDK r30 required}
+export K518_BUILD_TOOLS_VERSION=35.0.1
+grep -Eq '^Pkg.Revision *= *30\.0\.16248370' "$ndk/source.properties"
+"$jdk/bin/javac" -version | grep '^javac 17\.'
+if [[ ! -d client/.git ]]; then
+    git init -q client
+    git -C client fetch --no-tags --depth=1 https://github.com/xvoids/Tablet_client.git "$revision" "$base" "$overlay"
+    git -C client checkout -q --detach "$revision"
+fi
+[[ $(git -C client rev-parse HEAD) == "$revision" ]]
+if [[ ! -d mongoose/.git ]]; then
+    mkdir mongoose
+    bash "$here/fetch-tablet-mongoose" client mongoose
+fi
+[[ $(git -C mongoose rev-parse HEAD) == 02bdbb9ed6f0a8f7c42228c6e7cb35d748b60551 && -z $(git -C mongoose status --porcelain) ]]
+elapsed sources
+out=$(mktemp -d "$PWD/client-build.XXXXXXXX")
+mkdir "$out/payload" "$out/setup" "$out/tools"
+cp "$here/prepare-mng-installer-tree" "$out/tools/"
+# Only authenticated payload metadata may be restored, never a loadable section.
+# Before doing so retain each Linux original and compare both ELF files minus
+# .comment, including the complete section table and all executable content.
+restore_release_comment() {
+    local elf=$1 signed=$2 obj="$tools/llvm-objcopy" dir="$out/metadata-${1##*/}"
+    mkdir "$dir"
+    cp "$elf" "$dir/linux.elf"
+    for input in "$elf" "$signed"; do
+        "$tools/llvm-readelf" -WS "$input" | awk '
+            $2==".comment" {n++; if($3!="PROGBITS" || $4!="00000000" || $8!="MS") bad=1}
+            END {exit (n!=1 || bad)}'
+    done
+    "$obj" --remove-section=.comment "$elf" "$dir/linux.body"
+    "$obj" --remove-section=.comment "$signed" "$dir/signed.body"
+    cmp "$dir/linux.body" "$dir/signed.body"
+    # The upstream signed build records Darwin linker metadata. Recreate
+    # these strings from the documented toolchain IDs, with no reference bytes.
+    printf '%s\0' \
+        'Android (14863223, +pgo, +bolt, +lto, +mlgo, based on r584948b) clang version 22.0.1 (https://android.googlesource.com/toolchain/llvm-project 2d65e4108033380e6fe8e08b1f1826cd2bfb0c99)' '' \
+        'Android (16134705, +pgo, -bolt, +lto, -mlgo, based on r574158c) clang version 21.0.0 (https://android.googlesource.com/toolchain/llvm-project 9f872551d3c681d06fd303b36f16ed5c274735eb)' \
+        'Android (16134705, +pgo, +bolt, +lto, +mlgo, based on r574158c) clang version 21.0.0 (https://android.googlesource.com/toolchain/llvm-project 9f872551d3c681d06fd303b36f16ed5c274735eb)' \
+        'Linker: LLD 21.0.0 (/Volumes/Android/buildbot/src/googleplex-android/llvm-r574158-release/out/llvm-project/llvm 9f872551d3c681d06fd303b36f16ed5c274735eb)' > "$dir/release.comment"
+    echo "b3a670c81923dbc62ff316990369f42814f09a9aa9ac1aeca7350a57d8e270e4  $dir/release.comment" | sha256sum -c -
+    echo "Restoring signed release .comment only for ${elf##*/}"
+    sha256sum "$dir/linux.elf" "$dir/linux.body"
+    "$obj" --update-section ".comment=$dir/release.comment" "$dir/linux.elf" "$elf"
+}
+export -f restore_release_comment
+for name in build-tablet-payloads build-tablet-installer; do
+    sed -e 's/Darwin arm64/Linux x86_64/g;s/darwin-x86_64/linux-x86_64/g' \
+        -e 's/lipo -verify_arch arm64 "$binary"/file -Lb "$binary" | grep -q "ELF 64-bit .*x86-64"/' \
+        -e 's/native ARM64/native Linux x86_64/g;s/Native macOS ARM64/Native Linux x86_64/g' \
+        -e '/^cmp .*payload-[134]"$/h; /^cmp .*payload-[134]"$/ { s/^cmp /restore_release_comment /; p; g; }' \
+        "$here/$name" > "$out/tools/linux-$name"
+done
+args=("$PWD/client" "$PWD/mongoose" "$sdk" "$jdk" "$ndk")
+bash "$out/tools/linux-build-tablet-payloads" "${args[@]}" "$payloads" "$out/payload"
+elapsed payloads
+bash "$out/tools/linux-build-tablet-installer" "${args[@]}" "$out/payload/payloads" \
+    "$dest/manifest.bin" "$dest/manifest.sig" "$anchor" "$out/setup" "$base" "$overlay" "$build"
+echo "$expected  $out/setup/tabletSetup" | sha256sum -c -
+elapsed installer
+cp "$out/setup/tabletSetup" "$out/tabletSetup"
+cp "$out/setup/input/setupVerifier.jar" "$out/qw1-setup-verifier.jar"
+printf '%s\n' "$mng" > "$out/mng-commit"
+(cd "$out" && sha256sum tabletSetup > tabletSetup.sha256)
+gh api "repos/xvoids/Tablet_client/releases/tags/$tag" | jq -e --arg rev "$revision" '
+    select(.draft==false) | . as $release | .assets[] | select(.name=="tabletSetup" and .state=="uploaded") |
+    {repository:"xvoids/Tablet_client",tag:$release.tag_name,published_at:$release.published_at,
+    source_commit:$rev,asset_id:.id,sha256:(.digest|ltrimstr("sha256:"))}' > "$out/tablet-package.json"
+[[ $(jq -r .sha256 "$out/tablet-package.json") == $(sha256sum "$dest/tabletSetup" | cut -d' ' -f1) ]]
+elapsed metadata
+echo "K518_SOURCE_TABLET_CLIENT_DIR=$out"
