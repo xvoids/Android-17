@@ -215,9 +215,14 @@ step() (
             fi ;;
         final-kit) run final-kit tools/linux-final-kit "$work" ;;
         package)
-            for stage in system-host system-image vendor-prefix check-images final-kit; do
+            for stage in system-host system-image vendor-prefix check-images; do
                 step "$stage"
-            done ;;
+            done
+            if (( ${2:-0} )); then
+                echo 'Earlier Q validation failed. Image diagnostics retained, no installation kit.' >&2
+                exit "$2"
+            fi
+            step final-kit ;;
         images|recover-images)
             trap 'tools/linux-report "$work" >/dev/null || true' EXIT
             action=$1
@@ -414,8 +419,7 @@ main() {
         else
             step continue-images
         fi
-        step package
-        if ((status)); then exit "$status"; fi
+        step package "$status"
         echo "TEST kit checked: $work-kit"
         exit 0
     fi

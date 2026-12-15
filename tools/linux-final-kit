@@ -6,8 +6,11 @@ cd "${1:?WORK}"
 base=$PWD
 out=$base-kit
 [[ ! -e $out && ! -L $out ]]
-for key in boot client mng q-compile q-pack apex-contents policy images system-image vendor-prefix check-images; do
-    awk -v key="$key" '$1==key{ok=$6==0}END{exit !ok}' reports/budget.tsv
+for key in boot client mng q-graph-native q-libs q-shared-link q-compile q-payload q-pack apex-contents q-graph policy images system-image vendor-prefix check-images; do
+    awk -v key="$key" '$1==key{ok=($6=="0")}END{exit !ok}' reports/budget.tsv || {
+        echo "Missing or unsuccessful validation: $key" >&2
+        exit 1
+    }
 done
 grep -Fxq COMPATIBLE reports/VINTF.txt
 grep -q '^VINTF=COMPATIBLE stage=complete exit=0 ' reports/VINTF.txt

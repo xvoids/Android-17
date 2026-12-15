@@ -33,17 +33,34 @@ exit "$rc"
 FAKE
 for cmd in linux-report linux-retire-mobile;do printf '#!/bin/sh\nexit 0\n' >"clone/tools/$cmd";done
 chmod +x clone/tools/*
-for fail in none q-graph images check-images native-host;do
+for fail in none q-graph images check-images native-host all-ok all-strict;do
     d=$tmp/$fail
     rc=0
-    FAIL=$fail clone/build-test-linux.sh "$d" >"$tmp/log" 2>&1 || rc=$?
-    if [[ $fail == none ]]; then [[ $rc == 0 ]] || { cat "$tmp/log";exit 1; }
+    args=("$d")
+    failed_stage=$fail
+    if [[ $fail == all-* ]];then args+=(all);fi
+    if [[ $fail == all-strict ]];then failed_stage=q-graph;fi
+    FAIL=$failed_stage clone/build-test-linux.sh "${args[@]}" >"$tmp/log" 2>&1 || rc=$?
+    if [[ $fail == none || $fail == all-ok ]]; then [[ $rc == 0 ]] || { cat "$tmp/log";exit 1; }
     else [[ $rc == 37 ]] || { cat "$tmp/log";exit 1; };fi
     case $fail in
-        none|q-graph) diff -u <(printf '%s\n' images system-host system-image vendor-prefix check-images final-kit save) <(tail -7 "$d/trace") ;;
+        none|all-ok) diff -u <(printf '%s\n' images system-host system-image vendor-prefix check-images final-kit save) <(tail -7 "$d/trace") ;;
+        q-graph|all-strict)
+            diff -u <(printf '%s\n' images system-host system-image vendor-prefix check-images save) <(tail -6 "$d/trace")
+            ! grep -Fxq final-kit "$d/trace" || exit 1 ;;
         native-host) [[ $(cat "$d/trace") == native-host ]];continue ;;
         *) ! grep -Fxq final-kit "$d/trace" || exit 1 ;;
     esac
+    if [[ $fail == all-* ]];then
+        grep -Fxq verify-expanded "$d/trace"
+        ! grep -Fxq retire-kit "$d/trace" || exit 1
+    fi
     (cd "$d-results";sha256sum --quiet -c SHA256SUMS)
 done
+# A direct call must also reject a stale success followed by a failed strict graph.
+d=$tmp/none
+echo 'q-graph 0 0 0 0 1' >> "$d/reports/budget.tsv"
+if "$here/tools/linux-final-kit" "$d" >"$tmp/log" 2>&1;then exit 1;fi
+grep -Fxq 'Missing or unsuccessful validation: q-graph' "$tmp/log"
+[[ ! -e $d-kit ]]
 echo 'Orchestrator fixture tests passed'
