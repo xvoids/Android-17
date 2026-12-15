@@ -150,3 +150,5 @@ work=/workspace/test-large
 Вызов images за 204,581 с сообщил о пустом srcs и панике для libapkverify.integration_test ARMv7. Добавлена выборка простых шаблонов Rust в списках srcs. За 74,643 с восстановлены 377 из 384 файлов, включая apkverify_test.rs на 11 803 байта. Семь оставшихся кандидатов занесены в literal-missing.txt. Три контекста display_safety после resource-merge больше не числятся отсутствующими.
 
 Вызов images за 311,057 с завершился паникой в OptionalDexJarPath.Path у com.example.android.platform_library. В PlatformLibrary не было Java-реализации. Обход прямых Java-шаблонов srcs в java_sdk_library за 3,654 с обнаружил 54 недостающих файла на 297 311 байт. За 74,043 с sources получил 54 файла и проверил PlatformLibrary.java на 1851 байт. Условия DEX не изменялись.
+
+Вызов images за 252,793 с дошёл до wmtests.protologsrc. Команда sources получила 234 файла в wmtests/src за 84,177 с. В этом каталоге 230 Java-файлов. Ещё один Java-файл в соседнем OverlayApp относится к другой группе. Списки исключений внутри Blueprint не изменялись.

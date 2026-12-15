@@ -54,6 +54,7 @@ if error_log.is_file() and error_log.resolve()==error_log:
             paths.update(str(p) for p in path.parents if p!=Path('.'))
             paths.add(str(path))
 resources = {
+    'frameworks/base/services/tests/wmtests/src',
     'cts/backported_fixes/approved',
     'external/sqlite/dist/sqlite-autoconf-3500600',
     'bionic/libstdc++/include',
@@ -477,3 +478,8 @@ sample = tree/'device/sample/frameworks/PlatformLibrary/java/com/example/android
 if not sample.is_file() or sample.stat().st_size!=1851:
     sys.exit('Missing sample SDK implementation')
 print('Verified PlatformLibrary Java source')
+
+wm = tree/'frameworks/base/services/tests/wmtests/src'
+if not any(wm.rglob('*.java')):
+    sys.exit('Missing WindowManager protolog input')
+print('WindowManager Java sources',len(list(wm.rglob('*.java'))))
