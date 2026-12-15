@@ -275,3 +275,25 @@ for path in llvm:
     if not os.access(tree/path,os.X_OK):
         sys.exit('Non-executable LLVM tool '+path)
 print('Verified LLVM build tools',len(llvm))
+
+# SDK Blueprint names the intermediate Clang filegroup for ncurses and
+# the glibc sysroot for tinfo. Use the already verified Linux inputs.
+pre = tree/'prebuilts'
+sdk = pre/'sdk/tools/linux'
+sysroot = pre/'gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8/sysroot/usr/lib'
+for lib,folder,digest in (
+        ('libncurses.so.5',pre/'clang/host/linux-x86/clang-3289846/lib64',
+         '19494299d25cbb3dd6a19b7de3906b8b33881998801d423deeadc6e2259460f5'),
+        ('libtinfo.so.5',sysroot,
+         '87ec5f63974b9a4646309fa6e0033ef45b2cdea6c98a319f98596ea613a91ddd')):
+    source = folder/lib
+    dest = sdk/'lib64'/lib
+    expected = sysroot/(lib+'.9')
+    if (dest.parent.resolve()!=dest.parent or source.resolve()!=expected or
+            hashlib.sha256(expected.read_bytes()).hexdigest()!=digest):
+        sys.exit('Invalid SDK tool dependency '+lib)
+    if not dest.is_symlink() and not dest.exists():
+        dest.symlink_to(os.path.relpath(source,dest.parent))
+    if not dest.is_symlink() or dest.resolve()!=expected:
+        sys.exit('Conflicting SDK link '+lib)
+print('Verified Linux SDK terminal libraries')
