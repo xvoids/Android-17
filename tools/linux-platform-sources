@@ -87,6 +87,22 @@ with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
             files[path] = int(size)
 
 
+# Linux host runtime paths are computed in clangprebuilts.go and
+# are not inventoried by the Mac kit. IDs from 7f0f6b2368ece64291856c2b9dcb909f3c87a8d5.
+clang_lib = 'prebuilts/clang/host/linux-x86/clang-r584948b/lib/x86_64-unknown-linux-gnu/'
+runtime = {
+    clang_lib+'libc++.a': (3317768, 'aa7e0d3c3c750cf113eeb48c60f25e88d2e0180a'),
+    clang_lib+'libc++abi.a': (855706, '8eee62e1b147d57a96745103c79fc21f41a12239'),
+    clang_lib+'libc++experimental.a': (502648, '95062e98a915545015b09177c7016d91e6235d56'),
+    clang_lib+'libsimpleperf_readelf.a': (33957918, '6d756f3cbc4b1b474b09ddbb86d035ec7d82ea7c'),
+    clang_lib+'libunwind.a': (133330, '8881ff342a24ddb15933aeb745593076d631b54c'),
+    clang_lib+'libunwind.so': (59816, 'd3d7ba62bb9b75baa6d3f335fac3208ecc8f5215'),
+}
+for path,(size,oid) in runtime.items():
+    if not (tree/path).exists():
+        files[path] = size
+
+
 def restore(item):
     path,size = item
     target = tree/path
@@ -108,6 +124,8 @@ def restore(item):
         if proc.returncode or len(proc.stdout)!=size:
             continue
         data = proc.stdout
+        if path in runtime and hashlib.sha1(f'blob {size}\0'.encode()+data).hexdigest()!=runtime[path][1]:
+            sys.exit('Unexpected Clang runtime '+path)
         if path=='hardware/nxp/secure_element/frameworks/sems/com.nxp.sems.xml':
             if hashlib.sha1(b'blob 775\0'+data).hexdigest()!='62ef22588fb0f1e7c272c2d2613f7978fc0058a1':
                 sys.exit('Unexpected NXP source')
@@ -233,3 +251,10 @@ profiles = list((tree/'toolchain/pgo-profiles/sampling/15119254-next').glob('*.a
 if len(profiles)!=25 or sum(p.stat().st_size for p in profiles)!=57091226:
     sys.exit('Incomplete cp2a AFDO profiles')
 print('Verified cp2a profiles',len(profiles))
+
+for path,(size,oid) in runtime.items():
+    target = tree/path
+    if target.resolve()!=target or not target.is_file() or target.stat().st_size!=size or subprocess.check_output(
+            ['git','hash-object',target],text=True).strip()!=oid:
+        sys.exit('Missing or invalid Clang runtime '+path)
+print('Verified Linux Clang runtime',len(runtime))
