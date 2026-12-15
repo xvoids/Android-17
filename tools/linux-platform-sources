@@ -98,6 +98,16 @@ runtime = {
     clang_lib+'libunwind.a': (133330, '8881ff342a24ddb15933aeb745593076d631b54c'),
     clang_lib+'libunwind.so': (59816, 'd3d7ba62bb9b75baa6d3f335fac3208ecc8f5215'),
 }
+clang_bin = 'prebuilts/clang/host/linux-x86/clang-r584948b/bin/'
+llvm = {
+    clang_bin+'llvm-dwarfdump': (14752096, '6472088df8b260a4ebb0ce8c80d54037cfda3597'),
+    clang_bin+'llvm-objcopy': (5384856, '1facfabc03ee3bc15bb50fc9dc1d8c7646648101'),
+    clang_bin+'llvm-objdump': (19821048, '6299b9d66d45b98d475615ebc405f775107836bc'),
+    clang_bin+'llvm-readobj': (6818576, 'b757a4f753f225cc5b6dc92c0ec64690a8a5100c'),
+    clang_bin+'llvm-strings': (568760, 'e67d5b634ff36f35cf45c7220fcd5e5fbc4bb8a3'),
+    clang_bin+'llvm-symbolizer': (5593384, 'cb45ff85c1b6ca417ecc9bbd2ad860c0211e44d6'),
+}
+runtime.update(llvm)
 for path,(size,oid) in runtime.items():
     if not (tree/path).exists():
         files[path] = size
@@ -132,6 +142,8 @@ def restore(item):
         target.parent.mkdir(exist_ok=True,parents=True)
         with target.open('xb') as f:
             f.write(data)
+        if path in llvm:
+            target.chmod(0o755)
         return hashlib.sha256(data).hexdigest()+'  '+path
     return None
 
@@ -258,3 +270,8 @@ for path,(size,oid) in runtime.items():
             ['git','hash-object',target],text=True).strip()!=oid:
         sys.exit('Missing or invalid Clang runtime '+path)
 print('Verified Linux Clang runtime',len(runtime))
+
+for path in llvm:
+    if not os.access(tree/path,os.X_OK):
+        sys.exit('Non-executable LLVM tool '+path)
+print('Verified LLVM build tools',len(llvm))
