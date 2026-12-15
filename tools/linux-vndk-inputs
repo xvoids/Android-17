@@ -23,7 +23,9 @@ K518_VERIFY_Q_SOURCE_PORT=1 bash "$q/apply-q-vndk29-target-port.sh" "$PWD/q-targ
 next_stage q-runtime
 mkdir runtime
 for file in build-arm-builtins build-arm-scudo build-arm-ubsan-minimal build-q-static-runtimes; do
-    sed 's/xcrun -f clang/command -v clang/g' "$q/$file.sh" > "runtime/$file.sh"
+    sed -e 's/xcrun -f clang/command -v clang/g' \
+        -e 's|^flags="-march|flags="-ffile-prefix-map=$src=compiler-rt -march|' \
+        -e 's|^flags=(--target|flags=("-ffile-prefix-map=$rt=compiler-rt" --target|'  "$q/$file.sh" > "runtime/$file.sh"
 done
 bash runtime/build-q-static-runtimes.sh "$PWD/q-targets" "$PWD/q-rt" "$llvm"
 echo "ARM runtime archives built. VNDK 29 APEX still required."
