@@ -154,3 +154,5 @@ work=/workspace/test-large
 Вызов images за 252,793 с дошёл до wmtests.protologsrc. Команда sources получила 234 файла в wmtests/src за 84,177 с. В этом каталоге 230 Java-файлов. Ещё один Java-файл в соседнем OverlayApp относится к другой группе. Списки исключений внутри Blueprint не изменялись.
 
 Вызов images за 262,037 с дошёл до python_test trusty_driver_test. При отсутствии main имя точки входа выводится из имени модуля, а srcs содержит **/*.py. Команда sources за 78,557 с восстановила trusty_driver_test.py на 3874 байта. Сам тест не запускался.
+
+Вызов images за 417,522 с потребовал DEX FakeApexSystemServices. В Android.bp уже задан compile_dex: true, а файлы группы **/*.java отсутствовали. За 103,957 с восстановлены четыре файла apexsystemservices, проверены два исходника тестовой службы. Проверки DEX не изменялись. Память cgroup с кешем достигла 34 359 738 368 байт, счётчик oom_kill остался нулевым.

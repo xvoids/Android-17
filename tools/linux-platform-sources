@@ -54,6 +54,7 @@ if error_log.is_file() and error_log.resolve()==error_log:
             paths.update(str(p) for p in path.parents if p!=Path('.'))
             paths.add(str(path))
 resources = {
+    'frameworks/base/services/tests/apexsystemservices',
     'frameworks/base/services/tests/wmtests/src',
     'cts/backported_fixes/approved',
     'external/sqlite/dist/sqlite-autoconf-3500600',
@@ -493,3 +494,8 @@ trusty = tree/'system/core/trusty/test/driver/trusty_driver_test.py'
 if not trusty.is_file() or trusty.stat().st_size!=3874:
     sys.exit('Missing Trusty test source')
 print('Verified Trusty test source')
+
+test_services = tree/'frameworks/base/services/tests/apexsystemservices/services'
+if len(list(test_services.rglob('FakeApexSystemService*.java')))!=2:
+    sys.exit('Incomplete test APEX system service inputs')
+print('Verified test APEX Java inputs')
