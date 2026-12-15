@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 import re
 import sys
-from k518_definitions import checked_selection
+from k518_definitions import checked_selection, digest as path_digest
 
 root = Path(sys.argv[1]).resolve()
 reports = root/'reports'
@@ -57,9 +57,14 @@ if required-found.keys():
     sys.exit('Missing module declarations '+repr(sorted(required-found.keys())))
 
 # Signatures for both API levels and extensions are input to prebuilt_apis.
-from k518_definitions import digest as path_digest
+def file_hash(path):
+    with path.open('rb') as f:
+        return hashlib.file_digest(f,'sha256').hexdigest()
+
+
 for prefix,expected in [('sdk-api','966d17543f9df09a16f901c36168b8b85439c5c3b9da583f96e6267939cf2ae2'),
-                        ('platform-api','6381feaa519cf0798b33132dfc77b07e608a1f435cbb6822cb32a2156d8cd55d')]:
+                        ('platform-api','6381feaa519cf0798b33132dfc77b07e608a1f435cbb6822cb32a2156d8cd55d'),
+                        ('sdk-jars','ec8532171aca6e011269ff68a01ec554f69e805efd4f8879c3f1c17896706469')]:
     api = {}
     for row in (reports/(prefix+'.sha256')).read_text().splitlines():
         sha,name = row.split('  ',1)
@@ -74,10 +79,10 @@ for prefix,expected in [('sdk-api','966d17543f9df09a16f901c36168b8b85439c5c3b9da
         dst = tree/name
         if src.resolve()!=src or dst.parent.resolve()!=dst.parent or dst.is_symlink():
             sys.exit('Unexpected SDK link '+name)
-        if hashlib.sha256(src.read_bytes()).hexdigest()!=sha:
-            sys.exit('Bad SDK signature file '+name)
+        if file_hash(src)!=sha:
+            sys.exit('Bad SDK input '+name)
         if dst.exists():
-            if hashlib.sha256(dst.read_bytes()).hexdigest()!=sha:
+            if file_hash(dst)!=sha:
                 sys.exit('Unexpected SDK conflict '+name)
         else:
             dst.parent.mkdir(exist_ok=True,parents=True)

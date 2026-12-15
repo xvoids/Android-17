@@ -43,6 +43,6 @@ if len(files)!=40 or any(p.parent!=parts or p.stat().st_nlink!=1 for p in files)
     sys.exit('Unexpected segment paths')
 before=shutil.disk_usage(parts).free
 count=sum(p.stat().st_size for p in files)
-for path in files:
-    path.unlink()
+from k518_sdk_jars import extract
+extract(root,retire=True)
 print('retired_bytes',count,'free_delta',shutil.disk_usage(parts).free-before)

@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 [[ $# == 2 && $(uname -sm) == 'Linux x86_64' ]] || {
-    echo 'Usage: build-test-linux.sh WORK {host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|sdk-api|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|api|extra-api|local-signing|cmake|coverage|expand|images|platform|report|save|retire-kit|retire-build|compact|resume|all}' >&2
+    echo 'Usage: build-test-linux.sh WORK {host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|sdk-api|sdk-jars|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|api|extra-api|local-signing|cmake|coverage|expand|images|platform|report|save|retire-kit|retire-build|compact|resume|all}' >&2
     exit 2
 }
 mkdir -p -- "$1"
@@ -29,7 +29,7 @@ tree=$work/run
 step() (
     case $1 in
         report) tools/linux-report "$work" ;;
-        retire-kit) run retire-kit tools/linux-retire-kit "$work" ;;
+        retire-kit) run retire-kit env PYTHONPATH="$work/apfs-lib" tools/linux-retire-kit "$work" ;;
         retire-build) run retire-build tools/linux-retire-build "$work" ;;
         save)
             tools/linux-report "$work"
@@ -100,6 +100,7 @@ step() (
         qpack) run q-pack tools/linux-q-pack "$work" ;;
         qpayload) run q-payload tools/linux-q-payload "$work" ;;
         qhost) run q-apex-host tools/linux-apex-host "$work" ;;
+        sdk-jars) run sdk-jars env PYTHONPATH="$work/apfs-lib" python3 tools/k518_sdk_jars.py "$work" ;;
         sdk-api) run sdk-api env PYTHONPATH="$work/apfs-lib" tools/linux-kit-signapk "$work" --api ;;
         qsdk) run q-sdk env PYTHONPATH="$work/apfs-lib" tools/linux-kit-signapk "$work" ;;
         qmanifest) run q-manifest tools/linux-apex-manifest "$work" ;;
@@ -226,6 +227,8 @@ main() {
             step retire-kit
             mv -Tn "$work-results" "$work-interim"
             [[ ! -e $work-results ]]
+        else
+            step sdk-jars
         fi
         # Keep each independent diagnostic and propagate any failure. A
         # subshell with errexit runs each step even when another check fails.
