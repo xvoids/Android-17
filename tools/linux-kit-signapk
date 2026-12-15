@@ -288,7 +288,8 @@ def wear_inputs(partition,volume=None):
             kind,size,name = line.rstrip('\n').split('\t')
             if kind=='symlink':
                 continue
-            if name.startswith(groups) and not (tree/name).exists():
+            nested_sdk = name.startswith('prebuilts/sdk/') and name.endswith('.jar') and name.count('/')>4
+            if (name.startswith(groups) or nested_sdk) and not (tree/name).exists():
                 if name.startswith(('packages/modules/NpuManager/tests/cts/DelegateApp/assets/','packages/modules/NpuManager/tests/cts/DelegateApp/res/')):
                     # Loaded by the indexed resources pass, possibly not merged yet.
                     continue
@@ -340,6 +341,14 @@ def wear_inputs(partition,volume=None):
         sys.exit('Unexpected SapiApp layout')
     ElementTree.parse(layout)
     print('Verified SapiApp layout')
+    jars = list((tree/'prebuilts/sdk/extensions').rglob('*.jar'))
+    if len(jars)!=983 or sum(j.stat().st_size for j in jars)!=56981142:
+        sys.exit('Incomplete SDK extension jars')
+    for jar in jars:
+        with zipfile.ZipFile(jar) as archive:
+            if archive.testzip() is not None:
+                sys.exit('Invalid SDK extension archive '+str(jar))
+    print('Verified SDK extension jars',len(jars))
     (reports/'wear-target.txt').write_text(link+'\n')
 
 
