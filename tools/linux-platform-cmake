@@ -44,3 +44,13 @@ fetch_project external/google-breakpad f906bd1cc04bdfbe4bd821de3f9251401c9b094a 
 grep -Fq 'name: "breakpad_client",' "$target/Android.bp"
 fetch_project external/shflags 6c115774a7a909719174fbebf6c404e56eb109da msft-mirror-aosp/platform.external.shflags
 grep -Fq 'name: "shflags",' "$target/Android.bp"
+# Keep the original VTS golden data and Soong zip generator.
+fetch_project prebuilts/abi-dumps/vndk 323441eaf866f31548025ea544432e9285e441fc msft-mirror-aosp/platform.prebuilts.abi-dumps.vndk
+grep -Fq 'name: "vndk_abi_dump_zip",' "$target/Android.bp"
+for api in {30..34}; do
+    test -n "$(find "$target/$api" -type f -name '*.lsdump' -print -quit)"
+done
+# The 34/ tree also references LLNDK dumps in its sibling project.
+vndk=$target
+fetch_project prebuilts/abi-dumps/platform ef217c4b8e3b217fb32938a4ddb016afc2c53dc0 msft-mirror-aosp/platform.prebuilts.abi-dumps.platform
+test -z "$(find "$vndk" -xtype l -print -quit)"
