@@ -37,7 +37,7 @@ for bp in tree.rglob('*.bp'):
         for items in re.findall(r'^\s*(?:srcs|tool_files):\s*\[([^\]]+)\]',group,re.M):
             for name in re.findall(r'"([\w./+@-]+)"',items):
                 paths.add(str(relative.parent/name))
-    for items in re.findall(r'^\s*(?:license_text|data):\s*\[([^\]]+)\]',body,re.M):
+    for items in re.findall(r'^\s*(?:license_text|data|export_include_dirs|local_include_dirs):\s*\[([^\]]+)\]',body,re.M):
         for name in re.findall(r'"([\w./+@-]+)"',re.sub(r'//.*','',items)):
             paths.add(str(relative.parent/name))
     for group in re.findall(r'^cc_library_headers\s*\{(.*?)^\}',body,re.M|re.S):
@@ -127,9 +127,12 @@ for path in sorted(links):
                 not source.is_relative_to(tree/prefix) or source.resolve()!=source):
             continue
         target = str(source.relative_to(tree))
-        if target not in sizes or not sizes[target]:
+        if source.is_dir():
+            if not any(source.iterdir()):
+                continue
+        elif target not in sizes or not sizes[target]:
             continue
-        if not source.exists():
+        elif not source.exists():
             files[target] = sizes[target]
         elif not source.is_file() or source.stat().st_size!=sizes[target]:
             continue
@@ -149,7 +152,7 @@ with concurrent.futures.ThreadPoolExecutor(8) as pool, (reports/'literal.sha256'
         else:
             print(result,file=sums,flush=True)
             count += 1
-unresolved = sorted(path for path in links if not (tree/path).is_file())
+unresolved = sorted(path for path in links if not (tree/path).exists())
 with (reports/'literal-missing.txt').open('a') as log:
     for path in unresolved:
         print(path,file=log)
