@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""Summarize measured checkpoints. Never infer firmware readiness from their exit codes."""
+import csv
+import json
+from pathlib import Path
+import sys
+
+work = Path(sys.argv[1])
+reports = work/'reports'
+base = json.loads((reports/'budget.json').read_text())
+with (reports/'budget.tsv').open() as stream:
+    rows = list(csv.DictReader(stream,delimiter='\t'))
+if not rows:
+    sys.exit('No completed build stages')
+finish = max(int(row['end_ms']) for row in rows)
+disk = max(int(row['peak_delta_bytes']) for row in rows)
+memory = max(int(row['peak_cgroup_bytes']) for row in rows)
+entries = [(int(r['start_ms']),r['stage'],r['duration_ms'],r['exit']) for r in rows]
+inner = work/'run/reports/stages.tsv'
+if inner.exists():
+    for line in inner.read_text().splitlines():
+        stage,start,end,duration,elapsed,rc = line.split('\t')
+        entries.append((int(start),'↳ '+stage,duration,rc))
+lines = ['# K518 TEST · Linux','',
+         'Измерения компонентов. Установочный комплект не подтверждён.',
+         'Длительности параллельных и вложенных этапов не складываются.',
+         '', '| Этап | От старта, с | Длительность, с | Код |',
+         '|---|---:|---:|---:|']
+for start,stage,duration,rc in sorted(entries):
+    lines.append(f"| {stage} | {(start-base['start_ms'])/1000:.3f} | {int(duration)/1000:.3f} | {rc} |")
+lines.extend(['',f"До последнего завершённого этапа прошло {(finish-base['start_ms'])/1000:.3f} с.",
+              f"Максимальный наблюдавшийся прирост занятого места {disk/(1<<30):.3f} ГиБ.",
+              f"Память cgroup с кешем достигала {memory/(1<<30):.3f} ГиБ." if memory>=0 else "Нет данных о памяти.",
+              "Выборочные измерения всего тома и cgroup."])
+result = '\n'.join(lines)+'\n'
+(reports/'timing.md').write_text(result)
+print(result,end='')

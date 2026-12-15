@@ -53,6 +53,12 @@ done
 ln -sfn /usr/lib/x86_64-linux-gnu/libelf.so.1 usr/lib/x86_64-linux-gnu/libelf.so.1
 # Reuse system modules and configuration, keeping javac next to lib/jli.
 jre=/usr/lib/jvm/java-21-openjdk-amd64
+# The JRE alone lacks ct.sym, required by javac --release 11.
+for path in "$jre"/lib/*; do
+    target=".$jre/lib/${path##*/}"
+    [[ -e $target || -L $target ]] || ln -s "$path" "$target"
+done
+ln -sfn "$jre/conf" ".$jre/conf"
 cp ".$jre/bin/"{javac,jar} jdk/bin/
 ln -sfn "$jre/bin/java" jdk/bin/java
 ln -sfn "$jre/lib" jdk/lib
@@ -74,7 +80,7 @@ xmllint --version
 modprobe --version
 javac -version
 echo 'class K518Check {}' >K518Check.java
-javac K518Check.java
+javac -J-Djava.home="$PWD$jre" --release 11 K518Check.java
 echo '#include <stdarg.h>' | arm-linux-gnueabihf-gcc -nostdinc -isystem "$(arm-linux-gnueabihf-gcc -print-file-name=include)" -E -x c - >/dev/null
 printf '#include <stdio.h>\nint main(void){return puts("TEST");}\n' | arm-linux-gnueabihf-gcc -Os -static -s -mcpu=cortex-a17 -x c - -o arm-check
 LC_ALL=C arm-linux-gnueabihf-readelf -h arm-check | grep -E 'Machine: +ARM'

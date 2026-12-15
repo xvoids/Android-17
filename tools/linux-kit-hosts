@@ -2,6 +2,7 @@
 """Measure Linux tool subtrees omitted from the explicit TEST input path list."""
 from collections import Counter
 import stat
+import json
 from pathlib import Path
 import sys
 import time
@@ -17,6 +18,7 @@ paths = ['clang/host/linux-x86','go/linux-x86','jdk/jdk21/linux-x86',
          'rust-toolchain/linux-x86','build-tools/linux-x86']
 sizes = Counter()
 counts = Counter()
+links = {}
 
 
 def visit(folder, base):
@@ -27,6 +29,8 @@ def visit(folder, base):
         path = base + '/' + name
         if stat.S_ISDIR(e.file_mode):
             visit(e,path)
+        elif stat.S_ISLNK(e.file_mode):
+            links[path] = e.symbolic_link_target
         elif stat.S_ISREG(e.file_mode):
             sizes[group] += e.size
             counts[group] += 1
@@ -43,3 +47,5 @@ with (work/'reports/linux-host-files.tsv').open('w') as log:
         log.flush()
         print(group,counts[group],sizes[group],round(time.monotonic()-start,3),flush=True)
 print('Host tree logical bytes',sizes.total())
+(work/'reports/host-links.json').write_text(json.dumps(links,indent=2))
+print('Linux host links',len(links))
