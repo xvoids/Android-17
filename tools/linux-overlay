@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Apply TEST v5 to a disposable pristine AOSP checkout (or an isolated source probe).
+set -euo pipefail
+umask 077
+[[ $(uname -sm) == 'Linux x86_64' && $# == 3 ]] || {
+    echo 'Usage: linux-overlay TEST_LINUX_WORKSPACE FRESH_AOSP_DIR NEW_STAGE' >&2
+    exit 2
+}
+work=$(realpath -e "$1")
+aosp=$(realpath -e "$2")
+board=$aosp/device/tcn/k518
+[[ ! -e $board && ! -L $board && -f $aosp/build/make/target/product/gsi/Android.bp ]]
+client=$(realpath -e "${K518_SOURCE_TABLET_CLIENT_DIR:?Run linux-client-check --build first}")
+export K518_SOURCE_TABLET_CLIENT_DIR="$client"
+[[ $(cat "$client/mng-commit") == c16db4e2af34b27afdffe38fe3bea816c13ba2d2 ]]
+cmp "$client/setup/input/setupVerifier.jar" "$client/qw1-setup-verifier.jar"
+mkdir -- "$3"
+stage=$(realpath -e "$3")
+port=$stage/port
+mkdir "$port"
+cd "$stage"
+exec > >(tee overlay.log) 2> >(tee overlay.stderr >&2)
+trap 'echo "exit=$? total_seconds=$SECONDS" >&2' EXIT
+last=0
+mark() { echo "$1 seconds=$((SECONDS-last))"; last=$SECONDS; }
+# Use an isolated copy of the preflight port. Preserve the pinned profile unchanged in the workspace.
+[[ $(git -C "$work/base" rev-parse HEAD) == 9a183fe8ba211df9de10805f9fe3976a53efc299 ]]
+cp -a "$work/base/." "$port/"
+cp -a "$work/inputs/profile" "$port/profile"
+echo "ecbe55b04072673058e95980f881796d38a405f661275a987fc21ea6fe77848e  $port/profile/SHA256SUMS" | sha256sum -c -
+(cd "$port/profile" && sha256sum -c SHA256SUMS)
+ln -s "$work/tools/test-inputs" "$port/test-inputs"
+m=$port/MacBuild
+q=$m/experimental/vndk29
+# Replace BSD sed, JSON field reading and the verifier location in the isolated copy only.
+sed -i -e "s/sed -i '' /sed -i /g" -e 's/sed -i "" /sed -i /g' \
+    "$q/prepare-realtek-wifi-hal.sh" "$q/prepare-rk3288-audio.sh"
+sed -i -E 's@/usr/bin/plutil -extract (source_commit|tag) raw -o - @jq -er .\1 @g' \
+    "$m/check-mng-installer-digest" "$m/prepare-test-mng-services"
+sed -i 's|/rebuilt/installer-build/input/|/setup/input/|' "$m/check-source-input-policy"
+"$m/check-mng-installer-digest" "$client/mng-commit" "$client/tablet-package.json" "$client/tabletSetup"
+mark profile
+# The generic overlay copies board and thermal sources. Apply MNG separately to avoid Darwin stdlib injection.
+bash "$m/apply-platform-overlays" "$port" "$aosp" false
+mark base_overlay
+bash "$m/apply-test-r6-sources" "$aosp"
+cmp "$board/test-tablet/mng-commit" "$client/mng-commit"
+cmp "$board/test-tablet/qw1-setup-verifier.jar" "$client/setup/input/setupVerifier.jar"
+cmp "$board/test-tablet/tabletSetup" "$client/tabletSetup"
+mark mng_services
+git -C "$aosp" apply --check "$q/q-k518-native-vendor-product.patch"
+git -C "$aosp" apply --check -p2 "$q/q-k518-audio-manifest.patch"
+bash "$q/prepare-realtek-wifi-hal.sh" "$board/realtek-wifi-hal"
+mark wifi_hal
+bash "$q/prepare-rk3288-audio.sh" "$aosp"
+git -C "$aosp" apply "$q/q-k518-native-vendor-product.patch"
+git -C "$aosp" apply -p2 "$q/q-k518-audio-manifest.patch"
+git -C "$aosp" apply "$m/experimental/k518-external-camera.patch"
+mark audio_camera
+bash "$port/profile/prepare" "$aosp"
+bash "$port/test-inputs/video" "$aosp"
+for path in manager/Android.bp ota5/manager.c test-uart/Android.bp test-tablet/Android.bp thermal/thermal.cpp \
+            realtek-wifi-hal/Android.bp rk3288-audio/Android.bp; do
+    test -s "$board/$path"
+done
+(cd "$board/rkvideo" && sha256sum -c "$port/test-inputs/video.sha256")
+grep -Fxq 'mng-ota-5' "$port/system/k518-mng-version"
+grep -Fq 'android17-mng-ota' "$aosp/build/make/target/product/gsi/Android.bp"
+mark ota_video
+echo "Source overlay only. Run $m/check-source-input-policy after replacing the VNDK placeholder from a verified build."
+echo 'No AOSP compilation, image, SELinux or VINTF verdict.'

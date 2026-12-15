@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""Download only the patched AOSP paths for a Linux applicability probe."""
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import re
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+
+if len(sys.argv) != 3:
+    sys.exit("Usage: linux-overlay-probe TEST_LINUX_WORKSPACE NEW_PROBE_DIRECTORY")
+base = Path(sys.argv[1]).resolve() / "base"
+dest = Path(sys.argv[2]).resolve()
+projects = {p.get("path", p.get("name")): p for p in ET.parse(base / "default.xml").findall("project")}
+files = {
+    ("packages/inputmethods/LatinIME", "java/src/com/android/inputmethod/latin/LatinIME.java"),
+    ("packages/inputmethods/LatinIME", "java/AndroidManifest.xml"),
+    ("system/netd", "server/netd.rc"),
+    ("frameworks/base", "services/java/com/android/server/SystemServer.java"),
+    ("system/core", "init/Android.bp"),
+    ("external/speex", "Android.bp"),
+}
+patches = base / "aosp/patches"
+for patch in patches.rglob("*.patch"):
+    project = str(patch.relative_to(patches).with_suffix(""))
+    files.update((project, path) for path in re.findall(r"^--- a/(.*)$", patch.read_text(), re.M))
+
+
+def download(job):
+    project, path = job
+    target = (dest / project / path).resolve()
+    if not target.is_relative_to(dest):
+        raise ValueError(path)
+    name = projects[project].attrib["name"]
+    rev = projects[project].attrib["revision"]
+    if not re.fullmatch("[0-9a-f]{40}", rev):
+        raise ValueError(rev)
+    for mirror in ("msft-mirror-aosp/" + name.replace("/", "."),
+                   "aosp-mirror-neo/" + name.replace("/", "_")):
+        url = f"repos/{mirror}/contents/{path}?ref={rev}"
+        result = subprocess.run(["gh", "api", "-H", "Accept: application/vnd.github.raw+json", url],
+                                capture_output=True)
+        if result.returncode == 0 and result.stdout:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(result.stdout)
+            return f"{rev}\t{mirror}\t{project}/{path}"
+    raise RuntimeError(f"Missing GitHub input {project}/{path} at {rev}")
+
+
+if len(files) != 30:
+    sys.exit("Recheck the TEST probe file list")
+dest.mkdir()
+with ThreadPoolExecutor(4) as pool:
+    for record in pool.map(download, sorted(files)):
+        print(record, flush=True)
