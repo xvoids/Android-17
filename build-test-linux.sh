@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 [[ $# == 2 && $(uname -sm) == 'Linux x86_64' ]] || {
-    echo 'Usage: build-test-linux.sh WORK {host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|gki|soong-inputs|link-inputs|header-inputs|header-merge|resource-inputs|resource-merge|declared-inputs|declared-merge|wear-inputs|sdk-api|sdk-jars|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|api|extra-api|local-signing|cmake|sources|coverage|glob-report|include-report|expand|expand-images|continue-images|images|platform|report|save|retire-kit|retire-build|retire-mobile|retire-restored|resume-inputs|compact|resume|all}' >&2
+    echo 'Usage: build-test-linux.sh WORK {host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|gki|soong-inputs|link-inputs|header-inputs|header-merge|resource-inputs|resource-merge|declared-inputs|declared-merge|wear-inputs|sdk-api|sdk-jars|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|api|extra-api|local-signing|cmake|sources|coverage|glob-report|include-report|expand|expand-images|continue-images|images|platform|report|save|retire-kit|retire-q-objects|retire-build|retire-mobile|retire-restored|resume-inputs|compact|resume|all}' >&2
     exit 2
 }
 mkdir -p -- "$1"
@@ -11,7 +11,7 @@ work=$(realpath "$1")
 [[ $work != / && $work != *[[:space:]]* ]]
 cd "$(dirname "$0")"
 exec 9>"$work/.linux-build.lock"
-if [[ $2 == continue-images || $2 == resume-inputs || $2 == retire-restored || $2 == retire-mobile || $2 == expand-images || $2 == compact || $2 == all || $2 == resume || $2 == save || $2 == retire-kit || $2 == retire-build || $2 == inputs || $2 == host || $2 == mobile ]]; then
+if [[ $2 == continue-images || $2 == resume-inputs || $2 == retire-restored || $2 == retire-mobile || $2 == expand-images || $2 == compact || $2 == all || $2 == resume || $2 == save || $2 == retire-kit || $2 == retire-q-objects || $2 == retire-build || $2 == inputs || $2 == host || $2 == mobile ]]; then
     flock -n 9
 else
     flock -sn 9
@@ -33,6 +33,7 @@ step() (
         resume-inputs) tools/linux-resume-inputs "$work" | tee -a "$work/reports/resume-inputs.log" ;;
         retire-restored) run retire-restored tools/linux-retire-restored "$work" ;;
         retire-mobile) tools/linux-retire-mobile "$work" | tee -a "$work/reports/retire-mobile.log" ;;
+        retire-q-objects) run retire-q-objects tools/linux-retire-q-objects "$work" ;;
         retire-build) run retire-build tools/linux-retire-build "$work" ;;
         save)
             tools/linux-report "$work"
@@ -286,6 +287,7 @@ main() {
         done
         if [[ $1 == compact ]]; then
             step save
+            step retire-q-objects
             step retire-build
             step retire-mobile
             mv -Tn "$work-results" "$work-components"

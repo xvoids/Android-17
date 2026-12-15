@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""Discard only disposable Q objects after checking the matching saved payload."""
+from pathlib import Path
+import csv
+import re
+import shutil
+import subprocess
+import sys
+
+root = Path(sys.argv[1]).resolve()
+saved = root.with_name(root.name+'-results')
+if saved.resolve()!=saved or not saved.is_dir():
+    sys.exit('Expected verified sibling results')
+with (root/'reports/budget.tsv').open() as stream:
+    stages = {r['stage']:r for r in csv.DictReader(stream,delimiter='\t')}
+for key in ('q-compile','q-pack','apex-contents','policy','save'):
+    if stages.get(key,{}).get('exit')!='0':
+        sys.exit('Missing checkpoint '+key)
+for key in ('q-compile','q-pack'):
+    if int(stages[key]['end_ms'])>int(stages['save']['start_ms']):
+        sys.exit('Save current Q build first')
+name = (root/'reports/native-dir').read_text().strip()
+if not re.fullmatch(r'native-graph\.[A-Za-z0-9]{8}',name):
+    sys.exit('Unexpected Q graph')
+objects = root/'run/soong-linux'/name/'.intermediates'
+payload = Path((root/'reports/q-payload-dir').read_text().strip())
+if (objects.resolve()!=objects or not objects.is_dir() or payload.parent!=root/'run'
+        or payload.resolve()!=payload or not payload.name.startswith('q-payload.')):
+    sys.exit('Unexpected Q paths')
+samples = list(objects.rglob('async_safe_log.o'))
+if len(samples)!=1:
+    sys.exit('Missing or ambiguous Q object sample')
+for directory in (saved,payload/'tree'):
+    subprocess.run(['sha256sum','-c','--quiet','SHA256SUMS'],cwd=directory,check=True)
+for source,copy in [(samples[0],'async_safe_log.o'),(payload/'tree/SHA256SUMS','vndk29-payload/SHA256SUMS'),
+                    (payload/'com.android.vndk.v29.apex','com.android.vndk.v29.apex')]:
+    subprocess.run(['cmp',source,saved/'components'/copy],check=True)
+targets = [p for p in objects.rglob('*.o') if p!=samples[0]]
+if any(p.resolve()!=p or not p.is_file() or p.stat().st_nlink!=1 for p in targets):
+    sys.exit('Unexpected intermediate Q object')
+before = shutil.disk_usage(root).free
+for path in targets:
+    path.unlink()
+print('Retired Q objects',len(targets),'free_delta',shutil.disk_usage(root).free-before)
