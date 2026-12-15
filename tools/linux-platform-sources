@@ -53,11 +53,21 @@ resources = {
 # not mean the other headers in that directory were also available.
 selection = reports/'header-selection.txt'
 headers = set(selection.read_text().splitlines()) if selection.is_file() else set()
+location_patterns = {}
 for bp in tree.rglob('*.bp'):
     relative = bp.relative_to(tree)
     if relative.parts[0]=='out' or '.git' in relative.parts or bp.resolve()!=bp or not bp.is_file():
         continue
     body = bp.read_text(errors='replace')
+    # Explicit genrule labels. Leave unrestricted whole-project globs
+    # to the full APFS path rather than silently fetching all CTS media.
+    for name in re.findall(r'\$\(locations? ([\w./+@*-]*\*[\w./+@*-]*)\)',body):
+        if name=='**/*' or name.startswith('/') or '..' in name.split('/'):
+            continue
+        full = str(relative.parent/name)
+        prefix = full.split('*',1)[0].rpartition('/')[0]
+        pattern = re.escape(full).replace(r'\*\*/','(?:.*/)?').replace(r'\*','[^/]*')
+        location_patterns.setdefault(prefix,set()).add(re.compile(pattern))
     for name in re.findall(r'^\s*(?!name:)[a-zA-Z_][a-zA-Z_0-9]*:\s*"([\w./+@-]+)"',body,re.M):
         paths.add(str(relative.parent/name))
     for name in re.findall(r'"([\w./+@-]*@[\w./+@-]+)"',body):
@@ -109,6 +119,9 @@ with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
             paths.add(path)
         parent = path.rpartition('/')[0]
         while parent:
+            if parent in location_patterns and any(rx.fullmatch(path) for rx in location_patterns[parent]):
+                paths.add(path)
+                break
             if parent in resources or (category=='headers' and parent in headers):
                 paths.add(path)
                 break
@@ -365,3 +378,9 @@ if not (tree/icu_data).is_file() or (tree/icu_data).stat().st_size!=30533808:
 if not (tree/asio/'include/asio/impl/error.ipp').is_file() or not (tree/'external/scudo/standalone/tools/compute_size_class_config.cpp').is_file():
     sys.exit('Incomplete Asio or Scudo input')
 print('Verified Asio and Scudo inputs')
+
+stats = tree/'platform_testing/libraries/device-collectors/src/main/platform-collectors/res/statsd-configs'
+protos = list(stats.rglob('*.pb'))
+if len(protos)!=36 or sum(p.stat().st_size for p in protos)!=15211:
+    sys.exit('Incomplete statsd input')
+print('Verified statsd inputs',len(protos))
