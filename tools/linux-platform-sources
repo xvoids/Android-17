@@ -21,12 +21,12 @@ paths = set()
 # not mean the other headers in that directory were also available.
 selection = reports/'header-selection.txt'
 headers = set(selection.read_text().splitlines()) if selection.is_file() else set()
-for bp in tree.rglob('Android.bp'):
+for bp in tree.rglob('*.bp'):
     relative = bp.relative_to(tree)
     if relative.parts[0]=='out' or '.git' in relative.parts or bp.resolve()!=bp or not bp.is_file():
         continue
     body = bp.read_text(errors='replace')
-    for name in re.findall(r'^\s*(?:src|test_config):\s*"([\w./+-]+)"',body,re.M):
+    for name in re.findall(r'^\s*(?:src|test_config|manifest):\s*"([\w./+-]+)"',body,re.M):
         paths.add(str(relative.parent/name))
     for group in re.findall(r'^(?:filegroup|[a-z_]*genrule|gensrcs)\s*\{(.*?)^\}',body,re.M|re.S):
         for items in re.findall(r'^\s*(?:srcs|tool_files):\s*\[([^\]]+)\]',group,re.M):
