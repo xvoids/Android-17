@@ -36,6 +36,8 @@ for source,copy in [(samples[0],'async_safe_log.o'),(payload/'tree/SHA256SUMS','
                     (payload/'com.android.vndk.v29.apex','com.android.vndk.v29.apex')]:
     subprocess.run(['cmp',source,saved/'components'/copy],check=True)
 targets = [p for p in objects.rglob('*.o') if p!=samples[0]]
+targets.extend(p for p in objects.rglob('*.so') if p.parent.name=='unstripped' and p.stat().st_nlink==1)
+targets.extend(p for p in objects.rglob('*.a') if p.stat().st_nlink==1)
 if any(p.resolve()!=p or not p.is_file() or p.stat().st_nlink!=1 for p in targets):
     sys.exit('Unexpected intermediate Q object')
 before = shutil.disk_usage(root).free
