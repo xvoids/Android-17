@@ -170,7 +170,8 @@ step() (
             run extract-overlay env PYTHONPATH="$work/apfs-lib" tools/linux-overlay-probe "$tree" "$probe/tree" "$work/parts"
             run overlay env K518_SOURCE_TABLET_CLIENT_DIR="$client" tools/linux-overlay "$tree" "$probe/tree" "$probe/stage"
             printf "%s\n" "$probe" >"$work/reports/overlay-dir"
-            echo "Probe: $probe" ;;
+            echo "Probe: $probe"
+            run boot-layout tools/linux-check-layout "$work" --boot-only ;;
         mng)
             source "$work/mobile/env"
             source "$work/host-deb/env"

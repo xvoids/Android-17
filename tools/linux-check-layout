@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Validate protected ranges before Soong, then again with the actual image pair.
+set -euo pipefail
+[[ $# == 1 || ( $# == 2 && $2 == --boot-only ) ]] || exit 2
+mode=${2:-full}
+cd -- "$1"
+read -r probe <reports/overlay-dir
+[[ $probe == "$PWD"/overlay.* ]]
+root=$probe/stage/port
+boot=$PWD/run/boot-subset
+system=$PWD/run/test-images/system.img
+vendor=$PWD/run/test-images/vendor1-prefix.img
+python3 - "$root" "$boot" "$system" "$vendor" "$mode" <<'PY'
+from pathlib import Path
+import re,sys
+root,boot,system,vendor=map(Path,sys.argv[1:5])
+loader=(root/'loader/k518-restore.c').read_text()
+geometry=(root/'board/early-init/geometry.h').read_text()
+if '{"userdata", 6041600, 24494080}' not in geometry:
+    sys.exit('Factory userdata geometry changed')
+init=(root/'board/early-init/init.c').read_text()
+if 'number(node,"start")!=2646016 || number(node,"size")!=2293760' not in init:
+    sys.exit('TEST data partition geometry changed')
+for image,start,end in [(boot/'resource.img',40960,73728),(boot/'boot.img',122880,188416),
+                        (boot/'recovery.img',188416,253952),(system,745472,2646016),(vendor,5562368,6021120)]:
+    if image.name=='recovery.img':
+        if '{"recovery", 188416, 65536}' not in geometry:
+            sys.exit('Recovery geometry changed')
+    else:
+        matches=re.findall(r'\{"images/'+re.escape(image.name)+r'", (\d+), (\d+)\}',loader)
+        if matches!=[(str(start-8192),str(end-start))]:
+            sys.exit('Unexpected Loader range: '+image.name)
+    for low,high in [(2646016,4939776),(6041600,30535680)]:
+        if start<high and low<end:
+            sys.exit('Protected range overlap: '+image.name)
+    if sys.argv[5]=='--boot-only' and image in (system,vendor):
+        print(image.name,'planned only, Linux LBA',start,end)
+        continue
+    if image.is_symlink() or not image.is_file() or image.stat().st_size != (end-start)*512:
+        sys.exit('Incorrect image length: '+image.name)
+    print(image.name,image.stat().st_size,'Linux LBA',start,end)
+PY
+(cd "$boot"; sha256sum -c SHA256SUMS)
+cmp "$root/profile/recovery.img" "$boot/recovery.img"

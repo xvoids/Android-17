@@ -3,6 +3,7 @@
 set -euo pipefail
 umask 077
 [[ $# == 1 && -d $1 ]] || { echo "Usage: $0 WORK" >&2; exit 2; }
+tools=$(realpath "$(dirname "$0")")
 cd -- "$1"
 base=$PWD
 [[ $base =~ ^[A-Za-z0-9_./+-]+$ && $base != / ]]
@@ -46,32 +47,7 @@ phase=geometry
 sha256sum -c - <<CHECK
 208e81bfcb634b515503b09182ae5b3007c28462d210e2d084710787ea3634f9  $root/MacBuild/check-images
 CHECK
-python3 - "$root" "$boot" "$system" "$vendor" <<'PY'
-from pathlib import Path
-import re,sys
-root,boot,system,vendor=map(Path,sys.argv[1:])
-loader=(root/'loader/k518-restore.c').read_text()
-geometry=(root/'board/early-init/geometry.h').read_text()
-if '{"userdata", 6041600, 24494080}' not in geometry:
-    sys.exit('Factory userdata geometry changed')
-for image,start,end in [(boot/'resource.img',40960,73728),(boot/'boot.img',122880,188416),
-                        (boot/'recovery.img',188416,253952),(system,745472,2646016),(vendor,5562368,6021120)]:
-    if image.name=='recovery.img':
-        if '{"recovery", 188416, 65536}' not in geometry:
-            sys.exit('Recovery geometry changed')
-    else:
-        matches=re.findall(r'\{"images/'+re.escape(image.name)+r'", (\d+), (\d+)\}',loader)
-        if matches!=[(str(start-8192),str(end-start))]:
-            sys.exit('Unexpected Loader range: '+image.name)
-    if image.stat().st_size != (end-start)*512:
-        sys.exit('Incorrect image length: '+image.name)
-    for low,high in [(2646016,4939776),(6041600,30535680)]:
-        if start<high and low<end:
-            sys.exit('Protected range overlap: '+image.name)
-    print(image.name,image.stat().st_size,'Linux LBA',start,end)
-PY
-(cd "$boot"; sha256sum -c SHA256SUMS)
-cmp "$root/profile/recovery.img" "$boot/recovery.img"
+"$tools/linux-check-layout" "$base"
 [[ -s $kernel && $(cat run/out/include/config/kernel.release) == 5.10.275-k518-ro ]]
 (cd "$payload"; sha256sum -c apex.sha256)
 work=$(mktemp -d "$base/.check-images.XXXXXXXX")
