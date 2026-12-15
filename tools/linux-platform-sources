@@ -71,7 +71,7 @@ with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
         category,size,path = row.rstrip('\n').split('\t')
         if category!='symlink':
             sizes[path] = int(size)
-        elif path in paths and not (tree/path).exists():
+        elif (path in paths or path.endswith(('.h','.hh','.hpp','.hxx','.inc'))) and not (tree/path).exists():
             links.add(path)
         # The TEST cp2a release flag selects this directory through a Blueprint expression.
         if path.startswith('toolchain/pgo-profiles/sampling/15119254-next/') and path.endswith('.afdo'):
