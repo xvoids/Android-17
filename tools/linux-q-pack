@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Package freshly built libraries only, using the public AOSP test identity from the port.
+set -euo pipefail
+umask 077
+cd "${1:?expected work}"
+root=$PWD
+q=$root/run/base/MacBuild/experimental/vndk29
+host=$root/run/apex-host/bin
+sdk=$root/run/apex-sdk
+platform=$root/snapshot
+java=$platform/prebuilts/jdk/jdk21/linux-x86/bin/java
+scripts=$root/run/apex-tools
+name=com.android.vndk.v29
+read -r stage <reports/q-payload-dir
+[[ $stage == "$root"/run/q-payload.* && -d $stage/tree && ! -L $stage/tree ]]
+awk '$1=="q-payload"{ok=$6==0}END{exit !ok}' reports/budget.tsv
+(cd "$stage/tree" && sha256sum --quiet -c SHA256SUMS)
+(cd "$sdk" && sha256sum -c SHA256SUMS)
+echo "56f2e722e57a889bf0d71bac4cee4ba7478d6c0e4be19c27f16cead4b09868a0  $q/fetch-r18-vndk29-signing.sh" | sha256sum -c -
+tmp=$(mktemp -d "$stage/.pack.XXXXXXXX")
+trap 'rm -rf -- "$tmp"' EXIT
+cd "$tmp"
+export TMPDIR=$tmp PYTHONDONTWRITEBYTECODE=1
+key=$(bash "$q/fetch-r18-vndk29-signing.sh" "$tmp")/$name
+mkdir content
+cp -R "$stage/tree/"{lib,etc} content/
+(
+    cd content
+    printf '/ 0 0 0755\n/apex_manifest.pb 0 0 0644\n'
+    find lib etc -type d | LC_ALL=C sort | sed 's@^@/@;s/$/ 0 0 0755/'
+    find lib etc -type f | LC_ALL=C sort | sed 's@^@/@;s/$/ 0 0 0644/'
+) >fs_config
+"$host/avbtool" extract_public_key --key "$key.pem" --output apex.avbpubkey
+cmp "$key.pubkey" apex.avbpubkey
+"$host/apexer" --apexer_tool_path "$host" --payload_fs_type ext4 \
+    --manifest "$stage/tree/apex_manifest.pb" --file_contexts "$scripts/com.android.vndk-file_contexts" \
+    --canned_fs_config fs_config --key "$key.pem" --pubkey "$tmp/apex.avbpubkey" \
+    --min_sdk_version 29 --target_sdk_version 29 \
+    --android_jar_path "$platform/prebuilts/sdk/current/public/android.jar" "$tmp/content" "$tmp/unsigned.apex"
+"$java" -Djava.library.path="$sdk" -jar "$sdk/signapk.jar" -a 4096 "$key.x509.pem" "$key.pk8" unsigned.apex "$name.apex"
+apex=$name.apex
+"$host/zipalign" -c 4096 "$apex"
+unzip -tq "$apex"
+unzip -p "$apex" apex_pubkey | cmp - "$key.pubkey"
+openssl x509 -in "$key.x509.pem" -outform DER >expected-cert.der
+unzip -p "$apex" META-INF/CERT.RSA | openssl pkcs7 -inform DER -print_certs | openssl x509 -outform DER | cmp - expected-cert.der
+"$root/mobile/sdk/build-tools/35.0.1/apksigner" verify --min-sdk-version 29 --verbose "$apex"
+unzip -p "$apex" apex_payload.img >payload.img
+"$host/avbtool" verify_image --image payload.img --key "$key.pem"
+"$host/e2fsck" -fn payload.img
+"$host/debugfs" -R 'ea_list /lib/libc++.so' payload.img | grep -F 'u:object_r:system_lib_file:s0'
+"$host/debugfs" -R 'ea_list /apex_manifest.pb' payload.img | grep -F 'u:object_r:system_file:s0'
+mkdir unpacked
+"$host/debugfs" -R 'rdump / unpacked' payload.img
+(cd unpacked && sha256sum --quiet -c "$stage/tree/SHA256SUMS")
+"$host/aapt2" dump badging "$apex" >badging
+grep -F "package: name='$name' versionCode='1'" badging
+grep -Fx "minSdkVersion:'29'" badging
+grep -Fx "targetSdkVersion:'29'" badging
+sha256sum "$apex" >apex.sha256
+mv "$apex" apex.sha256 "$stage/"
+cd "$stage"
+sha256sum -c apex.sha256

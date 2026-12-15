@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""Read two pinned SDK tools, fetching only needed segments after retirement."""
+from pathlib import Path
+import hashlib
+import json
+import stat
+import subprocess
+import sys
+import time
+import pyfsapfs
+from k518_dmg import PIN, Partition, stamp
+
+root = Path(sys.argv[1]).resolve()
+parts = root/'parts'
+reports = root/'reports'
+manifest = (root/'platform.sha256').read_bytes()
+if hashlib.sha256(manifest).hexdigest()!=PIN or parts.is_symlink():
+    sys.exit('Unexpected source manifest or directory')
+hashes = {name:digest for digest,name in map(str.split,manifest.decode().splitlines())}
+receipt = json.loads((reports/'verified-kit.json').read_text())
+
+
+class VerifiedSegments(Partition):
+    def __init__(self):
+        self.seen = {}
+        self.assets = None
+        self.load_table(parts)
+
+    def segment(self, n):
+        path = super().segment(n)
+        digest = hashes[path.name]
+        if path.name in self.seen:
+            if stamp(path)!=self.seen[path.name]:
+                raise ValueError('Segment changed')
+            return path
+        if receipt[path.name][0]!=digest:
+            raise ValueError('Unverified original segment')
+        start = time.monotonic()
+        if path.is_symlink():
+            raise ValueError('Bad path')
+        if not path.exists():
+            if self.assets is None:
+                data = subprocess.check_output(['gh','api','repos/xvoids/Android-17/releases/tags/k518-source-kit-c02-lzma'])
+                self.assets = {a['name']:a for a in json.loads(data)['assets']}
+            asset = self.assets[path.name]
+            if asset['digest']!='sha256:'+digest or asset['state']!='uploaded':
+                raise ValueError('Bad asset')
+            tmp = path.with_suffix('.restoring')
+            if tmp.is_symlink():
+                raise ValueError('Bad temporary path')
+            with tmp.open('wb') as f:
+                subprocess.run(['gh','api','-H','Accept: application/octet-stream',
+                                'repos/xvoids/Android-17/releases/assets/'+str(asset['id'])],stdout=f,check=True)
+            with tmp.open('rb') as f:
+                if hashlib.file_digest(f,'sha256').hexdigest()!=digest:
+                    raise ValueError('Bad segment')
+            tmp.replace(path)
+            elapsed = round(time.monotonic()-start,3)
+            with (reports/'restored.tsv').open('a') as log:
+                print(path.name,path.stat().st_size,elapsed,digest,sep='\t',file=log)
+            print('restored',path.name,path.stat().st_size,elapsed,flush=True)
+        elif stamp(path)!=receipt[path.name][1]:
+            with path.open('rb') as f:
+                if hashlib.file_digest(f,'sha256').hexdigest()!=digest:
+                    raise ValueError('Bad local segment')
+        self.seen[path.name]=stamp(path)
+        return path
+
+
+out = root/'run/apex-sdk'
+out.mkdir(exist_ok=True)
+partition = VerifiedSegments()
+container = pyfsapfs.open_file_object(partition)
+volume, = container.volumes
+for name,size in [('lib/signapk.jar',3379107),('linux/lib64/libconscrypt_openjdk_jni.so',7754504)]:
+    entry = volume.get_file_entry_by_path('/platform/prebuilts/sdk/tools/'+name)
+    dest = out/Path(name).name
+    if not entry or entry.name!=dest.name or entry.size!=size or not stat.S_ISREG(entry.file_mode):
+        sys.exit('Unexpected SDK entry '+name)
+    data = entry.read(size)
+    if len(data)!=size or dest.is_symlink() or (dest.exists() and dest.read_bytes()!=data):
+        sys.exit('Unexpected file '+name)
+    dest.write_bytes(data)
+    print(hashlib.sha256(data).hexdigest(),dest.name,flush=True)
+pinned = {'signapk.jar':'bc6ee265e68fb2f2be8e05fa74d988d2193c08871cf0739a0deca84f1fd947ad',
+          'libconscrypt_openjdk_jni.so':'d7fd7dc211ccda7ba2af319f55d2b00d3a68f7fa2cc332eefdfea127d490f385'}
+for name,digest in pinned.items():
+    if hashlib.sha256((out/name).read_bytes()).hexdigest()!=digest:
+        sys.exit('SDK digest mismatch '+name)
+(out/'SHA256SUMS').write_text(''.join(f'{v}  {k}\n' for k,v in pinned.items()))

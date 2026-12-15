@@ -73,6 +73,10 @@ if [[ -f $work/reports/q-payload-dir ]]; then
     [[ $payload == "$tree"/q-payload.* ]]
     (cd "$payload/tree" && sha256sum --quiet -c SHA256SUMS)
     cp -a "$payload/tree" "$output/components/vndk29-payload"
+    if [[ -s $payload/apex.sha256 ]]; then
+        (cd "$payload" && sha256sum -c apex.sha256)
+        cp "$payload/"{com.android.vndk.v29.apex,apex.sha256} "$output/components/"
+    fi
 fi
 if [[ -f $work/reports/native-dir ]]; then
     read -r graph < "$work/reports/native-dir"

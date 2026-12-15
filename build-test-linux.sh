@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 [[ $# == 2 && $(uname -sm) == 'Linux x86_64' ]] || {
-    echo 'Usage: build-test-linux.sh WORK {host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qpayload|qlibs|qlink|qcompile|mng|policy|report|save|retire-kit|resume|all}' >&2
+    echo 'Usage: build-test-linux.sh WORK {host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|qpayload|qpack|qlibs|qlink|qcompile|mng|policy|report|save|retire-kit|resume|all}' >&2
     exit 2
 }
 mkdir -p -- "$1"
@@ -93,7 +93,10 @@ step() (
                 done
                 run q-graph-dry tools/linux-q-soong "$tree" --dry-run "$graph"
             fi ;;
+        qpack) run q-pack tools/linux-q-pack "$work" ;;
         qpayload) run q-payload tools/linux-q-payload "$work" ;;
+        qhost) run q-apex-host tools/linux-apex-host "$work" ;;
+        qsdk) run q-sdk env PYTHONPATH="$work/apfs-lib" tools/linux-kit-signapk "$work" ;;
         qmanifest) run q-manifest tools/linux-apex-manifest "$work" ;;
         qobjects) run q-shared-objects tools/linux-q-shared "$work" objects ;;
         qlink) run q-shared-link tools/linux-q-shared "$work" link ;;
@@ -131,6 +134,20 @@ step() (
             [[ $probe == "$work"/overlay.* && -d $probe/tree ]]
             client=$(sed -n 's/^K518_SOURCE_TABLET_CLIENT_DIR=//p' "$work/reports/client.log" | tail -1)
             [[ $client == "$tree"/client-build.* && -s $client/tabletSetup ]]
+            if awk '$1=="q-pack"{ok=$6==0}END{exit !ok}' "$work/reports/budget.tsv"; then
+                read -r payload < "$work/reports/q-payload-dir"
+                [[ $payload == "$tree"/q-payload.* ]]
+                (cd "$payload" && sha256sum -c apex.sha256)
+                export K518_SOURCE_VNDK29_APEX=$payload/com.android.vndk.v29.apex
+                board=$probe/tree/device/tcn/k518
+                [[ $(realpath -e "$board") == "$board" ]]
+                tmp=$(mktemp "$board/.vndk.XXXXXXXX")
+                cp "$K518_SOURCE_VNDK29_APEX" "$tmp"
+                chmod 0644 "$tmp"
+                mv -T "$tmp" "$board/com.android.vndk.v29.apex"
+            else
+                unset K518_SOURCE_VNDK29_APEX
+            fi
             run policy env K518_SOURCE_TABLET_CLIENT_DIR="$client" "$probe/stage/port/MacBuild/check-source-input-policy" "$probe/tree" ;;
         plan)
             read -r probe <"$work/reports/overlay-dir"
@@ -171,7 +188,7 @@ complete() {
 main() {
     if [[ $1 == all || $1 == resume ]]; then
         trap 'tools/linux-report "$work" || true' EXIT
-        for stage in host inputs boot mobile client runtime soong kit catalog graph thin generators versioner overlay mng hosts measure gcc plan inventory stage check qnative qdry qobjects qmanifest; do
+        for stage in host inputs boot mobile client runtime soong kit catalog graph thin generators versioner overlay mng hosts measure gcc plan inventory stage check qnative qdry qobjects qmanifest qhost qsdk; do
             key=$stage
             if [[ $stage == qnative ]]; then key=q-graph-native; fi
             if [[ $stage == mobile ]]; then key=mobile-host; fi
@@ -184,7 +201,7 @@ main() {
         # Keep each independent diagnostic and propagate any failure. A
         # subshell with errexit runs each step even when another check fails.
         local status=0 rc
-        for stage in qlibs qlink qcompile qpayload qstrict policy; do
+        for stage in qlibs qlink qcompile qpayload qpack qstrict policy; do
             set +e
             (set -e; step "$stage")
             rc=$?

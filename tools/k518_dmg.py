@@ -34,6 +34,9 @@ def check_receipt(parts):
 class Partition(io.RawIOBase):
     def __init__(self, path):
         check_receipt(path)
+        self.load_table(path)
+
+    def load_table(self, path):
         self.path = path
         self.pos = 0
         with self.segment(1).open('rb') as f:
