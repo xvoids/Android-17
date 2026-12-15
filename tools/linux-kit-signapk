@@ -246,7 +246,7 @@ class HeaderReader(VerifiedSegments):
         super().__init__()
 
     def place(self,path):
-        if sys.argv[2:] not in (['--declared'],['--wear'],['--resources']) and len(self.disk)<8:
+        if sys.argv[2:] not in (['--declared'],['--wear'],['--resources'],['--npu']) and len(self.disk)<8:
             self.disk.add(path.name)
             return path
         state = stamp(path)
@@ -335,7 +335,7 @@ def wear_inputs(partition,volume=None):
 if sys.argv[2:]==['--wear']:
     wear_inputs(HeaderReader())
     sys.exit(0)
-if sys.argv[2:] in (['--headers'],['--declared'],['--resources']):
+if sys.argv[2:] in (['--headers'],['--declared'],['--resources'],['--npu']):
     import runpy
     stage = runpy.run_path(str(Path(__file__).with_name('linux-kit-stage')),init_globals={'verified_reader': HeaderReader})
     if sys.argv[2:]==['--declared']:

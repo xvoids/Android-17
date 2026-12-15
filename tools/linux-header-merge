@@ -10,8 +10,8 @@ from k518_definitions import digest
 root = Path(sys.argv[1]).resolve()
 reports = root/'reports'
 tree = root/'run/platform17'
-group = 'resource' if sys.argv[2:]==['--resources'] else 'declared'
-declared = sys.argv[2:] in (['--resources'],['--declared'])
+group = {'--resources':'resource','--npu':'npu'}.get(sys.argv[2] if len(sys.argv)>2 else '', 'declared')
+declared = sys.argv[2:] in (['--resources'],['--declared'],['--npu'])
 stage = f'{group}-inputs' if declared else 'header-inputs'
 src = root/stage
 if src.resolve()!=src or tree.resolve()!=tree or not (tree/'build/soong/soong_ui.bash').is_file():

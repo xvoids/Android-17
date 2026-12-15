@@ -43,9 +43,7 @@ def resources(work):
                 if '..' in path.parts or path.is_absolute() or name=='.':
                     continue
                 dirs.add(str(path))
-    # Keep the large CTS NPU dataset in the full expansion path. It
-    # remains a real dependency if Soong needs it in the compact graph.
-    dirs.discard('packages/modules/NpuManager/tests/cts/DelegateApp/assets')
+    dirs.update(NPU_DIRS)
     found = {}
     with gzip.open(work/'reports/inventory.tsv.gz','rt') as stream:
         for line in stream:
@@ -60,4 +58,19 @@ def resources(work):
             dest = tree/name
             if not dest.exists() and not dest.is_symlink():
                 found[name] = int(size)
+    return found
+
+
+NPU_DIRS = tuple('packages/modules/NpuManager/tests/cts/DelegateApp/'+name for name in ('assets','res'))
+
+
+def npu_inputs(work):
+    found = {}
+    with gzip.open(work/'reports/inventory.tsv.gz','rt') as stream:
+        for line in stream:
+            kind,size,name = line.rstrip('\n').split('\t')
+            if kind!='symlink' and name.startswith(tuple(d+'/' for d in NPU_DIRS)):
+                found[name] = int(size)
+    if len(found)!=43 or sum(found.values())!=2193188952:
+        raise ValueError('Unexpected NPU test inventory')
     return found
