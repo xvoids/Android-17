@@ -31,7 +31,8 @@ if variables.is_file():
 sqlite = 'external/sqlite/dist/sqlite-autoconf-3500600/sqlite3.c'
 srtp = 'external/libsrtp2/exported_include/srtp2'
 srtp_header = 'external/libsrtp2/include/srtp.h'
-paths.update((sqlite,srtp,srtp_header))
+omx_header = 'frameworks/native/headers/media_plugin/media/openmax/OMX_Core.h'
+paths.update((sqlite,srtp,srtp_header,omx_header))
 # Both hostapd and wpa_supplicant refer to shared sources via relative links.
 asio = 'external/parameter-framework/asio'
 paths.add(asio)
@@ -50,6 +51,8 @@ if error_log.is_file() and error_log.resolve()==error_log:
             continue
         if any(str(parent) in projects for parent in path.parents):
             diagnostics.add(str(path))
+            paths.update(str(p) for p in path.parents if p!=Path('.'))
+            paths.add(str(path))
 resources = {
     'external/sqlite/dist/sqlite-autoconf-3500600',
     'bionic/libstdc++/include',
@@ -126,7 +129,7 @@ with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
             sizes[path] = int(size)
             if path in diagnostics:
                 paths.add(path)
-        elif (path in paths or path.endswith(('.h','.hh','.hpp','.hxx','.inc'))) and not (tree/path).exists():
+        elif (path in paths or ('/include/' in path and '.' not in path.rsplit('/',1)[1]) or path.endswith(('.h','.hh','.hpp','.hxx','.inc'))) and not (tree/path).exists():
             links.add(path)
         # The TEST cp2a release flag selects this directory through a Blueprint expression.
         if path.startswith('toolchain/pgo-profiles/sampling/15119254-next/') and path.endswith('.afdo'):
@@ -257,10 +260,9 @@ for path in sorted(links):
                 not source.is_relative_to(tree/prefix) or source.resolve()!=source):
             continue
         target = str(source.relative_to(tree))
-        if path==asio and target==asio+'-1.10.6' and any(n.startswith(target+'/') for n in files):
-            pass
-        elif path==srtp and source==(tree/srtp_header).parent and srtp_header in files:
-            # First pass precedes header-merge. The target is scheduled below.
+        # The first sources pass runs before header-merge. Recognize a
+        # directory whose inventoried contents are scheduled below.
+        if not source.exists() and any(n.startswith(target+'/') for n in files):
             pass
         elif source.is_dir():
             if not any(source.iterdir()):
@@ -414,3 +416,7 @@ print('Verified statsd inputs',len(protos))
 
 if not (tree/sqlite).with_name('shell.c').is_file():
     sys.exit('Incomplete cp2a SQLite shell')
+
+if not (tree/'frameworks/native/include/media/openmax/OMX_Core.h').is_file():
+    sys.exit('Incomplete OpenMAX headers')
+print('Verified OpenMAX include link')
