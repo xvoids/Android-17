@@ -95,6 +95,8 @@ def main():
     os.umask(0o077)
     start, tick = now_ms(), time.monotonic_ns()
     reports, base = initialize(work, start)
+    if stage == 'save' and sys.argv[4:] == ['tools/linux-save-results', str(work), str(work)+'-results']:
+        subprocess.run([str(Path(__file__).with_name('linux-export-room')),str(work)],check=True)
     first = low = available(work)
     counter, peak = memory_counter(), -1
     child, interrupted = None, 0
