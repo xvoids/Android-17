@@ -54,6 +54,7 @@ if error_log.is_file() and error_log.resolve()==error_log:
             paths.update(str(p) for p in path.parents if p!=Path('.'))
             paths.add(str(path))
 resources = {
+    'cts/backported_fixes/approved',
     'external/sqlite/dist/sqlite-autoconf-3500600',
     'bionic/libstdc++/include',
     'cts/hostsidetests/settings/app/DeviceOwnerApp/src',
@@ -420,3 +421,8 @@ if not (tree/sqlite).with_name('shell.c').is_file():
 if not (tree/'frameworks/native/include/media/openmax/OMX_Core.h').is_file():
     sys.exit('Incomplete OpenMAX headers')
 print('Verified OpenMAX include link')
+
+fixes = list((tree/'cts/backported_fixes/approved').glob('*.txtpb'))
+if len(fixes)!=6 or sum(p.stat().st_size for p in fixes)!=4374:
+    sys.exit('Incomplete CTS backported fixes')
+print('Verified CTS backported fixes',len(fixes))
