@@ -41,6 +41,11 @@ for bp in tree.rglob('*.bp'):
     for items in re.findall(r'^\s*(?:license_text|data|export_include_dirs|local_include_dirs):\s*\[([^\]]+)\]',body,re.M):
         for name in re.findall(r'"([\w./+@-]+)"',re.sub(r'//.*','',items)):
             paths.add(str(relative.parent/name))
+    for group in re.findall(r'^droiddoc_exported_dir\s*\{(.*?)^\}',body,re.M|re.S):
+        for name in re.findall(r'^\s*path:\s*"([\w./+@-]+)"',group,re.M):
+            directory = relative.parent/name
+            if not (tree/directory).is_dir():
+                resources.add(str(directory))
     if 'runtime_resource_overlay {' in body:
         resources.add(str(relative.parent/'res'))
         for items in re.findall(r'^\s*resource_dirs:\s*\[([^\]]+)\]',body,re.M):
@@ -71,15 +76,12 @@ with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
         # The TEST cp2a release flag selects this directory through a Blueprint expression.
         if path.startswith('toolchain/pgo-profiles/sampling/15119254-next/') and path.endswith('.afdo'):
             paths.add(path)
-        if '/res/' in path and path.split('/res/',1)[0]+'/res' in resources:
-            paths.add(path)
-        if category=='headers':
-            parent = path.rpartition('/')[0]
-            while parent:
-                if parent in headers:
-                    paths.add(path)
-                    break
-                parent = parent.rpartition('/')[0]
+        parent = path.rpartition('/')[0]
+        while parent:
+            if parent in resources or (category=='headers' and parent in headers):
+                paths.add(path)
+                break
+            parent = parent.rpartition('/')[0]
         if path in paths and category!='symlink' and not (tree/path).exists():
             files[path] = int(size)
 
