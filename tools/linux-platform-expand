@@ -33,7 +33,10 @@ links = []
 def visit(folder, parent):
     for entry in folder.sub_file_entries:
         name = unicodedata.normalize('NFC',entry.name)
-        if name in ('','.','..','.git') or any(c in name for c in '/\n\t'):
+        if name == '.git':
+            print('Excluded embedded Git metadata', parent.relative_to(dest),flush=True)
+            continue
+        if name in ('','.','..') or any(c in name for c in '/\n\t'):
             sys.exit('Unexpected APFS name')
         path = parent/name
         mode = entry.file_mode

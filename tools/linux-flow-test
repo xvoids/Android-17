@@ -33,13 +33,14 @@ exit "$rc"
 FAKE
 for cmd in linux-report linux-retire-mobile;do printf '#!/bin/sh\nexit 0\n' >"clone/tools/$cmd";done
 chmod +x clone/tools/*
-for fail in none q-graph images check-images native-host all-ok all-strict;do
+for fail in none q-graph images check-images native-host all-ok all-strict all-wear;do
     d=$tmp/$fail
     rc=0
     args=("$d")
     failed_stage=$fail
     if [[ $fail == all-* ]];then args+=(all);fi
     if [[ $fail == all-strict ]];then failed_stage=q-graph;fi
+    if [[ $fail == all-wear ]];then failed_stage=wear-inputs;fi
     FAIL=$failed_stage clone/build-test-linux.sh "${args[@]}" >"$tmp/log" 2>&1 || rc=$?
     if [[ $fail == none || $fail == all-ok ]]; then [[ $rc == 0 ]] || { cat "$tmp/log";exit 1; }
     else [[ $rc == 37 ]] || { cat "$tmp/log";exit 1; };fi
@@ -53,6 +54,8 @@ for fail in none q-graph images check-images native-host all-ok all-strict;do
     esac
     if [[ $fail == all-* ]];then
         grep -Fxq verify-expanded "$d/trace"
+        grep -Fxq wear-inputs "$d/trace"
+        if [[ $fail == all-wear ]];then ! grep -Fxq images "$d/trace" || exit 1;fi
         ! grep -Fxq retire-kit "$d/trace" || exit 1
     fi
     (cd "$d-results";sha256sum --quiet -c SHA256SUMS)

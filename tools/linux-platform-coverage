@@ -9,6 +9,7 @@ from collections import Counter
 root = Path(sys.argv[1]).resolve()
 tree = root/'run/platform17'
 reports = root/'reports'
+excluded_git = 0
 counts = Counter()
 sizes = Counter()
 block = Counter()
@@ -18,6 +19,9 @@ with gzip.open(reports/'inventory.tsv.gz','rt') as stream, gzip.open(reports/'pl
         path = Path(name)
         if path.is_absolute() or '..' in path.parts:
             sys.exit('Bad inventory path')
+        if '.git' in path.parts:
+            excluded_git += 1
+            continue
         if path.name in ('Android.bp','Android.mk'):
             category = path.name
         dest=tree/path
@@ -27,7 +31,7 @@ with gzip.open(reports/'inventory.tsv.gz','rt') as stream, gzip.open(reports/'pl
         counts[category]+=1
         sizes[category]+=int(length)
         block[category]+=(int(length)+4095)//4096*4096
-report = {'absent_entries':sum(counts.values()),'logical_bytes':sum(sizes.values()),
+report = {'excluded_git_entries':excluded_git,'absent_entries':sum(counts.values()),'logical_bytes':sum(sizes.values()),
           'block_estimate_bytes':sum(block.values()),'counts':counts,'bytes':sizes,
           'note':'Absent from the staged tree does not imply required by every target.'}
 (reports/'platform-coverage.json').write_text(json.dumps(report,indent=2)+'\n')

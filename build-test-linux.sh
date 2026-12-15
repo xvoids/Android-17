@@ -269,6 +269,7 @@ step() (
             step coverage
             step expand
             run verify-expanded tools/linux-verify-expanded "$work"
+            step wear-inputs
             step coverage
             step images ;;
         expand) run expand env PYTHONPATH="$work/apfs-lib" tools/linux-platform-expand "$work" ;;
