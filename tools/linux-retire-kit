@@ -15,13 +15,13 @@ if saved.is_symlink() or parts.is_symlink() or saved.resolve().is_relative_to(ro
     sys.exit('Unsafe root')
 with (root/'reports/budget.tsv').open() as stream:
     stages = {row['stage']: row for row in csv.DictReader(stream,delimiter='\t')}
-for key in ('kit','inventory','definitions','sdk-api','platform-api','stage','gcc-stage','check','q-sdk','save'):
+for key in ('kit','inventory','definitions','sdk-api','platform-api','gki','stage','gcc-stage','check','q-sdk','save'):
     if key not in stages or stages[key]['exit']!='0':
         sys.exit('Missing successful stage '+key)
     if key!='save' and int(stages[key]['end_ms'])>int(stages['save']['start_ms']):
         sys.exit('Save current results first')
 subprocess.run(['sha256sum','-c','--quiet','SHA256SUMS'],cwd=saved,check=True)
-for path in ('verified-kit.json','snapshot.sha256','definitions.sha256','sdk-api.sha256','platform-api.sha256','gcc.sha256','inventory.tsv.gz','missing-host-links.txt','downloads.tsv'):
+for path in ('verified-kit.json','snapshot.sha256','definitions.sha256','sdk-api.sha256','platform-api.sha256','gki.sha256','gcc.sha256','inventory.tsv.gz','missing-host-links.txt','downloads.tsv'):
     hashes = []
     for base in (root/'reports',saved/'reports/linux'):
         with (base/path).open('rb') as f:
@@ -32,6 +32,7 @@ if (root/'reports/missing-host-links.txt').stat().st_size:
     sys.exit('Unresolved links')
 for folder, sums in ((root/'definitions',root/'reports/definitions.sha256'),
                      (root/'platform-api',root/'reports/platform-api.sha256'),
+                     (root/'gki',root/'reports/gki.sha256'),
                      (root/'sdk-api',root/'reports/sdk-api.sha256'),
                      (root/'run/apex-sdk',root/'run/apex-sdk/SHA256SUMS')):
     if folder.resolve()!=folder or sums.is_symlink():

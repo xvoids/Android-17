@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read two pinned SDK tools, fetching only needed segments after retirement."""
+"""Read pinned SDK tools, API signatures and Microdroid inputs, fetching only needed segments after retirement."""
 from pathlib import Path
 import hashlib
 import json
@@ -67,20 +67,29 @@ class VerifiedSegments(Partition):
         return path
 
 
-def sdk_api(partition, sdk):
+def extract_group(partition, prefix):
     import gzip
     from k518_definitions import digest
+    sdk = prefix == 'sdk-api'
     paths = {}
+    gki = {f'kernel/prebuilts/{v}/{a}/kernel-{v}'
+           for v in ('6.6','6.12') for a in ('arm64','x86_64')}
     with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
         for line in stream:
             kind,size,name = line.rstrip('\n').split('\t')
-            if kind!='symlink' and name.startswith('prebuilts/sdk/')==sdk and name.endswith('.txt') and name.rpartition('/')[0].endswith('/api'):
+            if kind=='symlink':
+                continue
+            if prefix=='gki':
+                if name in gki:
+                    paths[name] = int(size)
+            elif name.startswith('prebuilts/sdk/')==sdk and name.endswith('.txt') and name.rpartition('/')[0].endswith('/api'):
                 paths[name] = int(size)
-    prefix = 'sdk-api' if sdk else 'platform-api'
     expected = ('966d17543f9df09a16f901c36168b8b85439c5c3b9da583f96e6267939cf2ae2' if sdk else
                 '6381feaa519cf0798b33132dfc77b07e608a1f435cbb6822cb32a2156d8cd55d')
+    if prefix=='gki':
+        expected = 'ea5dd46254c81a95dcb7b8e1e64f57e278f3547fafecd79e8dd54d264a3470d1'
     if digest(paths)!=expected:
-        sys.exit('Unexpected TEST SDK signature inventory')
+        sys.exit('Unexpected TEST input inventory')
     dest = root/prefix
     container = pyfsapfs.open_file_object(partition)
     volume, = container.volumes
@@ -92,10 +101,10 @@ def sdk_api(partition, sdk):
             entry = volume.get_file_entry_by_path('/platform/'+name)
             if (not entry or entry.name!=target.name or not stat.S_ISREG(entry.file_mode)
                     or entry.size!=paths[name]):
-                sys.exit('Bad SDK entry '+name)
+                sys.exit('Bad APFS entry '+name)
             data = entry.read(entry.size) if entry.size else b''
             if len(data)!=entry.size or (target.exists() and target.read_bytes()!=data):
-                sys.exit('Mismatched API signature '+name)
+                sys.exit('Mismatched input '+name)
             if not target.exists():
                 target.parent.mkdir(parents=True,exist_ok=True)
                 with target.open('xb') as f:
@@ -104,11 +113,14 @@ def sdk_api(partition, sdk):
             if i%500==0:
                 print('SDK API',i,flush=True)
     (reports/(prefix+'.sha256.tmp')).replace(reports/(prefix+'.sha256'))
-    print(prefix,'signatures',len(paths),sum(paths.values()),flush=True)
+    print(prefix,'files',len(paths),sum(paths.values()),flush=True)
 
 
+if sys.argv[2:]==['--gki']:
+    extract_group(VerifiedSegments(), 'gki')
+    sys.exit(0)
 if sys.argv[2:] in (['--api'],['--platform-api']):
-    sdk_api(VerifiedSegments(), sys.argv[2]=='--api')
+    extract_group(VerifiedSegments(), 'sdk-api' if sys.argv[2]=='--api' else 'platform-api')
     sys.exit(0)
 if sys.argv[2:]:
     sys.exit('Unexpected arguments')

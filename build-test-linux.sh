@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 [[ $# == 2 && $(uname -sm) == 'Linux x86_64' ]] || {
-    echo 'Usage: build-test-linux.sh WORK {host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|sdk-api|sdk-jars|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|api|extra-api|local-signing|cmake|coverage|expand|images|platform|report|save|retire-kit|retire-build|compact|resume|all}' >&2
+    echo 'Usage: build-test-linux.sh WORK {host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|gki|sdk-api|sdk-jars|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|api|extra-api|local-signing|cmake|coverage|expand|expand-images|images|platform|report|save|retire-kit|retire-build|compact|resume|all}' >&2
     exit 2
 }
 mkdir -p -- "$1"
@@ -11,7 +11,7 @@ work=$(realpath "$1")
 [[ $work != / && $work != *[[:space:]]* ]]
 cd "$(dirname "$0")"
 exec 9>"$work/.linux-build.lock"
-if [[ $2 == compact || $2 == all || $2 == resume || $2 == save || $2 == retire-kit || $2 == retire-build || $2 == inputs || $2 == host || $2 == mobile ]]; then
+if [[ $2 == expand-images || $2 == compact || $2 == all || $2 == resume || $2 == save || $2 == retire-kit || $2 == retire-build || $2 == inputs || $2 == host || $2 == mobile ]]; then
     flock -n 9
 else
     flock -sn 9
@@ -102,6 +102,7 @@ step() (
         qhost) run q-apex-host tools/linux-apex-host "$work" ;;
         sdk-jars) run sdk-jars env PYTHONPATH="$work/apfs-lib" python3 tools/k518_sdk_jars.py "$work" ;;
         sdk-api) run sdk-api env PYTHONPATH="$work/apfs-lib" tools/linux-kit-signapk "$work" --api ;;
+        gki) run gki env PYTHONPATH="$work/apfs-lib" tools/linux-kit-signapk "$work" --gki ;;
         qsdk) run q-sdk env PYTHONPATH="$work/apfs-lib" tools/linux-kit-signapk "$work" ;;
         qmanifest) run q-manifest tools/linux-apex-manifest "$work" ;;
         qobjects) run q-shared-objects tools/linux-q-shared "$work" objects ;;
@@ -165,6 +166,16 @@ step() (
         platform-host) run platform-host tools/linux-platform-host "$work" ;;
         config) run platform-config tools/linux-platform-config "$work" ;;
         coverage) run coverage tools/linux-platform-coverage "$work" ;;
+        expand-images)
+            trap 'tools/linux-report "$work" || true' EXIT
+            for key in check policy platform-tree platform-interfaces modules cmake; do
+                awk -v stage="$key" '$1==stage{ok=$6==0}END{exit !ok}' "$work/reports/budget.tsv"
+            done
+            step coverage
+            step expand
+            run verify-expanded tools/linux-verify-expanded "$work"
+            step coverage
+            step images ;;
         expand) run expand env PYTHONPATH="$work/apfs-lib" tools/linux-platform-expand "$work" ;;
         sepolicy) run platform-sepolicy tools/linux-platform-sepolicy "$work" ;;
         api) run platform-api env PYTHONPATH="$work/apfs-lib" tools/linux-kit-signapk "$work" --platform-api ;;
@@ -212,7 +223,7 @@ main() {
             [[ ! -e $work-interim && ! -L $work-interim && ! -e $work-results && ! -L $work-results ]]
         fi
         trap 'tools/linux-report "$work" || true' EXIT
-        for stage in host inputs boot mobile client runtime soong kit catalog graph thin generators versioner overlay mng hosts measure gcc plan inventory definitions sdk-api api stage check qnative qdry qobjects qmanifest qhost qsdk; do
+        for stage in host inputs boot mobile client runtime soong kit catalog graph thin generators versioner overlay mng hosts measure gcc plan inventory definitions sdk-api api gki stage check qnative qdry qobjects qmanifest qhost qsdk; do
             key=$stage
             if [[ $stage == qnative ]]; then key=q-graph-native; fi
             if [[ $stage == mobile ]]; then key=mobile-host; fi
