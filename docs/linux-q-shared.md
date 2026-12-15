@@ -51,3 +51,5 @@ tools/linux-budget-run "$work" q-shared-link -- tools/linux-q-shared "$work" lin
 * Для flex задавайте M4 из проверенного дерева build-tools. Сценарий переводит явный комментарий FALLTHROUGH в сгенерированном spec.c в атрибут C.
 * Линковка Linux x86_64 использует Debian libncurses.so.6 и libtinfo.so.6. Это не меняет Android ARM.
 * Для хостового clang-tblgen у старой версии LLVM и Clang 22 расходятся требования к копированию std::pair. В выделенной копии SmallVector.h используются std::uninitialized_copy и размещающее создание объекта. В DenseMap.h счётчик, проверяемый в assert, отмечен maybe_unused для конфигурации NDEBUG. Исходные хеши проверяются перед применением. Оба заголовка подключаются через -include только для этого генератора, сохраняя диагностику компилятора.
+
+Все четыре оставшиеся цели собраны. qobjects занял 12,547 с, qlibs 19,988 с и qlink 0,782 с. Десять запусков qcompile с сохранением результатов Ninja заняли суммарно 2046,953 с. [Проверка 251 библиотеки](linux-apex.md).
