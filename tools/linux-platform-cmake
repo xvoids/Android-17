@@ -64,3 +64,17 @@ for folder in include lib src; do
     cp -aln "$target/$folder" "$dest/"
     diff -qr --no-dereference "$target/$folder" "$dest/$folder"
 done
+# The SDV host variant needs whole Boost include directories.
+fetch_project external/sdv/vsomeip 906331c2086438e2eadfc2a311fafca2367dedc9 aosp-mirror-neo/platform_external_sdv_vsomeip "$PWD/run/vsomeip-host"
+dest=$PWD/run/platform17/external/sdv/vsomeip/third_party/boost
+[[ $(realpath -e "$dest") == "$dest" ]]
+cmp "$dest/Android.bp" "$target/third_party/boost/Android.bp"
+for headers in "$target"/third_party/boost/*/include "$target"/third_party/boost/numeric/conversion/include; do
+    group=${headers#"$target/third_party/boost/"}
+    group=${group%/include}
+    [[ $(realpath -m "$dest/$group") == "$dest/$group" ]]
+    [[ ! -L $dest/$group && ! -L $dest/$group/include ]]
+    mkdir -p "$dest/$group"
+    cp -aln "$headers" "$dest/$group/"
+    diff -qr --no-dereference "$headers" "$dest/$group/include"
+done
