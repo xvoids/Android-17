@@ -19,21 +19,25 @@ from k518_dmg import Partition, exact_child
 start = time.monotonic()
 work = Path(sys.argv[1]).resolve()
 reports = work/'reports'
-if sys.argv[2:] not in ([], ['--gcc'], ['--definitions'], ['--headers'], ['--declared']):
+if sys.argv[2:] not in ([], ['--gcc'], ['--definitions'], ['--headers'], ['--declared'], ['--resources']):
     sys.exit('Unknown extraction mode')
 gcc = sys.argv[2:] == ['--gcc']
 definitions = sys.argv[2:] == ['--definitions']
-declared = sys.argv[2:] == ['--declared']
+resource_only = sys.argv[2:] == ['--resources']
+group = 'resource' if resource_only else 'declared'
+declared = resource_only or sys.argv[2:] == ['--declared']
 headers = declared or sys.argv[2:] == ['--headers']
 if declared:
-    from k518_declared import select
+    from k518_declared import select, resources
     from k518_definitions import digest
-    selected = select(work)
+    selected = resources(work)
+    if not resource_only:
+        selected.update(select(work))
     if not selected:
-        sys.exit('No missing literal inputs')
+        sys.exit('No missing selected inputs')
     paths = set(selected)
     print('Declared paths',len(paths),'bytes',sum(selected.values()),flush=True)
-    (reports/'declared-selection.sha256').write_text(digest(paths)+'\n')
+    (reports/f'{group}-selection.sha256').write_text(digest(paths)+'\n')
 elif headers:
     from k518_definitions import digest
     paths = set()
@@ -81,8 +85,8 @@ if headers:
     dest = work/'header-inputs'
     index = reports/'header-extents.jsonl'
     if declared:
-        dest = work/'declared-inputs'
-        index = reports/'declared-extents.jsonl'
+        dest = work/f'{group}-inputs'
+        index = reports/f'{group}-extents.jsonl'
 if definitions:
     dest = work/'definitions'
     index = reports/'definition-extents.jsonl'
@@ -151,7 +155,7 @@ if definitions:
     journal = reports/'definitions.sha256'
 if headers:
     partition.limit = 9
-    journal = reports/('declared-inputs.sha256' if declared else 'header-inputs.sha256')
+    journal = reports/(f'{group}-inputs.sha256' if declared else 'header-inputs.sha256')
 known = {}
 if journal.exists():
     for line in journal.read_text().splitlines():
@@ -208,7 +212,7 @@ with journal.open('a') as sums:
             if definitions:
                 temporary = work/'.extract-definitions'
             if headers:
-                temporary = work/('.extract-declared' if declared else '.extract-headers')
+                temporary = work/(f'.extract-{group}' if declared else '.extract-headers')
             if temporary.is_symlink():
                 sys.exit('Invalid temporary path')
             with temporary.open('wb') as f:
