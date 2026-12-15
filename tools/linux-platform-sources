@@ -72,12 +72,15 @@ resources = {
 # not mean the other headers in that directory were also available.
 selection = reports/'header-selection.txt'
 headers = set(selection.read_text().splitlines()) if selection.is_file() else set()
+source_links = set()
 location_patterns = {}
 for bp in tree.rglob('*.bp'):
     relative = bp.relative_to(tree)
     if relative.parts[0]=='out' or '.git' in relative.parts or bp.resolve()!=bp or not bp.is_file():
         continue
     body = bp.read_text(errors='replace')
+    for name in re.findall(r'"([\w./+@!()-]+\.(?:c|cpp|cc|S|java|aidl|rs|kt))"',body):
+        source_links.add(str(relative.parent/name))
     # Explicit genrule labels. Leave unrestricted whole-project globs
     # to the full APFS path rather than silently fetching all CTS media.
     for name in re.findall(r'\$\(locations? ([\w./+@*-]*\*[\w./+@*-]*)\)',body):
@@ -130,7 +133,7 @@ with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
             sizes[path] = int(size)
             if path in diagnostics:
                 paths.add(path)
-        elif (path in paths or ('/include/' in path and '.' not in path.rsplit('/',1)[1]) or path.endswith(('.h','.hh','.hpp','.hxx','.inc'))) and not (tree/path).exists():
+        elif (path in paths or path in source_links or ('/include/' in path and '.' not in path.rsplit('/',1)[1]) or path.endswith(('.h','.hh','.hpp','.hxx','.inc'))) and not (tree/path).exists():
             links.add(path)
         # The TEST cp2a release flag selects this directory through a Blueprint expression.
         if path.startswith('toolchain/pgo-profiles/sampling/15119254-next/') and path.endswith('.afdo'):
@@ -452,3 +455,8 @@ for version in (1,2):
     if json.loads((cobalt/f'{version}.json').read_bytes())['database']['version']!=version:
         sys.exit('Unexpected Cobalt schema version')
 print('Verified Cobalt schemas')
+
+rs = tree/'frameworks/rs'
+if not (rs/'cpp/rsCppUtils.cpp').samefile(rs/'rsCppUtils.cpp'):
+    sys.exit('Wrong RenderScript C++ link')
+print('Verified RenderScript C++ source alias')
