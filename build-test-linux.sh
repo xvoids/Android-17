@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Linux TEST checkpoints. A successful component is never an installable release.
 set -euo pipefail
+invoked_ms=$(date +%s%3N)
 umask 077
 if [[ $# == 1 ]]; then set -- "$1" compact; fi
 [[ $# == 2 && $(uname -sm) == 'Linux x86_64' ]] || {
-    echo 'Usage: build-test-linux.sh WORK [compact] or WORK {prepare|host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|gki|soong-inputs|link-inputs|header-inputs|header-merge|npu-inputs|npu-merge|resource-inputs|resource-merge|declared-inputs|declared-merge|wear-inputs|sdk-api|sdk-jars|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|api|extra-api|local-signing|cmake|sources|coverage|glob-report|include-report|expand|expand-images|continue-images|recover-images|images|platform|report|save|retire-kit|retire-q-objects|retire-build|retire-mobile|retire-restored|resume-inputs|compact|resume|all}' >&2
+    echo 'Usage: build-test-linux.sh WORK [compact] or WORK {prepare|host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|gki|soong-inputs|link-inputs|header-inputs|header-merge|npu-inputs|npu-merge|resource-inputs|resource-merge|declared-inputs|declared-merge|wear-inputs|sdk-api|sdk-jars|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|api|extra-api|local-signing|cmake|sources|coverage|glob-report|include-report|expand|expand-images|system-host|system-image|vendor-prefix|check-images|final-kit|package|continue-images|recover-images|images|platform|report|save|retire-kit|retire-q-objects|retire-build|retire-mobile|retire-restored|resume-inputs|compact|resume|all}' >&2
     exit 2
 }
 case $2 in
@@ -23,7 +24,7 @@ work=$(realpath "$1")
 [[ $work != / && $work != *[[:space:]]* ]]
 cd "$(dirname "$0")"
 exec 9>"$work/.linux-build.lock"
-if [[ $2 == prepare || $2 == recover-images || $2 == images || $2 == continue-images || $2 == resume-inputs || $2 == retire-restored || $2 == retire-mobile || $2 == expand-images || $2 == compact || $2 == all || $2 == resume || $2 == save || $2 == retire-kit || $2 == retire-q-objects || $2 == retire-build || $2 == inputs || $2 == host || $2 == mobile ]]; then
+if [[ $2 == package || $2 == final-kit || $2 == prepare || $2 == recover-images || $2 == images || $2 == continue-images || $2 == resume-inputs || $2 == retire-restored || $2 == retire-mobile || $2 == expand-images || $2 == compact || $2 == all || $2 == resume || $2 == save || $2 == retire-kit || $2 == retire-q-objects || $2 == retire-build || $2 == inputs || $2 == host || $2 == mobile ]]; then
     flock -n 9
 else
     flock -sn 9
@@ -194,6 +195,22 @@ step() (
             run plan env PYTHONPATH="$work/apfs-lib" tools/linux-kit-plan "$work" "$probe" ;;
         bootstrap) run bootstrap tools/linux-platform-bootstrap "$work" ;;
         tree) run platform-tree tools/linux-platform-tree "$work" ;;
+        system-host) run system-host tools/linux-system-host "$work" ;;
+        system-image) run system-image tools/linux-system-image "$work" ;;
+        vendor-prefix) run vendor-prefix tools/linux-vendor-prefix "$work" ;;
+        check-images)
+            if run check-images tools/linux-check-images "$work"; then
+                tail -1 "$work/reports/VINTF.txt"
+            else
+                rc=$?
+                tail -8 "$work/reports/VINTF.txt" >&2 || true
+                exit "$rc"
+            fi ;;
+        final-kit) run final-kit tools/linux-final-kit "$work" ;;
+        package)
+            for stage in system-host system-image vendor-prefix check-images final-kit; do
+                step "$stage"
+            done ;;
         images|recover-images)
             trap 'tools/linux-report "$work" >/dev/null || true' EXIT
             action=$1
@@ -229,6 +246,7 @@ step() (
                 fi
                 step "$group-merge"
             done
+            step sources
             step coverage
             step images ;;
         expand-images)
@@ -282,13 +300,30 @@ complete() {
         *) return 1 ;;
     esac
 }
+finish_build() {
+    local rc=$?
+    trap - EXIT
+    set +e
+    if [[ -s $work/reports/budget.tsv && ! -e $work-results && ! -L $work-results ]] &&
+       awk '$1=="boot"{boot=$6==0} $1=="mng"{mng=$6==0} $1=="kit"{kit=$6==0} END{exit !(boot && mng && kit)}' "$work/reports/budget.tsv"; then
+        (set -e; step save)
+        local saved=$?
+        if (( saved && !rc )); then rc=$saved; fi
+    fi
+    if [[ -s $work/reports/budget.tsv ]]; then
+        tools/linux-report "$work" || rc=1
+    fi
+    echo "TEST exit=$rc elapsed_ms=$(($(date +%s%3N)-invoked_ms))"
+    exit "$rc"
+}
 main() {
     if [[ $1 == compact || $1 == all || $1 == resume ]]; then
         export K518_Q_GRAPH_MIB=${K518_Q_GRAPH_MIB:-16384} K518_Q_JOBS=${K518_Q_JOBS:-4}
-        if [[ $1 == compact ]]; then
+        if [[ $1 != resume ]]; then
             [[ ! -e $work-components && ! -L $work-components && ! -e $work-interim && ! -L $work-interim && ! -e $work-results && ! -L $work-results ]]
         fi
-        trap 'tools/linux-report "$work" || true' EXIT
+        [[ ! -e $work-kit && ! -L $work-kit ]]
+        trap finish_build EXIT
         if [[ $1 != resume || ! -x $work/native-tools/bin/ninja ]]; then step prepare; fi
         for stage in host inputs boot mobile client runtime soong kit catalog graph thin generators versioner overlay mng hosts measure gcc plan inventory definitions sdk-api api gki soong-inputs link-inputs stage check qnative qdry qobjects qmanifest qhost qsdk; do
             key=$stage
@@ -300,6 +335,7 @@ main() {
             fi
             step "$stage"
         done
+        run retain-aapt tools/linux-retain-aapt "$work"
         if [[ $1 == compact ]]; then
             step save
             step retire-kit
@@ -334,10 +370,15 @@ main() {
         for stage in bootstrap platform-host tree config sepolicy interfaces modules extra-api local-signing cmake sources; do
             step "$stage"
         done
-        step continue-images
+        if [[ $1 == all ]]; then
+            step expand-images
+        else
+            step continue-images
+        fi
+        step package
         if ((status)); then exit "$status"; fi
-        echo 'STOP: Final TEST partition packaging and VINTF still required.' >&2
-        exit 3
+        echo "TEST kit checked: $work-kit"
+        exit 0
     fi
     step "$1"
 }

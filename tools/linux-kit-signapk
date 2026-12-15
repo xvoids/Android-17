@@ -217,7 +217,7 @@ class MemorySegment:
 
 
 class HeaderReader(VerifiedSegments):
-    """Keep up to eight restored kit parts on disk, the remaining ones in RAM."""
+    """Use RAM for restored segments while preserving any complete original kit."""
     def __init__(self):
         import csv
         self.ram = {}
@@ -246,9 +246,6 @@ class HeaderReader(VerifiedSegments):
         super().__init__()
 
     def place(self,path):
-        if sys.argv[2:] not in (['--declared'],['--wear'],['--resources'],['--npu']) and len(self.disk)<8:
-            self.disk.add(path.name)
-            return path
         state = stamp(path)
         data = path.read_bytes()
         if (hashlib.sha256(data).hexdigest()!=hashes[path.name] or

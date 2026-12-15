@@ -54,7 +54,10 @@ if error_log.is_file() and error_log.resolve()==error_log:
             paths.update(str(p) for p in path.parents if p!=Path('.'))
             paths.add(str(path))
 paths.add('frameworks/base/api/docs')
+health = 'packages/modules/HealthFitness/testapps/toolbox'
+paths.add(health+'/tests/res')
 resources = {
+    health+'/res',
     'frameworks/base/docs/html',
     'prebuilts/r8/tests/samples/HelloActivityWithR8',
     'frameworks/base/services/tests/apexsystemservices',
@@ -517,3 +520,8 @@ for name in ('html/reference/images','knowntags.txt','docs-preview-index.html'):
     if not (docs/name).exists():
         sys.exit('Missing offline SDK documentation '+name)
 print('Verified offline SDK docs inputs')
+
+alias = tree/health/'tests/res'
+if not alias.is_symlink() or alias.resolve()!=(tree/health/'res') or not any(alias.rglob('*.xml')):
+    sys.exit('Incomplete HealthConnectToolboxUITests resources')
+print('Verified HealthConnectToolboxUITests resources')

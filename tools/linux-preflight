@@ -40,6 +40,10 @@ def check(work, repo, log):
     require(sys.implementation.name == 'cpython' and sys.version_info[:2] == (3, 12),
             'CPython 3.12 required for APFS wheel')
     log(f"python={platform.python_version()}")
+    llvm = '/usr/lib/x86_64-linux-gnu/libLLVM.so.19.1'
+    require(command('sha256sum', llvm).split()[0] ==
+            '3523f50f635d2a1ea47518a392451f2854b92823ceaf1345fb806099dd1a3b8a',
+            'Expected Debian libllvm19 19.1.7-3+b1')
     command(sys.executable, '-m', 'pip', '--version')
     native = work/'native-tools'
     if all(os.access(native / f, os.X_OK) for f in ('cmake/data/bin/cmake', 'bin/ninja')):

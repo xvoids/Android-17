@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Publish only the validated current image set in a private local directory.
+set -euo pipefail
+umask 077
+cd "${1:?WORK}"
+base=$PWD
+out=$base-kit
+[[ ! -e $out && ! -L $out ]]
+for key in boot client mng q-compile q-pack apex-contents policy images system-image vendor-prefix check-images; do
+    awk -v key="$key" '$1==key{ok=$6==0}END{exit !ok}' reports/budget.tsv
+done
+grep -Fxq COMPATIBLE reports/VINTF.txt
+grep -q '^VINTF=COMPATIBLE stage=complete exit=0 ' reports/VINTF.txt
+[[ $(wc -l <reports/validated-images.sha256) == 6 ]]
+sha256sum --quiet -c reports/validated-images.sha256
+(cd run/boot-subset;sha256sum --quiet -c SHA256SUMS)
+read -r probe <reports/overlay-dir
+[[ $probe == "$base"/overlay.* ]]
+port=$probe/stage/port
+device=run/platform17/device/tcn/k518
+kit=$(mktemp -d "$base/.kit.XXXXXXXX")
+trap 'rm -rf -- "$kit"' EXIT
+mkdir "$kit"/{images,tools,reports}
+for image in boot recovery resource; do
+    cp "run/boot-subset/$image.img" "$kit/images/"
+done
+cp --sparse=always run/test-images/{system,vendor1-prefix}.img "$kit/images/"
+for file in "$kit"/images/*;do
+    source=run/test-images/${file##*/}
+    if [[ ! -f $source ]]; then source=run/boot-subset/${file##*/};fi
+    cmp "$source" "$file"
+done
+cp reports/{VINTF.txt,build-script.commit} "$kit/reports/"
+(cd "$kit";sha256sum images/*.img >reports/validated-images.sha256)
+cp "$device"/test-tablet/{mng-commit,tablet-package.json} "$kit/reports/"
+cp "$device/test-mng-trust/SHA256SUMS" "$kit/reports/mng-trust-SHA256SUMS"
+cp "$port/profile/SHA256SUMS" "$kit/reports/profile.sha256"
+cp "$port/loader"/{rkdeveloptool,libusb-1.0.0.dylib,LICENSE-libusb,LICENSE-rkdeveloptool.txt,k518-restore.c} "$kit/tools/"
+cp "$port/loader/RESTORE-TEST.md" "$kit/"
+# Keep the project's Mac Loader separate from the Linux image builder.
+cat >"$kit/tools/k518-restore" <<'LOADER'
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if [[ $# == 1 && $1 == --check ]];then exec shasum -a 256 -c SHA256SUMS;fi
+[[ $(uname -s) == Darwin ]] || { echo "Hardware access requires the TEST Mac Loader environment" >&2;exit 1; }
+shasum -a 256 -c SHA256SUMS
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+cc -arch arm64 -O2 -Wno-deprecated-declarations tools/k518-restore.c -o "$tmp/k518-restore"
+"$tmp/k518-restore" "$@"
+LOADER
+chmod 700 "$kit/tools/k518-restore"
+printf '\nДля операций Loader на Mac с Apple Silicon нужны инструменты командной строки Xcode. Для проверки файлов на Linux достаточно shasum. Recovery хранится отдельно от диапазонов записи штатного Loader.\n' >>"$kit/RESTORE-TEST.md"
+(cd "$kit";sha256sum RESTORE-TEST.md images/* tools/* reports/* >SHA256SUMS; ./tools/k518-restore --check)
+mv -Tn "$kit" "$out"
+[[ ! -e $kit ]]
+echo "Verified local TEST kit $out"

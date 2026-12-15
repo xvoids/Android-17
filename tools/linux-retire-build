@@ -26,7 +26,10 @@ for left,right in [(root/'run/boot-subset'/p,saved/'boot-subset'/p) for p in
         (payload/'com.android.vndk.v29.apex',saved/'components/com.android.vndk.v29.apex'),
         (root/'run/reports/TEST-inputs.txt',saved/'reports/inputs/TEST-inputs.txt')]:
     subprocess.run(['cmp',left,right],check=True)
-targets = [root/'run/kernel',root/'run/soong-linux/cache',root/'run/soong-linux/go']
+targets = [root/'run/kernel',root/'run/soong-linux/cache']
+go = root/'run/soong-linux/go'
+if go.exists() or go.is_symlink():
+    targets.append(go)
 targets.extend(root/'run/q-targets'/name for name in
                ['art','bionic','external','frameworks','hardware','system','tools'])
 if any(p.resolve()!=p or not p.is_dir() or p.is_symlink() or p.is_mount() for p in targets):

@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Exercise the actual orchestrator with private fixtures, no network or device.
+set -euo pipefail
+umask 077
+here=$(realpath "$(dirname "$0")/..")
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+cd "$tmp"
+mkdir -p clone/tools
+cp "$here/build-test-linux.sh" clone/
+git -C clone init -q
+git -C clone -c user.email=test@example.invalid -c user.name=test commit -qm fixture --allow-empty
+cat >clone/tools/linux-budget-run <<'FAKE'
+#!/bin/bash
+set -eu
+d=$1
+s=$2
+rc=0
+echo "$s" >> "$d/trace"
+if [[ $s == "${FAIL:-}" ]];then rc=37;fi
+case $s in
+    mobile-host) mkdir "$d/mobile"; echo export JAVA_HOME=/fixture > "$d/mobile/env" ;;
+    host) mkdir "$d/host-deb";touch "$d/host-deb/env"; ln -s /bin/true "$d/host-deb/xmllint"; echo "export PATH=$d/host-deb:\$PATH" > "$d/host-deb/env" ;;
+    client) x=$d/run/client-build.fixture; mkdir -p "$x"; echo test > "$x/tabletSetup"; echo "K518_SOURCE_TABLET_CLIENT_DIR=$x" ;;
+    extract-overlay) mkdir -p "$8/device/tcn/k518" ;;
+    q-graph-native) echo "graph destination $d/native-graph.12345678" ;;
+    q-pack) x=$d/run/q-payload.fixture;mkdir -p "$x";echo "$x" > "$d/reports/q-payload-dir"; (cd "$x"; echo test >com.android.vndk.v29.apex; sha256sum *.apex >apex.sha256) ;;
+    check-images) echo test >"$d/reports/VINTF.txt" ;;
+    save) mkdir -p "$d-results/reports/linux";touch "$d/reports/timing.md" ;;
+esac
+echo "$s 0 0 0 0 $rc 0 0 0 0 0 command" >> "$d/reports/budget.tsv"
+exit "$rc"
+FAKE
+for cmd in linux-report linux-retire-mobile;do printf '#!/bin/sh\nexit 0\n' >"clone/tools/$cmd";done
+chmod +x clone/tools/*
+for fail in none q-graph images check-images native-host;do
+    d=$tmp/$fail
+    rc=0
+    FAIL=$fail clone/build-test-linux.sh "$d" >"$tmp/log" 2>&1 || rc=$?
+    if [[ $fail == none ]]; then [[ $rc == 0 ]] || { cat "$tmp/log";exit 1; }
+    else [[ $rc == 37 ]] || { cat "$tmp/log";exit 1; };fi
+    case $fail in
+        none|q-graph) diff -u <(printf '%s\n' images system-host system-image vendor-prefix check-images final-kit save) <(tail -7 "$d/trace") ;;
+        native-host) [[ $(cat "$d/trace") == native-host ]];continue ;;
+        *) ! grep -Fxq final-kit "$d/trace" || exit 1 ;;
+    esac
+    (cd "$d-results";sha256sum --quiet -c SHA256SUMS)
+done
+echo 'Orchestrator fixture tests passed'

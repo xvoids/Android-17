@@ -102,8 +102,19 @@ if [[ -x $platform/soong_ui ]]; then
     done
 fi
 cp "$work/mobile/archives.sha256" "$work/host-deb/debian.sha256" "$output/reports/"
-echo 'NOT RUN. No system.img and vendor1-prefix.img from this run.' > "$output/reports/VINTF.txt"
-echo 'Частичные результаты TEST. Не устанавливать и не публиковать.' > "$output/README.txt"
+if [[ -f $work/reports/VINTF.txt ]]; then
+    cp "$work/reports/VINTF.txt" "$output/reports/"
+else
+    echo 'NOT RUN. No validated system and vendor pair.' > "$output/reports/VINTF.txt"
+fi
+if [[ -s $work-kit/SHA256SUMS && ! -L $work-kit ]] &&
+    awk '$1=="final-kit"{ok=$6==0}END{exit !ok}' "$work/reports/budget.tsv"; then
+    (cd "$work-kit" && sha256sum --quiet -c SHA256SUMS)
+    cp "$work-kit/SHA256SUMS" "$output/reports/kit.sha256"
+    echo 'Комплект TEST сохранён рядом в каталоге -kit. Испытания на устройстве не проводились.' >"$output/README.txt"
+else
+    echo 'Частичные результаты TEST. Не устанавливать и не публиковать.' > "$output/README.txt"
+fi
 "$(dirname "$0")/linux-issues" "$output/reports"
 cd "$output"
 find . -type f ! -path ./SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS
