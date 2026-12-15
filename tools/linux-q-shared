@@ -54,12 +54,12 @@ sed -e 's@/usr/bin/clang @"$llvm/bin/clang" "-resource-dir=$CLANG_RESOURCE" @' \
     -e 's/| grep -q /| grep /' \
     "$here/build-q-gcc-runtime-probe.sh" >"$work/gcc.sh"
 sed -e 's@cxx=$(xcrun -f clang++)@cxx=$LINUX_CXX@' \
-    -e 's/^flags=(/flags=("-resource-dir=$CLANG_RESOURCE" /' \
+    -e 's/^flags=(/flags=("-resource-dir=$CLANG_RESOURCE" "-ffile-prefix-map=$rt=compiler-rt" "-ffile-prefix-map=$work=compiler-rt-generated" /' \
     "$here/compile-q-scudo-minimal.sh" >"$work/minimal.sh"
 export LINUX_CXX=$llvm/bin/clang++
 sed -e 's/"$ld" -m armelf/"$ld" --threads=2 -m armelf/' \
     -e 's/^lipo -verify_arch arm64 .*/LC_ALL=C readelf -h "$cc" | grep "Machine:.*X86-64"/' \
-    -e 's/^flags=(/flags=("-resource-dir=$CLANG_RESOURCE" /' \
+    -e 's/^flags=(/flags=("-resource-dir=$CLANG_RESOURCE" "-ffile-prefix-map=$rt=compiler-rt" /' \
     -e '/^mkdir "\$6"/i if [[ $Q_PHASE == objects ]]; then' \
     -e '/^cat > .*boundaries.ld/i exit 0\nfi\nld="$tool/bin/ld.lld"\nout=$(cd "$6" \&\& pwd -P)' \
     "$here/build-q-scudo-ubsan-shared.sh" >"$work/full.sh"
