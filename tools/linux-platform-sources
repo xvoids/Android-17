@@ -152,6 +152,11 @@ llvm = {
 }
 clang_root = 'prebuilts/clang/host/linux-x86/clang-r584948b/lib/'
 runtime.update({
+    clang_root+'i686-w64-windows-gnu/libc++.a': (3262236, '77f3158c672d99c4ab4b8a30f36113c121e3a830'),
+    clang_root+'i686-w64-windows-gnu/libc++abi.a': (635952, '1937d3de8d0efb9e0c1cdeb027fc94477980048f'),
+    clang_root+'x86_64-w64-windows-gnu/libc++.a': (3707434, 'a758056356737cad7885fbcbcc9ec244e603dd6e'),
+    clang_root+'x86_64-w64-windows-gnu/libc++abi.a': (819942, 'aba5ab692cf149905a463827efa4632bdebf1d1e'),
+    clang_root+'x86_64-w64-windows-gnu/libsimpleperf_readelf.a': (28736552, 'd37d2e1b8088fd3c836540c15e6a69bdf2211791'),
     clang_root+'i386-unknown-linux-gnu/libc++.a': (2686150, '434a3be67cf9e4e269f42267581dcc37e5b75a07'),
     clang_root+'i386-unknown-linux-gnu/libc++.so': (1713544, '4dd3472f87ee95aac5489ddf87ace5ebd8f815b3'),
     clang_root+'i386-unknown-linux-gnu/libc++abi.a': (647172, 'b8d214801aeb047ba55475b9740bb3aeaad90e18'),
