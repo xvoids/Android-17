@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Assemble an isolated view. Never overwrite an input through a hard link.
+set -euo pipefail
+umask 077
+script_path=$(realpath "$(dirname "$0")")
+cd "${1:?expected work}"
+work=$PWD
+read -r probe <reports/overlay-dir
+read -r payload <reports/q-payload-dir
+[[ $probe == "$work"/overlay.* && $payload == "$work"/run/q-payload.* ]]
+awk '$1=="policy"{ok=$6==0}END{exit !ok}' reports/budget.tsv
+awk '$1=="check"{ok=$6==0}END{exit !ok}' reports/budget.tsv
+(cd "$payload" && sha256sum -c apex.sha256)
+cd run/platform17
+[[ -s build/make/core/main.mk && -x build/soong/soong_ui.bash ]]
+for group in "$work"/snapshot/*; do
+    case ${group##*/} in
+        prebuilts) [[ ! -L prebuilts && -d prebuilts ]] ;;
+        external)
+            for repo in "$group"/*; do
+                [[ ! -d external/${repo##*/}/.git ]] || continue
+                cp -aln "$repo" external/
+            done ;;
+        *) cp -aln "$group" . ;;
+    esac
+done
+cp -a --remove-destination "$probe/tree/." .
+cmp "$payload/com.android.vndk.v29.apex" device/tcn/k518/com.android.vndk.v29.apex
+test -s device/tcn/k518/vendor.mk
+grep -Fq android17-mng-ota build/make/target/product/gsi/Android.bp
+echo 'TEST files copied. Verifying platform entry points and listed inputs.'
+"$script_path/linux-graph-budget" "$work/run" --tree "$PWD"

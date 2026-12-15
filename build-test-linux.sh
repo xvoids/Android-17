@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 [[ $# == 2 && $(uname -sm) == 'Linux x86_64' ]] || {
-    echo 'Usage: build-test-linux.sh WORK {host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|qpayload|qpack|qlibs|qlink|qcompile|mng|policy|report|save|retire-kit|resume|all}' >&2
+    echo 'Usage: build-test-linux.sh WORK {host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|coverage|expand|images|platform|report|save|retire-kit|compact|resume|all}' >&2
     exit 2
 }
 mkdir -p -- "$1"
@@ -11,7 +11,7 @@ work=$(realpath "$1")
 [[ $work != / && $work != *[[:space:]]* ]]
 cd "$(dirname "$0")"
 exec 9>"$work/.linux-build.lock"
-if [[ $2 == all || $2 == resume || $2 == save || $2 == retire-kit || $2 == inputs || $2 == host || $2 == mobile ]]; then
+if [[ $2 == compact || $2 == all || $2 == resume || $2 == save || $2 == retire-kit || $2 == inputs || $2 == host || $2 == mobile ]]; then
     flock -n 9
 else
     flock -sn 9
@@ -93,6 +93,7 @@ step() (
                 done
                 run q-graph-dry tools/linux-q-soong "$tree" --dry-run "$graph"
             fi ;;
+        contents) run apex-contents tools/linux-apex-contents "$work" ;;
         qpack) run q-pack tools/linux-q-pack "$work" ;;
         qpayload) run q-payload tools/linux-q-payload "$work" ;;
         qhost) run q-apex-host tools/linux-apex-host "$work" ;;
@@ -153,6 +154,16 @@ step() (
             read -r probe <"$work/reports/overlay-dir"
             [[ $probe == "$work"/overlay.* && -d $probe/tree ]]
             run plan env PYTHONPATH="$work/apfs-lib" tools/linux-kit-plan "$work" "$probe" ;;
+        bootstrap) run bootstrap tools/linux-platform-bootstrap "$work" ;;
+        tree) run platform-tree tools/linux-platform-tree "$work" ;;
+        images) run images tools/linux-platform-images "$work" ;;
+        platform-host) run platform-host tools/linux-platform-host "$work" ;;
+        config) run platform-config tools/linux-platform-config "$work" ;;
+        coverage) run coverage tools/linux-platform-coverage "$work" ;;
+        expand) run expand env PYTHONPATH="$work/apfs-lib" tools/linux-platform-expand "$work" ;;
+        sepolicy) run platform-sepolicy tools/linux-platform-sepolicy "$work" ;;
+        interfaces) run platform-interfaces tools/linux-platform-interfaces "$work" ;;
+        platform) run platform tools/linux-graph-budget "$tree" --tree "$work/snapshot" ;;
         graph) run graph tools/linux-graph-budget "$tree" ;;
         *) echo "Unknown stage: $1" >&2; exit 2 ;;
     esac
@@ -186,7 +197,11 @@ complete() {
     esac
 }
 main() {
-    if [[ $1 == all || $1 == resume ]]; then
+    if [[ $1 == compact || $1 == all || $1 == resume ]]; then
+        export K518_Q_GRAPH_MIB=${K518_Q_GRAPH_MIB:-16384} K518_Q_JOBS=${K518_Q_JOBS:-4}
+        if [[ $1 == compact ]]; then
+            [[ ! -e $work-interim && ! -L $work-interim && ! -e $work-results && ! -L $work-results ]]
+        fi
         trap 'tools/linux-report "$work" || true' EXIT
         for stage in host inputs boot mobile client runtime soong kit catalog graph thin generators versioner overlay mng hosts measure gcc plan inventory stage check qnative qdry qobjects qmanifest qhost qsdk; do
             key=$stage
@@ -198,10 +213,16 @@ main() {
             fi
             step "$stage"
         done
+        if [[ $1 == compact ]]; then
+            step save
+            step retire-kit
+            mv -Tn "$work-results" "$work-interim"
+            [[ ! -e $work-results ]]
+        fi
         # Keep each independent diagnostic and propagate any failure. A
         # subshell with errexit runs each step even when another check fails.
         local status=0 rc
-        for stage in qlibs qlink qcompile qpayload qpack qstrict policy; do
+        for stage in qlibs qlink qcompile qpayload qpack contents qstrict policy bootstrap platform-host tree config sepolicy interfaces coverage images; do
             set +e
             (set -e; step "$stage")
             rc=$?
@@ -209,7 +230,7 @@ main() {
             if ((rc && !status)); then status=$rc; fi
         done
         if ((status)); then exit "$status"; fi
-        echo 'STOP: Linux VNDK APEX, Soong, system/vendor and VINTF still required.' >&2
+        echo 'STOP: Final TEST partition packaging and VINTF still required.' >&2
         exit 3
     fi
     step "$1"

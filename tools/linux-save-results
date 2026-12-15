@@ -91,6 +91,16 @@ if [[ -f $work/reports/native-dir ]]; then
     if [[ -f $native/.ninja_log ]]; then cp "$native/.ninja_log" "$output/reports/ninja.tsv"; fi
     (cd "$native" && sha256sum graph.ninja targets.txt > "$output/reports/graph.sha256")
 fi
+platform=$tree/platform17/out
+if [[ -x $platform/soong_ui ]]; then
+    mkdir "$output/components/android17" "$output/reports/platform17"
+    for name in soong_ui .path_interposer mk2rbc rbcrun release-config host/linux-x86/bin/soong_build; do
+        if [[ -x $platform/$name ]]; then cp "$platform/$name" "$output/components/android17/"; fi
+    done
+    for name in error.log .module_paths/Android.bp.list .module_paths/Android.mk.list soong/soong.aosp_arm.variables; do
+        if [[ -f $platform/$name ]]; then cp "$platform/$name" "$output/reports/platform17/"; fi
+    done
+fi
 cp "$work/mobile/archives.sha256" "$work/host-deb/debian.sha256" "$output/reports/"
 echo 'NOT RUN. No system.img and vendor1-prefix.img from this run.' > "$output/reports/VINTF.txt"
 echo 'Частичные результаты TEST. Не устанавливать и не публиковать.' > "$output/README.txt"

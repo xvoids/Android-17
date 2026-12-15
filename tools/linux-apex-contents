@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Verify file hashes from ext4 without asking debugfs to chown local copies.
+set -euo pipefail
+umask 077
+cd "${1:?expected work}"
+root=$PWD
+read -r stage <reports/q-payload-dir
+[[ $stage == "$root"/run/q-payload.* ]]
+cd "$stage"
+sha256sum -c apex.sha256
+tmp=$(mktemp -d "$stage/.verify.XXXXXXXX")
+trap 'rm -rf -- "$tmp"' EXIT
+unzip -p com.android.vndk.v29.apex apex_payload.img >"$tmp/image"
+cd "$tmp"
+mkdir lib etc
+sed -nE 's@^[0-9a-f]{64}  ([A-Za-z0-9_+.\@/-]+)$@dump /\1 \1@p' "$stage/tree/SHA256SUMS" >commands
+[[ $(wc -l <commands) == $(wc -l <"$stage/tree/SHA256SUMS") ]]
+"$root/run/apex-host/bin/debugfs" -f commands image >dump.log
+sha256sum --quiet -c "$stage/tree/SHA256SUMS"
+[[ $(find lib -type f | wc -l) == 251 ]]
+echo "Verified $(wc -l <commands) files including 251 libraries in ext4"

@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""Fill absent files from the verified kit on a larger disk. Never replace TEST files."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import stat
+import sys
+import tempfile
+import unicodedata
+import pyfsapfs
+from k518_dmg import Partition
+
+root = Path(sys.argv[1]).resolve()
+reports = root/'reports'
+dest = root/'run/platform17'
+if dest.resolve() != dest or not (dest/'build/soong/soong_ui.bash').is_file():
+    sys.exit('Expected staged platform')
+budget = json.loads((reports/'budget.json').read_text())
+required = json.loads((reports/'platform-coverage.json').read_text())['block_estimate_bytes']
+free = shutil.disk_usage(root).free
+room = min(free-3*2**30, budget['budget_bytes']-2**28-max(0,budget['free_bytes']-free))
+print('Estimated additional bytes',required,'available within limits',room,flush=True)
+if required > room:
+    sys.exit('Insufficient space to restore all remaining APFS files')
+partition = Partition(root/'parts')
+container = pyfsapfs.open_file_object(partition)
+volume, = container.volumes
+links = []
+
+
+def visit(folder, parent):
+    for entry in folder.sub_file_entries:
+        name = unicodedata.normalize('NFC',entry.name)
+        if name in ('','.','..','.git') or any(c in name for c in '/\n\t'):
+            sys.exit('Unexpected APFS name')
+        path = parent/name
+        mode = entry.file_mode
+        if stat.S_ISDIR(mode):
+            if path.is_symlink():
+                sys.exit('Refusing to traverse '+str(path))
+            path.mkdir(exist_ok=True)
+            visit(entry,path)
+        elif path.is_symlink() or path.exists():
+            continue
+        elif stat.S_ISLNK(mode):
+            links.append((path,entry.symbolic_link_target))
+        elif stat.S_ISREG(mode):
+            digest = hashlib.sha256()
+            with tempfile.NamedTemporaryFile(dir=parent) as tmp:
+                left = entry.size
+                while left:
+                    data = entry.read(min(left,1<<20))
+                    if not data or len(data)>left:
+                        sys.exit('Bad read '+str(path))
+                    digest.update(data)
+                    tmp.write(data)
+                    left -= len(data)
+                tmp.flush()
+                os.fchmod(tmp.fileno(),0o755 if mode & 0o111 else 0o644)
+                os.link(tmp.name,path)
+            print(digest.hexdigest(),path.relative_to(dest),sep='  ',file=log)
+        else:
+            sys.exit('Unknown APFS entry '+str(path))
+
+
+with (reports/'expanded.sha256').open('a') as log:
+    visit(volume.get_file_entry_by_path('/platform'),dest)
+for path,target in links:
+    if os.path.isabs(target) or not (path.parent/target).resolve().is_relative_to(dest):
+        sys.exit('Unsafe link '+str(path))
+    path.symlink_to(target)

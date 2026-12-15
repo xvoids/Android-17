@@ -50,9 +50,6 @@ unzip -p "$apex" apex_payload.img >payload.img
 "$host/e2fsck" -fn payload.img
 "$host/debugfs" -R 'ea_list /lib/libc++.so' payload.img | grep -F 'u:object_r:system_lib_file:s0'
 "$host/debugfs" -R 'ea_list /apex_manifest.pb' payload.img | grep -F 'u:object_r:system_file:s0'
-mkdir unpacked
-"$host/debugfs" -R 'rdump / unpacked' payload.img
-(cd unpacked && sha256sum --quiet -c "$stage/tree/SHA256SUMS")
 "$host/aapt2" dump badging "$apex" >badging
 grep -F "package: name='$name' versionCode='1'" badging
 grep -Fx "minSdkVersion:'29'" badging

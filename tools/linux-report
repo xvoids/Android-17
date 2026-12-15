@@ -16,6 +16,13 @@ finish = max(int(row['end_ms']) for row in rows)
 disk = max(int(row['peak_delta_bytes']) for row in rows)
 memory = max(int(row['peak_cgroup_bytes']) for row in rows)
 entries = [(int(r['start_ms']),r['stage'],r['duration_ms'],r['exit']) for r in rows]
+parts = reports/'parts.time'
+if parts.exists():
+    intervals = [line.split() for line in parts.read_text().splitlines()]
+    if len(intervals)==40:
+        start = min(int(row[1]) for row in intervals)
+        end = max(int(row[2]) for row in intervals)
+        entries.append((start,'Загрузка 40 частей до проверки kit',end-start,'—'))
 inner = work/'run/reports/stages.tsv'
 if inner.exists():
     for line in inner.read_text().splitlines():
