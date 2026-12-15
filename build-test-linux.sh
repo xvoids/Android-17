@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 [[ $# == 2 && $(uname -sm) == 'Linux x86_64' ]] || {
-    echo 'Usage: build-test-linux.sh WORK {host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|coverage|expand|images|platform|report|save|retire-kit|compact|resume|all}' >&2
+    echo 'Usage: build-test-linux.sh WORK {host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|coverage|expand|images|platform|report|save|retire-kit|compact|resume|all}' >&2
     exit 2
 }
 mkdir -p -- "$1"
@@ -61,6 +61,8 @@ step() (
         catalog)
             run apfs-host tools/linux-apfs-host "$work/apfs-lib"
             run catalog env PYTHONPATH="$work/apfs-lib" tools/linux-kit-catalog "$work" ;;
+        definitions) run definitions env PYTHONPATH="$work/apfs-lib" tools/linux-kit-stage "$work" --definitions ;;
+        modules) run modules tools/linux-platform-modules "$work" ;;
         inventory) run inventory env PYTHONPATH="$work/apfs-lib" tools/linux-kit-inventory "$work" ;;
         gcc)
             run gcc-hosts env PYTHONPATH="$work/apfs-lib" tools/linux-kit-hosts "$work" --gcc
@@ -203,7 +205,7 @@ main() {
             [[ ! -e $work-interim && ! -L $work-interim && ! -e $work-results && ! -L $work-results ]]
         fi
         trap 'tools/linux-report "$work" || true' EXIT
-        for stage in host inputs boot mobile client runtime soong kit catalog graph thin generators versioner overlay mng hosts measure gcc plan inventory stage check qnative qdry qobjects qmanifest qhost qsdk; do
+        for stage in host inputs boot mobile client runtime soong kit catalog graph thin generators versioner overlay mng hosts measure gcc plan inventory definitions stage check qnative qdry qobjects qmanifest qhost qsdk; do
             key=$stage
             if [[ $stage == qnative ]]; then key=q-graph-native; fi
             if [[ $stage == mobile ]]; then key=mobile-host; fi
@@ -222,7 +224,7 @@ main() {
         # Keep each independent diagnostic and propagate any failure. A
         # subshell with errexit runs each step even when another check fails.
         local status=0 rc
-        for stage in qlibs qlink qcompile qpayload qpack contents qstrict policy bootstrap platform-host tree config sepolicy interfaces coverage images; do
+        for stage in qlibs qlink qcompile qpayload qpack contents qstrict policy bootstrap platform-host tree config sepolicy interfaces modules coverage images; do
             set +e
             (set -e; step "$stage")
             rc=$?

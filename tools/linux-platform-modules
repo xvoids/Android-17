@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Fill absent Soong inputs without overwriting Git sources or TEST changes."""
+import hashlib
+import os
+from pathlib import Path
+import re
+import sys
+from k518_definitions import checked_selection
+
+root = Path(sys.argv[1]).resolve()
+reports = root/'reports'
+source = root/'definitions'
+tree = root/'run/platform17'
+if (tree.resolve()!=tree or source.resolve()!=source or
+        not (tree/'build/soong/soong_ui.bash').is_file()):
+    sys.exit('Invalid platform root')
+paths = checked_selection(reports/'inventory.tsv.gz')
+receipts = {}
+for row in (reports/'definitions.sha256').read_text().splitlines():
+    digest,name = row.split('  ',1)
+    if name not in paths or name in receipts or not re.fullmatch('[a-f0-9]{64}', digest):
+        sys.exit('Invalid definition receipt')
+    receipts[name] = digest
+if set(receipts)!=paths:
+    sys.exit('Incomplete definition receipt')
+required = {'framework-minus-apex-aconfig-java-defaults',
+            'use_libaidlvintf_gtest_helper_static','q-launched-dcla-enabled-apex-module'}
+found = {}
+added = 0
+with (reports/'module-merge.tsv').open('w') as log:
+    for name in sorted(paths):
+        src = source/name
+        dst = tree/name
+        if src.resolve()!=src or dst.parent.resolve()!=dst.parent or dst.is_symlink():
+            sys.exit('Unexpected link '+name)
+        with src.open('rb') as stream:
+            if hashlib.file_digest(stream,'sha256').hexdigest()!=receipts[name]:
+                sys.exit('Invalid definition '+name)
+        if not dst.exists():
+            dst.parent.mkdir(exist_ok=True,parents=True)
+            os.link(src,dst)
+            added += 1
+            status = 'linked'
+        else:
+            if not dst.is_file():
+                sys.exit('Unexpected directory '+name)
+            status = 'retained'
+        if name.endswith('.bp'):
+            for module in re.findall(r'^\s*name\s*:\s*"([^"]+)"',dst.read_text(errors='replace'),re.M):
+                if module in required:
+                    found[module] = name
+        print(status,name,sep='\t',file=log)
+for module in sorted(found):
+    print(module,found[module])
+print('added',added,'retained',len(paths)-added)
+if required-found.keys():
+    sys.exit('Missing module declarations '+repr(sorted(required-found.keys())))
