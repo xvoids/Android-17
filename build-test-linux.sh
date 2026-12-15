@@ -2,21 +2,34 @@
 # Linux TEST checkpoints. A successful component is never an installable release.
 set -euo pipefail
 umask 077
+if [[ $# == 1 ]]; then set -- "$1" compact; fi
 [[ $# == 2 && $(uname -sm) == 'Linux x86_64' ]] || {
-    echo 'Usage: build-test-linux.sh WORK {host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|gki|soong-inputs|link-inputs|header-inputs|header-merge|npu-inputs|npu-merge|resource-inputs|resource-merge|declared-inputs|declared-merge|wear-inputs|sdk-api|sdk-jars|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|api|extra-api|local-signing|cmake|sources|coverage|glob-report|include-report|expand|expand-images|continue-images|recover-images|images|platform|report|save|retire-kit|retire-q-objects|retire-build|retire-mobile|retire-restored|resume-inputs|compact|resume|all}' >&2
+    echo 'Usage: build-test-linux.sh WORK [compact] or WORK {prepare|host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|gki|soong-inputs|link-inputs|header-inputs|header-merge|npu-inputs|npu-merge|resource-inputs|resource-merge|declared-inputs|declared-merge|wear-inputs|sdk-api|sdk-jars|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|api|extra-api|local-signing|cmake|sources|coverage|glob-report|include-report|expand|expand-images|continue-images|recover-images|images|platform|report|save|retire-kit|retire-q-objects|retire-build|retire-mobile|retire-restored|resume-inputs|compact|resume|all}' >&2
     exit 2
 }
+case $2 in
+    compact|all|prepare)
+        [[ -n $1 && ! -L $1 ]] || exit 2
+        if [[ -e $1 && ( ! -d $1 || -n $(find "$1" -mindepth 1 -maxdepth 1 -print -quit) ) ]]; then
+            echo "Expected an empty new build directory: $1" >&2
+            exit 2
+        fi
+        case "$(realpath -m "$1")/" in
+            "$(realpath "$(dirname "$0")")/"*) echo 'Keep work outside checkout' >&2; exit 2 ;;
+        esac ;;
+esac
 mkdir -p -- "$1"
 work=$(realpath "$1")
 [[ $work != / && $work != *[[:space:]]* ]]
 cd "$(dirname "$0")"
 exec 9>"$work/.linux-build.lock"
-if [[ $2 == recover-images || $2 == images || $2 == continue-images || $2 == resume-inputs || $2 == retire-restored || $2 == retire-mobile || $2 == expand-images || $2 == compact || $2 == all || $2 == resume || $2 == save || $2 == retire-kit || $2 == retire-q-objects || $2 == retire-build || $2 == inputs || $2 == host || $2 == mobile ]]; then
+if [[ $2 == prepare || $2 == recover-images || $2 == images || $2 == continue-images || $2 == resume-inputs || $2 == retire-restored || $2 == retire-mobile || $2 == expand-images || $2 == compact || $2 == all || $2 == resume || $2 == save || $2 == retire-kit || $2 == retire-q-objects || $2 == retire-build || $2 == inputs || $2 == host || $2 == mobile ]]; then
     flock -n 9
 else
     flock -sn 9
 fi
-export CCACHE_DISABLE=1 USE_CCACHE=false
+export CCACHE_DISABLE=1 USE_CCACHE=false JOBS=${JOBS:-4}
+export PATH="$work/native-tools/cmake/data/bin:$work/native-tools/bin:$PATH"
 run() {
     local name=$1
     shift
@@ -43,6 +56,10 @@ step() (
             (cd "$work-results"
              find . -type f ! -path ./SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS
              sha256sum --quiet -c SHA256SUMS) ;;
+        prepare)
+            run native-host tools/linux-native-host "$work"
+            run preflight tools/linux-preflight "$work"
+            git rev-parse HEAD > "$work/reports/build-script.commit" ;;
         host) run host tools/linux-debian-host "$work/host-deb" ;;
         inputs|boot)
             if [[ -f $work/host-deb/env ]]; then source "$work/host-deb/env"; fi
@@ -272,6 +289,7 @@ main() {
             [[ ! -e $work-components && ! -L $work-components && ! -e $work-interim && ! -L $work-interim && ! -e $work-results && ! -L $work-results ]]
         fi
         trap 'tools/linux-report "$work" || true' EXIT
+        if [[ $1 != resume || ! -x $work/native-tools/bin/ninja ]]; then step prepare; fi
         for stage in host inputs boot mobile client runtime soong kit catalog graph thin generators versioner overlay mng hosts measure gcc plan inventory definitions sdk-api api gki soong-inputs link-inputs stage check qnative qdry qobjects qmanifest qhost qsdk; do
             key=$stage
             if [[ $stage == qnative ]]; then key=q-graph-native; fi
@@ -293,7 +311,7 @@ main() {
         # Keep each independent diagnostic and propagate any failure. A
         # subshell with errexit runs each step even when another check fails.
         local status=0 rc
-        for stage in qlibs qlink qcompile qpayload qpack contents qstrict policy bootstrap platform-host tree config sepolicy interfaces modules extra-api local-signing cmake sources; do
+        for stage in qlibs qlink qcompile qpayload qpack contents qstrict policy; do
             set +e
             (set -e; step "$stage")
             rc=$?
@@ -302,7 +320,7 @@ main() {
         done
         # qstrict is an independent diagnostic. Keep its failure in the
         # final status, while requiring successful native and platform inputs.
-        for key in q-compile q-pack apex-contents policy bootstrap platform-tree modules cmake sources; do
+        for key in q-compile q-pack apex-contents policy; do
             awk -v stage="$key" '$1==stage{ok=$6==0}END{exit !ok}' "$work/reports/budget.tsv"
         done
         if [[ $1 == compact ]]; then
@@ -313,6 +331,9 @@ main() {
             mv -Tn "$work-results" "$work-components"
             [[ ! -e $work-results ]]
         fi
+        for stage in bootstrap platform-host tree config sepolicy interfaces modules extra-api local-signing cmake sources; do
+            step "$stage"
+        done
         step continue-images
         if ((status)); then exit "$status"; fi
         echo 'STOP: Final TEST partition packaging and VINTF still required.' >&2
