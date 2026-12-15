@@ -36,7 +36,22 @@ paths.update((sqlite,srtp,srtp_header))
 asio = 'external/parameter-framework/asio'
 paths.add(asio)
 # Additional directories with ordinary source files identified by include-report.
+# A failed images run can expose computed paths absent from the literals.
+# Only add ordinary inventory entries from the pinned manifest.
+error_log = tree/'out/error.log'
+diagnostics = set()
+if error_log.is_file() and error_log.resolve()==error_log:
+    for line in error_log.read_text(errors='replace').splitlines():
+        m = re.search(r'\bsource path "([\w./+@-]+)" does not exist$',line)
+        if not m:
+            continue
+        path = Path(m.group(1))
+        if path.is_absolute() or '..' in path.parts or '.git' in path.parts:
+            continue
+        if any(str(parent) in projects for parent in path.parents):
+            diagnostics.add(str(path))
 resources = {
+    'external/sqlite/dist/sqlite-autoconf-3500600',
     'bionic/libstdc++/include',
     'cts/hostsidetests/settings/app/DeviceOwnerApp/src',
     'cts/tests/inputmethod/installtests/src',
@@ -109,6 +124,8 @@ with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
         category,size,path = row.rstrip('\n').split('\t')
         if category!='symlink':
             sizes[path] = int(size)
+            if path in diagnostics:
+                paths.add(path)
         elif (path in paths or path.endswith(('.h','.hh','.hpp','.hxx','.inc'))) and not (tree/path).exists():
             links.add(path)
         # The TEST cp2a release flag selects this directory through a Blueprint expression.
@@ -171,6 +188,11 @@ runtime.update(llvm)
 for path,(size,oid) in runtime.items():
     if not (tree/path).exists():
         files[path] = size
+
+
+requested = sorted(diagnostics.intersection(files))
+(reports/'soong-requested.txt').write_text(''.join(n+'\n' for n in requested))
+print('Soong log inputs in inventory',len(requested),flush=True)
 
 
 def restore(item):
@@ -389,3 +411,6 @@ protos = list(stats.rglob('*.pb'))
 if len(protos)!=36 or sum(p.stat().st_size for p in protos)!=15211:
     sys.exit('Incomplete statsd input')
 print('Verified statsd inputs',len(protos))
+
+if not (tree/sqlite).with_name('shell.c').is_file():
+    sys.exit('Incomplete cp2a SQLite shell')
