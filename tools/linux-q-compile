@@ -9,6 +9,9 @@ umask 077
 cd "$1"
 work=$PWD
 source "$work/mobile/env"
+export M4="$work/snapshot/prebuilts/build-tools/linux-x86/bin/m4"
+[[ -x $M4 ]]
+(cd "$work/snapshot" && grep -F "  prebuilts/build-tools/linux-x86/bin/m4" ../reports/snapshot.sha256 | sha256sum -c -)
 read -r graph < reports/native-dir
 [[ $graph =~ ^native-graph\.[[:alnum:]]{8}$ ]]
 root=$work/run
@@ -87,8 +90,41 @@ if ! grep -Fq '    crossCompile = /usr/bin/x86_64-linux-gnu-' "$target"; then
     sed -i 's|^    crossCompile = ${g.config.LinuxGccRoot}/bin/${g.config.LinuxGccTriple}-$|    crossCompile = /usr/bin/x86_64-linux-gnu-|' "$target"
 fi
 grep -Fq '    crossCompile = /usr/bin/x86_64-linux-gnu-' "$target"
-# The underlying graph and host executables predate this stage. Reserve space
-# for one rewritten graph and bound further target data under this graph.
+# Match Debian's ld script for host ncurses. Keep ARM links unchanged.
+for name in ncurses tinfo; do test -f "/usr/lib/x86_64-linux-gnu/lib$name.so.6"; done
+# Translate flex's explicit fall-through comment to an actual C attribute.
+cat >"$helper/flex" <<'FLEX'
+#!/usr/bin/env bash
+set -eu
+prebuilts/build-tools/linux-x86/bin/flex "$@"
+if [[ $1 == -o*/rsg-generator/linux_glibc_x86_64/gen/lex/frameworks/rs/spec.c ]]; then
+    sed -i 's|/\*FALLTHROUGH\*/|__attribute__((fallthrough));|' "${1#-o}"
+fi
+FLEX
+chmod 700 "$helper/flex"
+if ! grep -Fxq "g.cc.lexCmd = $helper/flex" "$target"; then
+    sed -i -e "s|^g.cc.lexCmd = .*|g.cc.lexCmd = $helper/flex|" \
+        -e '/^    ldFlags = .* -lncurses /{ /-target x86_64-linux-gnu/s/ -lncurses / -l:libncurses.so.6 -l:libtinfo.so.6 /; }' "$target"
+fi
+# Use C++ construction instead of raw memcpy for non-trivial std::pair
+# in Q's host TableGen. Preserve the target headers and vector layout.
+header=llvm/ADT/SmallVector.h
+original=$view/external/llvm/include/$header
+echo "1cfc68a85e8137396198d520b0f430a62115cb17a641ff08a9afcbc5a9f7842a  $original" | sha256sum -c -
+mkdir -p "$helper/include/llvm/ADT"
+if [[ ! -s $helper/include/$header ]]; then
+    sed -e '293s/memcpy(Dest, I, (E - I) \* sizeof(T));/std::uninitialized_copy(I, E, Dest);/' \
+        -e '305s/memcpy(this->end(), \&Elt, sizeof(T));/::new (static_cast<void *>(this->end())) T(Elt);/' \
+        "$original" >"$helper/include/$header"
+fi
+dense=llvm/ADT/DenseMap.h
+echo "ea8ddc5114d23cdf6b51550d2bfde334eccffc51a0461e3614a4772d3db4ee98  $view/external/llvm/include/$dense" | sha256sum -c -
+if [[ ! -s $helper/include/$dense ]]; then
+    sed 's/unsigned NumEntries = getNumEntries();/[[maybe_unused]] unsigned NumEntries = getNumEntries();/' "$view/external/llvm/include/$dense" >"$helper/include/$dense"
+fi
+if ! grep -Fq "m.clang-tblgen_linux_glibc_x86_64.cflags = -include $helper/include/$header -include $helper/include/$dense " "$target"; then
+    sed -i "s|^m.clang-tblgen_linux_glibc_x86_64.cflags = |&-include $helper/include/$header -include $helper/include/$dense |" "$target"
+fi
 python3 - "$out" "$q" "$view" "$target" "${2:-all}" <<'PY'
 import hashlib, os, signal, subprocess, sys
 out, q, src, graph, mode = sys.argv[1:]
