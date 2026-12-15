@@ -19,11 +19,23 @@ from k518_dmg import Partition, exact_child
 start = time.monotonic()
 work = Path(sys.argv[1]).resolve()
 reports = work/'reports'
-if sys.argv[2:] not in ([], ['--gcc'], ['--definitions']):
+if sys.argv[2:] not in ([], ['--gcc'], ['--definitions'], ['--headers']):
     sys.exit('Unknown extraction mode')
 gcc = sys.argv[2:] == ['--gcc']
 definitions = sys.argv[2:] == ['--definitions']
-if definitions:
+headers = sys.argv[2:] == ['--headers']
+if headers:
+    from k518_definitions import digest
+    paths = set()
+    with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
+        for row in stream:
+            kind,size,name = row.rstrip('\n').split('\t')
+            if kind!='symlink' and (kind=='headers' or name.startswith('external/cronet/') or
+                    (name.startswith('prebuilts/vndk/') and '/arm/' in name)):
+                paths.add(name)
+    if digest(paths)!='cf5400ab5c3be9202630c8a1ab80024512737dd0929b6bcbc3c3496164fd910b':
+        sys.exit('Incorrect header inventory')
+elif definitions:
     from k518_definitions import checked_selection
     paths = checked_selection(reports/'inventory.tsv.gz')
 else:
@@ -49,12 +61,15 @@ for path in sorted(paths):
     node = tree
     for part in path.split('/'):
         node = node.setdefault(part, {})
-partition = Partition(work/'parts')
+partition = verified_reader() if headers else Partition(work/'parts')
 container = pyfsapfs.open_file_object(partition)
 volume, = container.volumes
 root = volume.get_file_entry_by_path('/platform')
 index = reports/('gcc-extents.jsonl' if gcc else 'extents-v2.jsonl')
 dest = work/'snapshot'
+if headers:
+    dest = work/'header-inputs'
+    index = reports/'header-extents.jsonl'
 if definitions:
     dest = work/'definitions'
     index = reports/'definition-extents.jsonl'
@@ -81,7 +96,7 @@ def walk(folder, base, subset, actual):
         if path not in paths:
             continue
         if not entry:
-            if definitions:
+            if definitions or headers:
                 sys.exit('Missing definition '+path)
             source = overlay/path
             if not source.is_file() or source.is_symlink():
@@ -121,6 +136,9 @@ written = 0
 journal = reports/('gcc.sha256' if gcc else 'snapshot.sha256')
 if definitions:
     journal = reports/'definitions.sha256'
+if headers:
+    partition.limit = 9
+    journal = reports/'header-inputs.sha256'
 known = {}
 if journal.exists():
     for line in journal.read_text().splitlines():
@@ -132,7 +150,7 @@ if journal.exists():
 # lookup bug. Do not overwrite any previously materialized regular files.
 old = reports/'extents.jsonl'
 migrate = set()
-if not gcc and not definitions and old.is_file():
+if not gcc and not definitions and not headers and old.is_file():
     with old.open() as stream:
         previous = {row[1]:row for row in map(json.loads,stream)}
     for row in records:
@@ -176,6 +194,8 @@ with journal.open('a') as sums:
             temporary = work/('.extract-gcc' if gcc else '.extract-single')
             if definitions:
                 temporary = work/'.extract-definitions'
+            if headers:
+                temporary = work/'.extract-headers'
             if temporary.is_symlink():
                 sys.exit('Invalid temporary path')
             with temporary.open('wb') as f:

@@ -24,6 +24,7 @@ class VerifiedSegments(Partition):
     def __init__(self):
         self.seen = {}
         self.assets = None
+        self.limit = 16
         self.downloaded = {}
         self.load_table(parts)
 
@@ -33,6 +34,8 @@ class VerifiedSegments(Partition):
         if path.name in self.seen:
             if stamp(path)!=self.seen[path.name]:
                 raise ValueError('Segment changed')
+            if path.name in self.downloaded:
+                self.downloaded[path.name] = self.downloaded.pop(path.name)
             return path
         if receipt[path.name][0]!=digest:
             raise ValueError('Unverified original segment')
@@ -41,7 +44,7 @@ class VerifiedSegments(Partition):
             raise ValueError('Bad path')
         if not path.exists():
             # Bound only fresh recovery downloads. Never discard initial kit files.
-            if len(self.downloaded)>=16:
+            while len(self.downloaded)>=self.limit:
                 old = next(iter(self.downloaded))
                 prev = parts/old
                 if stamp(prev)!=self.downloaded.pop(old) or prev.stat().st_nlink!=1:
@@ -57,12 +60,19 @@ class VerifiedSegments(Partition):
             tmp = path.with_suffix('.restoring')
             if tmp.is_symlink():
                 raise ValueError('Bad temporary path')
-            with tmp.open('wb') as f:
-                subprocess.run(['gh','api','-H','Accept: application/octet-stream',
-                                'repos/xvoids/Android-17/releases/assets/'+str(asset['id'])],stdout=f,check=True)
-            with tmp.open('rb') as f:
-                if hashlib.file_digest(f,'sha256').hexdigest()!=digest:
-                    raise ValueError('Bad segment')
+            for attempt in range(6):
+                with tmp.open('wb') as f:
+                    proc = subprocess.run(['gh','api','-H','Accept: application/octet-stream',
+                                           'repos/xvoids/Android-17/releases/assets/'+str(asset['id'])],stdout=f)
+                if proc.returncode==0:
+                    with tmp.open('rb') as f:
+                        if hashlib.file_digest(f,'sha256').hexdigest()==digest:
+                            break
+                print('Failed segment attempt',path.name,attempt+1,tmp.stat().st_size,flush=True)
+                if attempt<5:
+                    time.sleep(2**attempt)
+            else:
+                raise ValueError('Segment download or validation failed '+path.name)
             tmp.replace(path)
             self.downloaded[path.name] = stamp(path)
             elapsed = round(time.monotonic()-start,3)
@@ -193,6 +203,76 @@ def link_inputs(partition):
     print('APFS link targets',len(hashes),'symlinks',len(links))
 
 
+class MemorySegment:
+    """The APFS reader only issues synchronous, seek-before-read requests."""
+    def __init__(self,data):
+        from io import BytesIO
+        self.stream = BytesIO(data)
+
+    def open(self,mode):
+        from contextlib import nullcontext
+        if mode!='rb':
+            raise ValueError('Read only')
+        return nullcontext(self.stream)
+
+
+class HeaderReader(VerifiedSegments):
+    """Keep up to eight restored kit parts on disk, the remaining ones in RAM."""
+    def __init__(self):
+        import csv
+        self.ram = {}
+        self.disk = set()
+        if not all((parts/p).is_file() for p in hashes):
+            with (reports/'budget.tsv').open() as stream:
+                stages = {r['stage']:r for r in csv.DictReader(stream,delimiter='\t')}
+            if stages.get('retire-kit',{}).get('exit')!='0':
+                sys.exit('Expected verified retirement or complete kit')
+            maximum = Path('/sys/fs/cgroup/memory.max')
+            if maximum.exists():
+                cap = maximum.read_text().strip()
+                if cap!='max' and int(cap)<28*(1<<30):
+                    sys.exit('Use a full kit or provide at least 28 GiB memory')
+            restored = reports/'restored.tsv'
+            recorded = {row[0]:row[-1] for row in csv.reader(restored.read_text().splitlines(),delimiter='\t')} if restored.exists() else {}
+            for name in sorted(hashes):
+                path = parts/name
+                if path.exists():
+                    if recorded.get(name)!=hashes[name]:
+                        sys.exit('Unknown recovery segment '+name)
+                    self.place(path)
+        else:
+            self.disk.update(hashes)
+        print('Initial segments on disk',len(self.disk),'in memory',len(self.ram),flush=True)
+        super().__init__()
+
+    def place(self,path):
+        if len(self.disk)<8:
+            self.disk.add(path.name)
+            return path
+        state = stamp(path)
+        data = path.read_bytes()
+        if (hashlib.sha256(data).hexdigest()!=hashes[path.name] or
+                stamp(path)!=state or path.stat().st_nlink!=1):
+            sys.exit('Bad recovered segment '+path.name)
+        self.ram[path.name] = MemorySegment(data)
+        path.unlink()
+        return self.ram[path.name]
+
+    def segment(self,n):
+        name = Partition.segment(self,n).name
+        if name in self.ram:
+            return self.ram[name]
+        path = super().segment(n)
+        self.downloaded.pop(name,None)
+        if name in self.disk:
+            return path
+        return self.place(path)
+
+
+if sys.argv[2:]==['--headers']:
+    import runpy
+    runpy.run_path(str(Path(__file__).with_name('linux-kit-stage')),init_globals={'verified_reader': HeaderReader})
+    sys.exit(0)
 if sys.argv[2:]==['--links']:
     link_inputs(VerifiedSegments())
     sys.exit(0)

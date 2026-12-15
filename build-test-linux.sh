@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 [[ $# == 2 && $(uname -sm) == 'Linux x86_64' ]] || {
-    echo 'Usage: build-test-linux.sh WORK {host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|gki|soong-inputs|link-inputs|sdk-api|sdk-jars|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|api|extra-api|local-signing|cmake|sources|coverage|include-report|expand|expand-images|images|platform|report|save|retire-kit|retire-build|retire-mobile|retire-restored|resume-inputs|compact|resume|all}' >&2
+    echo 'Usage: build-test-linux.sh WORK {host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|gki|soong-inputs|link-inputs|header-inputs|header-merge|sdk-api|sdk-jars|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|api|extra-api|local-signing|cmake|sources|coverage|include-report|expand|expand-images|images|platform|report|save|retire-kit|retire-build|retire-mobile|retire-restored|resume-inputs|compact|resume|all}' >&2
     exit 2
 }
 mkdir -p -- "$1"
@@ -105,6 +105,8 @@ step() (
         qhost) run q-apex-host tools/linux-apex-host "$work" ;;
         sdk-jars) run sdk-jars env PYTHONPATH="$work/apfs-lib" python3 tools/k518_sdk_jars.py "$work" ;;
         sdk-api) run sdk-api env PYTHONPATH="$work/apfs-lib" tools/linux-kit-signapk "$work" --api ;;
+        header-merge) run header-merge tools/linux-header-merge "$work" ;;
+        header-inputs) run header-inputs env PYTHONPATH="$work/apfs-lib" tools/linux-kit-signapk "$work" --headers ;;
         link-inputs) run link-inputs env PYTHONPATH="$work/apfs-lib" tools/linux-kit-signapk "$work" --links ;;
         soong-inputs) run soong-inputs env PYTHONPATH="$work/apfs-lib" tools/linux-kit-signapk "$work" --soong-inputs ;;
         gki) run gki env PYTHONPATH="$work/apfs-lib" tools/linux-kit-signapk "$work" --gki ;;
