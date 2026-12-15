@@ -78,3 +78,38 @@ for headers in "$target"/third_party/boost/*/include "$target"/third_party/boost
     cp -aln "$headers" "$dest/$group/"
     diff -qr --no-dereference "$headers" "$dest/$group/include"
 done
+# The Rust crates contain relative LICENSE links and source trees needed by rustc.
+fetch_project external/rust/android-crates-io 284ecddbe53c78d8f648ba0efd7ee8841edc93d3 aosp-mirror-neo/platform_external_rust_android-crates-io "$PWD/run/rust-crates"
+dest=$PWD/run/platform17/external/rust/android-crates-io
+[[ $(realpath -e "$dest") == "$dest" ]]
+python3 - "$target" "$dest" <<'PY'
+from pathlib import Path
+import os
+import subprocess
+import sys
+src,dst = map(Path,sys.argv[1:])
+added = 0
+for raw in subprocess.check_output(['git','ls-files','-z'],cwd=src).split(b'\0'):
+    if not raw:
+        continue
+    name = os.fsdecode(raw)
+    origin,out = src/name,dst/name
+    if out.parent.resolve()!=out.parent or not out.is_relative_to(dst):
+        sys.exit('Unsafe destination '+name)
+    if out.exists() or out.is_symlink():
+        continue
+    out.parent.mkdir(exist_ok=True,parents=True)
+    if origin.is_symlink():
+        link = os.readlink(origin)
+        if os.path.isabs(link) or not (out.parent/link).resolve().is_relative_to(dst):
+            sys.exit('Unexpected Rust link '+name)
+        out.symlink_to(link)
+    else:
+        os.link(origin,out)
+    added += 1
+print('Rust crate inputs added',added)
+PY
+for file in crates/managed/LICENSE extra_versions/crates/{getrandom,indexmap}/LICENSE; do
+    test -s "$dest/$file"
+    cmp "$target/$file" "$dest/$file"
+done
