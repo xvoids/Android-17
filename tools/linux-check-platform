@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Verify each part by streaming it through SHA-256 without mounting the DMG.
 set -euo pipefail
+started_ms=$(date +%s%3N)
+source "$(dirname "$0")/linux-timing.sh"
 cd "${1:?expected test-linux workspace}"
+timing_init "$PWD/reports" platform-stream
 echo '5cb1bf087aeddd0877027c525437cb231aa9bc2557e4ccd7b6d31c9b2d5b7843  platform.sha256' | sha256sum -c -
 gh api repos/xvoids/Android-17/releases/tags/k518-source-kit-c02-lzma \
     --jq '.assets[] | select(.state=="uploaded") | [.name,.id,.size,.digest] | @tsv' > reports/platform.tsv

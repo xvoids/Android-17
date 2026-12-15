@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Linux preflight only. Never fetch a finished system, vendor, boot or resource.
 set -euo pipefail
+started_ms=$(date +%s%3N)
+source "$(dirname "$0")/linux-timing.sh"
 umask 077
 [[ $(uname -sm) == 'Linux x86_64' && $# == 1 ]] || { echo "Usage: $0 NEW_DIRECTORY" >&2; exit 2; }
 root=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -10,9 +12,9 @@ mkdir -- "$1"
 work=$(cd "$1" && pwd -P)
 result=$work/reports
 mkdir "$result"
+timing_init "$result" environment
 cd "$work"
 exec > >(tee "$result/build.log") 2> >(tee "$result/stderr.log" >&2)
-trap 'echo "exit=$? seconds=$SECONDS" >&2' EXIT
 df -B1 .
 git -C "$root" rev-parse HEAD > "$result/main.sha"
 [[ $work != *[[:space:]]* ]] || { echo "Use a path without spaces" >&2; exit 2; }
@@ -40,10 +42,12 @@ verify_profile() {
     [[ "$ref" == "$verified_base" && "$mng_ref" == c16db4e2af34b27afdffe38fe3bea816c13ba2d2 ]] || {
         echo 'Для выбранного порта или MNG требуется обновить профиль TEST v5.' >&2; return 1; }
     echo 'TEST v5 • проверка GitHub и подписанного моста'
+    next_stage profile-signature
     fetch_commit xvoids/Android-17_Priv "$profile_ref" "$p"
     git -C "$p" archive FETCH_HEAD profile | tar -xf - -C "$p"
     echo "$profile_sha  $p/profile/SHA256SUMS" | shasum -a 256 -c -
     (cd "$p/profile" && sed 's/stat -f %z/stat -c %s/' verify > verify-linux && bash verify-linux)
+    next_stage release-metadata
     git -C "$work/base" apply --check "$p/profile/port.patch"
     grep -Fq '{"recovery", 188416, 65536}' "$work/base/board/early-init/geometry.h"
     cp "$p/profile/SHA256SUMS" "$result/TEST-inputs.sha256"
@@ -81,6 +85,7 @@ verify_profile() {
             echo "Недоступны исходники $source" >&2; return 1; }
         echo "github=$source" >> "$result/TEST-inputs.txt"
     done
+    next_stage vndk-video
     local extra=b9da5d02951e9e025be54b83bf94ac33a7ac75d0
     fetch_commit xvoids/Android-17 "$extra" "$work/addons"
     git -C "$work/addons" archive FETCH_HEAD tools/test-inputs | tar -xf - -C "$work"
@@ -92,6 +97,7 @@ verify_profile() {
         echo "test_inputs=$extra"
         cat "$kit/clearkey.sha256" "$kit/assets.sha256" "$kit/video.sha256" "$kit/inventory"
     } >> "$result/TEST-inputs.txt"
+    next_stage profile-probe
     (
         local probe="$work/probe" board="$work/probe/device/tcn/k518"
         mkdir -p "$board"
@@ -106,6 +112,7 @@ verify_profile() {
     )
     echo 'TEST v5 • профиль и метаданные исходников проверены. Компиляция и VINTF не выполнялись.'
 }
+next_stage release-selection
 ref=$verified_base
 gh api 'repos/xvoids/Android-17/releases?per_page=100' --paginate --jq '
 .[] | select(.draft==false and (.tag_name|startswith("k518-source-kit-"))) |
@@ -120,7 +127,9 @@ mng_ref=$(bash base/MacBuild/select-mng-source)
 verify_profile
 echo "${digest#sha256:}  platform.sha256" | sha256sum -c -
 echo "profile_seconds=$SECONDS"
+next_stage clearkey
 bash "$root/tools/test-inputs/test-clearkey"
+next_stage kernel-download
 mkdir parts
 cd parts
 awk 'NR==FNR {wanted[$2]=1;next} $1 in wanted {print $1}' ../linux.sha256 ../assets.tsv > names
@@ -130,6 +139,7 @@ sha256sum -c ../linux.sha256
 cat linux-source.tar.zst.part??? > ../linux-source.tar.zst
 cd ..
 grep '  linux-source.tar.zst$' base/assets.sha256 | sha256sum -c -
+next_stage kernel-extract-patch
 mkdir kernel
 tar --zstd -C kernel -xf linux-source.tar.zst
 cd kernel
