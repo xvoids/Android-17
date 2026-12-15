@@ -65,6 +65,15 @@ if [[ -f $tree/q-shared/objects/SHA256SUMS ]]; then
         cp -a "$tree/q-shared/"{payload,payload.sha256} "$output/components/q-shared/"
     fi
 fi
+if [[ -s $tree/apex-tools/apex_manifest.pb ]]; then
+    cp "$tree/apex-tools/"{apex_manifest.pb,manifest.json,com.android.vndk-file_contexts} "$output/components/"
+fi
+if [[ -f $work/reports/q-payload-dir ]]; then
+    read -r payload < "$work/reports/q-payload-dir"
+    [[ $payload == "$tree"/q-payload.* ]]
+    (cd "$payload/tree" && sha256sum --quiet -c SHA256SUMS)
+    cp -a "$payload/tree" "$output/components/vndk29-payload"
+fi
 if [[ -f $work/reports/native-dir ]]; then
     read -r graph < "$work/reports/native-dir"
     [[ $graph =~ ^native-graph\.[[:alnum:]]{8}$ ]]
