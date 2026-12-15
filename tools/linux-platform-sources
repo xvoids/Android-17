@@ -86,6 +86,10 @@ for bp in tree.rglob('*.bp'):
     masks = set(re.findall(r'\$\(locations? ([\w./+@*-]*\*[\w./+@*-]*)\)',body))
     for srcs in re.findall(r'^\s*srcs:\s*\[([^\]]+)\]',body,re.M):
         masks.update(re.findall(r'"([\w./+@*-]*\*[\w./+@*-]*\.rs)"',srcs))
+    # Without the Java sources the SDK implementation has no dex jar.
+    for block in re.findall(r'^java_sdk_library\s*\{(.*?)^\}',body,re.M|re.S):
+        for group in re.findall(r'^\s*srcs\s*:\s*\[([^\]]+)\]',block,re.M):
+            masks.update(re.findall(r'"([\w./+@*-]*\*[\w./+@*-]*\.java)"',group))
     for name in masks:
         if name=='**/*' or name.startswith('/') or '..' in name.split('/'):
             continue
@@ -468,3 +472,8 @@ test_source = tree/'packages/modules/Virtualization/libs/apkverify/tests/apkveri
 if not test_source.is_file() or test_source.stat().st_size!=11803:
     sys.exit('Missing APK verification integration test')
 print('Verified APK verification integration test input')
+
+sample = tree/'device/sample/frameworks/PlatformLibrary/java/com/example/android/platform_library/PlatformLibrary.java'
+if not sample.is_file() or sample.stat().st_size!=1851:
+    sys.exit('Missing sample SDK implementation')
+print('Verified PlatformLibrary Java source')
