@@ -17,9 +17,12 @@ git -C "$repo" checkout -q --detach "$rev"
 git -C "$repo" diff --quiet HEAD
 cd run/platform17
 [[ ! -L prebuilts && -d prebuilts ]]
-for path in path common; do
+# The root Blueprint declares bison, flex, m4, Make and Python launchers.
+# Include its licenses and Linux musl dependencies from the same commit.
+for path in path common sysroots linux_musl-x86 Android.bp LICENSE-GPL-3.0 METADATA; do
     dest=prebuilts/build-tools/$path
-    if [[ ! -d $dest ]];then cp -a "$repo/$path" "$dest";fi
+    [[ ! -L $dest ]]
+    if [[ ! -e $dest ]]; then cp -al "$repo/$path" "$dest"; fi
     diff -qr --no-dereference "$repo/$path" "$dest"
 done
 test -x prebuilts/build-tools/path/linux-x86/uname
