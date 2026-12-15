@@ -246,7 +246,7 @@ class HeaderReader(VerifiedSegments):
         super().__init__()
 
     def place(self,path):
-        if sys.argv[2:]!=['--declared'] and len(self.disk)<8:
+        if sys.argv[2:] not in (['--declared'],['--wear']) and len(self.disk)<8:
             self.disk.add(path.name)
             return path
         state = stamp(path)
@@ -269,9 +269,71 @@ class HeaderReader(VerifiedSegments):
         return self.place(path)
 
 
+def wear_inputs(partition,volume=None):
+    import gzip
+    import os
+    import zipfile
+    if volume is None:
+        container = pyfsapfs.open_file_object(partition)
+        volume, = container.volumes
+    tree = root/'run/platform17'
+    base = 'prebuilts/sdk/opt/wear'
+    overlay = 'packages/services/display_safety/service/ivi/rro/'
+    selected = {}
+    with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
+        for line in stream:
+            kind,size,name = line.rstrip('\n').split('\t')
+            if kind=='symlink':
+                continue
+            if (name.startswith(base+'/') or name.startswith(overlay)) and not (tree/name).exists():
+                selected[name] = int(size)
+    entry = volume.get_file_entry_by_path('/platform/'+base+'/latest')
+    if not entry or not stat.S_ISLNK(entry.file_mode):
+        sys.exit('Expected Wear SDK link')
+    link = entry.symbolic_link_target
+    import re
+    if not re.fullmatch(r'[0-9]+\.[0-9]+/?',link):
+        sys.exit('Unexpected Wear target '+link)
+    dest = tree/base/'latest'
+    print('Wear SDK target',link,'selected',len(selected),sum(selected.values()),flush=True)
+    with (reports/'wear.sha256').open('a') as sums:
+        for name,size in sorted(selected.items()):
+            path = tree/name
+            if path.resolve()!=path:
+                sys.exit('Bad Wear path')
+            source = volume.get_file_entry_by_path('/platform/'+name)
+            if (not source or not stat.S_ISREG(source.file_mode) or
+                    source.name!=path.name or size!=source.size):
+                sys.exit('Unexpected APFS file '+name)
+            data = source.read(size) if size else b''
+            if len(data)!=size:
+                sys.exit('Short read '+name)
+            path.parent.mkdir(parents=True,exist_ok=True)
+            with path.open('xb') as f:
+                f.write(data)
+            print(hashlib.sha256(data).hexdigest(),name,sep='  ',file=sums,flush=True)
+    if dest.parent.resolve()!=dest.parent:
+        sys.exit('Unsafe SDK tree')
+    if not dest.is_symlink():
+        dest.symlink_to(link)
+    if os.readlink(dest)!=link:
+        sys.exit('Conflicting SDK link')
+    with zipfile.ZipFile(dest/'public/wear-sdk.jar') as jar:
+        if jar.testzip() is not None:
+            sys.exit('Bad Wear SDK archive')
+    if (reports/'wear.sha256').stat().st_size:
+        subprocess.run(['sha256sum','-c','--quiet',reports/'wear.sha256'],cwd=tree,check=True)
+    (reports/'wear-target.txt').write_text(link+'\n')
+
+
+if sys.argv[2:]==['--wear']:
+    wear_inputs(HeaderReader())
+    sys.exit(0)
 if sys.argv[2:] in (['--headers'],['--declared']):
     import runpy
-    runpy.run_path(str(Path(__file__).with_name('linux-kit-stage')),init_globals={'verified_reader': HeaderReader})
+    stage = runpy.run_path(str(Path(__file__).with_name('linux-kit-stage')),init_globals={'verified_reader': HeaderReader})
+    if sys.argv[2:]==['--declared']:
+        wear_inputs(stage['partition'],stage['volume'])
     sys.exit(0)
 if sys.argv[2:]==['--links']:
     link_inputs(VerifiedSegments())
