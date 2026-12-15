@@ -21,8 +21,13 @@ for bp in tree.rglob('Android.bp'):
     relative = bp.relative_to(tree)
     if relative.parts[0]=='out' or '.git' in relative.parts or bp.resolve()!=bp or not bp.is_file():
         continue
-    for name in re.findall(r'^\s*src:\s*"([\w./+-]+)"',bp.read_text(errors='replace'),re.M):
+    body = bp.read_text(errors='replace')
+    for name in re.findall(r'^\s*src:\s*"([\w./+-]+)"',body,re.M):
         paths.add(str(relative.parent/name))
+    for group in re.findall(r'^filegroup\s*\{(.*?)^\}',body,re.M|re.S):
+        for items in re.findall(r'^\s*srcs:\s*\[([^\]]+)\]',group,re.M):
+            for name in re.findall(r'"([\w./+-]+)"',items):
+                paths.add(str(relative.parent/name))
 files = {}
 with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
     for row in stream:
@@ -42,8 +47,11 @@ def restore(item):
     project = projects[prefix]
     rev = project.get('revision')
     name = project.get('name')
-    for mirror in ('msft-mirror-aosp/'+name.replace('/','.'),
-                   'aosp-mirror-neo/'+name.replace('/','_')):
+    mirrors = ['msft-mirror-aosp/'+name.replace('/','.'),
+               'aosp-mirror-neo/'+name.replace('/','_')]
+    if prefix=='packages/modules/HealthFitness':
+        mirrors.reverse()
+    for mirror in mirrors:
         url = f'https://raw.githubusercontent.com/{mirror}/{rev}/{path[len(prefix)+1:]}'
         proc = subprocess.run(['curl','-fsL','--retry','1','--max-time','60',url],stdout=subprocess.PIPE)
         if proc.returncode or len(proc.stdout)!=size:

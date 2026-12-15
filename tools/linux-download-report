@@ -24,6 +24,17 @@ if (root/"reports/segments.tsv").exists():
         name, _, size, _, _ = row.split("\t")
         if name.endswith((".dmg",".dmgpart")):
             files["platform/parts/"+name] = int(size)
+# Direct GitHub downloads are separate transfers from the compressed kit.
+for group in ('literal','extra-api'):
+    receipt = root/'reports'/(group+'.sha256')
+    if not receipt.exists():
+        continue
+    for line in receipt.read_text().splitlines():
+        _,name = line.split('  ',1)
+        path = root/'run/platform17'/name
+        if not path.is_relative_to(root/'run/platform17') or '..' in path.parts or path.is_symlink():
+            sys.exit('Invalid receipt path '+name)
+        files['raw/'+name] = path.stat().st_size
 report = root/'reports/downloads.tsv'
 with report.open('w') as stream:
     for name in sorted(files):
