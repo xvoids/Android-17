@@ -19,12 +19,22 @@ from k518_dmg import Partition, exact_child
 start = time.monotonic()
 work = Path(sys.argv[1]).resolve()
 reports = work/'reports'
-if sys.argv[2:] not in ([], ['--gcc'], ['--definitions'], ['--headers']):
+if sys.argv[2:] not in ([], ['--gcc'], ['--definitions'], ['--headers'], ['--declared']):
     sys.exit('Unknown extraction mode')
 gcc = sys.argv[2:] == ['--gcc']
 definitions = sys.argv[2:] == ['--definitions']
-headers = sys.argv[2:] == ['--headers']
-if headers:
+declared = sys.argv[2:] == ['--declared']
+headers = declared or sys.argv[2:] == ['--headers']
+if declared:
+    from k518_declared import select
+    from k518_definitions import digest
+    selected = select(work)
+    if not selected:
+        sys.exit('No missing literal inputs')
+    paths = set(selected)
+    print('Declared paths',len(paths),'bytes',sum(selected.values()),flush=True)
+    (reports/'declared-selection.sha256').write_text(digest(paths)+'\n')
+elif headers:
     from k518_definitions import digest
     paths = set()
     with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
@@ -70,6 +80,9 @@ dest = work/'snapshot'
 if headers:
     dest = work/'header-inputs'
     index = reports/'header-extents.jsonl'
+    if declared:
+        dest = work/'declared-inputs'
+        index = reports/'declared-extents.jsonl'
 if definitions:
     dest = work/'definitions'
     index = reports/'definition-extents.jsonl'
@@ -138,7 +151,7 @@ if definitions:
     journal = reports/'definitions.sha256'
 if headers:
     partition.limit = 9
-    journal = reports/'header-inputs.sha256'
+    journal = reports/('declared-inputs.sha256' if declared else 'header-inputs.sha256')
 known = {}
 if journal.exists():
     for line in journal.read_text().splitlines():
@@ -195,7 +208,7 @@ with journal.open('a') as sums:
             if definitions:
                 temporary = work/'.extract-definitions'
             if headers:
-                temporary = work/'.extract-headers'
+                temporary = work/('.extract-declared' if declared else '.extract-headers')
             if temporary.is_symlink():
                 sys.exit('Invalid temporary path')
             with temporary.open('wb') as f:

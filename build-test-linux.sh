@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 [[ $# == 2 && $(uname -sm) == 'Linux x86_64' ]] || {
-    echo 'Usage: build-test-linux.sh WORK {host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|gki|soong-inputs|link-inputs|header-inputs|header-merge|sdk-api|sdk-jars|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|api|extra-api|local-signing|cmake|sources|coverage|include-report|expand|expand-images|images|platform|report|save|retire-kit|retire-build|retire-mobile|retire-restored|resume-inputs|compact|resume|all}' >&2
+    echo 'Usage: build-test-linux.sh WORK {host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|gki|soong-inputs|link-inputs|header-inputs|header-merge|declared-inputs|declared-merge|sdk-api|sdk-jars|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|api|extra-api|local-signing|cmake|sources|coverage|include-report|expand|expand-images|continue-images|images|platform|report|save|retire-kit|retire-build|retire-mobile|retire-restored|resume-inputs|compact|resume|all}' >&2
     exit 2
 }
 mkdir -p -- "$1"
@@ -11,7 +11,7 @@ work=$(realpath "$1")
 [[ $work != / && $work != *[[:space:]]* ]]
 cd "$(dirname "$0")"
 exec 9>"$work/.linux-build.lock"
-if [[ $2 == resume-inputs || $2 == retire-restored || $2 == retire-mobile || $2 == expand-images || $2 == compact || $2 == all || $2 == resume || $2 == save || $2 == retire-kit || $2 == retire-build || $2 == inputs || $2 == host || $2 == mobile ]]; then
+if [[ $2 == continue-images || $2 == resume-inputs || $2 == retire-restored || $2 == retire-mobile || $2 == expand-images || $2 == compact || $2 == all || $2 == resume || $2 == save || $2 == retire-kit || $2 == retire-build || $2 == inputs || $2 == host || $2 == mobile ]]; then
     flock -n 9
 else
     flock -sn 9
@@ -105,6 +105,8 @@ step() (
         qhost) run q-apex-host tools/linux-apex-host "$work" ;;
         sdk-jars) run sdk-jars env PYTHONPATH="$work/apfs-lib" python3 tools/k518_sdk_jars.py "$work" ;;
         sdk-api) run sdk-api env PYTHONPATH="$work/apfs-lib" tools/linux-kit-signapk "$work" --api ;;
+        declared-inputs) run declared-inputs env PYTHONPATH="$work/apfs-lib" tools/linux-kit-signapk "$work" --declared ;;
+        declared-merge) run declared-merge tools/linux-header-merge "$work" --declared ;;
         header-merge) run header-merge tools/linux-header-merge "$work" ;;
         header-inputs) run header-inputs env PYTHONPATH="$work/apfs-lib" tools/linux-kit-signapk "$work" --headers ;;
         link-inputs) run link-inputs env PYTHONPATH="$work/apfs-lib" tools/linux-kit-signapk "$work" --links ;;
@@ -174,6 +176,19 @@ step() (
         config) run platform-config tools/linux-platform-config "$work" ;;
         include-report) run include-report tools/linux-header-report "$work" ;;
         coverage) run coverage tools/linux-platform-coverage "$work" ;;
+        continue-images)
+            trap 'tools/linux-report "$work" >/dev/null || true' EXIT
+            for key in modules cmake sources policy; do
+                awk -v stage="$key" '$1==stage{ok=$6==0}END{exit !ok}' "$work/reports/budget.tsv"
+            done
+            for group in header declared; do
+                if ! awk -v stage="$group-inputs" '$1==stage{ok=$6==0}END{exit !ok}' "$work/reports/budget.tsv"; then
+                    step "$group-inputs"
+                fi
+                step "$group-merge"
+            done
+            step coverage
+            step images ;;
         expand-images)
             trap 'tools/linux-report "$work" || true' EXIT
             for key in check policy platform-tree platform-interfaces modules cmake; do
@@ -229,7 +244,7 @@ main() {
     if [[ $1 == compact || $1 == all || $1 == resume ]]; then
         export K518_Q_GRAPH_MIB=${K518_Q_GRAPH_MIB:-16384} K518_Q_JOBS=${K518_Q_JOBS:-4}
         if [[ $1 == compact ]]; then
-            [[ ! -e $work-interim && ! -L $work-interim && ! -e $work-results && ! -L $work-results ]]
+            [[ ! -e $work-components && ! -L $work-components && ! -e $work-interim && ! -L $work-interim && ! -e $work-results && ! -L $work-results ]]
         fi
         trap 'tools/linux-report "$work" || true' EXIT
         for stage in host inputs boot mobile client runtime soong kit catalog graph thin generators versioner overlay mng hosts measure gcc plan inventory definitions sdk-api api gki soong-inputs link-inputs stage check qnative qdry qobjects qmanifest qhost qsdk; do
@@ -253,13 +268,26 @@ main() {
         # Keep each independent diagnostic and propagate any failure. A
         # subshell with errexit runs each step even when another check fails.
         local status=0 rc
-        for stage in qlibs qlink qcompile qpayload qpack contents qstrict policy bootstrap platform-host tree config sepolicy interfaces modules extra-api local-signing cmake sources coverage images; do
+        for stage in qlibs qlink qcompile qpayload qpack contents qstrict policy bootstrap platform-host tree config sepolicy interfaces modules extra-api local-signing cmake sources; do
             set +e
             (set -e; step "$stage")
             rc=$?
             set -e
             if ((rc && !status)); then status=$rc; fi
         done
+        # qstrict is an independent diagnostic. Keep its failure in the
+        # final status, while requiring successful native and platform inputs.
+        for key in q-compile q-pack apex-contents policy bootstrap platform-tree modules cmake sources; do
+            awk -v stage="$key" '$1==stage{ok=$6==0}END{exit !ok}' "$work/reports/budget.tsv"
+        done
+        if [[ $1 == compact ]]; then
+            step save
+            step retire-build
+            step retire-mobile
+            mv -Tn "$work-results" "$work-components"
+            [[ ! -e $work-results ]]
+        fi
+        step continue-images
         if ((status)); then exit "$status"; fi
         echo 'STOP: Final TEST partition packaging and VINTF still required.' >&2
         exit 3

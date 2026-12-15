@@ -246,7 +246,7 @@ class HeaderReader(VerifiedSegments):
         super().__init__()
 
     def place(self,path):
-        if len(self.disk)<8:
+        if sys.argv[2:]!=['--declared'] and len(self.disk)<8:
             self.disk.add(path.name)
             return path
         state = stamp(path)
@@ -269,7 +269,7 @@ class HeaderReader(VerifiedSegments):
         return self.place(path)
 
 
-if sys.argv[2:]==['--headers']:
+if sys.argv[2:] in (['--headers'],['--declared']):
     import runpy
     runpy.run_path(str(Path(__file__).with_name('linux-kit-stage')),init_globals={'verified_reader': HeaderReader})
     sys.exit(0)

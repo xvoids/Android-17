@@ -10,23 +10,29 @@ from k518_definitions import digest
 root = Path(sys.argv[1]).resolve()
 reports = root/'reports'
 tree = root/'run/platform17'
-src = root/'header-inputs'
+declared = sys.argv[2:]==['--declared']
+stage = 'declared-inputs' if declared else 'header-inputs'
+src = root/stage
 if src.resolve()!=src or tree.resolve()!=tree or not (tree/'build/soong/soong_ui.bash').is_file():
     sys.exit('Unsafe tree')
 with (reports/'budget.tsv').open() as stream:
     stages = {row['stage']: row for row in csv.DictReader(stream,delimiter='\t')}
-if any(stages[key]['exit']!='0' for key in ('modules','header-inputs')):
+if any(stages[key]['exit']!='0' for key in ('modules',stage)):
     sys.exit('Missing required stages')
 sums = {}
-for row in (reports/'header-inputs.sha256').read_text().splitlines():
+for row in (reports/(stage+'.sha256')).read_text().splitlines():
     sha,name = row.split('  ',1)
     if name in sums:
         sys.exit('Duplicate header record')
     sums[name] = sha
-if digest(sums)!='cf5400ab5c3be9202630c8a1ab80024512737dd0929b6bcbc3c3496164fd910b':
+if declared:
+    expected = (reports/'declared-selection.sha256').read_text().strip()
+else:
+    expected = 'cf5400ab5c3be9202630c8a1ab80024512737dd0929b6bcbc3c3496164fd910b'
+if digest(sums)!=expected:
     sys.exit('Incomplete inventory')
 added = 0
-with (reports/'header-merge.tsv').open('w') as log:
+with (reports/('declared-merge.tsv' if declared else 'header-merge.tsv')).open('w') as log:
     for name in sorted(sums):
         source = src/name
         dest = tree/name
