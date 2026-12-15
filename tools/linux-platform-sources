@@ -33,7 +33,22 @@ srtp = 'external/libsrtp2/exported_include/srtp2'
 srtp_header = 'external/libsrtp2/include/srtp.h'
 paths.update((sqlite,srtp,srtp_header))
 # Both hostapd and wpa_supplicant refer to shared sources via relative links.
-resources = {'external/wpa_supplicant_8/src','packages/services/DeviceAsWebcam/tests'}
+asio = 'external/parameter-framework/asio'
+paths.add(asio)
+# Additional directories with ordinary source files identified by include-report.
+resources = {
+    'bionic/libstdc++/include',
+    'cts/hostsidetests/settings/app/DeviceOwnerApp/src',
+    'cts/tests/inputmethod/installtests/src',
+    'cts/tests/inputmethod/tests32/src',
+    'external/scudo/standalone/tools',
+    'external/tensorflow/tensorflow/lite/delegates/nnapi/java/src/main/native',
+    'external/tpm2-tss/src/tss2-mu',
+    'external/tpm2-tss/src/tss2-rc',
+    'external/tpm2-tss/src/tss2-sys/api',
+    'hardware/st/nfc/1.0/adaptation',
+    'external/parameter-framework/asio-1.10.6/include',
+    'external/wpa_supplicant_8/src','packages/services/DeviceAsWebcam/tests'}
 # Remember partial directories across retries. A single recovered file does
 # not mean the other headers in that directory were also available.
 selection = reports/'header-selection.txt'
@@ -202,7 +217,9 @@ for path in sorted(links):
                 not source.is_relative_to(tree/prefix) or source.resolve()!=source):
             continue
         target = str(source.relative_to(tree))
-        if path==srtp and source==(tree/srtp_header).parent and srtp_header in files:
+        if path==asio and target==asio+'-1.10.6' and any(n.startswith(target+'/') for n in files):
+            pass
+        elif path==srtp and source==(tree/srtp_header).parent and srtp_header in files:
             # First pass precedes header-merge. The target is scheduled below.
             pass
         elif source.is_dir():
@@ -344,3 +361,7 @@ print('Verified RenderScript and DeviceAsWebcam globs')
 
 if not (tree/icu_data).is_file() or (tree/icu_data).stat().st_size!=30533808:
     sys.exit('Missing ICU 78 data')
+
+if not (tree/asio/'include/asio/impl/error.ipp').is_file() or not (tree/'external/scudo/standalone/tools/compute_size_class_config.cpp').is_file():
+    sys.exit('Incomplete Asio or Scudo input')
+print('Verified Asio and Scudo inputs')
