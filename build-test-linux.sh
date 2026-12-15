@@ -3,7 +3,13 @@
 set -euo pipefail
 invoked_ms=$(date +%s%3N)
 umask 077
-if [[ $# == 1 ]]; then set -- "$1" compact; fi
+if [[ $# == 1 ]]; then
+    if [[ -d $1-interim && -d $1-results && ! -e $1-components && ! -L $1 ]]; then
+        set -- "$1" resume-q
+    else
+        set -- "$1" compact
+    fi
+fi
 [[ $# == 2 && $(uname -sm) == 'Linux x86_64' ]] || {
     echo 'Usage: build-test-linux.sh WORK [compact] or WORK {prepare|host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|gki|soong-inputs|link-inputs|header-inputs|header-merge|npu-inputs|npu-merge|resource-inputs|resource-merge|declared-inputs|declared-merge|wear-inputs|sdk-api|sdk-jars|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|api|extra-api|local-signing|cmake|sources|coverage|glob-report|include-report|expand|expand-images|system-host|system-image|vendor-prefix|check-images|final-kit|package|continue-images|recover-images|images|platform|report|save|retire-kit|retire-q-objects|retire-build|retire-mobile|retire-restored|resume-inputs|compact|resume|all}' >&2
     exit 2
@@ -24,7 +30,7 @@ work=$(realpath "$1")
 [[ $work != / && $work != *[[:space:]]* ]]
 cd "$(dirname "$0")"
 exec 9>"$work/.linux-build.lock"
-if [[ $2 == package || $2 == final-kit || $2 == prepare || $2 == recover-images || $2 == images || $2 == continue-images || $2 == resume-inputs || $2 == retire-restored || $2 == retire-mobile || $2 == expand-images || $2 == compact || $2 == all || $2 == resume || $2 == save || $2 == retire-kit || $2 == retire-q-objects || $2 == retire-build || $2 == inputs || $2 == host || $2 == mobile ]]; then
+if [[ $2 == resume-q || $2 == package || $2 == final-kit || $2 == prepare || $2 == recover-images || $2 == images || $2 == continue-images || $2 == resume-inputs || $2 == retire-restored || $2 == retire-mobile || $2 == expand-images || $2 == compact || $2 == all || $2 == resume || $2 == save || $2 == retire-kit || $2 == retire-q-objects || $2 == retire-build || $2 == inputs || $2 == host || $2 == mobile ]]; then
     flock -n 9
 else
     flock -sn 9
@@ -316,38 +322,70 @@ finish_build() {
     echo "TEST exit=$rc elapsed_ms=$(($(date +%s%3N)-invoked_ms))"
     exit "$rc"
 }
+resume_q() {
+    local graph key
+    for key in "$work-interim" "$work-results"; do
+        [[ -d $key && ! -L $key && -f $key/SHA256SUMS ]]
+        (cd "$key" && sha256sum --quiet -c SHA256SUMS)
+        cmp "$key/reports/linux/build-script.commit" "$work/reports/build-script.commit"
+        cmp "$key/boot-subset/SHA256SUMS" "$tree/boot-subset/SHA256SUMS"
+    done
+    complete boot
+    complete q-graph-native
+    for key in retire-kit q-libs q-shared-link; do
+        awk -v key="$key" '$1==key{ok=$6==0} END{exit !ok}' "$work/reports/budget.tsv"
+    done
+    awk '$1=="q-compile"{failed=$6!=0} $1=="retire-q-objects"{late=1} END{exit !(failed && !late)}' "$work/reports/budget.tsv"
+    read -r graph <"$work/reports/native-dir"
+    (cd "$tree/soong-linux/$graph" && sha256sum --quiet -c "$work-results/reports/graph.sha256")
+    (cd "$tree/q-shared" && sha256sum --quiet -c payload.sha256)
+    cmp "$tree/q-shared/payload.sha256" "$work-results/components/q-shared/payload.sha256"
+    cmp "$work/reports/budget.tsv" "$work-results/reports/linux/budget.tsv"
+    local saved
+    saved=$(mktemp -d "$work/.failed-q.XXXXXXXX")
+    mv -T "$work-results" "$saved/results"
+    git rev-parse HEAD >> "$work/reports/resumed-with.txt"
+    echo 'Verified prior exports and Ninja graph. Resuming VNDK compilation.'
+}
 main() {
-    if [[ $1 == compact || $1 == all || $1 == resume ]]; then
+    if [[ $1 == resume-q || $1 == compact || $1 == all || $1 == resume ]]; then
         export K518_Q_GRAPH_MIB=${K518_Q_GRAPH_MIB:-16384} K518_Q_JOBS=${K518_Q_JOBS:-4}
-        if [[ $1 != resume ]]; then
+        if [[ $1 != resume && $1 != resume-q ]]; then
             [[ ! -e $work-components && ! -L $work-components && ! -e $work-interim && ! -L $work-interim && ! -e $work-results && ! -L $work-results ]]
         fi
         [[ ! -e $work-kit && ! -L $work-kit ]]
         trap finish_build EXIT
-        if [[ $1 != resume || ! -x $work/native-tools/bin/ninja ]]; then step prepare; fi
-        for stage in host inputs boot mobile client runtime soong kit catalog graph thin generators versioner overlay mng hosts measure gcc plan inventory definitions sdk-api api gki soong-inputs link-inputs stage check qnative qdry qobjects qmanifest qhost qsdk; do
-            key=$stage
-            if [[ $stage == qnative ]]; then key=q-graph-native; fi
-            if [[ $stage == mobile ]]; then key=mobile-host; fi
-            if [[ $1 == resume ]] && complete "$key"; then
-                echo "Retaining completed stage $stage"
-                continue
-            fi
-            step "$stage"
-        done
-        run retain-aapt tools/linux-retain-aapt "$work"
-        if [[ $1 == compact ]]; then
-            step save
-            step retire-kit
-            mv -Tn "$work-results" "$work-interim"
-            [[ ! -e $work-results ]]
+        local -a qsteps=(qlibs qlink)
+        if [[ $1 == resume-q ]]; then
+            resume_q
+            qsteps=()
+            set -- compact
         else
-            step sdk-jars
+            if [[ $1 != resume || ! -x $work/native-tools/bin/ninja ]]; then step prepare; fi
+            for stage in host inputs boot mobile client runtime soong kit catalog graph thin generators versioner overlay mng hosts measure gcc plan inventory definitions sdk-api api gki soong-inputs link-inputs stage check qnative qdry qobjects qmanifest qhost qsdk; do
+                key=$stage
+                if [[ $stage == qnative ]]; then key=q-graph-native; fi
+                if [[ $stage == mobile ]]; then key=mobile-host; fi
+                if [[ $1 == resume ]] && complete "$key"; then
+                    echo "Retaining completed stage $stage"
+                    continue
+                fi
+                step "$stage"
+            done
+            run retain-aapt tools/linux-retain-aapt "$work"
+            if [[ $1 == compact ]]; then
+                step save
+                step retire-kit
+                mv -Tn "$work-results" "$work-interim"
+                [[ ! -e $work-results ]]
+            else
+                step sdk-jars
+            fi
         fi
         # Keep each independent diagnostic and propagate any failure. A
         # subshell with errexit runs each step even when another check fails.
         local status=0 rc
-        for stage in qlibs qlink qcompile qpayload qpack contents qstrict policy; do
+        for stage in "${qsteps[@]}" qcompile qpayload qpack contents qstrict policy; do
             set +e
             (set -e; step "$stage")
             rc=$?

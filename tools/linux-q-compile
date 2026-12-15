@@ -133,7 +133,18 @@ if limit <= 0:
     sys.exit("K518_Q_GRAPH_MIB must be a positive integer")
 print("Q graph budget",limit,"MiB",flush=True)
 def size():
-    return int(subprocess.check_output(['du','-sk',out]).split()[0])
+    # Ninja removes dependency files concurrently. Never use a partial total.
+    for attempt in range(5):
+        scan = subprocess.run(['du','-sk','--',out],capture_output=True,
+                              env=dict(os.environ,LC_ALL='C'),text=True)
+        if scan.returncode == 0:
+            return int(scan.stdout.split()[0])
+        lines = scan.stderr.splitlines()
+        if (attempt == 4 or not lines or not os.path.isdir(out) or
+                not all(line.startswith("du: cannot access '"+out+'/') and
+                        line.endswith("': No such file or directory") for line in lines)):
+            sys.exit(scan.stderr or 'Cannot measure the Q graph')
+        print('Retrying graph measurement after concurrent removal',attempt+1,flush=True)
 def check():
     if size() >= limit * 1024:
         sys.exit("ARM probe hit K518_Q_GRAPH_MIB. Retain the graph and rerun with space for more outputs.")
