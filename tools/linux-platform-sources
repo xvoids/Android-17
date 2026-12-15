@@ -19,7 +19,8 @@ projects = {p.get('path',p.get('name')):p for p in ET.fromstring(manifest).iter(
 # The host Java 8 boot class path is constructed by Soong, outside Blueprint.
 boot_jars = {'prebuilts/jdk/jdk8/linux-x86/jre/lib/jce.jar':'16eb259b604def6ab246152bde7601c76582895d',
              'prebuilts/jdk/jdk8/linux-x86/jre/lib/rt.jar':'cf81d9945ac61c957c0d562f1ff92dc4879bfda0'}
-paths = set(boot_jars)
+icu_data = 'external/icu/icu4c/source/stubdata/icudt78l.dat'
+paths = set(boot_jars) | {icu_data}
 # cp2a expands sqlite-autoconf-%s via RELEASE_PACKAGE_LIBSQLITE3.
 variables = tree/'out/soong/soong.aosp_arm.variables'
 if variables.is_file():
@@ -89,7 +90,7 @@ with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
         if path.startswith('toolchain/pgo-profiles/sampling/15119254-next/') and path.endswith('.afdo'):
             paths.add(path)
         # RSTest genrules consume recursive source globs and the script API.
-        if path.startswith('frameworks/rs/') and path.endswith(('.rscript','.rsh')):
+        if path.startswith(('frameworks/rs/','frameworks/compile/','cts/tests/')) and path.endswith(('.rscript','.rsh')):
             paths.add(path)
         parent = path.rpartition('/')[0]
         while parent:
@@ -121,6 +122,18 @@ llvm = {
     clang_bin+'llvm-strings': (568760, 'e67d5b634ff36f35cf45c7220fcd5e5fbc4bb8a3'),
     clang_bin+'llvm-symbolizer': (5593384, 'cb45ff85c1b6ca417ecc9bbd2ad860c0211e44d6'),
 }
+clang_root = 'prebuilts/clang/host/linux-x86/clang-r584948b/lib/'
+runtime.update({
+    clang_root+'i386-unknown-linux-gnu/libc++.a': (2686150, '434a3be67cf9e4e269f42267581dcc37e5b75a07'),
+    clang_root+'i386-unknown-linux-gnu/libc++.so': (1713544, '4dd3472f87ee95aac5489ddf87ace5ebd8f815b3'),
+    clang_root+'i386-unknown-linux-gnu/libc++abi.a': (647172, 'b8d214801aeb047ba55475b9740bb3aeaad90e18'),
+    clang_root+'i386-unknown-linux-gnu/libc++abi.so': (409080, 'e55c48334250476fec5d26e566e935e90c66b19f'),
+    clang_root+'i386-unknown-linux-gnu/libc++experimental.a': (428220, '0475ad3c62e9a55f524a15e578d2cde0fd3da01f'),
+    clang_root+'i386-unknown-linux-gnu/libunwind.a': (96338, '9fb0631101fc0aaae5ba25c55dffe877fb43303b'),
+    clang_root+'i386-unknown-linux-gnu/libunwind.so': (60464, 'b043ecc246521428a30347211e0ab41bd3e49f36'),
+    clang_root+'libLLVM.so': (134186952, 'be23347e9b2992d74ee4ed073d45159e237c1a22'),
+    clang_root+'libclang-cpp.so': (161036312, '148d22f64ea69f6f9fb0773035375dda6c9b6d65'),
+})
 runtime.update(llvm)
 for path,(size,oid) in runtime.items():
     if not (tree/path).exists():
@@ -323,7 +336,11 @@ print('Verified cp2a SQLite and SRTP inputs')
 
 for folder,pattern in (('frameworks/rs/tests/java_api/RsTest_11/src','**/*.rscript'),
                        ('frameworks/rs/script_api/include','*.rsh'),
+                       ('cts/tests/tests/renderscript/src','**/*.rscript'),
                        ('packages/services/DeviceAsWebcam/tests','*')):
     if not any(path.is_file() for path in (tree/folder).glob(pattern)):
         sys.exit('Empty Blueprint input '+folder+'/'+pattern)
 print('Verified RenderScript and DeviceAsWebcam globs')
+
+if not (tree/icu_data).is_file() or (tree/icu_data).stat().st_size!=30533808:
+    sys.exit('Missing ICU 78 data')
