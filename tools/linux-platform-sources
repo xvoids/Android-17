@@ -43,7 +43,7 @@ error_log = tree/'out/error.log'
 diagnostics = set()
 if error_log.is_file() and error_log.resolve()==error_log:
     for line in error_log.read_text(errors='replace').splitlines():
-        m = re.search(r'\bsource path "([\w./+@-]+)" does not exist$',line)
+        m = re.search(r'\bsource path "([\w./+@!()-]+)" does not exist$',line)
         if not m:
             continue
         path = Path(m.group(1))
@@ -87,36 +87,36 @@ for bp in tree.rglob('*.bp'):
         prefix = full.split('*',1)[0].rpartition('/')[0]
         pattern = re.escape(full).replace(r'\*\*/','(?:.*/)?').replace(r'\*','[^/]*')
         location_patterns.setdefault(prefix,set()).add(re.compile(pattern))
-    for name in re.findall(r'^\s*(?!name:)[a-zA-Z_][a-zA-Z_0-9]*:\s*"([\w./+@-]+)"',body,re.M):
+    for name in re.findall(r'^\s*(?!name:)[a-zA-Z_][a-zA-Z_0-9]*:\s*"([\w./+@!()-]+)"',body,re.M):
         paths.add(str(relative.parent/name))
-    for name in re.findall(r'"([\w./+@-]*@[\w./+@-]+)"',body):
+    for name in re.findall(r'"([\w./+@!()-]*@[\w./+@!()-]+)"',body):
         paths.add(str(relative.parent/name))
     for group in re.findall(r'^(?:filegroup|[a-z_]*genrule|gensrcs)\s*\{(.*?)^\}',body,re.M|re.S):
         for items in re.findall(r'^\s*(?:srcs|tool_files):\s*\[([^\]]+)\]',group,re.M):
-            for name in re.findall(r'"([\w./+@-]+)"',items):
+            for name in re.findall(r'"([\w./+@!()-]+)"',items):
                 paths.add(str(relative.parent/name))
     for items in re.findall(r'^\s*(?:license_text|data|export_include_dirs|local_include_dirs):\s*\[([^\]]+)\]',body,re.M):
-        for name in re.findall(r'"([\w./+@-]+)"',re.sub(r'//.*','',items)):
+        for name in re.findall(r'"([\w./+@!()-]+)"',re.sub(r'//.*','',items)):
             paths.add(str(relative.parent/name))
     for group in re.findall(r'^droiddoc_exported_dir\s*\{(.*?)^\}',body,re.M|re.S):
-        for name in re.findall(r'^\s*path:\s*"([\w./+@-]+)"',group,re.M):
+        for name in re.findall(r'^\s*path:\s*"([\w./+@!()-]+)"',group,re.M):
             directory = relative.parent/name
             if not (tree/directory).is_dir():
                 resources.add(str(directory))
     if 'runtime_resource_overlay {' in body:
         resources.add(str(relative.parent/'res'))
         for items in re.findall(r'^\s*resource_dirs:\s*\[([^\]]+)\]',body,re.M):
-            for name in re.findall(r'"([\w./+@-]+)"',items):
+            for name in re.findall(r'"([\w./+@!()-]+)"',items):
                 resources.add(str(relative.parent/name))
     for group in re.findall(r'^cc_library_headers\s*\{(.*?)^\}',body,re.M|re.S):
         for items in re.findall(r'^\s*export_include_dirs:\s*\[([^\]]+)\]',group,re.M):
-            for name in re.findall(r'"([\w./+@-]+)"',re.sub(r'//.*','',items)):
+            for name in re.findall(r'"([\w./+@!()-]+)"',re.sub(r'//.*','',items)):
                 directory = relative.parent/name
                 if not (tree/directory).is_dir():
                     headers.add(str(directory))
     # Test fixtures are restricted to original projects in the pinned AOSP manifest.
     for group in re.findall(r'^android_app_certificate\s*\{(.*?)^\}',body,re.M|re.S):
-        for name in re.findall(r'^\s*certificate:\s*"([\w./+@-]+)"',group,re.M):
+        for name in re.findall(r'^\s*certificate:\s*"([\w./+@!()-]+)"',group,re.M):
             for suffix in ('.x509.pem','.pk8'):
                 paths.add(str(relative.parent/(name+suffix)))
 selection.write_text(''.join(name+'\n' for name in sorted(headers)))
