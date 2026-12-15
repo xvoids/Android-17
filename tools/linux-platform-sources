@@ -83,7 +83,10 @@ for bp in tree.rglob('*.bp'):
         source_links.add(str(relative.parent/name))
     # Explicit genrule labels. Leave unrestricted whole-project globs
     # to the full APFS path rather than silently fetching all CTS media.
-    for name in re.findall(r'\$\(locations? ([\w./+@*-]*\*[\w./+@*-]*)\)',body):
+    masks = set(re.findall(r'\$\(locations? ([\w./+@*-]*\*[\w./+@*-]*)\)',body))
+    for srcs in re.findall(r'^\s*srcs:\s*\[([^\]]+)\]',body,re.M):
+        masks.update(re.findall(r'"([\w./+@*-]*\*[\w./+@*-]*\.rs)"',srcs))
+    for name in masks:
         if name=='**/*' or name.startswith('/') or '..' in name.split('/'):
             continue
         full = str(relative.parent/name)
@@ -460,3 +463,8 @@ rs = tree/'frameworks/rs'
 if not (rs/'cpp/rsCppUtils.cpp').samefile(rs/'rsCppUtils.cpp'):
     sys.exit('Wrong RenderScript C++ link')
 print('Verified RenderScript C++ source alias')
+
+test_source = tree/'packages/modules/Virtualization/libs/apkverify/tests/apkverify_test.rs'
+if not test_source.is_file() or test_source.stat().st_size!=11803:
+    sys.exit('Missing APK verification integration test')
+print('Verified APK verification integration test input')
