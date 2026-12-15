@@ -20,6 +20,17 @@ projects = {p.get('path',p.get('name')):p for p in ET.fromstring(manifest).iter(
 boot_jars = {'prebuilts/jdk/jdk8/linux-x86/jre/lib/jce.jar':'16eb259b604def6ab246152bde7601c76582895d',
              'prebuilts/jdk/jdk8/linux-x86/jre/lib/rt.jar':'cf81d9945ac61c957c0d562f1ff92dc4879bfda0'}
 paths = set(boot_jars)
+# cp2a expands sqlite-autoconf-%s via RELEASE_PACKAGE_LIBSQLITE3.
+variables = tree/'out/soong/soong.aosp_arm.variables'
+if variables.is_file():
+    import json
+    selected = json.loads(variables.read_text()).get('BuildFlags',{}).get('RELEASE_PACKAGE_LIBSQLITE3')
+    if selected and selected!='3500600':
+        sys.exit('Unexpected cp2a SQLite release '+selected)
+sqlite = 'external/sqlite/dist/sqlite-autoconf-3500600/sqlite3.c'
+srtp = 'external/libsrtp2/exported_include/srtp2'
+srtp_header = 'external/libsrtp2/include/srtp.h'
+paths.update((sqlite,srtp,srtp_header))
 # Both hostapd and wpa_supplicant refer to shared sources via relative links.
 resources = {'external/wpa_supplicant_8/src'}
 # Remember partial directories across retries. A single recovered file does
@@ -175,7 +186,10 @@ for path in sorted(links):
                 not source.is_relative_to(tree/prefix) or source.resolve()!=source):
             continue
         target = str(source.relative_to(tree))
-        if source.is_dir():
+        if path==srtp and source==(tree/srtp_header).parent and srtp_header in files:
+            # First pass precedes header-merge. The target is scheduled below.
+            pass
+        elif source.is_dir():
             if not any(source.iterdir()):
                 continue
         elif target not in sizes or not sizes[target]:
@@ -297,3 +311,9 @@ for lib,folder,digest in (
     if not dest.is_symlink() or dest.resolve()!=expected:
         sys.exit('Conflicting SDK link '+lib)
 print('Verified Linux SDK terminal libraries')
+
+if not (tree/sqlite).is_file() or not (tree/srtp).is_symlink() or not (tree/srtp/'srtp.h').is_file():
+    sys.exit('Missing SQLite or SRTP input')
+if hashlib.sha256((tree/srtp/'srtp.h').read_bytes()).hexdigest()!='365be6511c027e932dd564790c100ce174df3a6da33a69d92035fc4bb53b4175':
+    sys.exit('SRTP header differs from the verified kit')
+print('Verified cp2a SQLite and SRTP inputs')
