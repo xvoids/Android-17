@@ -131,6 +131,7 @@ cc -std=c11 -O2 -Wall -Wextra -Werror -Wno-deprecated-declarations pack.c -lcryp
 next_stage boot-verify
 cd images
 "$checker" "$root" "$stage" "$PWD"
+"$(dirname "$checker")/linux-check-ramdisk" boot.img "$port" "$stage" "$dest"
 [[ $(stat -c %s boot.img) == 33554432 && $(stat -c %s recovery.img) == 33554432 && $(stat -c %s resource.img) == 16777216 ]]
 sha256sum *.img > SHA256SUMS
 sha256sum -c SHA256SUMS
