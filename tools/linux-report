@@ -48,6 +48,25 @@ lines.extend(['',f"До последнего завершённого этапа
               f"Максимальный наблюдавшийся прирост занятого места {disk/(1<<30):.3f} ГиБ.",
               f"Память cgroup с кешем достигала {memory/(1<<30):.3f} ГиБ." if memory>=0 else "Нет данных о памяти.",
               "Выборочные измерения всего тома и cgroup."])
+# These are per-stage effort totals. Intersecting intervals contribute
+# only once to the wall time covered by the outer budget log.
+covered = 0
+cursor = base['start_ms']
+totals = {}
+for r in sorted(rows,key=lambda r:int(r['start_ms'])):
+    start,end = int(r['start_ms']),int(r['end_ms'])
+    covered += max(0,end-max(cursor,start))
+    cursor = max(cursor,end)
+    count,failed,duration = totals.get(r['stage'],(0,0,0))
+    totals[r['stage']] = count+1,failed+int(r['exit']!='0'),duration+int(r['duration_ms'])
+lines.extend(['','## Суммарное время по этапам','',
+              f'Интервалы budget.tsv без двойного учёта одновременных команд покрывают {covered/1000:.3f} с.',
+              'Общее время от старта включает также диагностику, изменения скрипта и паузы.',
+              'В таблице учтены все попытки из budget.tsv. Вложенные команды и отдельные журналы восстановления приведены выше.',
+              '', '| Этап | Попыток | Ненулевых кодов | Сумма, с |',
+              '|---|---:|---:|---:|'])
+for name,(count,failed,duration) in totals.items():
+    lines.append(f'| {name} | {count} | {failed} | {duration/1000:.3f} |')
 result = '\n'.join(lines)+'\n'
 (reports/'timing.md').write_text(result)
 print(result,end='')
