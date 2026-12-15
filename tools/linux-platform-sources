@@ -48,9 +48,15 @@ for bp in tree.rglob('Android.bp'):
                 paths.add(str(relative.parent/(name+suffix)))
 selection.write_text(''.join(name+'\n' for name in sorted(headers)))
 files = {}
+links = set()
+sizes = {}
 with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
     for row in stream:
         category,size,path = row.rstrip('\n').split('\t')
+        if category!='symlink':
+            sizes[path] = int(size)
+        elif path in paths and not (tree/path).exists():
+            links.add(path)
         if category=='headers':
             parent = path.rpartition('/')[0]
             while parent:
@@ -93,6 +99,42 @@ def restore(item):
     return None
 
 
+# GitHub raw returns the link text for mode 120000. Accept only a
+# relative path to an inventoried regular file within the same project.
+import os
+for path in sorted(links):
+    prefix = next((str(p) for p in Path(path).parents if str(p) in projects),None)
+    if prefix is None:
+        continue
+    project = projects[prefix]
+    rev = project.get('revision')
+    name = project.get('name')
+    for mirror in ('aosp-mirror-neo/'+name.replace('/','_'),
+                   'msft-mirror-aosp/'+name.replace('/','.')):
+        url = f'https://raw.githubusercontent.com/{mirror}/{rev}/{path[len(prefix)+1:]}'
+        proc = subprocess.run(['curl','-fsL','--retry','1','--max-time','60',url],stdout=subprocess.PIPE)
+        if proc.returncode or not re.fullmatch(rb'[A-Za-z0-9._+/-]+',proc.stdout):
+            continue
+        link = proc.stdout.decode()
+        dest = tree/path
+        source = Path(os.path.normpath(dest.parent/link))
+        if (os.path.isabs(link) or dest.parent.resolve()!=dest.parent or
+                not source.is_relative_to(tree/prefix) or source.resolve()!=source):
+            continue
+        target = str(source.relative_to(tree))
+        if target not in sizes or not sizes[target]:
+            continue
+        if not source.exists():
+            files[target] = sizes[target]
+        elif not source.is_file() or source.stat().st_size!=sizes[target]:
+            continue
+        dest.parent.mkdir(parents=True,exist_ok=True)
+        if not dest.is_symlink():
+            dest.symlink_to(link)
+        if os.readlink(dest)!=link:
+            sys.exit('Link conflict '+path)
+        break
+
 print('Missing literal src paths',len(files),sum(files.values()),flush=True)
 with concurrent.futures.ThreadPoolExecutor(8) as pool, (reports/'literal.sha256').open('a') as sums, (reports/'literal-missing.txt').open('w') as missing:
     count = 0
@@ -102,7 +144,11 @@ with concurrent.futures.ThreadPoolExecutor(8) as pool, (reports/'literal.sha256'
         else:
             print(result,file=sums,flush=True)
             count += 1
-print('Recovered',count,'unresolved candidates',len(files)-count)
+unresolved = sorted(path for path in links if not (tree/path).is_file())
+with (reports/'literal-missing.txt').open('a') as log:
+    for path in unresolved:
+        print(path,file=log)
+print('Recovered',count,'unresolved candidates',len(files)-count,'links',len(links),'unresolved links',len(unresolved))
 if (reports/'literal.sha256').stat().st_size:
     subprocess.run(['sha256sum','-c','--quiet',reports/'literal.sha256'],cwd=tree,check=True)
 if not (tree/'hardware/nxp/secure_element/frameworks/sems/com.nxp.sems.xml').is_file():
