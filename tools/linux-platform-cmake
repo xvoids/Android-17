@@ -36,3 +36,11 @@ for arch in lib32 lib; do
 done
 fetch_project external/sandboxed-api e0a83b9164067857cc294fa91c4e5b3e8b8e343f aosp-mirror-neo/platform_external_sandboxed-api
 grep -Fq 'name: "sandboxed_api_sandbox2",' "$target/Android.bp"
+fetch_project external/virtio-media b6071a2fbc949f954cef5f679615cb9ea972fd79 aosp-mirror-neo/platform_external_virtio-media
+grep -Fq 'name: "libvirtio_media",' "$target/device/Android.bp"
+fetch_project external/libwebsockets 428f94dc05f8405684ae647db5bf3db06ec722c5 msft-mirror-aosp/platform.external.libwebsockets
+grep -Fq 'name: "libwebsockets",' "$target/Android.bp"
+fetch_project external/google-breakpad f906bd1cc04bdfbe4bd821de3f9251401c9b094a msft-mirror-aosp/platform.external.google-breakpad
+grep -Fq 'name: "breakpad_client",' "$target/Android.bp"
+fetch_project external/shflags 6c115774a7a909719174fbebf6c404e56eb109da msft-mirror-aosp/platform.external.shflags
+grep -Fq 'name: "shflags",' "$target/Android.bp"
