@@ -152,3 +152,5 @@ work=/workspace/test-large
 Вызов images за 311,057 с завершился паникой в OptionalDexJarPath.Path у com.example.android.platform_library. В PlatformLibrary не было Java-реализации. Обход прямых Java-шаблонов srcs в java_sdk_library за 3,654 с обнаружил 54 недостающих файла на 297 311 байт. За 74,043 с sources получил 54 файла и проверил PlatformLibrary.java на 1851 байт. Условия DEX не изменялись.
 
 Вызов images за 252,793 с дошёл до wmtests.protologsrc. Команда sources получила 234 файла в wmtests/src за 84,177 с. В этом каталоге 230 Java-файлов. Ещё один Java-файл в соседнем OverlayApp относится к другой группе. Списки исключений внутри Blueprint не изменялись.
+
+Вызов images за 262,037 с дошёл до python_test trusty_driver_test. При отсутствии main имя точки входа выводится из имени модуля, а srcs содержит **/*.py. Команда sources за 78,557 с восстановила trusty_driver_test.py на 3874 байта. Сам тест не запускался.

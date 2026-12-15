@@ -87,6 +87,11 @@ for bp in tree.rglob('*.bp'):
     masks = set(re.findall(r'\$\(locations? ([\w./+@*-]*\*[\w./+@*-]*)\)',body))
     for srcs in re.findall(r'^\s*srcs:\s*\[([^\]]+)\]',body,re.M):
         masks.update(re.findall(r'"([\w./+@*-]*\*[\w./+@*-]*\.rs)"',srcs))
+    # Python tests and binaries default to <module name>.py.
+    for block in re.findall(r'^python_(?:test|binary)(?:_host)?\s*\{(.*?)^\}',body,re.M|re.S):
+        if '.py' in block and not re.search(r'^\s*main:',block,re.M):
+            for name in re.findall(r'^\s*name:\s*"([\w.+-]+)"',block,re.M):
+                paths.add(str(relative.parent/(name+'.py')))
     # Without the Java sources the SDK implementation has no dex jar.
     for block in re.findall(r'^java_sdk_library\s*\{(.*?)^\}',body,re.M|re.S):
         for group in re.findall(r'^\s*srcs\s*:\s*\[([^\]]+)\]',block,re.M):
@@ -483,3 +488,8 @@ wm = tree/'frameworks/base/services/tests/wmtests/src'
 if not any(wm.rglob('*.java')):
     sys.exit('Missing WindowManager protolog input')
 print('WindowManager Java sources',len(list(wm.rglob('*.java'))))
+
+trusty = tree/'system/core/trusty/test/driver/trusty_driver_test.py'
+if not trusty.is_file() or trusty.stat().st_size!=3874:
+    sys.exit('Missing Trusty test source')
+print('Verified Trusty test source')
