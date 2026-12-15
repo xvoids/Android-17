@@ -24,8 +24,8 @@ for bp in tree.rglob('Android.bp'):
     body = bp.read_text(errors='replace')
     for name in re.findall(r'^\s*src:\s*"([\w./+-]+)"',body,re.M):
         paths.add(str(relative.parent/name))
-    for group in re.findall(r'^filegroup\s*\{(.*?)^\}',body,re.M|re.S):
-        for items in re.findall(r'^\s*srcs:\s*\[([^\]]+)\]',group,re.M):
+    for group in re.findall(r'^(?:filegroup|[a-z_]*genrule|gensrcs)\s*\{(.*?)^\}',body,re.M|re.S):
+        for items in re.findall(r'^\s*(?:srcs|tool_files):\s*\[([^\]]+)\]',group,re.M):
             for name in re.findall(r'"([\w./+-]+)"',items):
                 paths.add(str(relative.parent/name))
 files = {}

@@ -62,7 +62,8 @@ def file_hash(path):
         return hashlib.file_digest(f,'sha256').hexdigest()
 
 
-for prefix,expected in [('gki','ea5dd46254c81a95dcb7b8e1e64f57e278f3547fafecd79e8dd54d264a3470d1'),
+for prefix,expected in [('soong-inputs','a74555bc0ad6137f77049219f1a9fbe3cee571f79177d802e69324bc0cbe473b'),
+                        ('gki','ea5dd46254c81a95dcb7b8e1e64f57e278f3547fafecd79e8dd54d264a3470d1'),
                         ('sdk-api','966d17543f9df09a16f901c36168b8b85439c5c3b9da583f96e6267939cf2ae2'),
                         ('platform-api','6381feaa519cf0798b33132dfc77b07e608a1f435cbb6822cb32a2156d8cd55d'),
                         ('sdk-jars','ec8532171aca6e011269ff68a01ec554f69e805efd4f8879c3f1c17896706469')]:

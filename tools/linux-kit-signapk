@@ -70,6 +70,8 @@ class VerifiedSegments(Partition):
 def extract_group(partition, prefix):
     import gzip
     from k518_definitions import digest
+    extra = Path(__file__).with_name('linux-soong-inputs.txt')
+    selected = set(extra.read_text().splitlines()) if prefix=='soong-inputs' else set()
     sdk = prefix == 'sdk-api'
     paths = {}
     gki = {f'kernel/prebuilts/{v}/{a}/kernel-{v}'
@@ -79,7 +81,10 @@ def extract_group(partition, prefix):
             kind,size,name = line.rstrip('\n').split('\t')
             if kind=='symlink':
                 continue
-            if prefix=='gki':
+            if prefix=='soong-inputs':
+                if name in selected:
+                    paths[name] = int(size)
+            elif prefix=='gki':
                 if name in gki:
                     paths[name] = int(size)
             elif name.startswith('prebuilts/sdk/')==sdk and name.endswith('.txt') and name.rpartition('/')[0].endswith('/api'):
@@ -88,9 +93,17 @@ def extract_group(partition, prefix):
                 '6381feaa519cf0798b33132dfc77b07e608a1f435cbb6822cb32a2156d8cd55d')
     if prefix=='gki':
         expected = 'ea5dd46254c81a95dcb7b8e1e64f57e278f3547fafecd79e8dd54d264a3470d1'
+    if prefix=='soong-inputs':
+        expected = 'a74555bc0ad6137f77049219f1a9fbe3cee571f79177d802e69324bc0cbe473b'
     if digest(paths)!=expected:
         sys.exit('Unexpected TEST input inventory')
     dest = root/prefix
+    done = {}
+    checkpoint = reports/'soong-inputs.checkpoint'
+    if prefix=='soong-inputs' and checkpoint.is_file():
+        for row in checkpoint.read_text().splitlines():
+            sha,name = row.split('  ',1)
+            done[name] = sha
     container = pyfsapfs.open_file_object(partition)
     volume, = container.volumes
     with (reports/(prefix+'.sha256.tmp')).open('w') as sums:
@@ -98,6 +111,12 @@ def extract_group(partition, prefix):
             target = dest/name
             if target.resolve()!=target:
                 sys.exit('Unsafe destination')
+            if name in done:
+                with target.open('rb') as stream:
+                    if target.stat().st_size!=paths[name] or hashlib.file_digest(stream,'sha256').hexdigest()!=done[name]:
+                        sys.exit('Invalid resumed input '+name)
+                print(done[name],name,sep='  ',file=sums,flush=True)
+                continue
             entry = volume.get_file_entry_by_path('/platform/'+name)
             if (not entry or entry.name!=target.name or not stat.S_ISREG(entry.file_mode)
                     or entry.size!=paths[name]):
@@ -109,13 +128,18 @@ def extract_group(partition, prefix):
                 target.parent.mkdir(parents=True,exist_ok=True)
                 with target.open('xb') as f:
                     f.write(data)
-            print(hashlib.sha256(data).hexdigest(),name,sep='  ',file=sums)
+                if entry.file_mode & 0o111:
+                    target.chmod(0o755)
+            print(hashlib.sha256(data).hexdigest(),name,sep='  ',file=sums,flush=True)
             if i%500==0:
                 print('SDK API',i,flush=True)
     (reports/(prefix+'.sha256.tmp')).replace(reports/(prefix+'.sha256'))
     print(prefix,'files',len(paths),sum(paths.values()),flush=True)
 
 
+if sys.argv[2:]==['--soong-inputs']:
+    extract_group(VerifiedSegments(), 'soong-inputs')
+    sys.exit(0)
 if sys.argv[2:]==['--gki']:
     extract_group(VerifiedSegments(), 'gki')
     sys.exit(0)

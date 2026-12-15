@@ -16,6 +16,15 @@ finish = max(int(row['end_ms']) for row in rows)
 disk = max(int(row['peak_delta_bytes']) for row in rows)
 memory = max(int(row['peak_cgroup_bytes']) for row in rows)
 entries = [(int(r['start_ms']),r['stage'],r['duration_ms'],r['exit']) for r in rows]
+# Recovery commands must be able to free disk even when the budget runner
+# refuses to start any normal stage. Their logs carry monotonic durations.
+for name in ('retire-mobile','resume-inputs'):
+    log = reports/(name+'.log')
+    if log.exists() and log.stat().st_size:
+        end = log.stat().st_mtime_ns//1000000
+        duration = int(log.read_text().splitlines()[-1].split()[2])
+        entries.append((end-duration,name+' (старт приблизительно)',duration,'0'))
+        finish = max(finish,end)
 parts = reports/'parts.time'
 if parts.exists():
     intervals = [line.split() for line in parts.read_text().splitlines()]

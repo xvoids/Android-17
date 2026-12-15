@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""Resume the pinned c02-lzma recovery after a disk-limit stop during Cronet extraction."""
+import csv
+import hashlib
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import time
+from k518_dmg import PIN,stamp
+
+root = Path(sys.argv[1]).resolve()
+start = time.monotonic_ns()
+saved = root.with_name(root.name+'-results')
+parts = root/'parts'
+reports = root/'reports'
+if saved.resolve()!=saved or parts.resolve()!=parts:
+    sys.exit('Unsafe directory')
+with (reports/'budget.tsv').open() as stream:
+    stages = {row['stage']: row for row in csv.DictReader(stream,delimiter='\t')}
+if stages['retire-kit']['exit']!='0' or stages['soong-inputs']['reason']!='disk-limit':
+    sys.exit('Expected interrupted recovery after retirement')
+subprocess.run(['sha256sum','-c','--quiet','SHA256SUMS'],cwd=saved,check=True)
+manifest = (root/'platform.sha256').read_bytes()
+if hashlib.sha256(manifest).hexdigest()!=PIN:
+    sys.exit('Bad kit')
+pins = {name:sha for sha,name in map(str.split,manifest.decode().splitlines())}
+restored = {r[0]:r[-1] for r in csv.reader((reports/'restored.tsv').read_text().splitlines(),delimiter='\t')}
+pending = reports/'soong-inputs.sha256.tmp'
+rows = pending.read_text().splitlines()
+expected = Path(__file__).with_name('linux-soong-inputs.txt').read_text().splitlines()
+if len(rows)<265 or [line.split('  ',1)[1] for line in rows]!=expected[:len(rows)]:
+    sys.exit('Incomplete checkpoint')
+subprocess.run(['sha256sum','-c','--strict','--quiet',pending],cwd=root/'soong-inputs',check=True)
+shutil.copyfile(pending,reports/'soong-inputs.checkpoint')
+files = {}
+for i in [2,7,8,9,10,11,12]:
+    path = parts/f'platform.{i:03d}.dmgpart'
+    if not path.exists():
+        continue
+    files[path] = stamp(path)
+    with path.open('rb') as f:
+        if path.stat().st_nlink!=1 or restored.get(path.name)!=pins[path.name] or hashlib.file_digest(f,'sha256').hexdigest()!=pins[path.name]:
+            sys.exit('Unverified segment '+path.name)
+before = shutil.disk_usage(parts).free
+for path,state in files.items():
+    if stamp(path)!=state:
+        sys.exit('Segment changed')
+    path.unlink()
+print('resume-inputs duration_ms',(time.monotonic_ns()-start)//1000000,
+      'verified',len(rows),'free_delta',shutil.disk_usage(parts).free-before)
