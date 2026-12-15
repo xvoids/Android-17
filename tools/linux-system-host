@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# Build the streaming packers after applying the TEST OTA v5 profile.
+# Extract Debian packages locally, without executing maintainer scripts.
+set -euo pipefail
+umask 077
+[[ $# == 1 && -n $1 ]] || { echo "Usage: $0 WORK" >&2; exit 2; }
+source /etc/os-release
+[[ $ID == debian && $VERSION_ID == 13 && $(dpkg --print-architecture) == amd64 ]]
+cd -- "$1"
+pack=$PWD/run/base/MacBuild/experimental/pack
+(cd "$pack"; sha256sum -c - <<'SOURCES'
+14d2582b50e1e8c14f3f4bd4bb5e8223a2cffcc84ebba4fe6b1bdf1d5c01118e  ext4tar.c
+11ddda506e8bb21bf4a9786d4d80ac8d5ba7399c86166c6c772ceb2db911ece1  overlay-tar.c
+SOURCES
+)
+mkdir -p system-host
+cd system-host
+mkdir -p bin downloads
+# trixie/main amd64, same Packages.xz as linux-debian-host
+# SHA256 be3d7d96a040eda0505c1808cccc67f183bbc05dff0842c50f88e6c396557412
+cat >debian.sha256 <<'PACKAGES'
+8edac804c86b5c0713497af4a692caae425cee95bb7931256a57b7393b4be90a  pool/main/e/e2fsprogs/comerr-dev_2.1-1.47.2-3+b12_amd64.deb
+e9e638eb3e22b5f14d01ce0b28aa512a5a22fcc0e70d1c733444579b67ea236b  pool/main/e/e2fsprogs/e2fsprogs_1.47.2-3+b12_amd64.deb
+bd43e020b8fed399db3eebf098111f10fba4c436fff99ccad72cc7e27c9764ec  pool/main/e/e2fsprogs/libcom-err2_1.47.2-3+b12_amd64.deb
+61f12c2aa6b9334a07ea749f81742f24a9ffde7e5aef5ae92be16b87505e7c4f  pool/main/e/e2fsprogs/libext2fs-dev_1.47.2-3+b12_amd64.deb
+9f5783fa48239e42260d41846fbc6c8b19c233251063524456096195660eaa09  pool/main/e/e2fsprogs/libext2fs2t64_1.47.2-3+b12_amd64.deb
+c5d38d71984c1bf774c1254238636e605fc4e0dc24d853f709921eb740327f4a  pool/main/e/e2fsprogs/libss2_1.47.2-3+b12_amd64.deb
+81042b8c0c3eb63699aa7d0763dceedc675a747d9f5cfebf914b4160233f411e  pool/main/e/erofs-utils/erofs-utils_1.8.6-1_amd64.deb
+50e36b476a0c31c90607e498a8ea2d8a17c78fa44d6f84b280d426fa6ddbfb82  pool/main/liba/libarchive/libarchive-dev_3.7.4-4+deb13u1_amd64.deb
+12e06195a899e8db371803ed70111fc7302573d3ed84e967d3d48ef2d543ace8  pool/main/liba/libarchive/libarchive13t64_3.7.4-4+deb13u1_amd64.deb
+PACKAGES
+xargs -n2 -P4 bash -ec '
+    f="downloads/${2##*/}"
+    if ! echo "$1  $f" | sha256sum --status -c - 2>/dev/null; then
+        curl -fsSL --retry 3 "https://deb.debian.org/debian/$2" -o "$f.tmp"
+        echo "$1  $f.tmp" | sha256sum -c -
+        mv "$f.tmp" "$f"
+    fi
+' _ <debian.sha256
+while read -r hash path; do
+    file=downloads/${path##*/}
+    echo "$hash  $file" | sha256sum -c -
+    dpkg-deb -x "$file" .
+done <debian.sha256
+lib=usr/lib/x86_64-linux-gnu
+flags=(-D_GNU_SOURCE -std=c11 -O2 -Wall -Wextra -Werror -Iusr/include -L"$lib"
+       '-Wl,-rpath,$ORIGIN/../usr/lib/x86_64-linux-gnu')
+cc "${flags[@]}" "$pack/ext4tar.c" -lext2fs -lcom_err -larchive -o bin/ext4tar
+cc "${flags[@]}" "$pack/overlay-tar.c" -larchive -o bin/overlay-tar
+for tool in e2fsck mke2fs debugfs mkfs.erofs fsck.erofs dump.erofs; do
+    [[ -x usr/sbin/$tool || -x usr/bin/$tool ]]
+    cat >"bin/$tool" <<'WRAP'
+#!/usr/bin/env bash
+set -eu
+host=$(dirname "$(dirname "$(realpath "$0")")")
+export LD_LIBRARY_PATH="$host/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export MKE2FS_CONFIG="$host/etc/mke2fs.conf"
+if [[ ${0##*/} == *.erofs ]]; then exec "$host/usr/bin/${0##*/}" "$@"; fi
+exec "$host/usr/sbin/${0##*/}" "$@"
+WRAP
+    chmod 700 "bin/$tool"
+done
+# Synthetic smoke test. Never place fixtures inside the product tree.
+probe=$(mktemp -d "$PWD/probe.XXXXXXXX")
+trap 'rm -rf -- "$probe"' EXIT
+(
+    export PATH="$PWD/bin:$PATH"
+    cd "$probe"
+    mkdir -p root/system/{bin,etc/{init,vintf/manifest},system_ext/etc/android17-mng} inputs/rtw88
+    echo test >root/system/etc/ueventd.rc
+    echo test >root/system/build.prop
+    printf 'u:object_r:system_file:s0\0' >label
+    for f in k518-mng-version ota.dex firmware fetch.sh k518-mng-bridge.zip k518-mng-bridge.zip.sig \
+        agent compatibility_matrix.k518-legacy.xml k518-vndk29.xml rtw_core.ko rtw_8723d.ko \
+        rtw_8723x.ko rtw_sdio.ko rtw_8723ds.ko rtw88/rtw8723d_fw.bin k518-wifi.rc; do
+        echo smoke >"inputs/$f"
+    done
+    head -c 100000 /dev/zero >inputs/firmware
+    mke2fs -q -t ext4 -F -d root smoke.ext4 8M
+    debugfs -w -R 'ea_set -f label /system/etc/ueventd.rc security.selinux' smoke.ext4
+    e2fsck -fn smoke.ext4
+    ext4tar smoke.ext4 | overlay-tar inputs inputs |
+        mkfs.erofs --quiet --tar=f -b4096 -zlz4hc,9 -T 1796072400 \
+            -U 8ca70395-f432-4fe7-ad5a-8fbdce37b911 smoke.erofs
+    fsck.erofs --extract smoke.erofs
+    dump.erofs --path=/system/system_ext/etc/android17-mng/firmware smoke.erofs
+)
+find bin usr/bin usr/sbin "$lib" etc -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+sha256sum --quiet -c SHA256SUMS
+echo "TEST system host utilities verified in $PWD/bin"

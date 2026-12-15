@@ -28,16 +28,10 @@ group = { '--resources':'resource', '--npu':'npu' }.get(sys.argv[2] if resource_
 declared = resource_only or sys.argv[2:] == ['--declared']
 headers = declared or sys.argv[2:] == ['--headers']
 if declared:
-    from k518_declared import select, resources, npu_inputs
-    from k518_definitions import digest
-    selected = npu_inputs(work) if group=='npu' else resources(work)
-    if not resource_only:
-        selected.update(select(work))
-    if not selected:
-        sys.exit('No missing selected inputs')
+    from k518_declared import staged_selection
+    selected = staged_selection(work, group)
     paths = set(selected)
     print('Declared paths',len(paths),'bytes',sum(selected.values()),flush=True)
-    (reports/f'{group}-selection.sha256').write_text(digest(paths)+'\n')
 elif headers:
     from k518_definitions import digest
     paths = set()
@@ -145,6 +139,8 @@ with index.open() as f:
     records = sorted(json.loads(line) for line in f)
 if len(records)!=len(paths) or {r[1] for r in records}!=paths:
     sys.exit('Index mismatch')
+if declared and any(r[2] != selected[r[1]] or not stat.S_ISREG(r[3]) for r in records):
+    sys.exit('Index size or type differs from selection')
 print('index_seconds',round(time.monotonic()-start,3),len(records),flush=True)
 if dest.is_symlink():
     sys.exit('Snapshot must be a private directory')

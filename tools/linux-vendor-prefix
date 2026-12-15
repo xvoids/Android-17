@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Linux port of MacBuild/pack-vendor, including the TEST Loader range check.
+set -euo pipefail
+umask 077
+export LC_ALL=C
+die() { echo "vendor1-prefix: $*" >&2; exit 1; }
+[[ $# == 1 ]] || die "usage: $0 WORK"
+cd -- "$1/run"
+product=platform17/out/target/product/generic
+src=$product/vendor.img
+dest=test-images/vendor1-prefix.img
+deb=$PWD/apex-host/deb
+[[ -f $src && -s $src && ! -L $src ]] || die "missing regular file $src"
+[[ ! -L $dest && ! $src -ef $dest && ( ! -e $dest || -f $dest ) ]] || die "unsafe output"
+[[ -x $deb/usr/sbin/dumpe2fs && -x $deb/usr/sbin/e2fsck ]] || die "run linux-apex-host first"
+
+# Loader LBAs translate to Linux LBAs by adding 8192 sectors.
+map=$(awk '$1 == "{\"images/vendor1-prefix.img\"," {print $2, $3}' base/loader/k518-restore.c)
+[[ $map == '5554176, 458752},' ]] || die "unexpected TEST Loader map"
+limit=$((458752 * 512))
+echo "vendor1-prefix: Linux LBA [5562368, 6021120), $limit bytes"
+mkdir -p test-images
+tmp=$(mktemp -d test-images/.vendor.XXXXXXXX)
+trap 'rm -rf -- "$tmp"' EXIT
+
+raw=$src
+if [[ $(od -An -tx1 -N4 "$src" | tr -d '[:space:]') == 3aff26ed ]]; then
+    converter=platform17/out/host/linux-x86/bin/simg2img
+    expected=$(python3 - "$src" "$limit" <<'PY'
+import struct, sys
+with open(sys.argv[1], 'rb') as f:
+    header = f.read(28)
+if len(header) != 28:
+    sys.exit('Truncated Android sparse header')
+magic, major, _, hsz, csz, block, count, _, _ = struct.unpack('<I4H4I', header)
+if (magic != 0xed26ff3a or major != 1 or hsz < 28 or csz < 12 or
+        block % 4 or not 0 < block * count <= int(sys.argv[2])):
+    sys.exit('Invalid or oversized Android sparse image')
+print(block * count)
+PY
+    )
+    [[ -x $converter ]] || die "missing $converter"
+    raw=$tmp/raw.img
+    "$converter" "$src" "$raw"
+    [[ $(stat -c %s "$raw") == "$expected" ]] || die "simg2img length mismatch"
+fi
+
+(( $(stat -c %s "$raw") <= limit )) || die "vendor exceeds 224 MiB"
+ext_tool() {
+    local tool=$1
+    shift
+    LD_LIBRARY_PATH="$deb/usr/lib/x86_64-linux-gnu" "$deb/usr/sbin/$tool" "$@"
+}
+header=$(ext_tool dumpe2fs -h "$raw")
+grep -Eq '^Filesystem features:.*[[:blank:]]extent([[:blank:]]|$)' <<<"$header" ||
+    die "vendor must be ext4 with extents"
+ext_tool e2fsck -fn "$raw"
+cp --sparse=always --reflink=never "$raw" "$tmp/padded"
+cmp "$raw" "$tmp/padded"
+truncate -s "$limit" "$tmp/padded"
+chmod 644 "$tmp/padded"
+# Only publish a complete file. Repeated invocations must reproduce the same bytes.
+if [[ -f $dest ]]; then
+    cmp "$dest" "$tmp/padded" || die "conflicting existing output"
+else
+    ln -T "$tmp/padded" "$dest"
+fi
+sha256sum "$dest"

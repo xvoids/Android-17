@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Isolated miniature ext4 filesystem. Only host tools are shared with WORK.
+set -euo pipefail
+[[ $# == 1 ]] || exit 2
+pack=$(realpath "$(dirname "$0")/../linux-vendor-prefix")
+cd -- "$1"
+deb=$PWD/run/apex-host/deb
+work=$(mktemp -d "$PWD/.vendor-test.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+cd "$work"
+product=run/platform17/out/target/product/generic
+src=$product/vendor.img
+dest=run/test-images/vendor1-prefix.img
+mkdir -p run/apex-host run/base/loader "$product" data
+ln -s "$deb" run/apex-host/deb
+echo '{"images/vendor1-prefix.img", 5554176, 458752},' >run/base/loader/k518-restore.c
+echo 'miniature vendor' >data/probe
+make_fs() {
+    truncate -s 0 "$src"
+    truncate -s 8M "$src"
+    MKE2FS_CONFIG=$deb/etc/mke2fs.conf LD_LIBRARY_PATH=$deb/usr/lib/x86_64-linux-gnu \
+        "$deb/usr/sbin/mke2fs" -q -F -b 4096 -t "$1" -O ^has_journal -d data "$src"
+}
+reject() {
+    if "$pack" "$work" >log 2>&1 || ! grep -Fq "$1" log; then
+        cat log >&2
+        exit 1
+    fi
+}
+truncate -s 234881025 "$src"
+reject 'exceeds 224 MiB'
+make_fs ext2
+reject 'must be ext4'
+[[ ! -e $dest ]]
+make_fs ext4
+"$pack" "$work"
+[[ $(stat -c %s "$dest") == 234881024 ]]
+cmp -n 8388608 "$src" "$dest"
+cmp -i 8388608:0 -n $((216*1024*1024)) "$dest" /dev/zero
+LD_LIBRARY_PATH=$deb/usr/lib/x86_64-linux-gnu "$deb/usr/sbin/debugfs" -R 'cat /probe' "$dest" | cmp data/probe -
+"$pack" "$work"
+echo changed >data/probe
+make_fs ext4
+reject 'conflicting existing output'
+du -sk "$work"
+echo "PASS ext4 payload, padding, repeatability, oversize, ext2 and conflict checks"
