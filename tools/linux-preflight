@@ -64,6 +64,14 @@ def check(work, repo, log):
         root = Path(path)
         (root/'Case').touch()
         require(not (root/'case').exists(), 'Case-sensitive filesystem required')
+        try:
+            os.link(root/'Case', root/'hardlink')
+            require((root/'hardlink').samefile(root/'Case'), 'WORK must support hard links')
+            (root/'symlink').symlink_to('Case')
+            require((root/'symlink').samefile(root/'Case'), 'WORK must support symbolic links')
+        except OSError:
+            raise RuntimeError('WORK must support hard links and symbolic links') from None
+        log('filesystem_links=OK')
         src = root/'probe.c'
         src.write_text('#include <openssl/ssl.h>\nint main(void){return OPENSSL_init_ssl(0,0)!=1;}\n')
         try:

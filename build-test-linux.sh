@@ -35,6 +35,9 @@ if [[ $2 == resume-q || $2 == package || $2 == final-kit || $2 == prepare || $2 
 else
     flock -sn 9
 fi
+# Explicit all keeps the ~21 GB archive and expands missing sources.
+# Preserve a caller-provided budget and the existing compact default.
+if [[ $2 == all && ! -v K518_BUDGET_GIB ]]; then export K518_BUDGET_GIB=150; fi
 export CCACHE_DISABLE=1 USE_CCACHE=false JOBS=${JOBS:-4}
 export PATH="$work/native-tools/cmake/data/bin:$work/native-tools/bin:$PATH"
 run() {

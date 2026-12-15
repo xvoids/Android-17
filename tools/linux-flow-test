@@ -17,6 +17,7 @@ d=$1
 s=$2
 rc=0
 echo "$s" >> "$d/trace"
+echo "${K518_BUDGET_GIB-45}" >> "$d/budgets"
 if [[ $s == "${FAIL:-}" ]];then rc=37;fi
 case $s in
     mobile-host) mkdir "$d/mobile"; echo export JAVA_HOME=/fixture > "$d/mobile/env" ;;
@@ -36,12 +37,15 @@ chmod +x clone/tools/*
 for fail in none q-graph images check-images native-host all-ok all-strict all-wear;do
     d=$tmp/$fail
     rc=0
+    unset K518_BUDGET_GIB
+    expected=45
     args=("$d")
     failed_stage=$fail
-    if [[ $fail == all-* ]];then args+=(all);fi
+    if [[ $fail == all-* ]];then args+=(all);expected=150;fi
     if [[ $fail == all-strict ]];then failed_stage=q-graph;fi
-    if [[ $fail == all-wear ]];then failed_stage=wear-inputs;fi
+    if [[ $fail == all-wear ]];then failed_stage=wear-inputs;export K518_BUDGET_GIB=123;expected=123;fi
     FAIL=$failed_stage clone/build-test-linux.sh "${args[@]}" >"$tmp/log" 2>&1 || rc=$?
+    [[ $(sort -u "$d/budgets") == "$expected" ]]
     if [[ $fail == none || $fail == all-ok ]]; then [[ $rc == 0 ]] || { cat "$tmp/log";exit 1; }
     else [[ $rc == 37 ]] || { cat "$tmp/log";exit 1; };fi
     case $fail in
