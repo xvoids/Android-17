@@ -62,6 +62,9 @@ with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
             sizes[path] = int(size)
         elif path in paths and not (tree/path).exists():
             links.add(path)
+        # The TEST cp2a release flag selects this directory through a Blueprint expression.
+        if path.startswith('toolchain/pgo-profiles/sampling/15119254-next/') and path.endswith('.afdo'):
+            paths.add(path)
         if category=='headers':
             parent = path.rpartition('/')[0]
             while parent:
@@ -173,3 +176,8 @@ for name,object_id in boot_jars.items():
         if jar.testzip() is not None:
             sys.exit('Invalid boot class path '+name)
 print('Verified JDK8 host boot class path')
+
+profiles = list((tree/'toolchain/pgo-profiles/sampling/15119254-next').glob('*.afdo'))
+if len(profiles)!=25 or sum(p.stat().st_size for p in profiles)!=57091226:
+    sys.exit('Incomplete cp2a AFDO profiles')
+print('Verified cp2a profiles',len(profiles))
