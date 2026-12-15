@@ -1,0 +1,188 @@
+#!/usr/bin/env bash
+# Linux TEST checkpoints. A successful component is never an installable release.
+set -euo pipefail
+umask 077
+[[ $# == 2 && $(uname -sm) == 'Linux x86_64' ]] || {
+    echo 'Usage: build-test-linux.sh WORK {host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qcompile|mng|policy|report|save|resume|all}' >&2
+    exit 2
+}
+mkdir -p -- "$1"
+work=$(realpath "$1")
+[[ $work != / && $work != *[[:space:]]* ]]
+cd "$(dirname "$0")"
+exec 9>"$work/.linux-build.lock"
+if [[ $2 == all || $2 == resume || $2 == save || $2 == inputs || $2 == host || $2 == mobile ]]; then
+    flock -n 9
+else
+    flock -sn 9
+fi
+export CCACHE_DISABLE=1 USE_CCACHE=false
+run() {
+    local name=$1
+    shift
+    exec 8>"$work/.$name.lock"
+    flock -n 8
+    tools/linux-budget-run "$work" "$name" -- "$@" 2>&1 | tee -a "$work/reports/$name.log"
+}
+mkdir -p "$work/reports"
+tree=$work/run
+step() (
+    case $1 in
+        report) tools/linux-report "$work" ;;
+        save)
+            tools/linux-report "$work"
+            run save tools/linux-save-results "$work" "$work-results"
+            tools/linux-report "$work"
+            cp "$work/reports/"{budget.tsv,timing.md,save.log} "$work-results/reports/linux/"
+            (cd "$work-results"
+             find . -type f ! -path ./SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS
+             sha256sum --quiet -c SHA256SUMS) ;;
+        host) run host tools/linux-debian-host "$work/host-deb" ;;
+        inputs|boot)
+            if [[ -f $work/host-deb/env ]]; then source "$work/host-deb/env"; fi
+            if [[ $1 == inputs ]]; then
+                run inputs tools/test-linux "$tree"
+            else
+                run boot tools/test-linux-boot "$tree"
+            fi ;;
+        mobile) run mobile-host tools/linux-client-host "$work/mobile" ;;
+        thin)
+            run clang-host tools/linux-clang-probe "$work/clang-r584948b"
+            run thin tools/linux-thin-probe "$work" ;;
+        client|runtime)
+            source "$work/mobile/env"
+            if [[ $1 == client ]]; then
+                run client tools/linux-client-check "$tree" --build
+            else
+                run runtime tools/linux-vndk-inputs "$tree"
+            fi ;;
+        kit) run kit tools/linux-source-kit "$work" ;;
+        catalog)
+            run apfs-host tools/linux-apfs-host "$work/apfs-lib"
+            run catalog env PYTHONPATH="$work/apfs-lib" tools/linux-kit-catalog "$work" ;;
+        inventory) run inventory env PYTHONPATH="$work/apfs-lib" tools/linux-kit-inventory "$work" ;;
+        gcc)
+            run gcc-hosts env PYTHONPATH="$work/apfs-lib" tools/linux-kit-hosts "$work" --gcc
+            run gcc-stage env PYTHONPATH="$work/apfs-lib" tools/linux-kit-stage "$work" --gcc ;;
+        check)
+            exec 6>"$work/.gcc-stage.lock"
+            flock -n 6
+            awk '$1=="gcc-stage"{ok=$6==0}END{exit !ok}' "$work/reports/budget.tsv"
+            exec 7>"$work/.stage.lock"
+            flock -n 7
+            awk 'NR>1 && $1=="stage"{ok=$6==0}END{exit !ok}' "$work/reports/budget.tsv"
+            run check tools/linux-snapshot-check "$work" ;;
+        qstrict|qnative|qdry)
+            source "$work/mobile/env"
+            if [[ $1 == qstrict ]]; then
+                run q-graph tools/linux-q-soong "$tree" --strict-graph
+            elif [[ $1 == qnative ]]; then
+                run q-graph-native tools/linux-q-soong "$tree" --native-graph
+                sed -n 's@^graph destination \([^ ]*\)/\(native-graph\.[[:alnum:]]*\).*@\2@p' "$work/reports/q-graph-native.log" | tail -1 > "$work/reports/native-dir"
+            else
+                read -r graph < "$work/reports/native-dir"
+                [[ $graph =~ ^native-graph\.[[:alnum:]]{8}$ ]]
+                dest=$tree/soong-linux/$graph/host/linux-x86/bin
+                mkdir -p "$dest"
+                for name in hidl-gen aidl-cpp sbox; do
+                    file=$tree/q-generators/bin-$name/$name
+                    if [[ -x $file ]]; then
+                        if [[ -e $dest/$name ]]; then cmp "$file" "$dest/$name"; else ln "$file" "$dest/$name"; fi
+                    fi
+                done
+                run q-graph-dry tools/linux-q-soong "$tree" --dry-run "$graph"
+            fi ;;
+        qcompile) run q-compile tools/linux-q-compile "$work" ;;
+        versioner) run q-versioner tools/linux-q-versioner "$work" ;;
+        generators) run generators tools/linux-q-generators "$work" ;;
+        soong) run q-soong tools/linux-q-soong "$tree" ;;
+        stage) run stage env PYTHONPATH="$work/apfs-lib" tools/linux-kit-stage "$work" ;;
+        hosts) run hosts env PYTHONPATH="$work/apfs-lib" tools/linux-kit-hosts "$work" ;;
+        measure) run measure env PYTHONPATH="$work/apfs-lib" tools/linux-kit-measure "$work" ;;
+        overlay)
+            if [[ -f $work/host-deb/env ]]; then source "$work/host-deb/env"; fi
+            command -v xmllint >/dev/null
+            source "$work/mobile/env"
+            client=$(sed -n 's/^K518_SOURCE_TABLET_CLIENT_DIR=//p' "$work/reports/client.log" | tail -1)
+            [[ $client == "$tree"/client-build.* && -s $client/tabletSetup ]]
+            probe=$(mktemp -d "$work/overlay.XXXXXXXX")
+            run extract-overlay env PYTHONPATH="$work/apfs-lib" tools/linux-overlay-probe "$tree" "$probe/tree" "$work/parts"
+            run overlay env K518_SOURCE_TABLET_CLIENT_DIR="$client" tools/linux-overlay "$tree" "$probe/tree" "$probe/stage"
+            printf "%s\n" "$probe" >"$work/reports/overlay-dir"
+            echo "Probe: $probe" ;;
+        mng)
+            source "$work/mobile/env"
+            source "$work/host-deb/env"
+            run mng env JDK21="$JAVA_HOME" tools/linux-mng-probe "$work" ;;
+        policy)
+            read -r probe <"$work/reports/overlay-dir"
+            [[ $probe == "$work"/overlay.* && -d $probe/tree ]]
+            client=$(sed -n 's/^K518_SOURCE_TABLET_CLIENT_DIR=//p' "$work/reports/client.log" | tail -1)
+            [[ $client == "$tree"/client-build.* && -s $client/tabletSetup ]]
+            run policy env K518_SOURCE_TABLET_CLIENT_DIR="$client" "$probe/stage/port/MacBuild/check-source-input-policy" "$probe/tree" ;;
+        plan)
+            read -r probe <"$work/reports/overlay-dir"
+            [[ $probe == "$work"/overlay.* && -d $probe/tree ]]
+            run plan env PYTHONPATH="$work/apfs-lib" tools/linux-kit-plan "$work" "$probe" ;;
+        graph) run graph tools/linux-graph-budget "$tree" ;;
+        *) echo "Unknown stage: $1" >&2; exit 2 ;;
+    esac
+)
+# Only resume a *completed* checkpoint from this same private working tree.
+# The build script itself remains outside WORK. Never trust a checkout from another run.
+complete() {
+    local stage=$1
+    [[ -s $work/reports/budget.tsv ]] || return 1
+    awk -v name="$stage" '$1==name {seen=1; rc=$6} END {exit !(seen && rc==0)}' "$work/reports/budget.tsv" || return 1
+    case $stage in
+        host) [[ -s $work/host-deb/env ]] ;;
+        inputs) [[ -s $tree/reports/TEST-inputs.txt && -d $tree/kernel ]] ;;
+        boot) (cd "$tree/boot-subset" && sha256sum --quiet -c SHA256SUMS) ;;
+        mobile-host) [[ -s $work/mobile/env ]] ;;
+        client)
+            local path
+            path=$(sed -n 's/^K518_SOURCE_TABLET_CLIENT_DIR=//p' "$work/reports/client.log" | tail -1)
+            [[ $path == "$tree"/client-build.* ]] && (cd "$path" && sha256sum --quiet -c tabletSetup.sha256) ;;
+        q-graph-native)
+            local graph
+            read -r graph < "$work/reports/native-dir"
+            [[ $graph =~ ^native-graph\.[[:alnum:]]{8}$ && -s $tree/soong-linux/$graph/graph.ninja ]] ;;
+        runtime) [[ -s $tree/q-targets/k518-runtime-arm/libclang_rt.builtins-arm-android.a ]] ;;
+        kit|policy|plan|stage) return 1 ;;
+        overlay) [[ -s $work/reports/overlay-dir ]] ;;
+        hosts) [[ -s $work/reports/linux-host-files.tsv ]] ;;
+        measure) [[ -s $work/reports/graph-resolved.tsv ]] ;;
+        inventory) [[ -s $work/reports/inventory.tsv.gz ]] ;;
+        *) return 1 ;;
+    esac
+}
+main() {
+    if [[ $1 == all || $1 == resume ]]; then
+        trap 'tools/linux-report "$work" || true' EXIT
+        for stage in host inputs boot mobile client runtime soong kit catalog graph thin generators versioner overlay mng hosts measure gcc plan inventory stage check qnative qdry; do
+            key=$stage
+            if [[ $stage == qnative ]]; then key=q-graph-native; fi
+            if [[ $stage == mobile ]]; then key=mobile-host; fi
+            if [[ $1 == resume ]] && complete "$key"; then
+                echo "Retaining completed stage $stage"
+                continue
+            fi
+            step "$stage"
+        done
+        # Keep each independent diagnostic and propagate any failure. A
+        # subshell with errexit runs each step even when another check fails.
+        local status=0 rc
+        for stage in qcompile qstrict policy; do
+            set +e
+            (set -e; step "$stage")
+            rc=$?
+            set -e
+            if ((rc && !status)); then status=$rc; fi
+        done
+        if ((status)); then exit "$status"; fi
+        echo 'STOP: Linux VNDK APEX, Soong, system/vendor and VINTF still required.' >&2
+        exit 3
+    fi
+    step "$1"
+}
+main "$2"

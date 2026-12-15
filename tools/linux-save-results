@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Copy only control results to a new private sibling before scratch cleanup.
+set -euo pipefail
+umask 077
+work=$(realpath -e "${1:?expected work}")
+output=$(realpath -m "${2:?expected new results directory}")
+[[ $output != "$work" && $output != "$work"/* && ! -e $output && ! -L $output ]]
+tree=$work/run
+"$(dirname "$0")/linux-download-report" "$work"
+client=$(sed -n 's/^K518_SOURCE_TABLET_CLIENT_DIR=//p' "$work/reports/client.log" | tail -1)
+[[ $client == "$tree"/client-build.* && -s $client/tabletSetup ]]
+(cd "$client" && sha256sum -c tabletSetup.sha256)
+(cd "$tree/boot-subset" && sha256sum -c SHA256SUMS)
+mkdir "$output"
+mkdir "$output"/{reports,components,components/board}
+cp -a "$tree/boot-subset" "$output/"
+cp -a "$work/reports" "$output/reports/linux"
+cp -a "$tree/reports" "$output/reports/inputs"
+cp "$work/platform.sha256" "$tree/linux.sha256" "$tree/client.tsv" "$output/reports/"
+cp "$tree/out/.config" "$output/reports/kernel.config"
+cp "$tree/out/Module.symvers" "$output/reports/"
+cp "$tree/out/arch/arm/boot/zImage" "$output/components/"
+cp -a "$tree/radio" "$output/components/"
+for build in "$tree"/tmp/boot.*; do
+    if [[ -d $build/images || ! -s $build/ramdisk.gz ]]; then continue; fi
+    "$(dirname "$0")/linux-check-ramdisk" "$output/boot-subset/boot.img" "$tree/base" "$build" "$tree/radio"
+    cp "$build/"{init,display.jar,ramdisk.gz,second/second.bin} "$output/components/board/"
+    cp -a "$build/modules/"*.ko "$output/components/board/"
+    break
+done
+test -s "$output/components/board/goodix.ko"
+cp "$client/"{tabletSetup,tabletSetup.sha256,tablet-package.json,qw1-setup-verifier.jar} "$output/components/"
+for original in "$client"/payload/metadata-*/linux.elf; do
+    name=$(basename "$(dirname "$original")")
+    cp "$original" "$output/components/$name.raw.elf"
+done
+cp "$tree/q-targets/k518-runtime-arm/"*.a "$output/components/"
+cp "$tree/q-targets/prebuilts/clang/host/linux-x86/clang-r353983c1/lib64/clang/9.0.3/lib/linux/"*.a "$output/components/"
+if [[ -f $work/reports/mng-objects ]]; then
+    read -r mng < "$work/reports/mng-objects"
+    [[ $mng == "$work"/overlay.*/objects.* ]]
+    cp "$mng/"{qw1-uart-guardian,qw1-uart-cutover,ota.o,classes/classes.dex} "$output/components/"
+fi
+if [[ -x $tree/soong-linux/soong_build ]]; then
+    cp "$tree/soong-linux/soong_build" "$output/components/"
+fi
+for tool in aidl-cpp hidl-gen sbox; do
+    binary=$tree/q-generators/bin-$tool/$tool
+    if [[ -x $binary ]]; then cp "$binary" "$output/components/"; fi
+done
+if [[ -f $tree/q-versioner/versioner.sha256 ]]; then
+    (cd "$tree/q-versioner" && sha256sum -c versioner.sha256)
+    mkdir "$output/components/versioner"
+    cp -a "$tree/q-versioner/"{versioner,versioner.sha256,usr} "$output/components/versioner/"
+fi
+if [[ -f $work/reports/native-dir ]]; then
+    read -r graph < "$work/reports/native-dir"
+    [[ $graph =~ ^native-graph\.[[:alnum:]]{8}$ ]]
+    native=$tree/soong-linux/$graph
+    obj=$native/.intermediates/bionic/libc/async_safe/libasync_safe/android_arm_armv7-a-neon_vendor_static/obj/bionic/libc/async_safe/async_safe_log.o
+    if [[ -s $obj ]]; then
+        cp "$obj" "$output/components/"
+        readelf -hA "$obj" > "$output/reports/arm-object.txt"
+        grep -q 'Tag_CPU_arch: v7' "$output/reports/arm-object.txt"
+    fi
+    if [[ -f $native/.ninja_log ]]; then cp "$native/.ninja_log" "$output/reports/ninja.tsv"; fi
+    (cd "$native" && sha256sum graph.ninja targets.txt > "$output/reports/graph.sha256")
+fi
+cp "$work/mobile/archives.sha256" "$work/host-deb/debian.sha256" "$output/reports/"
+echo 'NOT RUN. No system.img and vendor1-prefix.img from this run.' > "$output/reports/VINTF.txt"
+echo 'Частичные результаты TEST. Не устанавливать и не публиковать.' > "$output/README.txt"
+"$(dirname "$0")/linux-issues" "$output/reports"
+cd "$output"
+find . -type f ! -path ./SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS
+sha256sum --quiet -c SHA256SUMS

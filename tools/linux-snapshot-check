@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Verify the pruned graph and smoke-test its Linux tools, without claiming a Soong build."""
+from pathlib import Path
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from functools import lru_cache
+
+start = time.monotonic()
+work = Path(sys.argv[1]).resolve()
+dest = work/'snapshot'
+reports = work/'reports'
+manifests = [reports/'snapshot.sha256', reports/'gcc.sha256']
+if dest.is_symlink() or not dest.is_dir():
+    sys.exit('Expected snapshot')
+expected = set()
+with (reports/'graph-resolved.tsv').open() as stream:
+    for row in stream:
+        kind,_,name = row.rstrip('\n').split('\t')
+        if kind!='directory':
+            expected.add(name)
+with (reports/'linux-host-files.tsv').open() as stream:
+    expected.update(row.split('\t')[0] for row in stream)
+with (reports/'gcc-files.tsv').open() as stream:
+    expected.update(row.split('\t')[0] for row in stream)
+
+
+@lru_cache(maxsize=None)
+def safe_parent(parent):
+    return parent.resolve().is_relative_to(dest)
+
+
+seen = set()
+for manifest in manifests:
+    with manifest.open() as stream:
+        for row in stream:
+            digest,name = row.rstrip('\n').split('  ',1)
+            if name not in expected or name in seen:
+                sys.exit('Unexpected snapshot receipt '+name)
+            source = dest/name
+            if source.is_symlink() or not safe_parent(source.parent):
+                sys.exit('Unexpected snapshot symlink '+name)
+            with source.open('rb') as f:
+                if hashlib.file_digest(f,'sha256').hexdigest() != digest:
+                    sys.exit('Mismatch '+name)
+            seen.add(name)
+            if len(seen)%50000 == 0:
+                print('checked',len(seen),round(time.monotonic()-start,3),flush=True)
+if seen != expected:
+    sys.exit('Incomplete snapshot')
+print('verified_files',len(seen),'seconds',round(time.monotonic()-start,3),flush=True)
+
+linux = dest/'prebuilts'
+clang = linux/'clang/host/linux-x86/clang-r584948b'
+source = work/'clang-r584948b'
+links = json.loads((reports/'host-links.json').read_text())
+links.update(json.loads((reports/'gcc-links.json').read_text()))
+for file in source.rglob('*'):
+    target = clang/file.relative_to(source)
+    if file.is_symlink():
+        links[str(target.relative_to(dest))] = os.readlink(file)
+    elif file.is_file():
+        target.parent.mkdir(parents=True,exist_ok=True)
+        if target.is_symlink() or not target.resolve().is_relative_to(dest):
+            sys.exit('Bad compiler path')
+        if not target.exists():
+            shutil.copy2(file,target)
+        for item in (target,file):
+            with item.open('rb') as f:
+                checksum = hashlib.file_digest(f,'sha256').hexdigest()
+            if item == target:
+                original = checksum
+            elif original != checksum:
+                sys.exit('Compiler mismatch')
+for name,value in links.items():
+    path = dest/name
+    if (Path(value).is_absolute() or not path.parent.resolve().is_relative_to(dest) or
+            not (path.parent/value).resolve().is_relative_to(dest)):
+        sys.exit('External host link '+name)
+    path.parent.mkdir(parents=True,exist_ok=True)
+    if path.is_symlink() and os.readlink(path)==value:
+        continue
+    path.symlink_to(value)
+unresolved = sorted(name for name in links if not (dest/name).exists())
+(reports/'missing-host-links.txt').write_text(''.join(n+'\n' for n in unresolved))
+print('missing_link_targets',len(unresolved))
+tools = [(clang/'bin/clang','--version'),(clang/'bin/llvm-ar','--version'),
+         (clang/'bin/ld.lld','--version'),(linux/'build-tools/linux-x86/bin/ninja','--version'),
+         (linux/'go/linux-x86/bin/go','version'),(linux/'jdk/jdk21/linux-x86/bin/java','-version'),
+         (linux/'rust-toolchain/linux-x86/1.93.1/bin/rustc','--version')]
+errors = []
+for binary,arg in tools:
+    try:
+        subprocess.run([binary,arg],check=True,cwd=dest)
+    except (OSError,subprocess.CalledProcessError) as err:
+        errors.append(str(err))
+print('snapshot_allocated',subprocess.check_output(['du','-sB1',dest],text=True).split()[0])
+print('snapshot_elapsed',round(time.monotonic()-start,3))
+if unresolved:
+    errors.append('Missing host link targets. See missing-host-links.txt')
+if errors:
+    sys.exit('\n'.join(errors))

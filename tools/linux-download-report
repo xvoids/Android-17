@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+"""Measure known distinct downloaded files. Exclude unpacked trees and git transfers."""
+from pathlib import Path
+import sys
+root = Path(sys.argv[1]).resolve()
+files = {}
+for group, pattern in [('platform','parts/platform*.dmg*'),('kernel','run/parts/linux-source.tar.zst.part*'),
+                       ('debian','host-deb/downloads/*.deb'),('go','run/soong-linux/go.tgz'),
+                       ('clang','clang-r584948b/**/*'),('client','run/client-reference/*')]:
+    for path in root.glob(pattern):
+        if path.is_file() and not path.is_symlink() and not path.name.endswith(('.part','.lock')):
+            files[group+'/'+str(path.relative_to(root))] = path.stat().st_size
+for group, path in [('mobile','mobile/archives.bytes'),('llvm','run/q-versioner/packages.bytes')]:
+    receipt = root/path
+    if receipt.exists():
+        for row in receipt.read_text().splitlines():
+            size,name = row.split(' ',1)
+            files[group+'/'+name] = int(size)
+report = root/'reports/downloads.tsv'
+with report.open('w') as stream:
+    for name in sorted(files):
+        print(name,files[name],sep='\t',file=stream)
+print('Known distinct input files in bytes, excluding Git, retries and unrecorded downloads',sum(files.values()))

@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+"""Materialize the explicit TEST inputs without expanding the whole APFS drive.
+
+This is a graph input snapshot, not a complete checkout. Read-only APFS,
+normalized destination names, in-volume symlinks in the graph dereferenced.
+"""
+import gzip
+import hashlib
+import json
+from pathlib import Path
+import posixpath
+import stat
+import sys
+import time
+from functools import lru_cache
+import pyfsapfs
+from k518_dmg import Partition, exact_child
+
+start = time.monotonic()
+work = Path(sys.argv[1]).resolve()
+reports = work/'reports'
+overlay = Path((reports/'overlay-dir').read_text().strip())/'tree'
+if not overlay.resolve().is_relative_to(work):
+    sys.exit('Unexpected overlay directory')
+graph = work/'run/base/MacBuild/experimental/graph'
+with gzip.open(graph/'input-paths.txt.gz','rt') as f:
+    paths = set(f.read().splitlines())
+paths.update((graph/'sdk-inputs.txt').read_text().splitlines())
+if len(paths) != 190038:
+    sys.exit('Unexpected graph')
+for line in (reports/'linux-host-files.tsv').read_text().splitlines():
+    paths.add(line.split('\t')[0])
+gcc = sys.argv[2:] == ['--gcc']
+if gcc:
+    paths = {line.split('\t')[0] for line in (reports/'gcc-files.tsv').read_text().splitlines()}
+    if not paths or any(not name.startswith('prebuilts/gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8/') for name in paths):
+        sys.exit('Bad GCC inventory')
+tree = {}
+for path in sorted(paths):
+    if any(n in ('','.','..') for n in path.split('/')):
+        sys.exit('Bad graph path')
+    node = tree
+    for part in path.split('/'):
+        node = node.setdefault(part, {})
+partition = Partition(work/'parts')
+container = pyfsapfs.open_file_object(partition)
+volume, = container.volumes
+root = volume.get_file_entry_by_path('/platform')
+index = reports/('gcc-extents.jsonl' if gcc else 'extents-v2.jsonl')
+dest = work/'snapshot'
+
+
+def walk(folder, base, subset, actual):
+    for name, children in subset.items():
+        path = base + name
+        entry = exact_child(folder, name)
+        key = actual + '/' + (entry.name if entry else name)
+        for _ in range(40):
+            if entry is None or not stat.S_ISLNK(entry.file_mode):
+                break
+            key = posixpath.normpath(posixpath.join(posixpath.dirname(key),entry.symbolic_link_target))
+            if not key.startswith('/platform/'):
+                sys.exit('External link: '+path)
+            entry = volume.get_file_entry_by_path(key)
+        else:
+            sys.exit('Link cycle: '+path)
+        if children:
+            if not entry or not stat.S_ISDIR(entry.file_mode):
+                sys.exit('Missing directory '+path)
+            yield from walk(entry,path+'/',children,key)
+        if path not in paths:
+            continue
+        if not entry:
+            source = overlay/path
+            if not source.is_file() or source.is_symlink():
+                sys.exit('Missing input '+path)
+            yield [-1,path,source.stat().st_size,0o644,[]]
+        elif stat.S_ISDIR(entry.file_mode):
+            yield [-2,path,0,0o755,[]]
+        elif stat.S_ISREG(entry.file_mode):
+            runs = [entry.get_extent(i) for i in range(entry.number_of_extents)]
+            # Use the library path for sparse, compressed or irregular entries.
+            if (any(flags or off < 0 or off+n>partition.size for off,n,flags in runs)
+                    or sum(r[1] for r in runs)<entry.size
+                    or entry.has_extended_attribute_by_name('com.apple.decmpfs')):
+                yield [-3,path,entry.size,entry.file_mode,key]
+            else:
+                yield [runs[0][0] if runs else 0,path,entry.size,entry.file_mode,runs]
+        else:
+            sys.exit('Unexpected type '+path)
+
+
+if not index.exists():
+    with index.with_suffix('.partial').open('w') as f:
+        for i,rec in enumerate(walk(root,'',tree,'/platform'),1):
+            print(json.dumps(rec,separators=(',',':')),file=f)
+            if i%25000==0:
+                print('indexed',i,round(time.monotonic()-start,3),flush=True)
+    index.with_suffix('.partial').replace(index)
+with index.open() as f:
+    records = sorted(json.loads(line) for line in f)
+if len(records)!=len(paths) or {r[1] for r in records}!=paths:
+    sys.exit('Index mismatch')
+print('index_seconds',round(time.monotonic()-start,3),len(records),flush=True)
+if dest.is_symlink():
+    sys.exit('Snapshot must be a private directory')
+dest.mkdir(exist_ok=True)
+written = 0
+journal = reports/('gcc.sha256' if gcc else 'snapshot.sha256')
+known = {}
+if journal.exists():
+    for line in journal.read_text().splitlines():
+        digest, name = line.split('  ',1)
+        if name not in paths or name in known:
+            sys.exit('Unexpected snapshot receipt '+name)
+        known[name] = digest
+# Only migrate the known empty directories from the initial short-name
+# lookup bug. Do not overwrite any previously materialized regular files.
+old = reports/'extents.jsonl'
+migrate = set()
+if not gcc and old.is_file():
+    with old.open() as stream:
+        previous = {row[1]:row for row in map(json.loads,stream)}
+    for row in records:
+        name = row[1]
+        if previous.get(name) == row:
+            continue
+        if (previous.get(name, [None])[0] != -2
+                or not name.startswith('prebuilts/go/linux-x86/src/os/testdata/')
+                or len(Path(name).name)!=1 or not stat.S_ISREG(row[3])):
+            sys.exit('Changed source index '+name)
+        migrate.add(name)
+    print('corrected_directory_entries',len(migrate),flush=True)
+    del previous
+
+
+@lru_cache(maxsize=None)
+def safe_parent(parent):
+    return parent.resolve().is_relative_to(dest)
+
+
+with journal.open('a') as sums:
+    for i,(first,path,size,mode,runs) in enumerate(records,1):
+        output = dest/path
+        if output.is_symlink() or not safe_parent(output.parent):
+            sys.exit('Bad output '+path)
+        if first == -2:
+            output.mkdir(exist_ok=True,parents=True)
+            continue
+        if path in migrate and output.is_dir():
+            output.rmdir()  # only succeeds for an empty directory
+        if path in known:
+            if output.stat().st_size != size:
+                sys.exit('Mismatched output '+path)
+            with output.open('rb') as f:
+                digest = hashlib.file_digest(f,'sha256')
+            if known[path] != digest.hexdigest():
+                sys.exit('Snapshot hash mismatch '+path)
+        else:
+            output.parent.mkdir(exist_ok=True,parents=True)
+            digest = hashlib.sha256()
+            temporary = work/('.extract-gcc' if gcc else '.extract-single')
+            if temporary.is_symlink():
+                sys.exit('Invalid temporary path')
+            with temporary.open('wb') as f:
+                def emit(data):
+                    digest.update(data)
+                    f.write(data)
+                if first==-1:
+                    emit((overlay/path).read_bytes())
+                elif first==-3:
+                    emit(volume.get_file_entry_by_path(runs).read(size))
+                else:
+                    for offset,length,_ in runs:
+                        partition.seek(offset)
+                        left = min(size-f.tell(),length)
+                        while left:
+                            data = partition.read(min(1<<20,left))
+                            if not data:
+                                sys.exit('Short read '+path)
+                            emit(data)
+                            left -= len(data)
+                if f.tell()!=size:
+                    sys.exit('Short extraction '+path)
+            temporary.chmod(0o755 if mode & 0o111 else 0o644)
+            temporary.replace(output)
+            print(digest.hexdigest(),path,sep='  ',file=sums)
+        written += size
+        if i%10000==0:
+            sums.flush()
+            print('extracted',i,written,round(time.monotonic()-start,3),flush=True)
+print('extracted_bytes',written,'total_seconds',round(time.monotonic()-start,3))

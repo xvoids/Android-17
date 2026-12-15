@@ -30,6 +30,7 @@ install_tool() {
     echo "$digest  $name" | "$checksum" -c -
     if [[ $4 != "$digest" ]]; then echo "$4  $name" | sha256sum -c -; fi
     echo "$4  $name" >> archives.sha256
+    stat -c "%s %n" "$name" >> archives.bytes
     echo "$name fetch_verify_ms=$(($(date +%s%3N)-start))"
     work=$(mktemp -d "$root/.extract.XXXXXXXX")
     if [[ $name == *.zip ]]; then

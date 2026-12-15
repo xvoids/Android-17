@@ -51,6 +51,10 @@ graph_bytes = sum(files.values())
 for line in (reports/'linux-host-files.tsv').read_text().splitlines():
     name, length = line.split('\t')
     files[name] = int(length)
+if (reports/'gcc-files.tsv').is_file():
+    for line in (reports/'gcc-files.tsv').read_text().splitlines():
+        name, length = line.split('\t')
+        files[name] = int(length)
 for src in (work/'clang-r584948b').rglob('*'):
     if src.is_file() and not src.is_symlink():
         files['prebuilts/clang/host/linux-x86/'+str(src.relative_to(work))] = src.stat().st_size

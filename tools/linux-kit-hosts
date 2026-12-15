@@ -16,6 +16,12 @@ container = pyfsapfs.open_file_object(partition)
 volume, = container.volumes
 paths = ['clang/host/linux-x86','go/linux-x86','jdk/jdk21/linux-x86',
          'rust-toolchain/linux-x86','build-tools/linux-x86']
+prefix = 'linux-host-files'
+link_file = 'host-links'
+if sys.argv[2:] == ['--gcc']:
+    paths = ['gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8']
+    prefix = 'gcc-files'
+    link_file = 'gcc-links'
 sizes = Counter()
 counts = Counter()
 links = {}
@@ -37,7 +43,7 @@ def visit(folder, base):
             print(path,e.size,sep='\t',file=log)
 
 
-with (work/'reports/linux-host-files.tsv').open('w') as log:
+with (work/f'reports/{prefix}.tsv').open('w') as log:
     for group in paths:
         path = 'prebuilts/'+group
         folder = volume.get_file_entry_by_path('/platform/'+path)
@@ -47,5 +53,5 @@ with (work/'reports/linux-host-files.tsv').open('w') as log:
         log.flush()
         print(group,counts[group],sizes[group],round(time.monotonic()-start,3),flush=True)
 print('Host tree logical bytes',sizes.total())
-(work/'reports/host-links.json').write_text(json.dumps(links,indent=2))
+(work/f'reports/{link_file}.json').write_text(json.dumps(links,indent=2))
 print('Linux host links',len(links))

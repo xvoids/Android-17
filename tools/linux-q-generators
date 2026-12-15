@@ -16,6 +16,7 @@ cd "$out"
 export K518_CLANG="$work/clang-r584948b/bin/clang-22"
 export K518_CLANG_RES="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21"
 export GOMAXPROCS=2 GOTOOLCHAIN=local GOTELEMETRY=off
+[[ $(git -C "$root/q-host/build/soong" rev-parse HEAD) == 2f1a080157c2bb0fa945ed947bdec127bb02bdf5 ]]
 go=$root/soong-linux/go/bin/go
 [[ -x $go ]] || go=${K518_HOST_GO:-/usr/bin/go}
 "$go" version

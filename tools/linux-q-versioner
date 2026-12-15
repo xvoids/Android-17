@@ -25,6 +25,7 @@ while read -r hash file; do
         mv "$file.tmp" "$file"
     fi
     echo "$hash  $file" |sha256sum -c -
+    stat -c "%s %n" "$file" >> "$out/packages.bytes"
     if [[ $file == libclang-cpp* ]]; then
         dpkg-deb --fsys-tarfile "$file" |tar xf - './usr/lib/x86_64-linux-gnu/libclang-cpp.so.19.1'
     elif [[ $file == llvm-19-dev* ]]; then
