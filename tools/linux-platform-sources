@@ -136,7 +136,7 @@ with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
         if path.startswith('toolchain/pgo-profiles/sampling/15119254-next/') and path.endswith('.afdo'):
             paths.add(path)
         # APEX modules can resolve these defaults without explicit src fields.
-        if path.endswith(('/file_contexts','/apex_manifest.json')) or (
+        if path.endswith(('/file_contexts','/apex_manifest.json','/last_current.txt','/last_removed.txt')) or (
                 path.startswith('cts/') and '/arm/' in path and path.endswith('.apex')):
             paths.add(path)
         # RSTest genrules consume recursive source globs and the script API.
@@ -436,3 +436,9 @@ for name in ('cts/hostsidetests/stagedinstall/testdata/apex/arm/com.android.apex
     if not (tree/name).is_file() or (tree/name).stat().st_size!=sizes[name]:
         sys.exit('Missing test APEX input '+name)
 print('Verified CTS and SDV test input sizes')
+
+for name in ('last_current.txt','last_removed.txt'):
+    path = 'packages/modules/Scheduling/service/reboot-stats-parser/schema/'+name
+    if not (tree/path).is_file() or (tree/path).stat().st_size!=sizes[path]:
+        sys.exit('Missing Scheduling schema API '+name)
+print('Verified Scheduling schema APIs')
