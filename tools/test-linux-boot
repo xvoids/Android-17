@@ -101,7 +101,12 @@ with open('entries','w') as f:
         if len(fields)!=11 or any(not str(x) or any(c.isspace() for c in str(x)) for x in fields):
             raise ValueError('bad layout')
         print(*fields,file=f)
-s = (p/'MacBuild/pack-test-ramdisk').read_text()
+# Keep GCC -Werror and make the unconditional return unambiguous.
+pack = p/'MacBuild/pack-test-ramdisk.c'
+pathlib.Path('pack-linux.c').write_text(pack.read_text().replace(
+    'if (fd >= 0) close(fd); return NULL;', 'if (fd >= 0) { close(fd); } return NULL;'))
+s = (p/'MacBuild/pack-test-ramdisk').read_text().replace(
+    '$port/MacBuild/pack-test-ramdisk.c', '$built/pack-linux.c')
 s = s[:s.index('/usr/bin/plutil')] + """: > "$work/manifest"
 while read -r name mode ino uid gid links mtime major minor rmajor rminor; do
 """ + s[s.index('    [[ ( $name'):]
