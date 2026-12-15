@@ -221,7 +221,7 @@ verify_profile() {
             echo "Недоступны исходники $source" >&2; return 1; }
         echo "github=$source" >> "$result/TEST-inputs.txt"
     done
-    local extra=3f47eac9a03ed16580bb8c625d6483b98beeec71
+    local extra=b9da5d02951e9e025be54b83bf94ac33a7ac75d0
     fetch_commit xvoids/Android-17 "$extra" "$work/addons"
     git -C "$work/addons" archive FETCH_HEAD tools/test-inputs | tar -xf - -C "$work"
     local kit="$work/tools/test-inputs"
@@ -229,7 +229,7 @@ verify_profile() {
     bash "$kit/fetch" "$work/base"
     {
         echo "test_inputs=$extra"
-        cat "$kit/assets.sha256" "$kit/video.sha256" "$kit/inventory"
+        cat "$kit/clearkey.sha256" "$kit/assets.sha256" "$kit/video.sha256" "$kit/inventory"
     } >> "$result/TEST-inputs.txt"
     if ((check_only)); then
         local probe="$work/probe" board="$work/probe/device/tcn/k518"

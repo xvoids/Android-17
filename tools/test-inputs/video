@@ -21,3 +21,4 @@ cc_prebuilt_library_shared {
 EOF
     printf '\nPRODUCT_PACKAGES += k518-video-%s\n' "$stem" >> "$board/vendor.mk"
 done < "$d/video.sha256"
+bash "$d/clearkey" prepare "$1"

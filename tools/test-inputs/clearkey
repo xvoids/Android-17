@@ -1,0 +1,43 @@
+#!/bin/bash
+set -euo pipefail
+d=$(cd "$(dirname "$0")" && pwd -P)
+service=android.hardware.drm-service.clearkey
+check_hal() {
+    local rc=$1 xml=$2
+    awk -v bin="/vendor/bin/hw/$service" '
+        $1=="service" {matchbin=($3==bin)}
+        matchbin && $1=="interface" && $2=="aidl" && $3=="android.hardware.drm.IDrmFactory/clearkey" {ok=1}
+        END {exit !ok}' "$rc" || { echo "Invalid ClearKey AIDL init"; exit 1; }
+    local xpath='count(/manifest[@type="device"]/hal[@format="aidl" and normalize-space(name)="android.hardware.drm" and version="2" and fqname="IDrmFactory/clearkey"])'
+    shift
+    local n=0 count
+    for xml in "$@"; do
+        [[ -f $xml ]] || continue
+        count=$(/usr/bin/xmllint --nonet --xpath "$xpath" "$xml")
+        n=$((n+count))
+    done
+    [[ $n == 1 ]] || { echo "Expected one ClearKey AIDL v2 declaration, found $n"; exit 1; }
+}
+case "$1" in
+prepare)
+    aosp=$2
+    src="$aosp/frameworks/av/drm/mediadrm/plugins/clearkey"
+    mk="$aosp/device/tcn/k518/vendor.mk"
+    (cd "$d" && shasum -a256 -c clearkey.sha256)
+    mkdir -p "$src"
+    tar -xzf "$d/clearkey.tar.gz" -C "$src"
+    check_hal "$src/aidl/$service.rc" "$src/aidl/$service.xml"
+    grep -Fxq "PRODUCT_PACKAGES += $service" "$src/service.mk"
+    grep -Fq "name: \"$service\"" "$src/aidl/Android.bp"
+    grep -Fq 'name: "libdrmclearkeyplugin"' "$src/default/Android.bp"
+    test -s "$src/aidl/Service.cpp"
+    printf '\n$(call inherit-product, frameworks/av/drm/mediadrm/plugins/clearkey/service.mk)\nPRODUCT_PACKAGES += libdrmclearkeyplugin\n' >> "$mk"
+    echo 'ClearKey AIDL v2: sources, init, VINTF fragment and product verified' ;;
+image)
+    v=$2
+    file "$v/bin/hw/$service" | grep -E 'ELF 32-bit LSB (pie )?executable, ARM'
+    file "$v/lib/mediadrm/libdrmclearkeyplugin.so" | grep -F 'ELF 32-bit LSB shared object, ARM'
+    check_hal "$v/etc/init/$service.rc" "$v/etc/vintf/manifest.xml" "$v"/etc/vintf/manifest/*.xml ;;
+manifest) shift; check_hal "$@" ;;
+*) exit 2 ;;
+esac
