@@ -1,5 +1,7 @@
 # Контроль TEST MNG OTA 5 на Linux x86-64
 
+[Третий контроль Linux и ограничения сборки](linux-soong-results.md) · [Все этапы и попытки](linux-soong-timing.md)
+
 Это отдельные стадии проверки и сборки. Полный выпуск требует также system, vendor1, SELinux и VINTF для этой же пары. Старые tools/assemble и build.sh --source из порта собирают другой профиль. Их образы нельзя добавлять к результату этого запуска.
 
 Выполняйте из корня чистого клона на регистрозависимой файловой системе. Нужны Bash, авторизованные gh и Git для четырёх репозиториев, GNU coreutils, Perl shasum, Git, curl, OpenSSL, libxml2-utils, Python 3, zstd, tar, gzip, unzip и компилятор C. Для загрузочной части установите gcc-arm-linux-gnueabihf, libc6-dev-armhf-cross, binutils-arm-linux-gnueabihf, make, flex, bison, m4, bc, libelf-dev, libssl-dev, cpio, lz4, kmod, device-tree-compiler, patch и JDK 21. Не используйте ранее распакованную прошивку. Укажите новый приватный каталог без пробелов вне Git.

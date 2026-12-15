@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Recover literal Blueprint src paths from corresponding pinned GitHub projects."""
+import concurrent.futures
+import gzip
+import hashlib
+from pathlib import Path
+import re
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+
+root = Path(sys.argv[1]).resolve()
+tree = root/'run/platform17'
+reports = root/'reports'
+manifest = (root/'run/base/default.xml').read_bytes()
+if hashlib.sha256(manifest).hexdigest() != '9a6418a8ce9312da1c8c48496e782f50cfcf89d30876e6d4fdd2b17bd6ba5672':
+    sys.exit('Unknown platform')
+projects = {p.get('path',p.get('name')):p for p in ET.fromstring(manifest).iter('project')}
+paths = set()
+for bp in tree.rglob('Android.bp'):
+    relative = bp.relative_to(tree)
+    if relative.parts[0]=='out' or '.git' in relative.parts or bp.resolve()!=bp or not bp.is_file():
+        continue
+    for name in re.findall(r'^\s*src:\s*"([\w./+-]+)"',bp.read_text(errors='replace'),re.M):
+        paths.add(str(relative.parent/name))
+files = {}
+with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
+    for row in stream:
+        category,size,path = row.rstrip('\n').split('\t')
+        if path in paths and category!='symlink' and not (tree/path).exists():
+            files[path] = int(size)
+
+
+def restore(item):
+    path,size = item
+    target = tree/path
+    if not target.is_relative_to(tree) or target.resolve()!=target:
+        sys.exit('Bad source path '+path)
+    prefix = next((str(p) for p in Path(path).parents if str(p) in projects),None)
+    if prefix is None:
+        return None
+    project = projects[prefix]
+    rev = project.get('revision')
+    name = project.get('name')
+    for mirror in ('msft-mirror-aosp/'+name.replace('/','.'),
+                   'aosp-mirror-neo/'+name.replace('/','_')):
+        url = f'https://raw.githubusercontent.com/{mirror}/{rev}/{path[len(prefix)+1:]}'
+        proc = subprocess.run(['curl','-fsL','--retry','1','--max-time','60',url],stdout=subprocess.PIPE)
+        if proc.returncode or len(proc.stdout)!=size:
+            continue
+        data = proc.stdout
+        if path=='hardware/nxp/secure_element/frameworks/sems/com.nxp.sems.xml':
+            if hashlib.sha1(b'blob 775\0'+data).hexdigest()!='62ef22588fb0f1e7c272c2d2613f7978fc0058a1':
+                sys.exit('Unexpected NXP source')
+        target.parent.mkdir(exist_ok=True,parents=True)
+        with target.open('xb') as f:
+            f.write(data)
+        return hashlib.sha256(data).hexdigest()+'  '+path
+    return None
+
+
+print('Missing literal src paths',len(files),sum(files.values()),flush=True)
+with concurrent.futures.ThreadPoolExecutor(8) as pool, (reports/'literal.sha256').open('a') as sums, (reports/'literal-missing.txt').open('w') as missing:
+    count = 0
+    for path,result in zip(files,pool.map(restore,files.items())):
+        if result is None:
+            print(path,file=missing,flush=True)
+        else:
+            print(result,file=sums,flush=True)
+            count += 1
+print('Recovered',count,'unresolved candidates',len(files)-count)
+if (reports/'literal.sha256').stat().st_size:
+    subprocess.run(['sha256sum','-c','--quiet',reports/'literal.sha256'],cwd=tree,check=True)
+if not (tree/'hardware/nxp/secure_element/frameworks/sems/com.nxp.sems.xml').is_file():
+    sys.exit('Missing required NXP input')

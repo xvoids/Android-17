@@ -1,5 +1,7 @@
 # TEST K518-C-V1.7 · второй контроль Linux 15 декабря 2026 года
 
+[Третий контроль Linux и ограничения сборки](linux-soong-results.md) · [Все этапы и попытки](linux-soong-timing.md)
+
 **Установочного комплекта нет.** Проверены загрузочная часть, Tablet Client, отдельные компоненты MNG и подписанный VNDK 29. Этап images остановился при генерации графа Android 17. Нет system.img и vendor1-prefix.img, итоговых проверок VINTF, SELinux, служб и границ разделов. Не устанавливать и не публиковать как OTA.
 
 [Порядок запуска](linux-compact.md) · [Замеры каждого этапа и попытки](linux-compact-timing.md) · [Матрица функций](linux-features.md) · [Первый прогон](linux-control-2026-12-15.md)
