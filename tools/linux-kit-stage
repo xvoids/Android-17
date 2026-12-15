@@ -19,18 +19,25 @@ from k518_dmg import Partition, exact_child
 start = time.monotonic()
 work = Path(sys.argv[1]).resolve()
 reports = work/'reports'
-overlay = Path((reports/'overlay-dir').read_text().strip())/'tree'
-if not overlay.resolve().is_relative_to(work):
-    sys.exit('Unexpected overlay directory')
-graph = work/'run/base/MacBuild/experimental/graph'
-with gzip.open(graph/'input-paths.txt.gz','rt') as f:
-    paths = set(f.read().splitlines())
-paths.update((graph/'sdk-inputs.txt').read_text().splitlines())
-if len(paths) != 190038:
-    sys.exit('Unexpected graph')
-for line in (reports/'linux-host-files.tsv').read_text().splitlines():
-    paths.add(line.split('\t')[0])
+if sys.argv[2:] not in ([], ['--gcc'], ['--definitions']):
+    sys.exit('Unknown extraction mode')
 gcc = sys.argv[2:] == ['--gcc']
+definitions = sys.argv[2:] == ['--definitions']
+if definitions:
+    from k518_definitions import checked_selection
+    paths = checked_selection(reports/'inventory.tsv.gz')
+else:
+    overlay = Path((reports/'overlay-dir').read_text().strip())/'tree'
+    if not overlay.resolve().is_relative_to(work):
+        sys.exit('Unexpected overlay directory')
+    graph = work/'run/base/MacBuild/experimental/graph'
+    with gzip.open(graph/'input-paths.txt.gz','rt') as f:
+        paths = set(f.read().splitlines())
+    paths.update((graph/'sdk-inputs.txt').read_text().splitlines())
+    if len(paths) != 190038:
+        sys.exit('Unexpected graph')
+    for line in (reports/'linux-host-files.tsv').read_text().splitlines():
+        paths.add(line.split('\t')[0])
 if gcc:
     paths = {line.split('\t')[0] for line in (reports/'gcc-files.tsv').read_text().splitlines()}
     if not paths or any(not name.startswith('prebuilts/gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8/') for name in paths):
@@ -48,6 +55,9 @@ volume, = container.volumes
 root = volume.get_file_entry_by_path('/platform')
 index = reports/('gcc-extents.jsonl' if gcc else 'extents-v2.jsonl')
 dest = work/'snapshot'
+if definitions:
+    dest = work/'definitions'
+    index = reports/'definition-extents.jsonl'
 
 
 def walk(folder, base, subset, actual):
@@ -71,6 +81,8 @@ def walk(folder, base, subset, actual):
         if path not in paths:
             continue
         if not entry:
+            if definitions:
+                sys.exit('Missing definition '+path)
             source = overlay/path
             if not source.is_file() or source.is_symlink():
                 sys.exit('Missing input '+path)
@@ -107,6 +119,8 @@ if dest.is_symlink():
 dest.mkdir(exist_ok=True)
 written = 0
 journal = reports/('gcc.sha256' if gcc else 'snapshot.sha256')
+if definitions:
+    journal = reports/'definitions.sha256'
 known = {}
 if journal.exists():
     for line in journal.read_text().splitlines():
@@ -118,7 +132,7 @@ if journal.exists():
 # lookup bug. Do not overwrite any previously materialized regular files.
 old = reports/'extents.jsonl'
 migrate = set()
-if not gcc and old.is_file():
+if not gcc and not definitions and old.is_file():
     with old.open() as stream:
         previous = {row[1]:row for row in map(json.loads,stream)}
     for row in records:
@@ -160,6 +174,8 @@ with journal.open('a') as sums:
             output.parent.mkdir(exist_ok=True,parents=True)
             digest = hashlib.sha256()
             temporary = work/('.extract-gcc' if gcc else '.extract-single')
+            if definitions:
+                temporary = work/'.extract-definitions'
             if temporary.is_symlink():
                 sys.exit('Invalid temporary path')
             with temporary.open('wb') as f:
