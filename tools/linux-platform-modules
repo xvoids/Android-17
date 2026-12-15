@@ -55,3 +55,32 @@ for module in sorted(found):
 print('added',added,'retained',len(paths)-added)
 if required-found.keys():
     sys.exit('Missing module declarations '+repr(sorted(required-found.keys())))
+
+# Signatures for both API levels and extensions are input to prebuilt_apis.
+from k518_definitions import digest as path_digest
+for prefix,expected in [('sdk-api','966d17543f9df09a16f901c36168b8b85439c5c3b9da583f96e6267939cf2ae2'),
+                        ('platform-api','6381feaa519cf0798b33132dfc77b07e608a1f435cbb6822cb32a2156d8cd55d')]:
+    api = {}
+    for row in (reports/(prefix+'.sha256')).read_text().splitlines():
+        sha,name = row.split('  ',1)
+        if name in api or not re.fullmatch('[a-f0-9]{64}',sha):
+            sys.exit('Bad SDK receipt')
+        api[name] = sha
+    if path_digest(api)!=expected:
+        sys.exit('Incomplete SDK API receipt')
+    added = 0
+    for name,sha in api.items():
+        src = root/prefix/name
+        dst = tree/name
+        if src.resolve()!=src or dst.parent.resolve()!=dst.parent or dst.is_symlink():
+            sys.exit('Unexpected SDK link '+name)
+        if hashlib.sha256(src.read_bytes()).hexdigest()!=sha:
+            sys.exit('Bad SDK signature file '+name)
+        if dst.exists():
+            if hashlib.sha256(dst.read_bytes()).hexdigest()!=sha:
+                sys.exit('Unexpected SDK conflict '+name)
+        else:
+            dst.parent.mkdir(exist_ok=True,parents=True)
+            os.link(src,dst)
+            added += 1
+    print(prefix,'added',added,'verified',len(api))

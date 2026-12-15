@@ -67,6 +67,53 @@ class VerifiedSegments(Partition):
         return path
 
 
+def sdk_api(partition, sdk):
+    import gzip
+    from k518_definitions import digest
+    paths = {}
+    with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
+        for line in stream:
+            kind,size,name = line.rstrip('\n').split('\t')
+            if kind!='symlink' and name.startswith('prebuilts/sdk/')==sdk and name.endswith('.txt') and name.rpartition('/')[0].endswith('/api'):
+                paths[name] = int(size)
+    prefix = 'sdk-api' if sdk else 'platform-api'
+    expected = ('966d17543f9df09a16f901c36168b8b85439c5c3b9da583f96e6267939cf2ae2' if sdk else
+                '6381feaa519cf0798b33132dfc77b07e608a1f435cbb6822cb32a2156d8cd55d')
+    if digest(paths)!=expected:
+        sys.exit('Unexpected TEST SDK signature inventory')
+    dest = root/prefix
+    container = pyfsapfs.open_file_object(partition)
+    volume, = container.volumes
+    with (reports/(prefix+'.sha256.tmp')).open('w') as sums:
+        for i,name in enumerate(sorted(paths),1):
+            target = dest/name
+            if target.resolve()!=target:
+                sys.exit('Unsafe destination')
+            entry = volume.get_file_entry_by_path('/platform/'+name)
+            if (not entry or entry.name!=target.name or not stat.S_ISREG(entry.file_mode)
+                    or entry.size!=paths[name]):
+                sys.exit('Bad SDK entry '+name)
+            data = entry.read(entry.size) if entry.size else b''
+            if len(data)!=entry.size or (target.exists() and target.read_bytes()!=data):
+                sys.exit('Mismatched API signature '+name)
+            if not target.exists():
+                target.parent.mkdir(parents=True,exist_ok=True)
+                with target.open('xb') as f:
+                    f.write(data)
+            print(hashlib.sha256(data).hexdigest(),name,sep='  ',file=sums)
+            if i%500==0:
+                print('SDK API',i,flush=True)
+    (reports/(prefix+'.sha256.tmp')).replace(reports/(prefix+'.sha256'))
+    print(prefix,'signatures',len(paths),sum(paths.values()),flush=True)
+
+
+if sys.argv[2:] in (['--api'],['--platform-api']):
+    sdk_api(VerifiedSegments(), sys.argv[2]=='--api')
+    sys.exit(0)
+if sys.argv[2:]:
+    sys.exit('Unexpected arguments')
+
+
 out = root/'run/apex-sdk'
 out.mkdir(exist_ok=True)
 partition = VerifiedSegments()

@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 [[ $# == 2 && $(uname -sm) == 'Linux x86_64' ]] || {
-    echo 'Usage: build-test-linux.sh WORK {host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|coverage|expand|images|platform|report|save|retire-kit|compact|resume|all}' >&2
+    echo 'Usage: build-test-linux.sh WORK {host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|sdk-api|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|api|extra-api|coverage|expand|images|platform|report|save|retire-kit|retire-build|compact|resume|all}' >&2
     exit 2
 }
 mkdir -p -- "$1"
@@ -11,7 +11,7 @@ work=$(realpath "$1")
 [[ $work != / && $work != *[[:space:]]* ]]
 cd "$(dirname "$0")"
 exec 9>"$work/.linux-build.lock"
-if [[ $2 == compact || $2 == all || $2 == resume || $2 == save || $2 == retire-kit || $2 == inputs || $2 == host || $2 == mobile ]]; then
+if [[ $2 == compact || $2 == all || $2 == resume || $2 == save || $2 == retire-kit || $2 == retire-build || $2 == inputs || $2 == host || $2 == mobile ]]; then
     flock -n 9
 else
     flock -sn 9
@@ -30,6 +30,7 @@ step() (
     case $1 in
         report) tools/linux-report "$work" ;;
         retire-kit) run retire-kit tools/linux-retire-kit "$work" ;;
+        retire-build) run retire-build tools/linux-retire-build "$work" ;;
         save)
             tools/linux-report "$work"
             run save tools/linux-save-results "$work" "$work-results"
@@ -99,6 +100,7 @@ step() (
         qpack) run q-pack tools/linux-q-pack "$work" ;;
         qpayload) run q-payload tools/linux-q-payload "$work" ;;
         qhost) run q-apex-host tools/linux-apex-host "$work" ;;
+        sdk-api) run sdk-api env PYTHONPATH="$work/apfs-lib" tools/linux-kit-signapk "$work" --api ;;
         qsdk) run q-sdk env PYTHONPATH="$work/apfs-lib" tools/linux-kit-signapk "$work" ;;
         qmanifest) run q-manifest tools/linux-apex-manifest "$work" ;;
         qobjects) run q-shared-objects tools/linux-q-shared "$work" objects ;;
@@ -164,6 +166,8 @@ step() (
         coverage) run coverage tools/linux-platform-coverage "$work" ;;
         expand) run expand env PYTHONPATH="$work/apfs-lib" tools/linux-platform-expand "$work" ;;
         sepolicy) run platform-sepolicy tools/linux-platform-sepolicy "$work" ;;
+        api) run platform-api env PYTHONPATH="$work/apfs-lib" tools/linux-kit-signapk "$work" --platform-api ;;
+        extra-api) run extra-api tools/linux-platform-api-extra "$work" ;;
         interfaces) run platform-interfaces tools/linux-platform-interfaces "$work" ;;
         platform) run platform tools/linux-graph-budget "$tree" --tree "$work/snapshot" ;;
         graph) run graph tools/linux-graph-budget "$tree" ;;
@@ -205,7 +209,7 @@ main() {
             [[ ! -e $work-interim && ! -L $work-interim && ! -e $work-results && ! -L $work-results ]]
         fi
         trap 'tools/linux-report "$work" || true' EXIT
-        for stage in host inputs boot mobile client runtime soong kit catalog graph thin generators versioner overlay mng hosts measure gcc plan inventory definitions stage check qnative qdry qobjects qmanifest qhost qsdk; do
+        for stage in host inputs boot mobile client runtime soong kit catalog graph thin generators versioner overlay mng hosts measure gcc plan inventory definitions sdk-api api stage check qnative qdry qobjects qmanifest qhost qsdk; do
             key=$stage
             if [[ $stage == qnative ]]; then key=q-graph-native; fi
             if [[ $stage == mobile ]]; then key=mobile-host; fi
@@ -224,7 +228,7 @@ main() {
         # Keep each independent diagnostic and propagate any failure. A
         # subshell with errexit runs each step even when another check fails.
         local status=0 rc
-        for stage in qlibs qlink qcompile qpayload qpack contents qstrict policy bootstrap platform-host tree config sepolicy interfaces modules coverage images; do
+        for stage in qlibs qlink qcompile qpayload qpack contents qstrict policy bootstrap platform-host tree config sepolicy interfaces modules extra-api coverage images; do
             set +e
             (set -e; step "$stage")
             rc=$?
