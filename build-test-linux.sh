@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 [[ $# == 2 && $(uname -sm) == 'Linux x86_64' ]] || {
-    echo 'Usage: build-test-linux.sh WORK {host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|gki|soong-inputs|link-inputs|header-inputs|header-merge|npu-inputs|npu-merge|resource-inputs|resource-merge|declared-inputs|declared-merge|wear-inputs|sdk-api|sdk-jars|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|api|extra-api|local-signing|cmake|sources|coverage|glob-report|include-report|expand|expand-images|continue-images|images|platform|report|save|retire-kit|retire-q-objects|retire-build|retire-mobile|retire-restored|resume-inputs|compact|resume|all}' >&2
+    echo 'Usage: build-test-linux.sh WORK {host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|gki|soong-inputs|link-inputs|header-inputs|header-merge|npu-inputs|npu-merge|resource-inputs|resource-merge|declared-inputs|declared-merge|wear-inputs|sdk-api|sdk-jars|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|api|extra-api|local-signing|cmake|sources|coverage|glob-report|include-report|expand|expand-images|continue-images|recover-images|images|platform|report|save|retire-kit|retire-q-objects|retire-build|retire-mobile|retire-restored|resume-inputs|compact|resume|all}' >&2
     exit 2
 }
 mkdir -p -- "$1"
@@ -11,7 +11,7 @@ work=$(realpath "$1")
 [[ $work != / && $work != *[[:space:]]* ]]
 cd "$(dirname "$0")"
 exec 9>"$work/.linux-build.lock"
-if [[ $2 == continue-images || $2 == resume-inputs || $2 == retire-restored || $2 == retire-mobile || $2 == expand-images || $2 == compact || $2 == all || $2 == resume || $2 == save || $2 == retire-kit || $2 == retire-q-objects || $2 == retire-build || $2 == inputs || $2 == host || $2 == mobile ]]; then
+if [[ $2 == recover-images || $2 == images || $2 == continue-images || $2 == resume-inputs || $2 == retire-restored || $2 == retire-mobile || $2 == expand-images || $2 == compact || $2 == all || $2 == resume || $2 == save || $2 == retire-kit || $2 == retire-q-objects || $2 == retire-build || $2 == inputs || $2 == host || $2 == mobile ]]; then
     flock -n 9
 else
     flock -sn 9
@@ -177,7 +177,25 @@ step() (
             run plan env PYTHONPATH="$work/apfs-lib" tools/linux-kit-plan "$work" "$probe" ;;
         bootstrap) run bootstrap tools/linux-platform-bootstrap "$work" ;;
         tree) run platform-tree tools/linux-platform-tree "$work" ;;
-        images) run images tools/linux-platform-images "$work" ;;
+        images|recover-images)
+            trap 'tools/linux-report "$work" >/dev/null || true' EXIT
+            action=$1
+            attempts=0
+            while :; do
+                if [[ $action == images ]]; then
+                    if run images tools/linux-platform-images "$work"; then exit 0; else rc=$?; fi
+                    [[ $rc == 1 ]] || exit "$rc"
+                fi
+                # Only a failed command with an actual Soong missing-path report
+                # may request new inputs. Never loop on an unchanged tree.
+                awk '$1=="images"{ok=$6==1 && $12=="command"} END{exit !ok}' "$work/reports/budget.tsv" || exit 1
+                (( attempts < 3 )) || exit 1
+                run repair-before tools/linux-image-recovery "$work" before || exit 1
+                step sources || exit 1
+                run repair-after tools/linux-image-recovery "$work" after || exit 1
+                action=images
+                attempts=$((attempts+1))
+            done ;;
         platform-host) run platform-host tools/linux-platform-host "$work" ;;
         config) run platform-config tools/linux-platform-config "$work" ;;
         glob-report) run glob-report tools/linux-glob-report "$work" ;;

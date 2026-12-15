@@ -53,7 +53,9 @@ if error_log.is_file() and error_log.resolve()==error_log:
             diagnostics.add(str(path))
             paths.update(str(p) for p in path.parents if p!=Path('.'))
             paths.add(str(path))
+paths.add('frameworks/base/api/docs')
 resources = {
+    'frameworks/base/docs/html',
     'prebuilts/r8/tests/samples/HelloActivityWithR8',
     'frameworks/base/services/tests/apexsystemservices',
     'frameworks/base/services/tests/wmtests/src',
@@ -155,6 +157,8 @@ with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
             paths.add(path)
         # Room schema assets are directory-valued inputs to android_library.
         if '/schemas/' in path and path.endswith('.json'):
+            paths.add(path)
+        if path.rpartition('/')[0]=='frameworks/base/docs':
             paths.add(path)
         # APEX modules can resolve these defaults without explicit src fields.
         if path.endswith(('_contexts','/apex_manifest.json','/last_current.txt','/last_removed.txt')) or (
@@ -507,3 +511,9 @@ for name in ('res/layout/hello_activity.xml','res/values/strings.xml',
     if not (hello/name).is_file():
         sys.exit('Incomplete R8 sample '+name)
 print('Verified R8 sample inputs')
+
+docs = tree/'frameworks/base/api/docs'
+for name in ('html/reference/images','knowntags.txt','docs-preview-index.html'):
+    if not (docs/name).exists():
+        sys.exit('Missing offline SDK documentation '+name)
+print('Verified offline SDK docs inputs')
