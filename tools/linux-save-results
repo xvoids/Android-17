@@ -53,6 +53,18 @@ if [[ -f $tree/q-versioner/versioner.sha256 ]]; then
     mkdir "$output/components/versioner"
     cp -a "$tree/q-versioner/"{versioner,versioner.sha256,usr} "$output/components/versioner/"
 fi
+if [[ -f $tree/q-shared/objects/SHA256SUMS ]]; then
+    (cd "$tree/q-shared/objects" && sha256sum --quiet -c SHA256SUMS)
+    mkdir "$output/components/q-shared"
+    (cd "$tree/q-shared/objects"
+     cp SHA256SUMS elf.log "$output/components/q-shared/"
+     cut -c67- SHA256SUMS | while read -r path; do cp --parents "$path" "$output/components/q-shared/"; done)
+    (cd "$output/components/q-shared" && sha256sum --quiet -c SHA256SUMS)
+    if [[ -d $tree/q-shared/payload ]]; then
+        (cd "$tree/q-shared" && sha256sum -c payload.sha256)
+        cp -a "$tree/q-shared/"{payload,payload.sha256} "$output/components/q-shared/"
+    fi
+fi
 if [[ -f $work/reports/native-dir ]]; then
     read -r graph < "$work/reports/native-dir"
     [[ $graph =~ ^native-graph\.[[:alnum:]]{8}$ ]]

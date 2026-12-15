@@ -5,7 +5,7 @@
 # Ninja retains completed steps in the same graph directory.
 set -euo pipefail
 umask 077
-[[ $# == 1 ]] || { echo "Usage: $0 WORK" >&2; exit 2; }
+[[ $# == 1 || ($# == 2 && ${2:-} == --runtime-inputs) ]] || { echo "Usage: $0 WORK [--runtime-inputs]" >&2; exit 2; }
 cd "$1"
 work=$PWD
 source "$work/mobile/env"
@@ -44,8 +44,11 @@ members=$("$llvm/bin/llvm-ar" t "$K518_Q_LIBATOMIC_ARCHIVE")
 for script in gen-q-llndk-stubs.sh render-q-clang-version.sh; do
     install -m 700 "$q/$script" "$helper/$script"
 done
-export NINJA=$helper/ninja-j2
-printf '%s\n' '#!/bin/bash' 'exec ninja -j2 "$@"' >"$NINJA"
+export K518_Q_JOBS=${K518_Q_JOBS:-2}
+[[ $K518_Q_JOBS =~ ^[1-9][0-9]*$ ]]
+echo "Q parallel jobs $K518_Q_JOBS"
+export NINJA=$helper/ninja-jobs
+printf '%s\n' '#!/bin/bash' 'exec ninja -j"$K518_Q_JOBS" "$@"' >"$NINJA"
 chmod 700 "$NINJA"
 target=$out/compile.ninja
 if [[ ! -s $target ]]; then
@@ -86,9 +89,9 @@ fi
 grep -Fq '    crossCompile = /usr/bin/x86_64-linux-gnu-' "$target"
 # The underlying graph and host executables predate this stage. Reserve space
 # for one rewritten graph and bound further target data under this graph.
-python3 - "$out" "$q" "$view" "$target" <<'PY'
+python3 - "$out" "$q" "$view" "$target" "${2:-all}" <<'PY'
 import hashlib, os, signal, subprocess, sys
-out, q, src, graph = sys.argv[1:]
+out, q, src, graph, mode = sys.argv[1:]
 limit = int(os.environ.get("K518_Q_GRAPH_MIB", "1120"))
 if limit <= 0:
     sys.exit("K518_Q_GRAPH_MIB must be a positive integer")
@@ -100,7 +103,7 @@ def check():
         sys.exit("ARM probe hit K518_Q_GRAPH_MIB. Retain the graph and rerun with space for more outputs.")
 check()
 probe=out+'/.intermediates/bionic/libc/async_safe/libasync_safe/android_arm_armv7-a-neon_vendor_static/obj/bionic/libc/async_safe/async_safe_log.o'
-subprocess.run(['ninja','-j2','-f',graph,probe],cwd=src,check=True)
+subprocess.run(['ninja','-j'+os.environ['K518_Q_JOBS'],'-f',graph,probe],cwd=src,check=True)
 with open(probe,'rb') as f:
     header=f.read(20)
 if header[:6]!=b'\x7fELF\x01\x01' or header[16:20]!=b'\x01\0\x28\0':
@@ -113,7 +116,16 @@ with open(probe,'rb') as f:
     print(hashlib.sha256(f.read()).hexdigest(),probe,flush=True)
 print(attributes,flush=True)
 check()
-child = subprocess.Popen(['bash',q+'/build-vndk29-targets.sh',q+'/q-vndk29-build-targets.tsv',src,out,graph])
+if mode == '--runtime-inputs':
+    base=out+'/.intermediates/'
+    suffix='android_arm_armv7-a-neon_vendor_shared/'
+    targets=[base+'bionic/libc/crtbegin_so/android_arm_armv7-a-neon_vendor/crtbegin_so.o']
+    for path,name in [('bionic/libc/libc.llndk','libc'),('bionic/libdl/libdl.llndk','libdl'),
+                      ('system/core/liblog/liblog.llndk','liblog'),('external/libcxx/libc++','libc++')]:
+        targets.append(base+path+'/'+suffix+name+'.so')
+    child = subprocess.Popen(['ninja','-j'+os.environ['K518_Q_JOBS'],'-f',graph,*targets],cwd=src)
+else:
+    child = subprocess.Popen(['bash',q+'/build-vndk29-targets.sh',q+'/q-vndk29-build-targets.tsv',src,out,graph])
 try:
     while True:
         try:
@@ -127,4 +139,8 @@ finally:
         child.send_signal(signal.SIGINT)
         child.wait()
 PY
-echo 'ARM Soong targets built. Shared compiler runtimes and APEX still required.'
+if [[ $# == 2 ]]; then
+    echo 'Five runtime link inputs built'
+else
+    echo 'ARM Soong targets built. Verify shared compiler runtimes and APEX separately.'
+fi

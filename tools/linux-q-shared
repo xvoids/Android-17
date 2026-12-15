@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+# Build the Q compiler-rt objects separately from their Soong link inputs.
+set -euo pipefail
+umask 077
+[[ $# == 2 && ($2 == objects || $2 == link) ]] || {
+    echo 'Usage: linux-q-shared WORK objects|link' >&2
+    exit 2
+}
+mode=$2
+cd "$1"
+workspace=$PWD
+root=$workspace/run
+q=$root/q-targets
+rt=$root/q-rt
+gcc=$root/q-gcc
+llvm=$workspace/clang-r584948b
+here=$root/base/MacBuild/experimental/vndk29
+read -r graph <reports/native-dir
+[[ $graph =~ ^native-graph\.[A-Za-z0-9]{8}$ ]]
+soong=$root/soong-linux/$graph
+[[ -s $soong/graph.ninja && $(uname -sm) == 'Linux x86_64' ]]
+[[ $(git -C "$q/bionic" rev-parse HEAD) == 97d681690cf9f5f8ffd2cc121716be7f6a08d77a ]]
+[[ $(git -C "$gcc" rev-parse HEAD) == 7fc85b5c7cbbab59b0dbae07441a2d02f0c527ee ]]
+[[ $(git -C "$rt" rev-parse HEAD) == 339339a0401a5c13211e93775ab9364e5c5aad24 ]]
+(cd "$here" && sha256sum -c - <<'HASHES'
+3d9bc4e19810737a943021a904cb21b21664cf31910301cd42828b40ae3a3f70  build-q-gcc-runtime-probe.sh
+af3abaebd43eff9f189d363efe20f209299999c4375fa7aef3717f16fe717210  compile-q-scudo-minimal.sh
+26c8c7d6718eb754ed6ef4226f07cf914f8eccb6d946fdbbbb09f24c85864414  link-q-scudo-minimal.sh
+afb229002d2d4a5764afe92e77a7f7f073ccee72abc27be9098a7083a05c40b1  build-q-scudo-ubsan-shared.sh
+a0492e3d5faa99c5330b78c112e29c08a39a05888367541c00ff9ee484083a74  build-q-shared-runtimes-probe.sh
+003361b6b54af1eab17a5e2f3094f9bdb7184be670ee1fcb25e4599ae6779bda  q-scudo-local-dynamic-memory-probe.map
+a564dfc3ff9e407877248ca49a0ded905d73717a3b98ae35bcdbc1cc99118861  q-scudo-keep-probe.txt
+HASHES
+)
+compiler=$llvm/bin/clang
+ld=$llvm/bin/ld.lld
+version=$("$compiler" -dumpversion)
+[[ $version == 22.0.1 && $("$ld" --version) == "LLD $version "* ]]
+resource=prebuilts/clang/host/linux-x86/clang-r584948b/lib/clang/22
+(cd snapshot && grep -F "  $resource/include/" ../reports/snapshot.sha256 | sha256sum --quiet -c -)
+export CLANG_RESOURCE=$workspace/snapshot/$resource
+mkdir -p "$root/q-shared"
+cd "$root/q-shared"
+out=$PWD
+exec 8>.lock
+flock -n 8
+work=$(mktemp -d "$out/.stage.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+export TMPDIR="$work" TMP="$work" TEMP="$work"
+# Preserve the pinned source lists, GNU archive checks and LLD link flags.
+# The port invokes Darwin clang via xcrun. Linux uses the same LLVM suite as Q.
+sed -e 's@/usr/bin/clang @"$llvm/bin/clang" "-resource-dir=$CLANG_RESOURCE" @' \
+    -e '/^git -C .*unwind-arm-common.h/c cp "$GCC_UNWIND_HEADER" "$work/unwind-arm-common.h"' \
+    -e 's/| grep -q /| grep /' \
+    "$here/build-q-gcc-runtime-probe.sh" >"$work/gcc.sh"
+sed -e 's@cxx=$(xcrun -f clang++)@cxx=$LINUX_CXX@' \
+    -e 's/^flags=(/flags=("-resource-dir=$CLANG_RESOURCE" /' \
+    "$here/compile-q-scudo-minimal.sh" >"$work/minimal.sh"
+export LINUX_CXX=$llvm/bin/clang++
+sed -e 's/"$ld" -m armelf/"$ld" --threads=2 -m armelf/' \
+    -e 's/^lipo -verify_arch arm64 .*/LC_ALL=C readelf -h "$cc" | grep "Machine:.*X86-64"/' \
+    -e 's/^flags=(/flags=("-resource-dir=$CLANG_RESOURCE" /' \
+    -e '/^mkdir "\$6"/i if [[ $Q_PHASE == objects ]]; then' \
+    -e '/^cat > .*boundaries.ld/i exit 0\nfi\nld="$tool/bin/ld.lld"\nout=$(cd "$6" \&\& pwd -P)' \
+    "$here/build-q-scudo-ubsan-shared.sh" >"$work/full.sh"
+bash -n "$work/full.sh"
+export Q_PHASE=$mode
+echo "6c3facc054993e525e7802d2fe95f4bb0cdf7d594225d6075c6e3e1987921da1  $q/k518-runtime-arm/libclang_rt.builtins-arm-android.a" | sha256sum -c -
+if [[ $mode == objects ]]; then
+    [[ ! -e objects ]] || { (cd objects && sha256sum --quiet -c SHA256SUMS); echo 'Reusing checked objects'; exit 0; }
+    blob=$(git -C "$gcc" rev-parse HEAD:gcc-4.9/gcc/ginclude/unwind-arm-common.h)
+    [[ $blob == 65b50bce728831dc4e1da1fe7ae4b942cb0d847e ]]
+    export GCC_UNWIND_HEADER=$work/unwind-arm-common.h
+    if git -C "$gcc" cat-file -e "$blob" 2>/dev/null; then
+        git -C "$gcc" cat-file blob "$blob" >"$GCC_UNWIND_HEADER"
+    else
+        gh api -H 'Accept: application/vnd.github.raw+json' "repos/aosp-mirror-neo/toolchain_gcc/git/blobs/$blob" >"$GCC_UNWIND_HEADER"
+    fi
+    [[ $(git hash-object "$GCC_UNWIND_HEADER") == "$blob" ]]
+    echo "unwind-arm-common.h $blob"
+    obj=$work/objects
+    mkdir "$obj"
+    K518_GCC_DYNAMIC_MEMORY=1 K518_GCC_EMUTLS=0 bash "$work/gcc.sh" "$q" "$gcc" "$llvm" "$obj/gcc-min"
+    K518_GCC_DYNAMIC_MEMORY=1 K518_GCC_EMUTLS=1 bash "$work/gcc.sh" "$q" "$gcc" "$llvm" "$obj/gcc-full"
+    bash "$work/minimal.sh" "$rt" "$q/bionic" "$obj/scudo"
+    bash "$work/full.sh" "$rt" "$llvm" "$q" "$soong" "$obj/scudo" "$obj/full"
+    (cd "$obj"
+        find . -type f -name '*.o' -print0 | xargs -0 readelf -h >elf.log
+        count=$(find . -type f -name '*.o' | wc -l)
+        [[ $count == 101 && $(grep -c 'Machine:.*ARM$' elf.log) == "$count" ]]
+        echo "$count ARM relocatable objects"
+        find . -type f \( -name '*.a' -o -name '*.o' \) -print0 | LC_ALL=C sort -z | xargs -0 sha256sum >SHA256SUMS
+        sha256sum --quiet -c SHA256SUMS)
+    mv "$obj" objects
+    exit 0
+fi
+obj=$out/objects
+(cd "$obj" && sha256sum --quiet -c SHA256SUMS)
+o=$soong/.intermediates
+suffix=android_arm_armv7-a-neon_vendor_shared
+crt=$o/bionic/libc/crtbegin_so/android_arm_armv7-a-neon_vendor/crtbegin_so.o
+libc=$o/bionic/libc/libc.llndk/$suffix/libc.so
+libdl=$o/bionic/libdl/libdl.llndk/$suffix/libdl.so
+liblog=$o/system/core/liblog/liblog.llndk/$suffix/liblog.so
+libcpp=$o/external/libcxx/libc++/$suffix/libc++.so
+missing=0
+for f in "$crt" "$libc" "$libdl" "$liblog" "$libcpp"; do
+    if [[ ! -s $f ]]; then
+        echo "Missing Q link input $f" >&2
+        missing=1
+    else
+        LC_ALL=C readelf -h "$f" | grep 'Machine:.*ARM$'
+    fi
+done
+if (( missing )); then echo 'Finish qcompile, then retry link.' >&2; exit 3; fi
+[[ ! -e payload ]] || { sha256sum -c payload.sha256; exit 0; }
+export K518_SCUDO_LOCAL_MAP=$here/q-scudo-local-dynamic-memory-probe.map
+sed 's/"$ld" -m armelf/"$ld" --threads=2 -m armelf/' "$here/link-q-scudo-minimal.sh" >"$work/link.sh"
+bash "$work/link.sh" "$ld" "$obj/scudo/objects" "$obj/scudo/new-delete.o" "$crt" \
+    "$obj/gcc-min/gcc-rt.a" "$libc" "$libdl" "$liblog" "$work/minimal"
+"$llvm/bin/llvm-ar" qc "$work/empty.a"
+export K518_Q_GCC_ARCHIVE=$obj/gcc-full/gcc-rt.a K518_Q_UNWIND_ARCHIVE=$work/empty.a
+export K518_SCUDO_KEEP_SYMBOLS=$here/q-scudo-keep-probe.txt
+mkdir "$work/linked"
+ln -s "$obj/full/full" "$obj/full/ubsan" "$work/linked/"
+bash "$work/full.sh" "$rt" "$llvm" "$q" "$soong" "$obj/scudo" "$work/linked"
+mkdir "$work/payload"
+cp "$work/minimal/libclang_rt.scudo_minimal-arm-android.so" "$work/linked/libclang_rt."{scudo,ubsan_standalone}"-arm-android.so" "$work/payload/"
+(cd "$work/payload"
+    export LC_ALL=C
+    awk -F '\t' '$3=="compiler-rt" {print $1}' "$here/q-vndk29-build-targets.tsv" | sort >../expected
+    printf '%s\n' *.so | sort | cmp - ../expected
+    for f in *.so; do
+        readelf -h "$f" | grep 'Machine:.*ARM$'
+        readelf -d "$f" | grep -F "Library soname: [$f]"
+    done)
+(cd "$work" && sha256sum payload/*.so >payload.sha256)
+mv "$work/payload.sha256" payload.sha256
+mv "$work/payload" payload
+sha256sum -c payload.sha256
