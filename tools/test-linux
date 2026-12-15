@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+# Linux preflight only. Never fetch a finished system, vendor, boot or resource.
+set -euo pipefail
+umask 077
+[[ $(uname -sm) == 'Linux x86_64' && $# == 1 ]] || { echo "Usage: $0 NEW_DIRECTORY" >&2; exit 2; }
+root=$(cd "$(dirname "$0")/.." && pwd -P)
+XMLLINT=$(command -v xmllint)
+export XMLLINT
+mkdir -- "$1"
+work=$(cd "$1" && pwd -P)
+result=$work/reports
+mkdir "$result"
+cd "$work"
+exec > >(tee "$result/build.log") 2> >(tee "$result/stderr.log" >&2)
+trap 'echo "exit=$? seconds=$SECONDS" >&2' EXIT
+df -B1 .
+git -C "$root" rev-parse HEAD > "$result/main.sha"
+[[ $work != *[[:space:]]* ]] || { echo "Use a path without spaces" >&2; exit 2; }
+for cmd in gh git openssl shasum xmllint zstd; do command -v "$cmd"; done
+# Use only the portable input checks. Never invoke the Darwin entry point.
+profile_ref=57e567bdb31fd5e848e6e9717058a026b622b662
+profile_sha=ecbe55b04072673058e95980f881796d38a405f661275a987fc21ea6fe77848e
+verified_base=9a183fe8ba211df9de10805f9fe3976a53efc299
+fetch_commit() {
+    local repo=$1 commit=$2 dir=$3
+    git init -q "$dir"
+    git -C "$dir" fetch -q --depth=1 --no-tags "https://github.com/$repo.git" "$commit"
+    [[ $(git -C "$dir" rev-parse FETCH_HEAD) == "$commit" ]] || { echo "Проверка входов не пройдена, строка $LINENO" >&2; return 1; }
+}
+verify_release() {
+    local tag=$1 sums=$2
+    gh api "repos/xvoids/Android-17/releases/tags/$tag" --jq 'select(.draft==false) | .assets[] | select(.state=="uploaded") | [.name,.digest,.size] | @tsv' > "$work/assets.tsv"
+    awk 'NR==FNR {hash[$1]=$2; bytes[$1]=$3; next}
+         NF!=2 || hash[$2]!="sha256:"$1 || bytes[$2]<=0 || seen[$2]++ {print "Invalid asset: "$2; bad=1}
+         {n++; total+=bytes[$2]}
+         END {if(!n||bad)exit 1; printf "%d assets, %.0f bytes (GitHub SHA-256 metadata)\n",n,total}' "$work/assets.tsv" "$sums"
+}
+verify_profile() {
+    local p="$work/inputs" tag payload base overlay build_id installer mng rev name
+    [[ "$ref" == "$verified_base" && "$mng_ref" == c16db4e2af34b27afdffe38fe3bea816c13ba2d2 ]] || {
+        echo 'Для выбранного порта или MNG требуется обновить профиль TEST v5.' >&2; return 1; }
+    echo 'TEST v5 • проверка GitHub и подписанного моста'
+    fetch_commit xvoids/Android-17_Priv "$profile_ref" "$p"
+    git -C "$p" archive FETCH_HEAD profile | tar -xf - -C "$p"
+    echo "$profile_sha  $p/profile/SHA256SUMS" | shasum -a 256 -c -
+    (cd "$p/profile" && sed 's/stat -f %z/stat -c %s/' verify > verify-linux && bash verify-linux)
+    git -C "$work/base" apply --check "$p/profile/port.patch"
+    grep -Fq '{"recovery", 188416, 65536}' "$work/base/board/early-init/geometry.h"
+    cp "$p/profile/SHA256SUMS" "$result/TEST-inputs.sha256"
+    local kitsha=5cb1bf087aeddd0877027c525437cb231aa9bc2557e4ccd7b6d31c9b2d5b7843
+    gh api -H 'Accept: application/octet-stream' repos/xvoids/Android-17/releases/assets/875207525 > "$work/platform.sha256"
+    echo "$kitsha  $work/platform.sha256" | shasum -a 256 -c -
+    verify_release k518-source-kit-c02-lzma "$work/platform.sha256"
+    grep '  linux-source.tar.zst.part' "$work/base/parts.sha256" > "$work/linux.sha256"
+    verify_release k518-a17-build16-r1 "$work/linux.sha256"
+    IFS=$'\t' read -r mng tag payload base overlay build_id installer < <("$work/base/MacBuild/select-mng-installer-inputs" "$mng_ref")
+    [[ "$mng" == "$mng_ref" ]] || { echo "Проверка входов не пройдена, строка $LINENO" >&2; return 1; }
+    for rev in "$payload" "$base" "$overlay"; do
+        [[ $(gh api "repos/xvoids/Tablet_client/commits/$rev" --jq .sha) == "$rev" ]] || { echo "Проверка входов не пройдена, строка $LINENO" >&2; return 1; }
+    done
+    [[ $(gh api "repos/xvoids/Tablet_client/commits/$tag" --jq .sha) == "$payload" ]] || { echo "Проверка входов не пройдена, строка $LINENO" >&2; return 1; }
+    gh api "repos/xvoids/Tablet_client/releases/tags/$tag" --jq 'select(.draft==false) | .assets[] | select(.state=="uploaded") | [.name,.digest] | @tsv' > "$work/client.tsv"
+    for name in tabletSetup manifest.bin manifest.sig anchor.der; do
+        awk -v file="$name" '$1==file && $2~/^sha256:/ {n++} END{exit n!=1}' "$work/client.tsv"
+    done
+    # The upstream signed package and the installer rebuilt for MNG differ.
+    local source_sha=472e1c9bfcccebbb5dce1009578d4b763f5346a28d69e51ed2a2a9b6e534bd8c
+    [[ $(awk '$1=="tabletSetup"{print $2}' "$work/client.tsv") == "sha256:$source_sha" ]] || {
+        echo 'Изменился исходный пакет Tablet Client' >&2; return 1; }
+    echo "Ожидаемый SHA-256 после сборки установщика MNG: $installer"
+    local uart=acced4385c7afc5f0ccde7b19c53c0211e893346
+    [[ $(gh api "repos/xvoids/UART-PTY-Bridge/commits/$uart" --jq .sha) == "$uart" ]] || { echo "Проверка входов не пройдена, строка $LINENO" >&2; return 1; }
+    {
+        printf 'port=%s\nmng=%s\nprofile=%s\nuart=%s\nclient=%s\n' "$ref" "$mng_ref" "$profile_ref" "$uart" "$payload"
+        printf 'installer_base=%s\nbootstrap=%s\nbuild_id=%s\nrebuilt_sha256=%s\n' "$base" "$overlay" "$build_id" "$installer"
+        cat "$work/client.tsv" "$work/platform.sha256" "$work/linux.sha256" "$p/profile/SHA256SUMS"
+    } > "$result/TEST-inputs.txt"
+    local source
+    for source in lwfinger/rtw88/f1dd7c3a5b87478ab23c3dbb1f8f0d6b82f3f71c TinkerBoard-Android/rockchip-android-hardware-realtek/4186ab6687e85043c725b7f6a5c40cd38cebbd9b TinkerBoard-Android/rockchip-android-rk-hardware-rockchip-audio/997bbe87ff092f54fd0e271bb8fe75fd39833237; do
+        [[ $(gh api "repos/${source%/*}/commits/${source##*/}" --jq .sha) == "${source##*/}" ]] || {
+            echo "Недоступны исходники $source" >&2; return 1; }
+        echo "github=$source" >> "$result/TEST-inputs.txt"
+    done
+    local extra=b9da5d02951e9e025be54b83bf94ac33a7ac75d0
+    fetch_commit xvoids/Android-17 "$extra" "$work/addons"
+    git -C "$work/addons" archive FETCH_HEAD tools/test-inputs | tar -xf - -C "$work"
+    local kit="$work/tools/test-inputs"
+    sed -i 's|/usr/bin/xmllint |xmllint |' "$kit/clearkey"
+    echo "VNDK 29 и аппаратное видео TEST • проверка GitHub"
+    bash "$kit/fetch" "$work/base"
+    {
+        echo "test_inputs=$extra"
+        cat "$kit/clearkey.sha256" "$kit/assets.sha256" "$kit/video.sha256" "$kit/inventory"
+    } >> "$result/TEST-inputs.txt"
+    (
+        local probe="$work/probe" board="$work/probe/device/tcn/k518"
+        mkdir -p "$board"
+        cp "$work/base/aosp/device/tcn/k518/vendor.mk" "$board/"
+        git -C "$work/base" apply "$p/profile/port.patch"
+        sed "s/sed -i '' /sed -i /g" "$kit/install" > "$kit/install-linux"
+        bash "$kit/install-linux" "$work/base"
+        bash "$kit/video" "$probe"
+        [[ $(grep -c '^PRODUCT_PACKAGES += k518-video-' "$board/vendor.mk") == 10 ]]
+        (cd "$board/rkvideo" && shasum -a 256 -c "$kit/video.sha256")
+        bash "$work/base/MacBuild/experimental/vndk29/fetch-r18-vndk29-signing.sh" "$work" >/dev/null
+    )
+    echo 'TEST v5 • профиль и метаданные исходников проверены. Компиляция и VINTF не выполнялись.'
+}
+ref=$verified_base
+gh api 'repos/xvoids/Android-17/releases?per_page=100' --paginate --jq '
+.[] | select(.draft==false and (.tag_name|startswith("k518-source-kit-"))) |
+.published_at as $date | .tag_name as $tag | .assets[] |
+select(.state=="uploaded" and (.name|test("^k518-build-verified-[0-9a-f]{40}[.]sha256$"))) |
+[$date,.created_at,$tag,.name,.digest] | @tsv' | LC_ALL=C sort -r > "$result/markers.tsv"
+read -r _ _ tag name digest < "$result/markers.tsv"
+[[ $tag == k518-source-kit-c02-lzma && $name == "k518-build-verified-$ref.sha256" ]]
+fetch_commit xvoids/Android-17 "$ref" base
+git -C base checkout -q --detach FETCH_HEAD
+mng_ref=$(bash base/MacBuild/select-mng-source)
+verify_profile
+echo "${digest#sha256:}  platform.sha256" | sha256sum -c -
+echo "profile_seconds=$SECONDS"
+bash "$root/tools/test-inputs/test-clearkey"
+mkdir parts
+cd parts
+awk 'NR==FNR {wanted[$2]=1;next} $1 in wanted {print $1}' ../linux.sha256 ../assets.tsv > names
+[[ $(wc -l <names) == 19 ]]
+xargs -n1 -P4 bash -ec 'gh release download k518-a17-build16-r1 -R xvoids/Android-17 --pattern "$1"' _ < names
+sha256sum -c ../linux.sha256
+cat linux-source.tar.zst.part??? > ../linux-source.tar.zst
+cd ..
+grep '  linux-source.tar.zst$' base/assets.sha256 | sha256sum -c -
+mkdir kernel
+tar --zstd -C kernel -xf linux-source.tar.zst
+cd kernel
+sha256sum block/partitions/core.c > "$result/core.sha256"
+for patch in ../base/kernel/build17-hevc-pps.patch ../inputs/profile/0[123]-misc.patch; do
+    git apply --no-index "$patch"
+done
+sha256sum -c "$result/core.sha256"
+echo "kernel_ready_seconds=$SECONDS"
+echo "Inputs only. No platform build, VINTF or installation."
