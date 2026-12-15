@@ -1,0 +1,24 @@
+#!/bin/bash
+set -euo pipefail
+d=$(cd "$(dirname "$0")" && pwd -P)
+tmp=$(mktemp -d "$PWD/.drm-test.XXXXXXXX")
+trap 'rm -rf -- "$tmp"' EXIT
+mkdir -p "$tmp/device/tcn/k518"
+bash "$d/clearkey" prepare "$tmp"
+src="$tmp/frameworks/av/drm/mediadrm/plugins/clearkey/aidl/android.hardware.drm-service.clearkey"
+grep -Fxq '$(call inherit-product, frameworks/av/drm/mediadrm/plugins/clearkey/service.mk)' "$tmp/device/tcn/k518/vendor.mk"
+grep -Fxq 'PRODUCT_PACKAGES += libdrmclearkeyplugin' "$tmp/device/tcn/k518/vendor.mk"
+echo '<manifest type="device"/>' > "$tmp/main.xml"
+bash "$d/clearkey" manifest "$src.rc" "$tmp/main.xml" "$src.xml"
+reject() {
+    if bash "$d/clearkey" manifest "$@"; then echo 'Invalid input accepted' >&2; exit 1; fi
+}
+reject "$src.rc" "$tmp/main.xml"
+reject "$src.rc" "$src.xml" "$src.xml"
+for rule in 's/aidl/hidl/' 's/IDrmFactory/ICryptoFactory/' 's/>2</>1</' 's/android.hardware.drm/android.hardware.other/'; do
+    sed "$rule" "$src.xml" > "$tmp/bad.xml"
+    reject "$src.rc" "$tmp/bad.xml"
+done
+sed 's/interface aidl/interface hidl/' "$src.rc" > "$tmp/bad.rc"
+reject "$tmp/bad.rc" "$src.xml"
+echo 'ClearKey AIDL tests passed'
