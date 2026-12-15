@@ -16,7 +16,10 @@ manifest = (root/'run/base/default.xml').read_bytes()
 if hashlib.sha256(manifest).hexdigest() != '9a6418a8ce9312da1c8c48496e782f50cfcf89d30876e6d4fdd2b17bd6ba5672':
     sys.exit('Unknown platform')
 projects = {p.get('path',p.get('name')):p for p in ET.fromstring(manifest).iter('project')}
-paths = set()
+# The host Java 8 boot class path is constructed by Soong, outside Blueprint.
+boot_jars = {'prebuilts/jdk/jdk8/linux-x86/jre/lib/jce.jar':'16eb259b604def6ab246152bde7601c76582895d',
+             'prebuilts/jdk/jdk8/linux-x86/jre/lib/rt.jar':'cf81d9945ac61c957c0d562f1ff92dc4879bfda0'}
+paths = set(boot_jars)
 # Remember partial directories across retries. A single recovered file does
 # not mean the other headers in that directory were also available.
 selection = reports/'header-selection.txt'
@@ -153,3 +156,15 @@ if (reports/'literal.sha256').stat().st_size:
     subprocess.run(['sha256sum','-c','--quiet',reports/'literal.sha256'],cwd=tree,check=True)
 if not (tree/'hardware/nxp/secure_element/frameworks/sems/com.nxp.sems.xml').is_file():
     sys.exit('Missing required NXP input')
+
+import zipfile
+for name,object_id in boot_jars.items():
+    path = tree/name
+    if path.resolve()!=path or not path.is_file():
+        sys.exit('Missing pinned host boot class path '+name)
+    if subprocess.check_output(['git','hash-object',path],text=True).strip()!=object_id:
+        sys.exit('JDK8 Git object mismatch '+name)
+    with zipfile.ZipFile(path) as jar:
+        if jar.testzip() is not None:
+            sys.exit('Invalid boot class path '+name)
+print('Verified JDK8 host boot class path')
