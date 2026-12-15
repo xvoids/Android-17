@@ -137,6 +137,10 @@ for path in sorted(links):
         link = proc.stdout.decode()
         dest = tree/path
         source = Path(os.path.normpath(dest.parent/link))
+        # Before the shared directory is restored below, its alias may
+        # still be a sparse directory. Check against the canonical input.
+        if prefix=='external/wpa_supplicant_8' and source.parent==tree/prefix/'wpa_supplicant/src/common':
+            source = tree/prefix/'src/common'/source.name
         if (os.path.isabs(link) or dest.parent.resolve()!=dest.parent or
                 not source.is_relative_to(tree/prefix) or source.resolve()!=source):
             continue
@@ -166,6 +170,43 @@ with concurrent.futures.ThreadPoolExecutor(8) as pool, (reports/'literal.sha256'
         else:
             print(result,file=sums,flush=True)
             count += 1
+
+# The thin input list can materialize only part of the shared directory.
+# Restore its actual Git link only after proving the staged files match.
+wpa = 'external/wpa_supplicant_8'
+alias = tree/wpa/'wpa_supplicant/src'
+shared = tree/wpa/'src'
+if alias.is_dir() and not alias.is_symlink():
+    if alias.resolve()!=alias or shared.resolve()!=shared:
+        sys.exit('Unexpected WPA parent link')
+    rev = projects[wpa].get('revision')
+    url = f'https://raw.githubusercontent.com/aosp-mirror-neo/platform_external_wpa_supplicant_8/{rev}/wpa_supplicant/src'
+    if subprocess.check_output(['curl','-fsSL','--retry','3','--max-time','60',url])!=b'../src':
+        sys.exit('Unexpected WPA source link')
+    count = 0
+    for path in alias.rglob('*'):
+        target = shared/path.relative_to(alias)
+        if path.is_symlink() or target.resolve()!=target:
+            sys.exit('Unexpected nested WPA link')
+        if path.is_dir() and target.is_dir():
+            continue
+        if not path.is_file() or not target.is_file() or path.read_bytes()!=target.read_bytes():
+            sys.exit('WPA source conflict '+str(path))
+        count += 1
+    backup = root/'wpa-staged-src'
+    if backup.exists() or backup.is_symlink():
+        sys.exit('Existing WPA backup')
+    alias.rename(backup)
+    try:
+        alias.symlink_to('../src')
+    except OSError:
+        backup.rename(alias)
+        raise
+    print('Verified staged WPA files',count)
+for name in ('crypto/aes-encblock.c','crypto/milenage.c','common/qca-vendor.h','common/wpa_ctrl.h'):
+    if not (alias/name).is_file() or not (alias/name).samefile(shared/name):
+        sys.exit('Incomplete WPA alias '+name)
+
 unresolved = sorted(path for path in links if not (tree/path).exists())
 with (reports/'literal-missing.txt').open('a') as log:
     for path in unresolved:
