@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Account for graph files, TEST overlays, APFS Unicode and Linux tools once."""
+import gzip
+import json
+from pathlib import Path
+import stat
+import sys
+import unicodedata
+import pyfsapfs
+from k518_dmg import Partition
+
+work = Path(sys.argv[1])
+probe = Path(sys.argv[2])
+reports = work / 'reports'
+graph = work / 'run/base/MacBuild/experimental/graph'
+with gzip.open(graph/'input-paths.txt.gz','rt') as f:
+    paths = set(f.read().splitlines())
+paths.update((graph/'sdk-inputs.txt').read_text().splitlines())
+partition = Partition(work/'parts')
+container = pyfsapfs.open_file_object(partition)
+volume, = container.volumes
+files = {}
+extra = []
+missing = []
+seen = set()
+for line in (reports/'graph-resolved.tsv').read_text().splitlines():
+    kind, length, path = line.split('\t')
+    if path not in paths or path in seen or '..' in Path(path).parts or path.startswith('/'):
+        sys.exit('Unexpected or duplicate graph row')
+    seen.add(path)
+    if kind == 'regular':
+        files[path] = int(length)
+    elif kind == 'missing':
+        source = probe/'tree'/path
+        if source.is_file() and not source.is_symlink():
+            files[path] = source.stat().st_size
+            extra.append(['overlay', path])
+            continue
+        name = unicodedata.normalize('NFD',path)
+        entry = volume.get_file_entry_by_path('/platform/'+name)
+        if entry and stat.S_ISREG(entry.file_mode):
+            files[path] = entry.size
+            extra.append(['APFS',path])
+        else:
+            missing.append(path)
+    elif kind != 'directory':
+        sys.exit('Unexpected input type')
+if seen != paths or len(paths)!=190038:
+    sys.exit('Incomplete measurement')
+graph_bytes = sum(files.values())
+for line in (reports/'linux-host-files.tsv').read_text().splitlines():
+    name, length = line.split('\t')
+    files[name] = int(length)
+for src in (work/'clang-r584948b').rglob('*'):
+    if src.is_file() and not src.is_symlink():
+        files['prebuilts/clang/host/linux-x86/'+str(src.relative_to(work))] = src.stat().st_size
+block = work.stat().st_blksize
+rounded = sum((n+block-1)//block*block for n in files.values())
+reference = sum(int(r.split()[-1]) for r in (graph/'reference-storage.txt').read_text().splitlines())
+budget = json.loads((reports/'budget.json').read_text())['budget_bytes']
+result = dict(paths=len(paths), graph_bytes=graph_bytes, files_with_tools=len(files),
+              bytes_with_tools=sum(files.values()), block_size=block, rounded_bytes=rounded,
+              reference_bytes=reference, budget_bytes=budget,
+              remaining_before_other_inputs=budget-rounded-reference,
+              resolved=extra, missing=missing)
+(reports/'space-plan.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
+print(json.dumps({k:v if not isinstance(v,list) else len(v) for k,v in result.items()}))
+print('Estimate only. Other build inputs, metadata, temporary files and images need additional space.')
+if missing:
+    sys.exit('Unresolved paths in space-plan.json')

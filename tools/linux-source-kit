@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Resume the exact 40 TEST source-kit segments, with bounded parallelism."""
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import hashlib
+import json
+import subprocess
+import sys
+import time
+
+from k518_dmg import PIN, stamp
+repo = 'repos/xvoids/Android-17/releases/'
+work = Path(sys.argv[1])
+parts = work / 'parts'
+parts.mkdir(exist_ok=True)
+reports = work / 'reports'
+manifest = work / 'platform.sha256'
+
+
+def transfer(asset, dest, digest, size):
+    start = time.monotonic_ns()
+    if dest.is_symlink():
+        raise ValueError(dest)
+    state = 'verified'
+    if not dest.exists():
+        state = 'downloaded'
+        dest = dest.with_suffix(dest.suffix + '.partial')
+        if dest.is_symlink():
+            raise ValueError(dest)
+        with dest.open('wb') as out:
+            subprocess.run(['gh','api','-H','Accept: application/octet-stream',
+                            repo + 'assets/' + str(asset)], stdout=out, check=True)
+    with dest.open('rb') as f:
+        if dest.stat().st_size != size or hashlib.file_digest(f, 'sha256').hexdigest() != digest:
+            sys.exit(f'Checksum failed: {dest}. Isolate the damaged segment and retry.')
+    if state == 'downloaded':
+        dest = dest.rename(dest.with_suffix(''))
+    elapsed = (time.monotonic_ns()-start)//1000000
+    line = f'{dest.name}\t{state}\t{size}\t{elapsed}\t{digest}'
+    with (reports/'segments.tsv').open('a') as log:
+        print(line, file=log)
+    print(line, flush=True)
+    return dest.name, [digest, stamp(dest)]
+
+
+transfer(875207525, manifest, PIN, 3472)
+rows = [line.split() for line in manifest.read_text().splitlines()]
+release = json.loads(subprocess.check_output(['gh','api',repo+'tags/k518-source-kit-c02-lzma']))
+assets = {a['name']:a for a in release['assets'] if a['state']=='uploaded'}
+jobs = []
+for digest, name in rows:
+    a = assets[name]
+    if release['draft'] or a['digest'] != 'sha256:'+digest:
+        sys.exit('Release mismatch: '+name)
+    jobs.append((a['id'], parts/name, digest, a['size']))
+if len(jobs)!=40 or sum(job[-1] for job in jobs)!=21085945415:
+    sys.exit('Unexpected TEST release')
+with ThreadPoolExecutor(max_workers=4) as pool:
+    receipts = dict(pool.map(lambda job: transfer(*job), jobs))
+temp = reports/'verified-kit.json.tmp'
+temp.write_text(json.dumps(receipts, indent=2))
+temp.replace(reports/'verified-kit.json')
