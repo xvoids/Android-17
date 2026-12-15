@@ -54,6 +54,7 @@ if error_log.is_file() and error_log.resolve()==error_log:
             paths.update(str(p) for p in path.parents if p!=Path('.'))
             paths.add(str(path))
 resources = {
+    'prebuilts/r8/tests/samples/HelloActivityWithR8',
     'frameworks/base/services/tests/apexsystemservices',
     'frameworks/base/services/tests/wmtests/src',
     'cts/backported_fixes/approved',
@@ -499,3 +500,10 @@ test_services = tree/'frameworks/base/services/tests/apexsystemservices/services
 if len(list(test_services.rglob('FakeApexSystemService*.java')))!=2:
     sys.exit('Incomplete test APEX system service inputs')
 print('Verified test APEX Java inputs')
+
+hello = tree/'prebuilts/r8/tests/samples/HelloActivityWithR8'
+for name in ('res/layout/hello_activity.xml','res/values/strings.xml',
+             'src/com/example/android/helloactivitywithr8/HelloActivityWithR8.java'):
+    if not (hello/name).is_file():
+        sys.exit('Incomplete R8 sample '+name)
+print('Verified R8 sample inputs')
