@@ -91,3 +91,37 @@ for prefix,expected in [('soong-inputs','a74555bc0ad6137f77049219f1a9fbe3cee571f
             os.link(src,dst)
             added += 1
     print(prefix,'added',added,'verified',len(api))
+
+# Preserve actual APFS symlink text. Check the link and its final regular target.
+import json
+links = json.loads((reports/'soong-links.json').read_text())
+targets = {}
+for line in (reports/'soong-links.sha256').read_text().splitlines():
+    sha,name = line.split('  ',1)
+    src = root/'soong-links'/name
+    dst = tree/name
+    if (src.resolve()!=src or dst.resolve()!=dst or not dst.is_relative_to(tree)
+            or not src.is_relative_to(root/'soong-links') or file_hash(src)!=sha):
+        sys.exit('Bad link input '+name)
+    if not dst.exists():
+        dst.parent.mkdir(exist_ok=True,parents=True)
+        os.link(src,dst)
+    if file_hash(dst)!=sha:
+        sys.exit('Unexpected link input '+name)
+    targets[name] = sha
+for name,link in links.items():
+    dst = tree/name
+    if (os.path.isabs(link) or not dst.is_relative_to(tree/'external/cronet')
+            or dst.parent.resolve()!=dst.parent or not (dst.parent/link).resolve().is_relative_to(tree/'external/cronet')):
+        sys.exit('Unexpected license link '+name)
+    if not dst.is_symlink():
+        dst.parent.mkdir(exist_ok=True,parents=True)
+        dst.symlink_to(link)
+    if os.readlink(dst)!=link:
+        sys.exit('License link conflict '+name)
+for name in Path(__file__).with_name('linux-soong-links.txt').read_text().splitlines():
+    dst = tree/name
+    target = str(dst.resolve(strict=True).relative_to(tree))
+    if target not in targets or file_hash(dst)!=targets[target]:
+        sys.exit('Unverified APFS input '+name)
+print('Verified APFS targets',len(targets),'links',len(links))

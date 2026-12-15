@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 [[ $# == 2 && $(uname -sm) == 'Linux x86_64' ]] || {
-    echo 'Usage: build-test-linux.sh WORK {host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|gki|soong-inputs|sdk-api|sdk-jars|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|api|extra-api|local-signing|cmake|sources|coverage|include-report|expand|expand-images|images|platform|report|save|retire-kit|retire-build|retire-mobile|retire-restored|resume-inputs|compact|resume|all}' >&2
+    echo 'Usage: build-test-linux.sh WORK {host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|gki|soong-inputs|link-inputs|sdk-api|sdk-jars|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|api|extra-api|local-signing|cmake|sources|coverage|include-report|expand|expand-images|images|platform|report|save|retire-kit|retire-build|retire-mobile|retire-restored|resume-inputs|compact|resume|all}' >&2
     exit 2
 }
 mkdir -p -- "$1"
@@ -105,6 +105,7 @@ step() (
         qhost) run q-apex-host tools/linux-apex-host "$work" ;;
         sdk-jars) run sdk-jars env PYTHONPATH="$work/apfs-lib" python3 tools/k518_sdk_jars.py "$work" ;;
         sdk-api) run sdk-api env PYTHONPATH="$work/apfs-lib" tools/linux-kit-signapk "$work" --api ;;
+        link-inputs) run link-inputs env PYTHONPATH="$work/apfs-lib" tools/linux-kit-signapk "$work" --links ;;
         soong-inputs) run soong-inputs env PYTHONPATH="$work/apfs-lib" tools/linux-kit-signapk "$work" --soong-inputs ;;
         gki) run gki env PYTHONPATH="$work/apfs-lib" tools/linux-kit-signapk "$work" --gki ;;
         qsdk) run q-sdk env PYTHONPATH="$work/apfs-lib" tools/linux-kit-signapk "$work" ;;
@@ -229,7 +230,7 @@ main() {
             [[ ! -e $work-interim && ! -L $work-interim && ! -e $work-results && ! -L $work-results ]]
         fi
         trap 'tools/linux-report "$work" || true' EXIT
-        for stage in host inputs boot mobile client runtime soong kit catalog graph thin generators versioner overlay mng hosts measure gcc plan inventory definitions sdk-api api gki soong-inputs stage check qnative qdry qobjects qmanifest qhost qsdk; do
+        for stage in host inputs boot mobile client runtime soong kit catalog graph thin generators versioner overlay mng hosts measure gcc plan inventory definitions sdk-api api gki soong-inputs link-inputs stage check qnative qdry qobjects qmanifest qhost qsdk; do
             key=$stage
             if [[ $stage == qnative ]]; then key=q-graph-native; fi
             if [[ $stage == mobile ]]; then key=mobile-host; fi

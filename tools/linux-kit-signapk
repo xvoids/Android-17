@@ -24,6 +24,7 @@ class VerifiedSegments(Partition):
     def __init__(self):
         self.seen = {}
         self.assets = None
+        self.downloaded = {}
         self.load_table(parts)
 
     def segment(self, n):
@@ -39,6 +40,14 @@ class VerifiedSegments(Partition):
         if path.is_symlink():
             raise ValueError('Bad path')
         if not path.exists():
+            # Bound only fresh recovery downloads. Never discard initial kit files.
+            if len(self.downloaded)>=16:
+                old = next(iter(self.downloaded))
+                prev = parts/old
+                if stamp(prev)!=self.downloaded.pop(old) or prev.stat().st_nlink!=1:
+                    sys.exit('Changed downloaded segment')
+                prev.unlink()
+                del self.seen[old]
             if self.assets is None:
                 data = subprocess.check_output(['gh','api','repos/xvoids/Android-17/releases/tags/k518-source-kit-c02-lzma'])
                 self.assets = {a['name']:a for a in json.loads(data)['assets']}
@@ -55,6 +64,7 @@ class VerifiedSegments(Partition):
                 if hashlib.file_digest(f,'sha256').hexdigest()!=digest:
                     raise ValueError('Bad segment')
             tmp.replace(path)
+            self.downloaded[path.name] = stamp(path)
             elapsed = round(time.monotonic()-start,3)
             with (reports/'restored.tsv').open('a') as log:
                 print(path.name,path.stat().st_size,elapsed,digest,sep='\t',file=log)
@@ -137,6 +147,55 @@ def extract_group(partition, prefix):
     print(prefix,'files',len(paths),sum(paths.values()),flush=True)
 
 
+def link_inputs(partition):
+    import os
+    listing = Path(__file__).with_name('linux-soong-links.txt').read_bytes()
+    if hashlib.sha256(listing).hexdigest()!='7d578eab5e7cdfbbe3764698107b76fbc601fc996ef5bdd7b8463b6b43c58bf6':
+        sys.exit('Unknown APFS link selection')
+    container = pyfsapfs.open_file_object(partition)
+    volume, = container.volumes
+    base = root/'soong-links'
+    hashes = {}
+    links = {}
+    def fetch(name,trail=()):
+        if name in trail or len(trail)>12:
+            sys.exit('APFS link cycle')
+        if name in hashes or name in links:
+            return
+        path = base/name
+        if not path.is_relative_to(base) or path.resolve()!=path:
+            sys.exit('Unexpected destination '+name)
+        entry = volume.get_file_entry_by_path('/platform/'+name)
+        if not entry or entry.name!=path.name:
+            sys.exit('Missing APFS entry '+name)
+        if stat.S_ISLNK(entry.file_mode):
+            link = entry.symbolic_link_target
+            target = Path(os.path.normpath(path.parent/link))
+            if os.path.isabs(link) or not target.is_relative_to(base/'external/cronet'):
+                sys.exit('Unexpected license target '+name)
+            fetch(str(target.relative_to(base)),trail+(name,))
+            links[name] = link
+            return
+        if not stat.S_ISREG(entry.file_mode) or entry.size>32*1024*1024:
+            sys.exit('Unexpected APFS file '+name)
+        data = entry.read(entry.size) if entry.size else b''
+        if len(data)!=entry.size or (path.exists() and path.read_bytes()!=data):
+            sys.exit('Unexpected APFS data '+name)
+        if not path.exists():
+            path.parent.mkdir(parents=True,exist_ok=True)
+            with path.open('xb') as f:
+                f.write(data)
+        hashes[name] = hashlib.sha256(data).hexdigest()
+    for name in listing.decode().splitlines():
+        fetch(name)
+    (reports/'soong-links.sha256').write_text(''.join(f'{sha}  {name}\n' for name,sha in sorted(hashes.items())))
+    (reports/'soong-links.json').write_text(json.dumps(links,sort_keys=True))
+    print('APFS link targets',len(hashes),'symlinks',len(links))
+
+
+if sys.argv[2:]==['--links']:
+    link_inputs(VerifiedSegments())
+    sys.exit(0)
 if sys.argv[2:]==['--soong-inputs']:
     extract_group(VerifiedSegments(), 'soong-inputs')
     sys.exit(0)

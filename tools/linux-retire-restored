@@ -15,13 +15,13 @@ if saved.resolve()!=saved or parts.resolve()!=parts:
     sys.exit('Unsafe directory')
 with (root/'reports/budget.tsv').open() as stream:
     stages = {row['stage']: row for row in csv.DictReader(stream,delimiter='\t')}
-for key in ('retire-kit','gki','soong-inputs','modules','save'):
+for key in ('retire-kit','gki','soong-inputs','link-inputs','modules','save'):
     if key not in stages or stages[key]['exit']!='0':
         sys.exit('Missing successful stage '+key)
     if key!='save' and int(stages[key]['end_ms'])>int(stages['save']['start_ms']):
         sys.exit('Export current results first')
 subprocess.run(['sha256sum','-c','--quiet','SHA256SUMS'],cwd=saved,check=True)
-for group in ('gki','soong-inputs'):
+for group in ('gki','soong-inputs','soong-links'):
     sums = saved/'reports/linux'/(group+'.sha256')
     subprocess.run(['cmp',sums,root/'reports'/sums.name],check=True)
     subprocess.run(['sha256sum','-c','--quiet',sums],cwd=root/'run/platform17',check=True)
