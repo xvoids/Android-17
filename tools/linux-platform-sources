@@ -56,6 +56,9 @@ if error_log.is_file() and error_log.resolve()==error_log:
             paths.update(str(p) for p in path.parents if p!=Path('.'))
             paths.add(str(path))
 paths.add('frameworks/base/api/docs')
+media = 'packages/providers/MediaProvider'
+media_links = {'tests/main_res': 'res', 'tests/photopicker_res': 'photopicker/res'}
+paths.update(media+'/'+name for name in media_links)
 health = 'packages/modules/HealthFitness/testapps/toolbox'
 paths.add(health+'/tests/res')
 resources = {
@@ -546,3 +549,10 @@ for source in (car/'updatableServices/src').rglob('*.java'):
 if hashlib.sha256(''.join(sorted(entries)).encode()).hexdigest() != '2757d3bc47f37a72eae50077f28010fc1aa59adeace93a473f0866f720731148':
     sys.exit('Incomplete car-frameworks-service-module sources')
 print('Verified car-frameworks-service-module Java sources',len(entries))
+
+for name, target in media_links.items():
+    link = tree/media/name
+    expected = tree/media/target
+    if not link.is_symlink() or link.resolve()!=expected or not any(expected.rglob('*.xml')):
+        sys.exit('Incomplete MediaProvider resource link '+name)
+print('Verified MediaProviderTests resource links',len(media_links))
