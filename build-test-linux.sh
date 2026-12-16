@@ -261,6 +261,7 @@ step() (
         images|recover-images)
             trap 'tools/linux-report "$work" >/dev/null || true' EXIT
             if [[ -f $work/shard-store.py ]]; then
+                run gtest tools/linux-gtest "$work"
                 run abi-tools tools/linux-abi-tools "$work"
             fi
             action=$1
@@ -423,9 +424,14 @@ main() {
         if [[ ! -e $work/shard-store.py ]]; then
             run shard-prepare tools/linux-shard-prepare "$work" rebuild
         fi
-        step sources
-        step coverage
-        step images
+        if grep -Fq $'ninja-host\t' "$tree/platform17/out/k518-stages.tsv"; then
+            run gtest tools/linux-gtest "$work"
+            run images tools/linux-platform-images "$work" --resume-ninja
+        else
+            step sources
+            step coverage
+            step images
+        fi
         step package "$strict"
         exit 0
     fi

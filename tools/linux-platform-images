@@ -18,21 +18,28 @@ export HOME=$PWD/out/home TMPDIR=$PWD/out/tmp
 mkdir -p "$HOME" "$TMPDIR"
 # On retries the metrics collector in dumpvar mode stats all ten parts
 # if a previous main manifest exists. Release tmpfs again before Soong.
+runner=out/soong_ui
+label=platform-graph
+if [[ ${2:-} == --resume-ninja ]]; then
+    "$tools/linux-ninja-resume"
+    runner=out/soong_ui_resume
+    label=ninja-resume
+fi
 prior=0
 if [[ -f ../../shard-store.py && -s out/soong/build.aosp_arm.ninja ]]; then
     /usr/bin/python3 -I "$tools/linux-shard-store" open
     prior=1
 fi
 out/soong_ui --dumpvar-mode PLATFORM_SDK_VERSION | tee "$work/reports/platform-sdk.txt"
-if ((prior)); then /usr/bin/python3 -I "$tools/linux-shard-store" close; fi
+if ((prior)) && [[ $label == platform-graph ]]; then /usr/bin/python3 -I "$tools/linux-shard-store" close; fi
 [[ $(cat "$work/reports/platform-sdk.txt") == 37 ]]
 if [[ -f ../../staged-graph.py ]]; then
     "$tools/linux-soong-memory"
     export SOONG_INCREMENTAL_ANALYSIS=false
-    printf "platform-graph\t%s\n" "$(date +%s%3N)" >>out/k518-stages.tsv
+    printf "$label\t%s\n" "$(date +%s%3N)" >>out/k518-stages.tsv
     trap 'printf "end-%s\t%s\n" "$?" "$(date +%s%3N)" >>out/k518-stages.tsv; cp out/k518-stages.tsv "$work/reports/"' EXIT
 fi
-out/soong_ui --make-mode -j"${JOBS:-4}" systemimage vendorimage simg2img checkvintf apexd_host deapexer
+"$runner" --make-mode -j"${JOBS:-4}" systemimage vendorimage simg2img checkvintf apexd_host deapexer
 product=out/target/product/generic
 test -s "$product/system.img"
 test -s "$product/vendor.img"
