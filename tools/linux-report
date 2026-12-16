@@ -38,6 +38,12 @@ if transitions.is_file():
     for (name,start),(next_name,end) in zip(events,events[1:]):
         if not name.startswith('end-') and next_name!='platform-graph':
             rc = next_name[4:] if next_name.startswith('end-') else '0'
+            if next_name.startswith('end-'):
+                # The shell EXIT trap may report 0 on SIGTERM. Use the outer
+                # budget runner's status when that attempt exceeded the limit.
+                for row in rows:
+                    if row['stage']=='images' and int(row['start_ms'])<=int(start)<=int(row['end_ms']):
+                        rc = row['exit']
             entries.append((int(start),'↳ '+name,int(end)-int(start),rc))
 inner = work/'run/reports/stages.tsv'
 if inner.exists():

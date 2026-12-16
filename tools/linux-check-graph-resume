@@ -14,8 +14,12 @@ done
 cmp "$work-results/reports/linux/budget.tsv" "$log/budget.tsv"
 cmp "$work-results/reports/linux/images.log" "$log/images.log"
 cmp "$work-results/reports/linux/k518-stages.tsv" "$tree/out/k518-stages.tsv"
-awk -F '\t' '$1!=(NR%2 ? "platform-graph" : "end-1") {bad=1} END{exit bad || !NR || NR%2}' "$tree/out/k518-stages.tsv"
-if grep -Fq 'translateAndroidMkModule for module recovery-resources-common-hdpi' "$tree/out/error.log"; then
+awk -F '\t' 'NR%2 ? $1!="platform-graph" : $1!~/^end-[01]$/ {bad=1} END{exit bad || !NR || NR%2}' "$tree/out/k518-stages.tsv"
+if awk '$1=="images"{disk=$6==125 && $12=="disk-limit"} END{exit !disk}' "$log/budget.tsv"; then
+    [[ ! -e $work/shard-store.py && ! -e $tree/out/soong/build.aosp_arm.ninja ]]
+    grep -Fq 'Verified recovery prebuilt_res files 510' "$log/sources.log"
+    grep -Fq 'Got signal: terminated' "$log/images.log"
+elif grep -Fq 'translateAndroidMkModule for module recovery-resources-common-hdpi' "$tree/out/error.log"; then
     grep -Fq 'translateAndroidMkModule for module recovery-resources-common-hdpi' "$log/images.log"
     [[ ! -e $tree/bootable/recovery/res-hdpi/images ]]
 elif grep -Fxq Killed "$tree/out/error.log"; then
@@ -34,6 +38,7 @@ sha=$(awk -v path="$tree/out/soong_ui" '$2==path {print $1}' "$work-results/repo
 [[ $sha =~ ^[0-9a-f]{64}$ ]]
 echo "$sha  $tree/out/soong_ui" | sha256sum -c -
 awk -F '\t' 'NR>1 {code[$1]=$6; reason[$1]=$12}
-    END {exit !(code["images"]=="1" && reason["images"]=="command" &&
+    END {exit !(((code["images"]=="1" && reason["images"]=="command") ||
+         (code["images"]=="125" && reason["images"]=="disk-limit")) &&
         code["coverage"]=="0" && code["dedupe-inputs"]=="0" && code["save"]=="0" &&
         code["policy"]=="0" && code["apex-contents"]=="0" && "q-graph" in code)}' "$log/budget.tsv"

@@ -32,7 +32,7 @@ work=$(realpath "$1")
 [[ $work != / && $work != *[[:space:]]* ]]
 cd "$(dirname "$0")"
 exec 9>"$work/.linux-build.lock"
-if [[ $2 == resume-graph || $2 == resume-q || $2 == package || $2 == final-kit || $2 == prepare || $2 == recover-images || $2 == images || $2 == continue-images || $2 == resume-inputs || $2 == retire-restored || $2 == retire-mobile || $2 == expand-images || $2 == compact || $2 == all || $2 == resume || $2 == save || $2 == retire-kit || $2 == retire-q-objects || $2 == retire-build || $2 == inputs || $2 == host || $2 == mobile ]]; then
+if [[ $2 == rescue-export || $2 == resume-graph || $2 == resume-q || $2 == package || $2 == final-kit || $2 == prepare || $2 == recover-images || $2 == images || $2 == continue-images || $2 == resume-inputs || $2 == retire-restored || $2 == retire-mobile || $2 == expand-images || $2 == compact || $2 == all || $2 == resume || $2 == save || $2 == retire-kit || $2 == retire-q-objects || $2 == retire-build || $2 == inputs || $2 == host || $2 == mobile ]]; then
     flock -n 9
 else
     flock -sn 9
@@ -372,6 +372,17 @@ resume_q() {
 }
 main() {
     unset K518_STAGED
+    if [[ $1 == rescue-export || ( $1 == resume-graph && ! -e $work-results/SHA256SUMS ) ]]; then
+        [[ $(realpath -e "$work-results") == "$work-results" && ! -e $work-results/SHA256SUMS && ! -L $work-results/SHA256SUMS ]]
+        cmp "$work-results/reports/linux/build-script.commit" "$work/reports/build-script.commit"
+        awk '$1=="images"{disk=$6==125 && $12=="disk-limit"} END{exit !(disk && $1=="save" && $6==125)}' "$work/reports/budget.tsv"
+        tools/linux-export-room "$work"
+        local interrupted
+        interrupted=$(mktemp -d "$work/.partial-export.XXXXXXXX")
+        mv -T "$work-results" "$interrupted/results"
+        step save
+        if [[ $1 == rescue-export ]]; then return; fi
+    fi
     if [[ $1 == resume-graph ]]; then
         tools/linux-check-graph-resume "$work"
         local prior strict
@@ -382,6 +393,9 @@ main() {
         trap finish_build EXIT
         git rev-parse HEAD >> "$work/reports/resumed-with.txt"
         run share-exports tools/linux-share-exports "$work"
+        if [[ ! -e $work/shard-store.py ]]; then
+            run shard-prepare tools/linux-shard-prepare "$work" rebuild
+        fi
         step sources
         step coverage
         step images

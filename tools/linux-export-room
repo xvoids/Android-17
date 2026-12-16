@@ -28,6 +28,25 @@ subprocess.run(['sha256sum','--quiet','-c','SHA256SUMS'],cwd=saved,check=True)
 out = root/'run/platform17/out'
 if out.resolve()!=out or not (out/'soong_ui').is_file():
     sys.exit('Unexpected Android 17 output directory')
+# A disk stop during graph emission leaves an unusable partial manifest.
+# Never touch a completed graph after the handoff to Kati/Ninja.
+events = out/'k518-stages.tsv'
+if last['images']['reason']=='disk-limit' and events.is_file():
+    names = [line.split('\t')[0] for line in events.read_text().splitlines()]
+    if names and names[-1].startswith('end-'):
+        names.pop()
+    if names and names[-1]=='platform-graph' and 'graph-retire' not in names:
+        subprocess.run([str(Path(__file__).with_name("linux-stop-generator")),str(root)],check=True)
+        for suffix in [''] + ['.'+str(i) for i in range(10)]:
+            p = out/'soong'/('build.aosp_arm'+suffix+'.ninja')
+            if p.resolve()!=p or p.is_symlink():
+                sys.exit('Unsafe graph path')
+            if p.is_file():
+                print('Discard interrupted Ninja output',p.name,p.stat().st_size)
+                p.unlink()
+        print('Graph free_delta',shutil.disk_usage(root).free-before)
+        if shutil.disk_usage(root).free-before >= 2**30:
+            sys.exit(0)
 for cache in (out/'go-cache',out/'host/linux-x86/bin/go'):
     if cache.is_symlink() or cache.resolve()!=cache or cache.is_mount():
         sys.exit('Unexpected Go output path')

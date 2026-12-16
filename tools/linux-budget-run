@@ -136,6 +136,13 @@ def main():
     finally:
         if child is not None and child.returncode is None:
             terminate_group(child, interrupted or signal.SIGTERM)
+            if stage == "images":
+                subprocess.run([str(Path(__file__).with_name("linux-stop-generator")),str(work)],check=True)
+    if stage == "images" and (work/'shard-store.py').is_file():
+        store = Path(__file__).resolve().with_name('linux-shard-store')
+        closed = subprocess.run(['/usr/bin/python3', '-I', store, 'close'], cwd=work/'run/platform17')
+        if closed.returncode and not rc:
+            rc, reason = 1, 'shard-cleanup'
     end, final = now_ms(), available(work)
     low = min(low, final)
     delta = max(0, base["free_bytes"] - low)
