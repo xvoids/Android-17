@@ -13,7 +13,7 @@ if [[ $# == 1 ]]; then
     fi
 fi
 [[ $# == 2 && $(uname -sm) == 'Linux x86_64' ]] || {
-    echo 'Usage: build-test-linux.sh WORK [compact] or WORK {prepare|host|inputs|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|gki|soong-inputs|link-inputs|header-inputs|header-merge|npu-inputs|npu-merge|resource-inputs|resource-merge|declared-inputs|declared-merge|wear-inputs|sdk-api|sdk-jars|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|api|extra-api|local-signing|cmake|sources|coverage|glob-report|include-report|expand|expand-images|system-host|system-image|vendor-prefix|check-images|final-kit|package|continue-images|recover-images|images|platform|report|save|retire-kit|retire-q-objects|retire-build|retire-mobile|retire-restored|resume-inputs|compact|resume|all}' >&2
+    echo 'Usage: build-test-linux.sh WORK [compact] or WORK {prepare|host|inputs|icu-sources|check-icu|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|gki|soong-inputs|link-inputs|header-inputs|header-merge|npu-inputs|npu-merge|resource-inputs|resource-merge|declared-inputs|declared-merge|wear-inputs|sdk-api|sdk-jars|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|api|extra-api|local-signing|cmake|sources|coverage|glob-report|include-report|expand|expand-images|system-host|system-image|vendor-prefix|check-images|final-kit|package|continue-images|recover-images|images|platform|report|save|retire-kit|retire-q-objects|retire-build|retire-mobile|retire-restored|resume-inputs|compact|resume|all}' >&2
     exit 2
 }
 case $2 in
@@ -32,7 +32,7 @@ work=$(realpath "$1")
 [[ $work != / && $work != *[[:space:]]* ]]
 cd "$(dirname "$0")"
 exec 9>"$work/.linux-build.lock"
-if [[ $2 == rescue-export || $2 == resume-graph || $2 == resume-q || $2 == package || $2 == final-kit || $2 == prepare || $2 == recover-images || $2 == images || $2 == continue-images || $2 == resume-inputs || $2 == retire-restored || $2 == retire-mobile || $2 == expand-images || $2 == compact || $2 == all || $2 == resume || $2 == save || $2 == retire-kit || $2 == retire-q-objects || $2 == retire-build || $2 == inputs || $2 == host || $2 == mobile ]]; then
+if [[ $2 == icu-sources || $2 == check-icu || $2 == rescue-export || $2 == resume-graph || $2 == resume-q || $2 == package || $2 == final-kit || $2 == prepare || $2 == recover-images || $2 == images || $2 == continue-images || $2 == resume-inputs || $2 == retire-restored || $2 == retire-mobile || $2 == expand-images || $2 == compact || $2 == all || $2 == resume || $2 == save || $2 == retire-kit || $2 == retire-q-objects || $2 == retire-build || $2 == inputs || $2 == host || $2 == mobile ]]; then
     flock -n 9
 else
     flock -sn 9
@@ -296,6 +296,8 @@ step() (
         api) run platform-api env PYTHONPATH="$work/apfs-lib" tools/linux-kit-signapk "$work" --platform-api ;;
         extra-api) run extra-api tools/linux-platform-api-extra "$work" ;;
         local-signing) run local-signing tools/linux-platform-signing "$work" ;;
+        check-icu) run check-icu tools/linux-check-icu "$work" ;;
+        icu-sources) run icu-sources tools/linux-icu-sources "$work" ;;
         sources) run sources tools/linux-platform-sources "$work" ;;
         cmake) run cmake tools/linux-platform-cmake "$work" ;;
         interfaces) run platform-interfaces tools/linux-platform-interfaces "$work" ;;
@@ -464,7 +466,7 @@ main() {
             [[ ! -e $work-results ]]
             run retire-q-tree tools/linux-retire-q-tree "$work"
         fi
-        for stage in bootstrap platform-host tree config sepolicy interfaces modules extra-api local-signing cmake sources; do
+        for stage in bootstrap platform-host tree config sepolicy interfaces modules extra-api local-signing cmake icu-sources sources; do
             step "$stage"
         done
         if [[ $1 == all ]]; then

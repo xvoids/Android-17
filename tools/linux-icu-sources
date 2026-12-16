@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Materialize and pin ICU C++ globs before graph construction."""
+import concurrent.futures
+import gzip
+import hashlib
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+
+REV = '00c713278f65a4db343c388f0c4f8501f70387b9'
+PIN = 'a4e1e249d34e6a87435be93d91d4acc956ef22c55ff8418fac100972fee04b10'
+work = Path(sys.argv[1]).resolve()
+tree = work/'run/platform17'
+icu = tree/'external/icu'
+reports = work/'reports'
+projects = ET.parse(work/'run/base/default.xml').iter('project')
+if not any(p.get('path')=='external/icu' and p.get('revision')==REV for p in projects):
+    sys.exit('Unknown ICU revision')
+folders = {'icu4c/source/common','icu4c/source/i18n','libandroidicuinit'}
+items = {}
+with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
+    for row in stream:
+        category,size,name = row.rstrip('\n').split('\t')
+        if name.startswith('external/icu/') and name.endswith('.cpp') and category!='symlink':
+            rel = name.removeprefix('external/icu/')
+            if rel.rpartition('/')[0] in folders:
+                items[rel] = int(size)
+if len(items)!=458 or sum(items.values())!=11481844:
+    sys.exit('Incomplete ICU inventory')
+
+
+def fetch(name):
+    dest = icu/name
+    if dest.resolve()!=dest or not dest.parent.is_dir():
+        sys.exit('Unexpected ICU directory')
+    if dest.exists():
+        data = dest.read_bytes()
+    else:
+        for repo in ('msft-mirror-aosp/platform.external.icu','aosp-mirror-neo/platform_external_icu'):
+            url = f'https://raw.githubusercontent.com/{repo}/{REV}/{name}'
+            response = subprocess.run(['curl','-fsSL','--retry','2','--max-time','90',url],capture_output=True)
+            if not response.returncode and len(response.stdout)==items[name]:
+                data = response.stdout
+                break
+        else:
+            sys.exit('Missing pinned ICU source '+name)
+    if len(data)!=items[name]:
+        sys.exit('Bad ICU input size '+name)
+    return data
+
+
+with concurrent.futures.ThreadPoolExecutor(8) as pool:
+    sources = dict(zip(items,pool.map(fetch,items)))
+entries = []
+for name,data in sources.items():
+    oid = hashlib.sha1(f'blob {len(data)}\0'.encode()+data).hexdigest()
+    entries.append(f'{oid}\t{name}\n')
+if hashlib.sha256(''.join(sorted(entries)).encode()).hexdigest()!=PIN:
+    sys.exit('ICU source IDs differ from GitHub')
+for name,data in sources.items():
+    dest = icu/name
+    if not dest.exists():
+        with dest.open('xb') as f:
+            f.write(data)
+for folder in folders:
+    if {str(p.relative_to(icu)) for p in (icu/folder).glob('*.cpp')}!={n for n in items if n.rpartition('/')[0]==folder}:
+        sys.exit('Unexpected ICU source glob '+folder)
+with tempfile.NamedTemporaryFile('w',dir=reports,delete=False) as receipt:
+    for name in sorted(sources):
+        print(hashlib.sha256(sources[name]).hexdigest(),'external/icu/'+name,sep='  ',file=receipt)
+Path(receipt.name).replace(reports/'icu-sources.sha256')
+subprocess.run(['sha256sum','-c','--quiet',reports/'icu-sources.sha256'],cwd=tree,check=True)
+print('Verified ICU source files',len(items),'bytes',sum(items.values()),REV)
