@@ -192,6 +192,12 @@ with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
             files[path] = int(size)
 
 
+import k518_kati_inputs
+kati_names = k518_kati_inputs.select(sizes)
+for name in sorted(kati_names):
+    if not (tree/name).exists():
+        files[name] = sizes[name]
+
 # Linux host runtime paths are computed in clangprebuilts.go and
 # are not inventoried by the Mac kit. IDs from 7f0f6b2368ece64291856c2b9dcb909f3c87a8d5.
 clang_lib = 'prebuilts/clang/host/linux-x86/clang-r584948b/lib/x86_64-unknown-linux-gnu/'
@@ -573,3 +579,5 @@ for directory in recovery_dirs:
 if hashlib.sha256(''.join(sorted(entries)).encode()).hexdigest() != '272397f729327dee604c84c1ded59ba90b5c1028d69dd60f689184f73647bf6f':
     sys.exit('Incomplete recovery PNG resources')
 print('Verified recovery prebuilt_res files',len(entries))
+
+k518_kati_inputs.check(tree,sizes,kati_names)
