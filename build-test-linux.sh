@@ -484,6 +484,7 @@ main() {
             mv -Tn "$work-results" "$work-components"
             [[ ! -e $work-results ]]
             run retire-q-tree tools/linux-retire-q-tree "$work"
+            run share-exports tools/linux-share-exports "$work"
         fi
         for stage in bootstrap platform-host tree config sepolicy interfaces modules extra-api local-signing cmake icu-sources sources; do
             step "$stage"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Insert one synchronous transition after Kati, before the final Android Ninja."""
+"""Split TEST targets after Kati, keeping the complete final Ninja invocation."""
 import hashlib
 from pathlib import Path
 import sys
@@ -26,6 +26,12 @@ hook = r'''	mark := func(name string) {
 	if err := stage.Run(); err != nil {
 		ctx.Fatalf("K518 graph transition: %v", err)
 	}
+	// Keep the full set of requested goals for the last incremental pass.
+	// Use Soong's runner for each subset so validation and Kati env stay intact.
+	mark("ninja-host")
+	runNinja(ctx, config, []string{"apexd_host", "checkvintf", "deapexer", "simg2img"})
+	mark("ninja-vendor")
+	runNinja(ctx, config, []string{"vendorimage"})
 	mark("platform-ninja")
 '''
 data = source.read_text()

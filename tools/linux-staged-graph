@@ -123,6 +123,17 @@ def stage(ninja, combined, *goals):
         raise ValueError('expected Ninja targets only')
     command = [ninja, *FLAGS, '-f', combined]
     dry = command+['-n', '-j1', '-v', *goals]
+    # GOCACHE belongs to the bootstrap Go compiler. Soong and Kati
+    # have exited, and this is not the Go toolchain or an object tree.
+    cache = TREE/'out/go-cache'
+    if cache.exists() and plain(TREE/'out/soong_ui') and plain(cache/'README'):
+        if cache.resolve() != cache or cache.is_mount() or not shutil.rmtree.avoids_symlink_attacks:
+            raise ValueError('unsafe bootstrap cache')
+        if (cache/'README').read_text().startswith('This directory holds cached build artifacts from the Go build system.'):
+            before_cache = shutil.disk_usage(WORK).free
+            shutil.rmtree(cache)
+            cache.mkdir(mode=0o700)
+            log('bootstrap_cache_bytes=%d' % (shutil.disk_usage(WORK).free-before_cache))
     selected = candidates()
     protected = set()
     ancestors = {str(p) for name in selected for p in Path(name).parents}

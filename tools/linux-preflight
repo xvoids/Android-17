@@ -51,6 +51,18 @@ def check(work, repo, log):
     tools = ('bash gh git curl cmake ninja zstd perl shasum jq file unzip flock dpkg dpkg-deb '
              'gcc g++ cc make patch openssl tar gzip xz awk sed grep find sort xargs sha256sum '
              'sha1sum realpath readelf nm ar strip objcopy cmp diff od stat install nproc').split()
+    if os.getenv('K518_STAGED') == '1':
+        tools.append('hardlink')
+        shm = Path('/dev/shm')
+        require(any(row.split()[1:3] == [str(shm),'tmpfs']
+                    for row in Path('/proc/mounts').read_text().splitlines()),
+                'Expected /dev/shm tmpfs')
+        require(shutil.disk_usage(shm).free >= 6*(1<<30), 'Need 6 GiB free in /dev/shm for Ninja')
+        require(os.access(shm,os.W_OK), 'Need writable /dev/shm for Ninja')
+        with tempfile.TemporaryFile(dir=shm) as probe:
+            probe.write(b'K518')
+            probe.flush()
+        log('ninja_tmpfs=OK')
     missing = [tool for tool in tools if not shutil.which(tool)]
     require(not missing, 'Missing commands: ' + ' '.join(missing))
     require(command('dpkg', '--print-architecture') == 'amd64', 'amd64 packages required')
