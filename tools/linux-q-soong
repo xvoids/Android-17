@@ -3,6 +3,7 @@
 set -euo pipefail
 umask 077
 [[ ($# == 1 || $# == 2 || ($# == 3 && ${2:-} == --dry-run)) && $(uname -sm) == 'Linux x86_64' ]] || { echo "Usage: $0 RUN [--strict-graph|--native-graph|--dry-run STAGE_NAME]" >&2; exit 2; }
+tools=$(realpath "$(dirname "$0")")
 cd "$1"
 root=$PWD
 out=$root/soong-linux
@@ -42,6 +43,8 @@ extract() {
     git -C "$root/q-host/$project" archive "$rev" "$@" | tar -xf - -C "$dest"
 }
 extract build/soong "$soong"
+echo "609d2223fae5d3581c260d56b9f904c0d13ce2769d11d53e724e1c0a1b7410ad  $soong/java/hiddenapi_singleton.go" | sha256sum -c -
+cp "$tools/linux-q-sdk.go" "$soong/java/k518_q_sdk.go"
 extract build/blueprint "$sources/github.com/google/blueprint"
 extract external/golang-protobuf "$sources/github.com/golang/protobuf"
 extract art art build/art.go build/codegen.go build/makevars.go
@@ -168,6 +171,11 @@ echo "b7b0fa30781e54d3b4ea630d967680bde6a60f7606561d056bcd817a8f6136ec  $src/bio
 list=$stage/blueprints.list
 cat "$q/q-vndk29-blueprints.list" > "$list"
 echo 'external/libunwind/Android.bp' >> "$list"
+if [[ $mode == --strict-graph ]]; then
+    "$tools/linux-q-sdk" "$root/.." "$src/k518-q-sdk"
+    cp "$src/k518-q-sdk/api29.tsv" "$root/../reports/q-sdk-dex.tsv"
+    echo 'k518-q-sdk/Android.bp' >> "$list"
+fi
 jq -e 'select(.HostArch == "arm64" and .DeviceArch == "arm" and .Platform_vndk_version == "29" and .Allow_missing_dependencies != true) | .HostArch="x86_64" | .Pdk=true' "$q/q-vndk29-soong.variables.json" > "$stage/soong.variables"
 ln "$out/soong_build" "$stage/soong_build"
 cd "$src"
@@ -180,6 +188,9 @@ if [[ $mode == --native-graph ]]; then
     UNSAFE_DISABLE_HIDDENAPI_FLAGS=true "${cmd[@]}"
 else
     "${cmd[@]}"
+    for scope in public system test core-platform; do
+        grep -Fq -- "--$scope-stub-classpath=k518-q-sdk/$scope-dex.jar" "$stage/graph.ninja"
+    done
 fi
 ninja -f "$stage/graph.ninja" -t targets all > "$stage/targets.txt"
 grep -q '/android_arm_armv7-a-neon_vendor_shared/libc++.so:' "$stage/targets.txt"
@@ -194,3 +205,22 @@ awk -F '\t' -v root="$stage" '
 ' "$q/q-vndk29-build-targets.tsv" "$stage/targets.txt"
 wc -lc "$stage/graph.ninja" "$stage/targets.txt"
 sha256sum "$stage/graph.ninja"
+if [[ $mode == --strict-graph ]]; then
+    # This isolated graph is only a validation target. Retain the native
+    # graph for VNDK compilation and never follow its sibling's source links.
+    name=${stage##*/}
+    [[ $name =~ ^strict-graph\.[[:alnum:]]{8}$ &&
+       $stage == "$out/$name" && $src == "$out/source-$name" &&
+       $(realpath -e "$stage") == "$stage" && $(realpath -e "$src") == "$src" &&
+       -d $stage && -d $src && ! -L $stage && ! -L $src ]]
+    cd "$stage"
+    [[ -s graph.ninja && ! -L graph.ninja && -s targets.txt && ! -L targets.txt ]]
+    sha256sum graph.ninja targets.txt >q-strict.sha256
+    sha256sum -c q-strict.sha256
+    mv -T q-strict.sha256 "$root/../reports/q-strict.sha256"
+    cd "$out"
+    before=$(df -B1 --output=avail . | tail -1)
+    rm -rf --one-file-system -- "$src" "$stage"
+    after=$(df -B1 --output=avail . | tail -1)
+    echo "Verified strict graph retired, free_delta=$((after-before))"
+fi
