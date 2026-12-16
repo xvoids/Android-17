@@ -7,6 +7,8 @@ if [[ $# == 1 ]]; then
     if [[ -f $1/reports/budget.tsv && ! -L $1 ]] &&
        awk 'END{exit !($1=="kit" && $6!=0)}' "$1/reports/budget.tsv"; then
         set -- "$1" resume-kit
+    elif [[ -d $1-components && ! -e $1-results && -f $1/reports/shard-store.active && ! -L $1 ]]; then
+        set -- "$1" resume-graph
     elif [[ -d $1-components && -d $1-results && ! -L $1 ]]; then
         set -- "$1" resume-graph
     elif [[ -d $1-interim && -d $1-results && ! -e $1-components && ! -L $1 ]]; then
@@ -400,6 +402,23 @@ resume_q() {
 }
 main() {
     unset K518_STAGED
+    if [[ $1 == resume-graph && ! -e $work-results && ! -L $work-results && -f $work/reports/shard-store.active ]]; then
+        local strict
+        strict=$(awk '$1=="q-graph"{rc=$6} END{print rc}' "$work/reports/budget.tsv")
+        [[ $strict == 0 && ! -e $work-kit ]]
+        [[ $(tail -1 "$tree/platform17/out/k518-stages.tsv" | cut -f1) =~ ^(ninja-host|ninja-vendor|platform-ninja)$ ]]
+        (cd "$work-components"; sha256sum --quiet -c SHA256SUMS)
+        cmp "$work-components/reports/linux/build-script.commit" "$work/reports/build-script.commit"
+        cmp "$work/shard-store.py" tools/linux-shard-store
+        cmp "$work/staged-graph.py" tools/linux-staged-graph
+        (cd "$tree/platform17"; sha256sum --quiet -c "$work/reports/included-sources.sha256")
+        run recover-shards tools/linux-recover-shards "$work" --recover
+        trap finish_build EXIT
+        git rev-parse HEAD >> "$work/reports/resumed-with.txt"
+        run images tools/linux-platform-images "$work" --resume-ninja
+        step package "$strict"
+        exit 0
+    fi
     if [[ $1 == rescue-export || ( $1 == resume-graph && ! -e $work-results/SHA256SUMS ) ]]; then
         [[ $(realpath -e "$work-results") == "$work-results" && ! -e $work-results/SHA256SUMS && ! -L $work-results/SHA256SUMS ]]
         cmp "$work-results/reports/linux/build-script.commit" "$work/reports/build-script.commit"

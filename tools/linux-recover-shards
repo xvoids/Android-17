@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""Validate on-disk Ninja backups after loss of the private tmpfs."""
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import sys
+
+work = Path(sys.argv[1]).resolve()
+tree = work/'run/platform17'
+out = tree/'out/soong'
+log = work/'reports/shard-store.active'
+def check(ok):
+    if not ok:
+        sys.exit('Unsafe or incomplete interrupted Ninja session')
+
+check(out.resolve()==out and log.resolve()==log and log.is_file())
+rows = [json.loads(s) for s in log.read_text().splitlines()]
+first,last = rows[0],rows[-1]
+folder = first['folder']
+check(first['tree']==str(tree) and re.fullmatch('k518-[a-z0-9_]{8}',folder))
+archive = log.with_name('shard-store-'+folder+'.jsonl')
+check(not archive.is_symlink() and archive.samefile(log))
+root = Path('/dev/shm')/folder
+check(not os.path.lexists(root))
+names = {f'build.aosp_arm.{i}.ninja' for i in range(10)}
+parts = {p['name']:p for p in rows if p['event']=='shard'}
+check(last['event']=='open' and set(last['links'])==set(parts)==names)
+for name,part in parts.items():
+    link = out/name
+    source = out/(name+'.gz')
+    check(not os.path.lexists(link) or (link.is_symlink() and os.readlink(link)==str(root/name)))
+    check(source.resolve()==source and source.stat().st_size==part['compressed_bytes'])
+    with gzip.open(source,'rb') as f:
+        check(hashlib.file_digest(f,'sha256').hexdigest()==part['sha256'])
+print('Verified all ten compressed Ninja shards')
+if sys.argv[2:]==['--recover']:
+    for name in names:
+        link = out/name
+        if link.is_symlink() and os.readlink(link)==str(root/name):
+            link.unlink()
+    log.unlink()
