@@ -2,6 +2,7 @@
 # Run the pinned TEST target selection through the freshly built Linux Soong UI.
 set -euo pipefail
 umask 077
+tools=$(realpath "$(dirname "$0")")
 cd "${1:?expected work}"
 work=$PWD
 for step in bootstrap platform-tree policy; do
@@ -18,6 +19,7 @@ mkdir -p "$HOME" "$TMPDIR"
 out/soong_ui --dumpvar-mode PLATFORM_SDK_VERSION | tee "$work/reports/platform-sdk.txt"
 [[ $(cat "$work/reports/platform-sdk.txt") == 37 ]]
 if [[ -f ../../staged-graph.py ]]; then
+    "$tools/linux-soong-memory"
     export SOONG_INCREMENTAL_ANALYSIS=false
     printf "platform-graph\t%s\n" "$(date +%s%3N)" >>out/k518-stages.tsv
     trap 'printf "end-%s\t%s\n" "$?" "$(date +%s%3N)" >>out/k518-stages.tsv; cp out/k518-stages.tsv "$work/reports/"' EXIT

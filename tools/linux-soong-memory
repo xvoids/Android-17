@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""Limit Go heap growth inside the env -i Soong graph generator."""
+from pathlib import Path
+import hashlib
+import sys
+
+source = Path('build/soong/cmd/soong_build/main.go')
+if source.resolve() != Path.cwd()/source:
+    sys.exit('Unsafe Soong source')
+data = source.read_text()
+pin = 'fa57972b284800393e78b9b452604c28576350e63ce0d8f3dd1fd93b66fb9faf'
+patch = '\tdebug.SetMemoryLimit(27 << 30)\n\truntime.GOMAXPROCS(4)\n'
+extra = '\t"runtime/debug"\n'
+base = data.replace(extra, '', 1).replace(patch, '', 1)
+if hashlib.sha256(base.encode()).hexdigest()!=pin:
+    sys.exit('Unknown Soong graph generator')
+patched = base.replace('\t"runtime"\n','\t"runtime"\n'+extra).replace('func main() {\n','func main() {\n'+patch)
+if patch not in patched or extra not in patched or data not in (base,patched):
+    sys.exit('Unexpected Soong memory patch')
+if data == base:
+    source.write_text(patched)
+print('Soong graph Go soft memory limit 27 GiB, SHA256',hashlib.sha256(patched.encode()).hexdigest())
