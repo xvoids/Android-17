@@ -135,6 +135,14 @@ if sys.argv[2:]!=['--kotlin']:
             sys.exit('Incomplete ICU4J source group '+folder)
     print('Verified ICU4J and libcore bridge sources',646,flush=True)
 pending = set(kotlin_jars())
+# ART imports the implementation through the dlmalloc header module.
+dlmalloc = 'external/dlmalloc/dlmalloc.c'
+if sizes.get(dlmalloc)!=222902 or project(dlmalloc)!='external/dlmalloc':
+    sys.exit('Unexpected ART allocator inventory')
+if not (tree/dlmalloc).exists():
+    pending.add(dlmalloc)
+elif (tree/dlmalloc).resolve()!=tree/dlmalloc or (tree/dlmalloc).stat().st_size!=sizes[dlmalloc]:
+    sys.exit('Invalid ART allocator')
 if sys.argv[2:]!=['--kotlin']:
     pending.update(discover(inputs()))
 print('Missing implementation includes',len(pending),'bytes',sum(sizes[n] for n in pending),flush=True)
