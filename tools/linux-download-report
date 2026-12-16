@@ -32,7 +32,7 @@ if (root/"reports/segments.tsv").exists():
         if name.endswith((".dmg",".dmgpart")):
             files["platform/parts/"+name] = int(size)
 # Direct GitHub downloads are separate transfers from the compressed kit.
-for group in ('literal','extra-api','abi-tools','icu-sources'):
+for group in ('literal','extra-api','abi-tools','icu-sources','included-sources'):
     receipt = root/'reports'/(group+'.sha256')
     if not receipt.exists():
         continue

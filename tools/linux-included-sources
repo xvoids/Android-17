@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Find implementation files consumed by #include but not declared to Ninja."""
+import concurrent.futures
+import gzip
+import hashlib
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+
+work = Path(sys.argv[1]).resolve()
+tree = work/'run/platform17'
+reports = work/'reports'
+if tree.resolve()!=tree or reports.resolve()!=reports:
+    sys.exit('Unsafe platform directory')
+manifest = work/'run/base/default.xml'
+if hashlib.sha256(manifest.read_bytes()).hexdigest()!='9a6418a8ce9312da1c8c48496e782f50cfcf89d30876e6d4fdd2b17bd6ba5672':
+    sys.exit('Unknown Android manifest')
+projects = {p.get('path',p.get('name')): p for p in ET.parse(manifest).iter('project')}
+suffix = ('.cc','.c','.cpp','.cxx','.S','.s','.inl','.inc','.def','.ipp')
+includes = re.compile(rb'^[ \t]*#[ \t]*include[ \t]*"([a-zA-Z0-9._+/-]+\.(?:cc|c|cpp|cxx|S|s|inl|inc|def|ipp))"',re.M)
+sizes = {}
+with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
+    for row in stream:
+        category,size,name = row.rstrip('\n').split('\t')
+        if category!='symlink' and name.endswith(suffix):
+            sizes[name] = int(size)
+
+
+def project(name):
+    while '/' in name:
+        name = name.rpartition('/')[0]
+        if name in projects:
+            return name
+
+
+def discover(files):
+    for name in files:
+        path = tree/name
+        if not path.is_file() or path.is_symlink():
+            continue
+        data = path.read_bytes()
+        if b'include' not in data:
+            continue
+        for match in includes.finditer(data):
+            rel = match[1].decode()
+            if rel.startswith('/') or '.git' in rel.split('/'):
+                continue
+            base = project(name)
+            if not base:
+                continue
+            parent = name.rpartition('/')[0]
+            # First search relative to the source file, then the owning
+            # module and project roots (gtest-all.cc includes src/*.cc).
+            while parent.startswith(base+'/') or parent==base:
+                full = os.path.normpath(parent+'/'+rel)
+                if full in sizes and project(full)==base:
+                    dest = tree/full
+                    if not dest.exists() and dest.resolve()==dest:
+                        yield full
+                    break
+                parent = parent.rpartition('/')[0]
+
+
+def fetch(name):
+    base = project(name)
+    p = projects[base]
+    rev = p.get('revision')
+    if not re.fullmatch('[a-f0-9]{40}',rev or ''):
+        sys.exit('Unpinned input '+name)
+    repo = p.get('name')
+    for mirror in ('msft-mirror-aosp/'+repo.replace('/','.'),
+                   'aosp-mirror-neo/'+repo.replace('/','_')):
+        url = f'https://raw.githubusercontent.com/{mirror}/{rev}/{name[len(base)+1:]}'
+        response = subprocess.run(['curl','-fsL','--retry','2','--max-time','90',url],capture_output=True)
+        if response.returncode or len(response.stdout)!=sizes[name]:
+            continue
+        path = tree/name
+        path.parent.mkdir(parents=True,exist_ok=True)
+        if path.resolve()!=path:
+            sys.exit('Changed destination '+name)
+        with tempfile.NamedTemporaryFile(dir=path.parent) as tmp:
+            tmp.write(response.stdout)
+            tmp.flush()
+            os.link(tmp.name,path)
+        return hashlib.sha256(response.stdout).hexdigest()+'  '+name
+    sys.exit('Missing included implementation '+name)
+
+
+def inputs():
+    for parent,dirs,files in os.walk(tree):
+        dirs[:] = [n for n in dirs if n not in ('.git','.repo') and not (parent==str(tree) and n=='out')]
+        for name in files:
+            if name.endswith(suffix+('.h','.hpp')):
+                yield os.path.relpath(os.path.join(parent,name),tree)
+
+
+pending = set(discover(inputs()))
+print('Missing implementation includes',len(pending),'bytes',sum(sizes[n] for n in pending),flush=True)
+if sys.argv[2:]==['--list']:
+    for name in sorted(pending):
+        print(name)
+    sys.exit(0)
+receipt = reports/'included-sources.sha256'
+with concurrent.futures.ThreadPoolExecutor(6) as pool, receipt.open('a') as log:
+    while pending:
+        for record in pool.map(fetch,sorted(pending)):
+            print(record,file=log,flush=True)
+        pending = set(discover(pending))
+if receipt.stat().st_size:
+    subprocess.run(['sha256sum','-c','--quiet',receipt],cwd=tree,check=True)
+print('Verified included sources',len(receipt.read_text().splitlines()))

@@ -16,14 +16,19 @@ cmp "$work-results/reports/linux/images.log" "$log/images.log"
 cmp "$work-results/reports/linux/k518-stages.tsv" "$tree/out/k518-stages.tsv"
 camera=frameworks/native/data/etc/android.hardware.camera.external.xml
 abi=prebuilts/clang-tools/linux-x86/bin/header-abi-dumper
-if [[ -f $tree/out/error.log ]] && grep -Fq "'src/gtest-assertion-result.cc' file not found" "$tree/out/error.log"; then
-    [[ $(tail -4 "$tree/out/k518-stages.tsv" | cut -f1) == $'platform-graph\ngraph-retire\nninja-host\nend-1' ]]
+if [[ -f $tree/out/error.log ]] && grep -Eq "'(src/gtest-assertion-result.cc|pcre2_jit_match.c)' file not found" "$tree/out/error.log"; then
+    [[ $(tail -2 "$tree/out/k518-stages.tsv" | cut -f1) == $'ninja-host\nend-1' ]]
+    grep -q $'^graph-retire\t' "$tree/out/k518-stages.tsv"
     grep -Eq '^staged-graph files=[1-9]' "$log/images.log"
     cmp "$tree/out/error.log" "$work-results/reports/platform17/error.log"
     cmp "$tree/out/soong/soong.aosp_arm.variables" "$work-results/reports/platform17/soong.aosp_arm.variables"
     cmp "$work/shard-store.py" "$(dirname "$0")/linux-shard-store"
     [[ -s $tree/out/.ninja_log && -s $tree/out/combined-aosp_arm.ninja && ! -e $log/shard-store.active ]]
-    [[ ! -e $tree/external/googletest/googletest/src/gtest-assertion-result.cc ]]
+    if grep -Fq "'pcre2_jit_match.c' file not found" "$tree/out/error.log"; then
+        [[ ! -e $tree/external/pcre/src/pcre2_jit_match.c ]]
+    else
+        [[ ! -e $tree/external/googletest/googletest/src/gtest-assertion-result.cc ]]
+    fi
 elif grep -Fq "ninja: '$abi', needed by" "$tree/out/error.log"; then
     [[ ! -e $tree/$abi && ! -e $log/shard-store.active ]]
     [[ $(tail -4 "$tree/out/k518-stages.tsv" | cut -f1) == $'platform-graph\ngraph-retire\nplatform-ninja\nend-1' ]]
