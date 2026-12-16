@@ -2,6 +2,7 @@
 """Find implementation files consumed by #include but not declared to Ninja."""
 import concurrent.futures
 import gzip
+import zipfile
 import hashlib
 import os
 from pathlib import Path
@@ -102,7 +103,33 @@ def inputs():
                 yield os.path.relpath(os.path.join(parent,name),tree)
 
 
-pending = set(discover(inputs()))
+def kotlin_jars():
+    # The Kotlin preloader follows folded Class-Path entries in the JAR
+    # manifest. These inputs are absent from Ninja's explicit file list.
+    lib = tree/'external/kotlinc/lib'
+    if lib.resolve()!=lib:
+        sys.exit('Unsafe Kotlin library path')
+    with zipfile.ZipFile(lib/'kotlin-compiler.jar') as jar:
+        text = jar.read('META-INF/MANIFEST.MF').decode().replace('\r\n','\n').replace('\n ','')
+    names = re.search(r'^Class-Path: (.+)$',text,re.M)[1].split()
+    if 'kotlinx-coroutines-core-jvm.jar' not in names:
+        sys.exit('Unexpected Kotlin class path')
+    for jar in names:
+        if not re.fullmatch(r'[A-Za-z0-9._+-]+\.jar', jar):
+            sys.exit('Unexpected Kotlin library')
+        file = lib/jar
+        name = str(file.relative_to(tree))
+        if file.resolve()!=file or name not in sizes:
+            sys.exit('Unknown Kotlin input '+name)
+        if not file.exists():
+            yield name
+        elif file.stat().st_size!=sizes[name] or not zipfile.is_zipfile(file):
+            sys.exit('Invalid Kotlin input '+name)
+
+
+pending = set(kotlin_jars())
+if sys.argv[2:]!=['--kotlin']:
+    pending.update(discover(inputs()))
 print('Missing implementation includes',len(pending),'bytes',sum(sizes[n] for n in pending),flush=True)
 if sys.argv[2:]==['--list']:
     for name in sorted(pending):
@@ -113,7 +140,9 @@ with concurrent.futures.ThreadPoolExecutor(6) as pool, receipt.open('a') as log:
     while pending:
         for record in pool.map(fetch,sorted(pending)):
             print(record,file=log,flush=True)
-        pending = set(discover(pending))
+        pending = set(discover(n for n in pending if not n.endswith(".jar")))
+if list(kotlin_jars()):
+    sys.exit('Incomplete Kotlin compiler class path')
 if receipt.stat().st_size:
     subprocess.run(['sha256sum','-c','--quiet',receipt],cwd=tree,check=True)
 print('Verified included sources',len(receipt.read_text().splitlines()))

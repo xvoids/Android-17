@@ -425,7 +425,9 @@ main() {
             run shard-prepare tools/linux-shard-prepare "$work" rebuild
         fi
         if grep -Fq $'ninja-host\t' "$tree/platform17/out/k518-stages.tsv"; then
-            run included-sources tools/linux-included-sources "$work"
+            local -a scope=()
+            if grep -Fq $'ninja-vendor\t' "$tree/platform17/out/k518-stages.tsv"; then scope=(--kotlin); fi
+            run included-sources tools/linux-included-sources "$work" "${scope[@]}"
             run images tools/linux-platform-images "$work" --resume-ninja
         else
             step sources
