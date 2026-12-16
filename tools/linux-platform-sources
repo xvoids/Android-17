@@ -241,6 +241,21 @@ for path,(size,oid) in runtime.items():
         files[path] = size
 
 
+# The Linux host assemble_cvd module requires these two Blueprint files
+# and their inputs, not the unrelated emulator kernel archives.
+cvd = 'device/google/cuttlefish_prebuilts'
+cvd_table = Path(__file__).with_name('linux-cvd-inputs.tsv').read_bytes()
+if (projects[cvd].get('revision')!='36f427b7c46682cfcdb2e61eee6893acbfb2a606' or
+        hashlib.sha256(cvd_table).hexdigest()!='3552fbd0054a455e5c7339e349add250f8d7fc65e0cdb2fc08e8b53120de171a'):
+    sys.exit('Unknown Cuttlefish host inputs')
+cvd_blobs = {}
+for row in cvd_table.decode().splitlines():
+    oid,mode,size,rel = row.split('\t')
+    name = cvd+'/'+rel
+    cvd_blobs[name] = (oid,int(mode,8)&0o777)
+    if not (tree/name).exists():
+        files[name] = int(size)
+
 requested = sorted(diagnostics.intersection(files))
 (reports/'soong-requested.txt').write_text(''.join(n+'\n' for n in requested))
 print('Soong log inputs in inventory',len(requested),flush=True)
@@ -267,6 +282,8 @@ def restore(item):
         if proc.returncode or len(proc.stdout)!=size:
             continue
         data = proc.stdout
+        if path in cvd_blobs and hashlib.sha1(f'blob {size}\0'.encode()+data).hexdigest()!=cvd_blobs[path][0]:
+            sys.exit('Unexpected Cuttlefish input '+path)
         if path in runtime and hashlib.sha1(f'blob {size}\0'.encode()+data).hexdigest()!=runtime[path][1]:
             sys.exit('Unexpected Clang runtime '+path)
         if path=='hardware/nxp/secure_element/frameworks/sems/com.nxp.sems.xml':
@@ -275,6 +292,8 @@ def restore(item):
         target.parent.mkdir(exist_ok=True,parents=True)
         with target.open('xb') as f:
             f.write(data)
+        if path in cvd_blobs:
+            target.chmod(cvd_blobs[path][1])
         if path in llvm:
             target.chmod(0o755)
         return hashlib.sha256(data).hexdigest()+'  '+path
@@ -581,3 +600,10 @@ if hashlib.sha256(''.join(sorted(entries)).encode()).hexdigest() != '272397f7293
 print('Verified recovery prebuilt_res files',len(entries))
 
 k518_kati_inputs.check(tree,sizes,kati_names)
+
+for name,(oid,mode) in cvd_blobs.items():
+    path = tree/name
+    if (path.resolve()!=path or not path.is_file() or path.stat().st_mode & 0o777 != mode
+            or subprocess.check_output(['git','hash-object',path],text=True).strip()!=oid):
+        sys.exit('Missing or changed Cuttlefish host input '+name)
+print('Verified Cuttlefish host inputs',len(cvd_blobs))

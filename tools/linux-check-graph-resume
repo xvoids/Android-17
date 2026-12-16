@@ -24,6 +24,11 @@ elif awk '$1=="images"{metrics=$6==2} END{exit !metrics}' "$log/budget.tsv"; the
     grep -Fq 'panic: Could not open out/soong/build.aosp_arm.0.ninja due to stat' "$log/images.log"
     grep -Fq 'Verified Kati Java inputs 315 ' "$log/sources.log"
     cmp "$work/shard-store.py" "$(dirname "$0")/linux-shard-store"
+elif grep -Fq 'HOST module assemble_cvd requires non-existent HOST module: extract-ikconfig' "$tree/out/error.log"; then
+    [[ ! -e $log/shard-store.active && ! -e $tree/device/google/cuttlefish_prebuilts/Android.bp ]]
+    grep -Fq 'Verified Kati Java inputs 315 ' "$log/sources.log"
+    cmp "$work/shard-store.py" "$(dirname "$0")/linux-shard-store"
+    cmp "$tree/out/error.log" "$work-results/reports/platform17/error.log"
 elif grep -Fq 'AngleIntegrationTestCommon: Installable device module must have LOCAL_SOONG_DEX_JAR set' "$tree/out/error.log"; then
     [[ ! -e $log/shard-store.active && -s $tree/out/soong/Android-aosp_arm.mk ]]
     ! grep -Fq 'Verified Kati Java inputs' "$log/sources.log" || exit 1
