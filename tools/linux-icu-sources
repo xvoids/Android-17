@@ -33,7 +33,7 @@ if len(items)!=458 or sum(items.values())!=11481844:
 
 def fetch(name):
     dest = icu/name
-    if dest.resolve()!=dest or not dest.parent.is_dir():
+    if dest.resolve()!=dest:
         sys.exit('Unexpected ICU directory')
     if dest.exists():
         data = dest.read_bytes()
@@ -62,6 +62,7 @@ if hashlib.sha256(''.join(sorted(entries)).encode()).hexdigest()!=PIN:
 for name,data in sources.items():
     dest = icu/name
     if not dest.exists():
+        dest.parent.mkdir(parents=True,exist_ok=True)
         with dest.open('xb') as f:
             f.write(data)
 for folder in folders:

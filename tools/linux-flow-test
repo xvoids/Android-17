@@ -70,8 +70,8 @@ for fail in none retire-q-tree dedupe-inputs q-graph images check-images native-
         ! grep -Fxq retire-kit "$d/trace" || exit 1
     fi
     if [[ $fail == none ]]; then
-        diff -u <(printf '%s\n' retire-q-tree bootstrap declared-merge dedupe-inputs images) \
-            <(grep -E '^(retire-q-tree|bootstrap|declared-merge|dedupe-inputs|images)$' "$d/trace")
+        diff -u <(printf '%s\n' retire-q-tree bootstrap icu-sources declared-merge dedupe-inputs images) \
+            <(grep -E '^(retire-q-tree|bootstrap|icu-sources|declared-merge|dedupe-inputs|images)$' "$d/trace")
     fi
     (cd "$d-results";sha256sum --quiet -c SHA256SUMS)
 done

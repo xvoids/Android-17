@@ -13,7 +13,7 @@ if [[ $# == 1 ]]; then
     fi
 fi
 [[ $# == 2 && $(uname -sm) == 'Linux x86_64' ]] || {
-    echo 'Usage: build-test-linux.sh WORK [compact] or WORK {prepare|host|inputs|icu-sources|check-icu|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|gki|soong-inputs|link-inputs|header-inputs|header-merge|npu-inputs|npu-merge|resource-inputs|resource-merge|declared-inputs|declared-merge|wear-inputs|sdk-api|sdk-jars|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|api|extra-api|local-signing|cmake|sources|coverage|glob-report|include-report|expand|expand-images|system-host|system-image|vendor-prefix|check-images|final-kit|package|continue-images|recover-images|images|platform|report|save|retire-kit|retire-q-objects|retire-build|retire-mobile|retire-restored|resume-inputs|compact|resume|all}' >&2
+    echo 'Usage: build-test-linux.sh WORK [compact] or WORK {prepare|host|inputs|icu-sources|check-icu|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|gki|soong-inputs|link-inputs|header-inputs|header-merge|npu-inputs|npu-merge|resource-inputs|resource-merge|declared-inputs|declared-merge|wear-inputs|sdk-api|sdk-jars|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|api|extra-api|local-signing|cmake|sources|coverage|glob-report|include-report|expand|expand-images|system-host|system-image|vendor-prefix|check-images|final-kit|package|continue-images|recover-images|images|platform|report|refresh-results|save|retire-kit|retire-q-objects|retire-build|retire-mobile|retire-restored|resume-inputs|compact|resume|all}' >&2
     exit 2
 }
 case $2 in
@@ -32,7 +32,7 @@ work=$(realpath "$1")
 [[ $work != / && $work != *[[:space:]]* ]]
 cd "$(dirname "$0")"
 exec 9>"$work/.linux-build.lock"
-if [[ $2 == icu-sources || $2 == check-icu || $2 == rescue-export || $2 == resume-graph || $2 == resume-q || $2 == package || $2 == final-kit || $2 == prepare || $2 == recover-images || $2 == images || $2 == continue-images || $2 == resume-inputs || $2 == retire-restored || $2 == retire-mobile || $2 == expand-images || $2 == compact || $2 == all || $2 == resume || $2 == save || $2 == retire-kit || $2 == retire-q-objects || $2 == retire-build || $2 == inputs || $2 == host || $2 == mobile ]]; then
+if [[ $2 == refresh-results || $2 == icu-sources || $2 == check-icu || $2 == rescue-export || $2 == resume-graph || $2 == resume-q || $2 == package || $2 == final-kit || $2 == prepare || $2 == recover-images || $2 == images || $2 == continue-images || $2 == resume-inputs || $2 == retire-restored || $2 == retire-mobile || $2 == expand-images || $2 == compact || $2 == all || $2 == resume || $2 == save || $2 == retire-kit || $2 == retire-q-objects || $2 == retire-build || $2 == inputs || $2 == host || $2 == mobile ]]; then
     flock -n 9
 else
     flock -sn 9
@@ -60,12 +60,31 @@ step() (
         retire-mobile) tools/linux-retire-mobile "$work" | tee -a "$work/reports/retire-mobile.log" ;;
         retire-q-objects) run retire-q-objects tools/linux-retire-q-objects "$work" ;;
         retire-build) run retire-build tools/linux-retire-build "$work" ;;
+        refresh-results)
+            old=$work-results
+            [[ $(realpath -e "$old") == "$old" && ! -e $work-kit ]]
+            (cd "$old" && sha256sum --quiet -c SHA256SUMS)
+            cmp "$old/reports/linux/build-script.commit" "$work/reports/build-script.commit"
+            journal=$old/reports/linux/budget.tsv
+            cmp -n "$(stat -c %s "$journal")" "$journal" "$work/reports/budget.tsv"
+            prior=$(mktemp -d "$work/.failed-graph.XXXXXXXX")
+            git rev-parse HEAD >> "$work/reports/resumed-with.txt"
+            pending=$(mktemp -d "$work.refresh.XXXXXXXX")
+            step save "$pending/new"
+            cmp "$old/boot-subset/SHA256SUMS" "$pending/new/boot-subset/SHA256SUMS"
+            mv -T "$old" "$prior/results"
+            if ! mv -T "$pending/new" "$old"; then
+                mv -T "$prior/results" "$old"
+                exit 1
+            fi
+            rmdir "$pending" ;;
         save)
+            dest=${2:-$work-results}
             tools/linux-report "$work"
-            run save tools/linux-save-results "$work" "$work-results"
+            run save tools/linux-save-results "$work" "$dest"
             tools/linux-report "$work"
-            cp "$work/reports/"{budget.tsv,timing.md,save.log} "$work-results/reports/linux/"
-            (cd "$work-results"
+            cp "$work/reports/"{budget.tsv,timing.md,save.log} "$dest/reports/linux/"
+            (cd "$dest"
              find . -type f ! -path ./SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS
              sha256sum --quiet -c SHA256SUMS) ;;
         prepare)
