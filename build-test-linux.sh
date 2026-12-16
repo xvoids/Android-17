@@ -365,6 +365,11 @@ finish_build() {
     set +e
     if [[ -s $work/reports/budget.tsv && ! -e $work-results && ! -L $work-results ]] &&
        awk '$1=="boot"{boot=$6==0} $1=="mng"{mng=$6==0} $1=="kit"{kit=$6==0} END{exit !(boot && mng && kit)}' "$work/reports/budget.tsv"; then
+        if (( rc == 125 )) && [[ -s $tree/platform17/out/k518-stages.tsv ]] &&
+           [[ $(tail -2 "$tree/platform17/out/k518-stages.tsv" | head -1 | cut -f1) == platform-ninja ]] &&
+           awk '$1=="images"{disk=$6==125 && $12=="disk-limit"} END{exit !disk}' "$work/reports/budget.tsv"; then
+            step vendor-prefix || echo "Vendor component check failed" >&2
+        fi
         (set -e; step save)
         local saved=$?
         if (( saved && !rc )); then rc=$saved; fi
@@ -440,6 +445,10 @@ main() {
         trap finish_build EXIT
         git rev-parse HEAD >> "$work/reports/resumed-with.txt"
         run share-exports tools/linux-share-exports "$work"
+        if [[ $(tail -2 "$tree/platform17/out/k518-stages.tsv" | head -1 | cut -f1) == platform-ninja ]] &&
+           awk '$1=="images"{disk=$6==125 && $12=="disk-limit"} END{exit !disk}' "$work/reports/budget.tsv"; then
+            exit 125
+        fi
         if [[ ! -e $work/shard-store.py ]]; then
             run shard-prepare tools/linux-shard-prepare "$work" rebuild
         fi

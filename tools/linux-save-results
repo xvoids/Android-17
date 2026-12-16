@@ -94,6 +94,11 @@ fi
 platform=$tree/platform17/out
 if [[ -x $platform/soong_ui ]]; then
     mkdir "$output/components/android17" "$output/reports/platform17"
+    if [[ -s $tree/test-images/vendor1-prefix.img ]] &&
+       awk '$1=="vendor-prefix"{ok=$6==0} END{exit !ok}' "$work/reports/budget.tsv"; then
+        cp --sparse=always "$tree/test-images/vendor1-prefix.img" "$output/components/android17/"
+        cmp "$tree/test-images/vendor1-prefix.img" "$output/components/android17/vendor1-prefix.img"
+    fi
     for name in soong_ui .path_interposer mk2rbc rbcrun release-config host/linux-x86/bin/soong_build; do
         if [[ -x $platform/$name ]]; then cp "$platform/$name" "$output/components/android17/"; fi
     done

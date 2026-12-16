@@ -16,7 +16,13 @@ cmp "$work-results/reports/linux/images.log" "$log/images.log"
 cmp "$work-results/reports/linux/k518-stages.tsv" "$tree/out/k518-stages.tsv"
 camera=frameworks/native/data/etc/android.hardware.camera.external.xml
 abi=prebuilts/clang-tools/linux-x86/bin/header-abi-dumper
-if grep -Fq 'could not resolve android.icu.text.Bidi' "$tree/out/error.log"; then
+if [[ $(tail -2 "$tree/out/k518-stages.tsv" | head -1 | cut -f1) == platform-ninja ]] &&
+   awk '$1=="images"{disk=$6==125 && $12=="disk-limit"} END{exit !disk}' "$log/budget.tsv"; then
+    [[ ! -e $log/shard-store.active && -s $tree/out/target/product/generic/vendor.img ]]
+    cmp "$tree/out/error.log" "$work-results/reports/platform17/error.log"
+    cmp "$work/shard-store.py" "$(dirname "$0")/linux-shard-store"
+    [[ ! -e $work-results/components/android17/vendor1-prefix.img ]]
+elif grep -Fq 'could not resolve android.icu.text.Bidi' "$tree/out/error.log"; then
     [[ $(tail -3 "$tree/out/k518-stages.tsv" | cut -f1) == $'ninja-host\nninja-vendor\nend-1' ]]
     [[ ! -e $log/shard-store.active ]]
     if [[ -e $log/rebuild-authorized ]]; then
