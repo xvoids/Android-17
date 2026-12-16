@@ -351,6 +351,11 @@ def wear_inputs(partition,volume=None):
     (reports/'wear-target.txt').write_text(link+'\n')
 
 
+if sys.argv[2:]==['--restore-graph']:
+    import runpy
+    runpy.run_path(str(Path(__file__).with_name('linux-kit-stage')),
+                   init_globals={'verified_reader':HeaderReader,'restore_selection':restore_selection})
+    sys.exit(0)
 if sys.argv[2:]==['--wear']:
     wear_inputs(HeaderReader())
     sys.exit(0)

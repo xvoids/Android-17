@@ -16,7 +16,28 @@ cmp "$work-results/reports/linux/images.log" "$log/images.log"
 cmp "$work-results/reports/linux/k518-stages.tsv" "$tree/out/k518-stages.tsv"
 camera=frameworks/native/data/etc/android.hardware.camera.external.xml
 abi=prebuilts/clang-tools/linux-x86/bin/header-abi-dumper
-if grep -Fq "FileNotFoundException: $tree/external/kotlinc/lib/kotlinx-coroutines-core-jvm.jar " "$tree/out/error.log"; then
+if grep -Fq 'could not resolve android.icu.text.Bidi' "$tree/out/error.log"; then
+    [[ $(tail -3 "$tree/out/k518-stages.tsv" | cut -f1) == $'ninja-host\nninja-vendor\nend-1' ]]
+    [[ ! -e $log/shard-store.active ]]
+    if [[ -e $log/rebuild-authorized ]]; then
+        cmp "$log/rebuild-plan.json" "$work-results/reports/linux/rebuild-plan.json"
+        cmp "$log/rebuild-authorized" "$work-results/reports/linux/rebuild-authorized"
+        [[ $(cat "$log/rebuild-authorized") == $(sha256sum "$log/images.log" | cut -d' ' -f1) ]]
+        awk '$1=="restore-graph"{rc=$6} END{exit !(rc>0)}' "$log/budget.tsv"
+    else
+    cmp "$tree/out/error.log" "$work-results/reports/platform17/error.log"
+    cmp "$tree/out/soong/soong.aosp_arm.variables" "$work-results/reports/platform17/soong.aosp_arm.variables"
+    cmp "$work/shard-store.py" "$(dirname "$0")/linux-shard-store"
+    for input in snapshot header-inputs declared-inputs soong-inputs sdk-jars wear abi-dumps;do
+        cmp "$log/$input.sha256" "$work-results/reports/linux/$input.sha256"
+    done
+    group=i18n.module.intra.core.api.stubs.source
+    for variant in everything exportable; do
+        jar=$tree/out/soong/.intermediates/external/icu/android_icu4j/$group/android_common/$variant/$group-stubs.srcjar
+        [[ $(unzip -Z1 "$jar") == $'META-INF/\nMETA-INF/MANIFEST.MF' ]]
+    done
+    fi
+elif grep -Fq "FileNotFoundException: $tree/external/kotlinc/lib/kotlinx-coroutines-core-jvm.jar " "$tree/out/error.log"; then
     [[ $(tail -3 "$tree/out/k518-stages.tsv" | cut -f1) == $'ninja-host\nninja-vendor\nend-1' ]]
     [[ ! -e $tree/external/kotlinc/lib/kotlinx-coroutines-core-jvm.jar && ! -e $log/shard-store.active ]]
     cmp "$tree/out/error.log" "$work-results/reports/platform17/error.log"

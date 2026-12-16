@@ -4,6 +4,7 @@
 This is a graph input snapshot, not a complete checkout. Read-only APFS,
 normalized destination names, in-volume symlinks in the graph dereferenced.
 """
+import os
 import gzip
 import hashlib
 import json
@@ -19,17 +20,20 @@ from k518_dmg import Partition, exact_child
 start = time.monotonic()
 work = Path(sys.argv[1]).resolve()
 reports = work/'reports'
-if sys.argv[2:] not in ([], ['--gcc'], ['--definitions'], ['--headers'], ['--declared'], ['--resources'], ['--npu']):
+if sys.argv[2:] not in ([], ['--gcc'], ['--definitions'], ['--headers'], ['--declared'], ['--resources'], ['--npu'], ['--restore-graph']):
     sys.exit('Unknown extraction mode')
 gcc = sys.argv[2:] == ['--gcc']
 definitions = sys.argv[2:] == ['--definitions']
 resource_only = sys.argv[2:] in (['--resources'],['--npu'])
 group = { '--resources':'resource', '--npu':'npu' }.get(sys.argv[2] if resource_only else '', 'declared')
-declared = resource_only or sys.argv[2:] == ['--declared']
+restoring = sys.argv[2:]==['--restore-graph']
+if restoring:
+    group = 'rebuild'
+declared = restoring or resource_only or sys.argv[2:] == ['--declared']
 headers = declared or sys.argv[2:] == ['--headers']
 if declared:
     from k518_declared import staged_selection
-    selected = staged_selection(work, group)
+    selected = restore_selection if restoring else staged_selection(work, group)
     paths = set(selected)
     print('Declared paths',len(paths),'bytes',sum(selected.values()),flush=True)
 elif headers:
@@ -79,7 +83,7 @@ if headers:
     dest = work/'header-inputs'
     index = reports/'header-extents.jsonl'
     if declared:
-        dest = work/f'{group}-inputs'
+        dest = work/'run/platform17' if restoring else work/f'{group}-inputs'
         index = reports/f'{group}-extents.jsonl'
 if definitions:
     dest = work/'definitions'
@@ -232,7 +236,16 @@ with journal.open('a') as sums:
                 if f.tell()!=size:
                     sys.exit('Short extraction '+path)
             temporary.chmod(0o755 if mode & 0o111 else 0o644)
-            temporary.replace(output)
+            if restoring:
+                # The recovery list consists exclusively of missing files.
+                try:
+                    os.link(temporary,output)
+                except FileExistsError:
+                    if hashlib.sha256(output.read_bytes()).digest()!=digest.digest():
+                        sys.exit('Changed restored file '+path)
+                temporary.unlink()
+            else:
+                temporary.replace(output)
             print(digest.hexdigest(),path,sep='  ',file=sums)
         written += size
         if i%10000==0:

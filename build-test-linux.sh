@@ -424,7 +424,12 @@ main() {
         if [[ ! -e $work/shard-store.py ]]; then
             run shard-prepare tools/linux-shard-prepare "$work" rebuild
         fi
-        if grep -Fq $'ninja-host\t' "$tree/platform17/out/k518-stages.tsv"; then
+        if grep -Fq 'could not resolve android.icu.text.Bidi' "$tree/platform17/out/error.log"; then
+            [[ -f $work/reports/rebuild-authorized ]] || (set -C; sha256sum "$work/reports/images.log" | cut -d' ' -f1 > "$work/reports/rebuild-authorized")
+            run restore-graph env PYTHONPATH="$work/apfs-lib" tools/linux-restore-graph "$work" --restore
+            step coverage
+            step images
+        elif grep -Fq $'ninja-host\t' "$tree/platform17/out/k518-stages.tsv"; then
             local -a scope=()
             if grep -Fq $'ninja-vendor\t' "$tree/platform17/out/k518-stages.tsv"; then scope=(--kotlin); fi
             run included-sources tools/linux-included-sources "$work" "${scope[@]}"

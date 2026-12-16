@@ -127,6 +127,13 @@ def kotlin_jars():
             sys.exit('Invalid Kotlin input '+name)
 
 
+if sys.argv[2:]!=['--kotlin']:
+    base = 'external/icu/android_icu4j/'
+    for folder,count in [('src/main/java/android/icu/',601), ('libcore_bridge/src/java/',45)]:
+        group = [n for n in sizes if n.startswith(base+folder) and n.endswith('.java')]
+        if len(group)!=count or not all((tree/n).is_file() and (tree/n).stat().st_size==sizes[n] for n in group):
+            sys.exit('Incomplete ICU4J source group '+folder)
+    print('Verified ICU4J and libcore bridge sources',646,flush=True)
 pending = set(kotlin_jars())
 if sys.argv[2:]!=['--kotlin']:
     pending.update(discover(inputs()))

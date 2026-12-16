@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""Recover the exact files retired for Ninja before regenerating a Java graph."""
+import json
+import gzip
+import hashlib
+import os
+from pathlib import Path
+import re
+import runpy
+import shutil
+import subprocess
+import sys
+import tempfile
+
+work = Path(sys.argv[1]).resolve()
+tools = Path(__file__).resolve().parent
+tree = work/'run/platform17'
+out = tree/'out'
+reports = work/'reports'
+os.chdir(tree)
+if out.resolve()!=out or reports.resolve()!=reports or (reports/'shard-store.active').exists():
+    sys.exit('Unsafe or active graph')
+graph = runpy.run_path(str(tools/'linux-staged-graph'))
+plan = reports/'rebuild-plan.json'
+previous = set(json.loads(plan.read_text())) if plan.exists() else set()
+missing = {n:sha for n,(sha,_) in graph['candidates']().items() if n in previous or not os.path.lexists(n)}
+count = int(re.findall(r'^staged-graph files=(\d+) released_bytes=',(reports/'images.log').read_text(),re.M)[-1])
+abi = {n for n in missing if n.startswith('prebuilts/abi-dumps/')}
+if not abi or len(missing)!=count:
+    sys.exit('Missing set differs from retired inputs')
+from k518_declared import java_input
+selected = {}
+with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
+    for row in stream:
+        category,size,name = row.rstrip('\n').split('\t')
+        if category=='symlink' or not (name in missing or java_input(name)):
+            continue
+        path = tree/name
+        if (name in previous or not os.path.lexists(path)) and path.resolve()==path and path.is_relative_to(tree):
+            selected[name] = int(size)
+if set(missing)-abi-set(selected) or not any(n.endswith('/android/icu/text/Bidi.java') for n in selected):
+    sys.exit('Incomplete source recovery inventory')
+print('Retired',len(missing),'ABI',len(abi),'APFS selection',len(selected),'bytes',sum(selected.values()),flush=True)
+if sys.argv[2:]==['--plan']:
+    sys.exit(0)
+if sys.argv[2:]!=['--restore'] or not (reports/'rebuild-authorized').is_file():
+    sys.exit('Use build-test-linux.sh under the build lock')
+if (reports/'rebuild-authorized').read_text().strip()!=hashlib.sha256((reports/'images.log').read_bytes()).hexdigest():
+    sys.exit('Changed graph since validation')
+names = set(missing)|set(selected)
+if plan.exists():
+    if previous!=names:
+        sys.exit('Changed recovery plan')
+else:
+    with plan.open('x') as stream:
+        json.dump(sorted(names),stream)
+# Kati rules, previous Soong intermediates and module lists are tied to the
+# old Java graph. Keep bootstrap tools, kernel, Q, applications and sources.
+targets = [out/n for n in ('soong','go-cache','build-aosp_arm.ninja',
+           'build-aosp_arm-package.ninja','combined-aosp_arm.ninja','.module_paths')]
+mounts = [Path(row.split()[4]) for row in Path('/proc/self/mountinfo').read_text().splitlines()]
+if not shutil.rmtree.avoids_symlink_attacks or any(p.resolve()!=p or p.is_symlink() or
+        any(m.is_relative_to(p) for m in mounts) for p in targets):
+    sys.exit('Unexpected generated output')
+before = shutil.disk_usage(work).free
+for path in targets:
+    if path.is_dir():
+        shutil.rmtree(path)
+    else:
+        path.unlink(missing_ok=True)
+print('Retired stale Android 17 graph free_delta',shutil.disk_usage(work).free-before,flush=True)
+for group,rev in graph['ABI'].items():
+    prefix = 'prebuilts/abi-dumps/'+group+'/'
+    with tempfile.TemporaryDirectory(dir=work) as tmp:
+        subprocess.run(['git','init','-q',tmp],check=True)
+        subprocess.run(['git','-C',tmp,'fetch','--depth=1','--no-tags','-q',
+                        'https://github.com/msft-mirror-aosp/platform.prebuilts.abi-dumps.'+group+'.git',rev],check=True)
+        # Read only requested blobs without checking out another full tree.
+        with subprocess.Popen(['git','-C',tmp,'cat-file','--batch'],stdin=subprocess.PIPE,stdout=subprocess.PIPE) as git:
+            for name in sorted(abi):
+                if not name.startswith(prefix):
+                    continue
+                git.stdin.write((rev+':'+name[len(prefix):]+'\n').encode())
+                git.stdin.flush()
+                oid,kind,size = git.stdout.readline().split()
+                data = git.stdout.read(int(size))
+                if kind!=b'blob' or git.stdout.read(1)!=b'\n' or hashlib.sha256(data).hexdigest()!=missing[name]:
+                    sys.exit('Wrong ABI file '+name)
+                dest = tree/name
+                if dest.resolve()!=dest:
+                    sys.exit('Unsafe ABI target')
+                if dest.exists():
+                    if dest.read_bytes()!=data:
+                        sys.exit('Changed ABI target '+name)
+                    continue
+                with dest.open('xb') as f:
+                    f.write(data)
+            git.stdin.close()
+            if git.wait():
+                sys.exit('ABI extraction failed')
+    print('Restored',group,rev,flush=True)
+# Use the same signed and pinned release, in-memory segment reader and
+# extent extractor as the normal compact path. Do not fetch a finished image.
+sys.argv = [str(tools/'linux-kit-signapk'),str(work),'--restore-graph']
+try:
+    runpy.run_path(sys.argv[0],init_globals={'restore_selection':selected})
+except SystemExit as result:
+    if result.code!=0:
+        raise
+with (reports/'restored-graph.sha256').open('w') as log:
+    for name in sorted(missing):
+        print(missing[name],name,sep='  ',file=log)
+subprocess.run(['sha256sum','-c','--quiet',reports/'restored-graph.sha256'],check=True)
+print('Restored and verified',len(missing),'retired graph inputs')

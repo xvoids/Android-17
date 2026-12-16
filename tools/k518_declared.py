@@ -8,6 +8,14 @@ import tempfile
 from k518_definitions import digest
 
 
+def java_input(name):
+    # Java and Kotlin source groups often use recursive globs with no
+    # individual source labels. Preserve overlays and exclude tool snapshots.
+    return (name.endswith(('.java','.kt','.aidl','.proto'))
+            and not name.startswith(('prebuilts/','out/','.git/','cts/','platform_testing/'))
+            and not any(p in ('', '.', '..', '.git') for p in name.split('/')))
+
+
 def select(work):
     tree = work/'run/platform17'
     paths = set()
@@ -48,10 +56,10 @@ def select(work):
     with gzip.open(work/'reports/inventory.tsv.gz','rt') as stream:
         for line in stream:
             kind,size,name = line.rstrip('\n').split('\t')
-            if kind=='symlink' or (name not in paths and not matched(name)):
+            if kind=='symlink' or (name not in paths and not matched(name) and not java_input(name)):
                 continue
             dest = tree/name
-            if not dest.exists() and not dest.is_symlink():
+            if not dest.exists() and not dest.is_symlink() and dest.resolve()==dest:
                 found[name] = int(size)
     return found
 
