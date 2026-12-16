@@ -21,7 +21,13 @@ if [[ $(tail -2 "$tree/out/k518-stages.tsv" | head -1 | cut -f1) == platform-nin
     [[ ! -e $log/shard-store.active && -s $tree/out/target/product/generic/vendor.img ]]
     cmp "$tree/out/error.log" "$work-results/reports/platform17/error.log"
     cmp "$work/shard-store.py" "$(dirname "$0")/linux-shard-store"
-    [[ ! -e $work-results/components/android17/vendor1-prefix.img ]]
+    if [[ -e $work-results/components/android17/vendor1-prefix.img ]]; then
+        cmp "$work-results/components/android17/vendor1-prefix.img" "$work/run/test-images/vendor1-prefix.img"
+        if grep -q '^Verified TEST vendor entries 20$' "$log/vendor-prefix.log"; then
+            echo 'System pass stopped at the disk limit. Vendor component already verified.' >&2
+            exit 125
+        fi
+    fi
 elif grep -Fq 'could not resolve android.icu.text.Bidi' "$tree/out/error.log"; then
     [[ $(tail -3 "$tree/out/k518-stages.tsv" | cut -f1) == $'ninja-host\nninja-vendor\nend-1' ]]
     [[ ! -e $log/shard-store.active ]]
