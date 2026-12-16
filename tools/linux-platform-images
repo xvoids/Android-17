@@ -16,7 +16,15 @@ export SOONG_NINJA=ninja GOENV=off GOTELEMETRY=off GOTOOLCHAIN=local GOPROXY=off
 export GOCACHE=$PWD/out/go-cache GOPATH=$PWD/out/go-path
 export HOME=$PWD/out/home TMPDIR=$PWD/out/tmp
 mkdir -p "$HOME" "$TMPDIR"
+# On retries the metrics collector in dumpvar mode stats all ten parts
+# if a previous main manifest exists. Release tmpfs again before Soong.
+prior=0
+if [[ -f ../../shard-store.py && -s out/soong/build.aosp_arm.ninja ]]; then
+    /usr/bin/python3 -I "$tools/linux-shard-store" open
+    prior=1
+fi
 out/soong_ui --dumpvar-mode PLATFORM_SDK_VERSION | tee "$work/reports/platform-sdk.txt"
+if ((prior)); then /usr/bin/python3 -I "$tools/linux-shard-store" close; fi
 [[ $(cat "$work/reports/platform-sdk.txt") == 37 ]]
 if [[ -f ../../staged-graph.py ]]; then
     "$tools/linux-soong-memory"
