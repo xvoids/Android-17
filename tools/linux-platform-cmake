@@ -4,6 +4,7 @@ set -euo pipefail
 umask 077
 cd "${1:?expected work}"
 echo '9a6418a8ce9312da1c8c48496e782f50cfcf89d30876e6d4fdd2b17bd6ba5672  run/base/default.xml' | sha256sum -c -
+declare -a scratch=()
 fetch_project() {
     local path=$1 rev=$2 repo=$3 tmp
     target=${4:-$PWD/run/platform17/$path}
@@ -15,6 +16,11 @@ fetch_project() {
         git -C "$tmp" checkout -q --detach "$rev"
         mkdir -p "$(dirname "$target")"
         mv -T "$tmp" "$target"
+        if [[ $target == "$PWD/run/platform17/"* ]]; then
+            scratch+=("$target/.git")
+        else
+            scratch+=("$target")
+        fi
     fi
     [[ $(realpath -e "$target") == "$target" && $(git -C "$target" rev-parse HEAD) == "$rev" ]]
     git -C "$target" diff --quiet HEAD
@@ -113,3 +119,17 @@ for file in crates/managed/LICENSE extra_versions/crates/{getrandom,indexmap}/LI
     test -s "$dest/$file"
     cmp "$target/$file" "$dest/$file"
 done
+if [[ ${K518_STAGED:-} == 1 ]]; then
+    # Preserve the pinned worktrees. Drop packs only for checkouts this call
+    # created, and staging clones whose required files were linked above.
+    (cd run/platform17
+     find prebuilts/abi-dumps/{platform,vndk} -name '*.lsdump' -type f -print0 |
+         LC_ALL=C sort -z | xargs -0 -r sha256sum) > reports/abi-dumps.sha256
+    test -s reports/abi-dumps.sha256
+    before=$(df -B1 --output=avail . | tail -1)
+    for path in "${scratch[@]}"; do
+        [[ $(realpath -e "$path") == "$path" && -d $path ]]
+        rm -rf --one-file-system -- "$path"
+    done
+    echo "retired cmake checkout caches free_delta $(( $(df -B1 --output=avail . | tail -1) - before ))"
+fi

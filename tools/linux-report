@@ -32,6 +32,13 @@ if parts.exists():
         start = min(int(row[1]) for row in intervals)
         end = max(int(row[2]) for row in intervals)
         entries.append((start,'Загрузка 40 частей до проверки kit',end-start,'—'))
+transitions = reports/'k518-stages.tsv'
+if transitions.is_file():
+    events = [line.split('\t') for line in transitions.read_text().splitlines()]
+    for (name,start),(next_name,end) in zip(events,events[1:]):
+        if not name.startswith('end-') and next_name!='platform-graph':
+            rc = next_name[4:] if next_name.startswith('end-') else '0'
+            entries.append((int(start),'↳ '+name,int(end)-int(start),rc))
 inner = work/'run/reports/stages.tsv'
 if inner.exists():
     for line in inner.read_text().splitlines():

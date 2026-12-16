@@ -90,6 +90,7 @@ def extract(root, retire=False):
                         if hashlib.file_digest(current,'sha256').digest()!=sha.digest():
                             raise ValueError('JAR mismatch '+name)
                 else:
+                    os.fchmod(out.fileno(),0o644)
                     os.link(out.name,dest)
             print(sha.hexdigest(),name,sep='  ',file=sums)
             if i%100==0:

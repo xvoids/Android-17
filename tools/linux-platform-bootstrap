@@ -2,6 +2,7 @@
 # Build the Android 17 Soong entry point, separate from the Q graph.
 set -euo pipefail
 umask 077
+tools=$(realpath "$(dirname "$0")")
 cd "${1:?expected work}"
 work=$PWD
 export manifest=$work/run/base/macbuild-reduced.xml
@@ -53,6 +54,7 @@ if ! git -C build/soong apply --reverse --check "$dex" 2>/dev/null; then
     git -C build/soong apply "$dex"
 fi
 git -C build/soong apply --reverse --check "$dex"
+if [[ ${K518_STAGED:-} == 1 ]]; then "$tools/linux-staged-hook"; fi
 export GOROOT=$top/prebuilts/go/linux-x86
 export GOENV=off GOTELEMETRY=off GOTOOLCHAIN=local GOPROXY=off GOMAXPROCS=4
 export GOCACHE=$top/out/go-cache GOPATH=$top/out/go-path

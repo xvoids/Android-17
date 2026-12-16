@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Share verified secondary input copies after merge, before running Soong.
+
+Run under the exclusive build lock. Never rename a platform path or change
+its timestamps or permissions. A secondary copy inherits its peer's mtime.
+"""
+from collections import Counter
+import csv
+import hashlib
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import stat
+import sys
+
+
+def receipt(path):
+    if path.resolve() != path:
+        sys.exit('Unsafe receipt: ' + str(path))
+    seen = set()
+    with path.open() as stream:
+        for line in stream:
+            sha, _, name = line.rstrip('\n').partition('  ')
+            if (name in seen or not re.fullmatch('[a-f0-9]{64}', sha) or
+                    any(c in name for c in '\\\t\r\n') or
+                    any(p in ('', '.', '..', '.git') for p in name.split('/'))):
+                sys.exit('Invalid receipt entry in ' + str(path))
+            seen.add(name)
+            yield sha, name
+
+
+def identity(s):
+    return s.st_dev, s.st_ino, s.st_mode, s.st_uid, s.st_gid, s.st_size, s.st_mtime_ns
+
+
+def match_key(s, sha):
+    return sha, s.st_size, s.st_dev, s.st_mode, s.st_uid, s.st_gid
+
+
+def file_hash(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def checked(path, expected, sha):
+    if path.resolve() != path:
+        sys.exit('Unexpected link: ' + str(path))
+    with path.open('rb') as stream:
+        if (identity(os.fstat(stream.fileno())) != identity(expected)
+                or hashlib.file_digest(stream, 'sha256').hexdigest() != sha):
+            sys.exit('Changed input: ' + str(path))
+
+
+def replace_copy(src, peer, s, p):
+    if os.listxattr(src) or os.listxattr(peer):
+        return False
+    tmp = src.with_name('.dedupe-' + secrets.token_hex(12))
+    os.link(peer, tmp, follow_symlinks=False)
+    try:
+        current = src.lstat()
+        if (current.st_nlink != 1 or identity(current) != identity(s)
+                or identity(tmp.lstat()) != identity(p)
+                or identity(peer.lstat()) != identity(p)):
+            sys.exit('Input changed during deduplication: ' + str(src))
+        os.replace(tmp, src)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return True
+
+
+def main(work):
+    reports = work/'reports'
+    tree = work/'run/platform17'
+    if reports.resolve() != reports or tree.resolve() != tree or not tree.is_dir():
+        sys.exit('Unsafe build tree')
+    with (reports/'budget.tsv').open() as stream:
+        stages = {r['stage']: r['exit'] for r in csv.DictReader(stream, delimiter='\t')}
+    for key in ('modules', 'header-merge', 'declared-merge'):
+        if stages.get(key) != '0':
+            sys.exit('Missing successful stage: ' + key)
+    before = shutil.disk_usage(work).free
+    counts = Counter()
+    candidates = []
+    anchors = {}
+    groups = ('sdk-jars', 'sdk-api', 'header-inputs', 'declared-inputs')
+    for group in groups:
+        base = work/group
+        if base.resolve() != base:
+            sys.exit('Unsafe input root: ' + group)
+        for sha, name in receipt(reports/(group+'.sha256')):
+            src = base/name
+            s = src.lstat()
+            if not stat.S_ISREG(s.st_mode):
+                sys.exit('Unexpected input type: ' + str(src))
+            if not s.st_blocks or s.st_mode & 0o7000:
+                continue
+            key = match_key(s, sha)
+            if s.st_nlink > 1:
+                # The merge already hard-linked most entries into platform17.
+                anchors.setdefault(key, src)
+            else:
+                candidates.append((group, name, key))
+    # Prefer the same platform path. Different bytes are valid for TEST edits.
+    # Only use a different-name peer if both receipts specify the same digest.
+    log = reports/'dedupe-inputs.tsv'
+    if log.is_symlink() or (log.exists() and (not log.is_file() or log.stat().st_nlink != 1)):
+        sys.exit('Unsafe log')
+    with log.open('a') as out:
+        for group, name, key in candidates:
+            sha = key[0]
+            src = work/group/name
+            s = src.lstat()
+            if s.st_nlink > 1:
+                continue
+            if match_key(s, sha) != key:
+                sys.exit('Input changed: ' + name)
+            checked(src, s, sha)
+            peer = tree/name
+            # Missing platform inputs are handled by coverage and Soong.
+            # Keep the original secondary file available for recovery.
+            try:
+                p = peer.lstat()
+            except (FileNotFoundError, NotADirectoryError):
+                counts['missing_platform_path'] += 1
+                continue
+            if (match_key(p, sha) != key or peer.resolve() != peer or
+                    file_hash(peer) != sha):
+                peer = anchors.get(key)
+                if peer is None:
+                    anchors[key] = src
+                    continue
+                p = peer.lstat()
+                checked(peer, p, sha)
+            if match_key(p, sha) != key:
+                sys.exit('Peer changed: ' + str(peer))
+            if not replace_copy(src, peer, s, p):
+                continue
+            anchors[key] = peer
+            counts[group] += 1
+            counts['blocks_bytes'] += s.st_blocks * 512
+            counts['mtime_changed_secondary_only'] += s.st_mtime_ns != p.st_mtime_ns
+            print(group, name, peer.relative_to(work), s.st_blocks*512, s.st_mtime_ns,
+                  p.st_mtime_ns, sha, sep='\t', file=out)
+    print('Dedupe', dict(counts), 'free_delta', shutil.disk_usage(work).free-before)
+
+
+if __name__ == '__main__':
+    os.umask(0o077)
+    if len(sys.argv) != 2:
+        sys.exit('Usage: linux-dedupe-inputs WORK')
+    main(Path(sys.argv[1]).resolve())

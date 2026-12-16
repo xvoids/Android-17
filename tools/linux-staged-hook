@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""Insert one synchronous transition after Kati, before the final Android Ninja."""
+import hashlib
+from pathlib import Path
+import sys
+
+source = Path('build/soong/ui/build/ninja.go')
+if source.resolve() != Path.cwd()/source:
+    sys.exit('Unsafe Soong source')
+pin = '44dcf1bc2c8e6c3f9a598c61b36c0a4bafa66f941a717a9c599826afd1d5351f'
+original = '\trunNinja(ctx, config, config.NinjaArgs())'
+hook = r'''	mark := func(name string) {
+		f, err := os.OpenFile("out/k518-stages.tsv", os.O_APPEND|os.O_WRONLY, 0600)
+		if err != nil {
+			ctx.Fatalf("Cannot open K518 timer: %v", err)
+		}
+		_, err = fmt.Fprintf(f, "%s\t%d\n", name, time.Now().UnixMilli())
+		if closeErr := f.Close(); err != nil || closeErr != nil {
+			ctx.Fatalf("Cannot write K518 timer")
+		}
+	}
+	mark("graph-retire")
+	args := []string{"-I", "../../staged-graph.py", config.NinjaBin(), config.CombinedNinjaFile()}
+	stage := exec.Command("/usr/bin/python3", append(args, config.NinjaArgs()...)...)
+	stage.Stdout, stage.Stderr = os.Stdout, os.Stderr
+	if err := stage.Run(); err != nil {
+		ctx.Fatalf("K518 graph transition: %v", err)
+	}
+	mark("platform-ninja")
+'''
+data = source.read_text()
+base = data.replace(hook, '', 1).replace('\t"os/exec"\n', '', 1)
+if hashlib.sha256(base.encode()).hexdigest() != pin or base.count(original) != 1:
+    sys.exit('Unexpected Soong Ninja source')
+patched = base.replace('\t"os"\n','\t"os"\n\t"os/exec"\n').replace(original, hook+original)
+if data == base:
+    source.write_text(patched)
+elif data != patched:
+    sys.exit('Unexpected Ninja hook')
+helper = Path('../../staged-graph.py')
+script = Path(__file__).with_name('linux-staged-graph').read_bytes()
+if not helper.exists():
+    with helper.open('xb') as f:
+        f.write(script)
+if helper.is_symlink() or helper.read_bytes() != script:
+    sys.exit('Changed graph helper')
+print('Staged Ninja SHA256', hashlib.sha256(patched.encode()).hexdigest(),
+      'graph helper', hashlib.sha256(script).hexdigest())

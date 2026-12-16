@@ -17,6 +17,11 @@ export HOME=$PWD/out/home TMPDIR=$PWD/out/tmp
 mkdir -p "$HOME" "$TMPDIR"
 out/soong_ui --dumpvar-mode PLATFORM_SDK_VERSION | tee "$work/reports/platform-sdk.txt"
 [[ $(cat "$work/reports/platform-sdk.txt") == 37 ]]
+if [[ -f ../../staged-graph.py ]]; then
+    export SOONG_INCREMENTAL_ANALYSIS=false
+    printf "platform-graph\t%s\n" "$(date +%s%3N)" >>out/k518-stages.tsv
+    trap 'printf "end-%s\t%s\n" "$?" "$(date +%s%3N)" >>out/k518-stages.tsv; cp out/k518-stages.tsv "$work/reports/"' EXIT
+fi
 out/soong_ui --make-mode -j"${JOBS:-4}" systemimage vendorimage simg2img checkvintf apexd_host deapexer
 product=out/target/product/generic
 test -s "$product/system.img"

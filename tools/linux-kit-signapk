@@ -150,6 +150,8 @@ def extract_group(partition, prefix):
                     f.write(data)
                 if entry.file_mode & 0o111:
                     target.chmod(0o755)
+                elif sdk and stat.S_IMODE(entry.file_mode)==0o644:
+                    target.chmod(0o644)
             print(hashlib.sha256(data).hexdigest(),name,sep='  ',file=sums,flush=True)
             if i%500==0:
                 print('SDK API',i,flush=True)

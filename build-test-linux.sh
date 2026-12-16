@@ -269,6 +269,9 @@ step() (
                 fi
                 step "$group-merge"
             done
+            if [[ ${K518_STAGED:-} == 1 ]]; then
+                run dedupe-inputs tools/linux-dedupe-inputs "$work"
+            fi
             step sources
             step coverage
             step images ;;
@@ -366,6 +369,8 @@ resume_q() {
     echo 'Verified prior exports and Ninja graph. Resuming VNDK compilation.'
 }
 main() {
+    unset K518_STAGED
+    if [[ $1 == compact || $1 == resume-q ]]; then export K518_STAGED=1; fi
     if [[ $1 == resume-q || $1 == compact || $1 == all || $1 == resume ]]; then
         export K518_Q_GRAPH_MIB=${K518_Q_GRAPH_MIB:-16384} K518_Q_JOBS=${K518_Q_JOBS:-4}
         if [[ $1 != resume && $1 != resume-q ]]; then
@@ -422,6 +427,7 @@ main() {
             step retire-mobile
             mv -Tn "$work-results" "$work-components"
             [[ ! -e $work-results ]]
+            run retire-q-tree tools/linux-retire-q-tree "$work"
         fi
         for stage in bootstrap platform-host tree config sepolicy interfaces modules extra-api local-signing cmake sources; do
             step "$stage"

@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""Release selected TEST inputs only after an unchanged dry run in the final tree."""
+import hashlib
+import os
+from pathlib import Path
+import re
+import signal
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+
+TREE = Path.cwd()
+WORK = TREE.parent.parent
+REPORTS = WORK / 'reports'
+NPU = 'packages/modules/NpuManager/tests/cts/DelegateApp/assets/'
+ABI = {'vndk': '323441eaf866f31548025ea544432e9285e441fc',
+       'platform': 'ef217c4b8e3b217fb32938a4ddb016afc2c53dc0'}
+DARWIN = re.compile(r'^prebuilts/(?:clang/host|build-tools|jdk/jdk\d+|sdk/tools|misc)/darwin(?:-x86(?:_64)?|-arm64)?/')
+SDK = re.compile(r'^prebuilts/sdk/(?:[0-9]+(?:\.[0-9]+)?|extensions)/.+\.jar$')
+PREFIXES = ('prebuilts/', NPU)
+TOKEN = re.compile(rb'(?:prebuilts/|packages/modules/NpuManager/)[A-Za-z0-9_./@+-]+')
+FLAGS = ['-o', 'usesphonyoutputs=yes', '-w', 'dupbuild=err',
+         '-w', 'missingdepfile=err', '-w', 'missingoutfile=err']
+
+
+def log(*args):
+    print('staged-graph', *args, flush=True)
+
+
+def plain(p):
+    return not p.is_symlink() and p.is_file() and p.resolve() == p
+
+
+def receipt(group):
+    file = REPORTS / (group+'.sha256')
+    if not file.exists() and not file.is_symlink():
+        return
+    if not plain(file):
+        raise ValueError('unsafe receipt '+group)
+    with file.open() as stream:
+        for line in stream:
+            sha, name = line.rstrip('\n').split('  ', 1)
+            if name.startswith(PREFIXES):
+                yield name, sha
+
+
+def candidates():
+    keep = {n for group in ('literal', 'extra-api') for n, _ in receipt(group)}
+    selected = {}
+    for group in ('sdk-jars', 'declared-inputs', 'soong-inputs', 'header-inputs', 'snapshot', 'wear'):
+        for name, sha in receipt(group):
+            if name in keep or not (SDK.fullmatch(name) or name.startswith(NPU) or DARWIN.match(name)):
+                continue
+            if (not re.fullmatch(r'[A-Za-z0-9_./@+-]+', name) or
+                    any(x in ('', '.', '..', '.git') for x in name.split('/'))):
+                continue
+            if not re.fullmatch('[a-f0-9]{64}', sha):
+                raise ValueError('bad receipt '+group)
+            # Wear writes into the platform directly. Other groups can have
+            # a second hard link in their extraction tree.
+            secondary = None if group == 'wear' else WORK / group / name
+            selected.setdefault(name, (sha, secondary))
+    cmake = REPORTS/'platform-cmake.tsv'
+    if plain(cmake):
+        revisions = dict(row.split('\t')[:2] for row in cmake.read_text().splitlines())
+        for name, sha in receipt('abi-dumps'):
+            if (name in keep or not re.fullmatch(r'prebuilts/abi-dumps/(vndk|platform)/[A-Za-z0-9_./@+-]+\.lsdump', name)
+                    or any(x in ('', '.', '..', '.git') for x in name.split('/'))):
+                continue
+            repo = name.split('/')[2]
+            if revisions.get('prebuilts/abi-dumps/'+repo) == ABI[repo]:
+                selected[name] = (sha, None)
+    return selected
+
+
+def unchanged(file, info):
+    current = file.stat()
+    return (os.path.samestat(current, info) and current.st_mtime_ns == info.st_mtime_ns
+            and current.st_ctime_ns == info.st_ctime_ns and current.st_size == info.st_size)
+
+
+def inspect_file(name, sha, secondary):
+    file = TREE / name
+    if not plain(file):
+        return None
+    info = file.stat()
+    if not stat.S_ISREG(info.st_mode):
+        return None
+    if info.st_nlink == 1:
+        secondary = None
+    elif (info.st_nlink != 2 or secondary is None or
+          not plain(secondary) or not secondary.samefile(file)):
+        return None
+    with file.open('rb') as stream:
+        digest = hashlib.file_digest(stream, 'sha256')
+    if digest.hexdigest() != sha or not unchanged(file, info):
+        raise ValueError('changed candidate '+name)
+    return file, secondary, info
+
+
+def probe(args, inputs=None):
+    digest = hashlib.sha256()
+    count = 0
+    with subprocess.Popen(args, stdout=subprocess.PIPE, env=dict(os.environ, NINJA_STATUS='')) as proc:
+        for line in proc.stdout:
+            digest.update(line)
+            count += 1
+            if inputs is not None:
+                inputs(line)
+        if proc.wait():
+            raise ValueError('Ninja probe failed')
+    return count, digest.hexdigest()
+
+
+def stage(ninja, combined, *goals):
+    if (TREE != WORK/'run/platform17' or REPORTS.resolve() != REPORTS or
+            not plain(Path(combined).absolute()) or not Path(combined).resolve().is_relative_to(TREE/'out')):
+        raise ValueError('unexpected platform or graph')
+    if any(arg.startswith('-') or '=' in arg for arg in goals):
+        raise ValueError('expected Ninja targets only')
+    command = [ninja, *FLAGS, '-f', combined]
+    dry = command+['-n', '-j1', '-v', *goals]
+    selected = candidates()
+    protected = set()
+    ancestors = {str(p) for name in selected for p in Path(name).parents}
+    # A VNDK dump can be a symlink into the sibling platform project.
+    abi = TREE/'prebuilts/abi-dumps'
+    if abi.resolve() == abi and abi.is_dir():
+        for directory, dirs, files in os.walk(abi, followlinks=False):
+            for name in dirs + files:
+                link = Path(directory)/name
+                if link.is_symlink():
+                    target = link.resolve()
+                    if target.is_relative_to(TREE):
+                        protected.add(str(target.relative_to(TREE)))
+
+    def mark(line):
+        name = os.fsdecode(line.rstrip(b'\n')).strip("'")
+        if name.startswith('out/') or not name:
+            return
+        path = TREE/name
+        for p in (path, path.resolve()):
+            if p.is_relative_to(TREE):
+                rel = str(p.relative_to(TREE))
+                if rel in selected or rel in ancestors:
+                    protected.add(rel)
+
+    def scan_command(line):
+        for token in TOKEN.findall(line):
+            name = token.decode().rstrip('/')
+            if name in selected or name in ancestors:
+                protected.add(name)
+
+    probe(command+['-t', 'inputs', '-d', '-i', *goals], mark)
+    before = probe(dry, scan_command)
+    log('before lines=%d sha256=%s' % before)
+    plan = []
+    for name, (sha, secondary) in selected.items():
+        if name in protected or any(str(p) in protected for p in Path(name).parents):
+            continue
+        item = inspect_file(name, sha, secondary)
+        if item:
+            plan.append(item)
+
+    # Keep secondary names in place until the dry-run comparison succeeds.
+    # A failed rollback must leave the quarantine intact for manual recovery.
+    quarantine = Path(tempfile.mkdtemp(prefix='.graph-hold.', dir=WORK))
+    moved = []
+    committed = False
+    released = 0
+    try:
+        try:
+            for file, secondary, info in plan:
+                if not plain(file) or not unchanged(file, info):
+                    raise ValueError('candidate changed before quarantine')
+                hold = quarantine/file.relative_to(TREE)
+                hold.parent.mkdir(parents=True, exist_ok=True)
+                moved.append((file, hold, secondary, info))
+                file.rename(hold)
+            after = probe(dry)
+            log('after lines=%d sha256=%s' % after)
+            if after != before:
+                raise ValueError('dry-run command set changed')
+            for _, hold, secondary, info in moved:
+                if (not plain(hold) or not os.path.samestat(hold.stat(), info) or
+                        (secondary and (not plain(secondary) or not secondary.samefile(hold)))):
+                    raise ValueError('quarantine changed')
+            committed = True
+        finally:
+            if not committed:
+                for file, hold, _, _ in reversed(moved):
+                    if hold.exists():
+                        if file.is_symlink() or file.exists() or file.parent.resolve() != file.parent:
+                            raise RuntimeError('cannot restore '+str(file))
+                        hold.rename(file)
+                log('rolled back', len(moved))
+            else:
+                for _, hold, secondary, info in moved:
+                    if secondary and plain(secondary) and secondary.samefile(hold):
+                        secondary.unlink()
+                    if hold.stat().st_nlink == 1:
+                        released += info.st_blocks * 512
+                    hold.unlink()
+    finally:
+        for directory, dirs, files in os.walk(quarantine, topdown=False):
+            if files:
+                raise RuntimeError('incomplete transaction, inspect '+str(quarantine))
+            Path(directory).rmdir()
+    log('files=%d released_bytes=%d' % (len(moved), released))
+
+
+def interrupt(signum, frame):
+    raise KeyboardInterrupt
+
+
+if __name__ == '__main__':
+    started = time.monotonic_ns()
+    free = shutil.disk_usage(WORK).free
+    signal.signal(signal.SIGTERM, interrupt)
+    try:
+        stage(*sys.argv[1:])
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        log('skipped released_bytes=0', error)
+    finally:
+        log('df_delta_bytes=%d duration_ms=%d' % (shutil.disk_usage(WORK).free-free,
+                                                (time.monotonic_ns()-started)//1000000))
