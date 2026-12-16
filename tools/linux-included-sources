@@ -21,14 +21,16 @@ if hashlib.sha256(manifest.read_bytes()).hexdigest()!='9a6418a8ce9312da1c8c48496
     sys.exit('Unknown Android manifest')
 projects = {p.get('path',p.get('name')): p for p in ET.parse(manifest).iter('project')}
 suffix = ('.cc','.c','.cpp','.cxx','.S','.s','.inl','.inc','.def','.ipp')
-includes = re.compile(rb'^[ \t]*#[ \t]*include[ \t]*"([a-zA-Z0-9._+/-]+\.(?:cc|c|cpp|cxx|S|s|inl|inc|def|ipp))"',re.M)
+includes = re.compile(rb'^[ \t]*#[ \t]*include[ \t]*"([a-zA-Z0-9._+/-]+)"',re.M)
 sizes = {}
 with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
     for row in stream:
         category,size,name = row.rstrip('\n').split('\t')
-        if category!='symlink' and name.endswith(suffix):
+        if category!='symlink' and '.git' not in name.split('/') and not name.startswith(('out/','prebuilts/')):
             sizes[name] = int(size)
 
+
+absent = {p.rpartition('/')[2] for p in sizes if not p.endswith(('.h','.hpp','.hh','.hxx'))}
 
 def project(name):
     while '/' in name:
@@ -47,6 +49,8 @@ def discover(files):
             continue
         for match in includes.finditer(data):
             rel = match[1].decode()
+            if rel.rpartition('/')[2] not in absent:
+                continue
             if rel.startswith('/') or '.git' in rel.split('/'):
                 continue
             base = project(name)
@@ -94,7 +98,7 @@ def inputs():
     for parent,dirs,files in os.walk(tree):
         dirs[:] = [n for n in dirs if n not in ('.git','.repo') and not (parent==str(tree) and n=='out')]
         for name in files:
-            if name.endswith(suffix+('.h','.hpp')):
+            if name.endswith(suffix+('.h','.hpp','.hh','.hxx','.tcc','.in')):
                 yield os.path.relpath(os.path.join(parent,name),tree)
 
 
