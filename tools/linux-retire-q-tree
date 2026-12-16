@@ -107,9 +107,27 @@ def retire(root):
         cross = [root / "host-deb/usr" / name for name in (
             "lib/gcc-cross/arm-linux-gnueabihf/14", "libexec/gcc-cross/arm-linux-gnueabihf/14",
             "arm-linux-gnueabihf/include", "arm-linux-gnueabihf/lib")]
+    # The kernel, standalone Q compiler and Go distribution are no longer
+    # needed. Keep measured transfer sizes even when these files are retired.
+    match(reports / "downloads.tsv", "reports/linux/downloads.tsv")
+    match(run / "linux.sha256", "reports/linux.sha256")
+    subprocess.run(["sha256sum", "--quiet", "-c", "../linux.sha256"],
+                   cwd=run / "parts", check=True)
+    downloads = []
+    for line in (reports / "downloads.tsv").read_text().splitlines():
+        key, size = line.split("\t")
+        group, name = key.split("/", 1)
+        if group not in ("kernel", "clang", "go"):
+            continue
+        require(re.fullmatch(r"run/parts/linux-source\.tar\.zst\.part[0-9]{3}|run/soong-linux/go\.tgz|clang-r584948b/(?:bin|lib(?:/x86_64-unknown-linux-gnu)?)/[a-zA-Z0-9.+_-]+", name)
+                and Path(name).name not in (".", ".."), "Unexpected tool download")
+        path = root / name
+        require(path.resolve() == path and path.is_file() and path.stat().st_size == int(size),
+                "Changed tool download " + name)
+        downloads.append(path)
     targets = []
     mounts = [Path(row.split()[4]) for row in Path("/proc/self/mountinfo").read_text().splitlines()]
-    regular = [run / name for name in files]
+    regular = [run / name for name in files] + downloads
     for path in [run / name for name in directories] + regular + cross:
         require(path.resolve() == path and not path.is_symlink(), f"Unsafe target {path}")
         if not path.exists():

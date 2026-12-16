@@ -11,6 +11,10 @@ from k518_definitions import digest
 def select(work):
     tree = work/'run/platform17'
     paths = set()
+    native = {}
+    # Literal-only extraction loses whole translation units when Blueprint
+    # expands a wildcard over an empty/partial directory (for example ICU).
+    pattern = re.compile(r'"([\w./+@-]*\*[\w./+@*-]*\.(?:cpp|cc|c|S|s|asm))"')
     for bp in tree.rglob('*.bp'):
         relative = bp.relative_to(tree)
         if relative.parts[0]=='out' or '.git' in relative.parts or bp.resolve()!=bp or not bp.is_file():
@@ -20,11 +24,31 @@ def select(work):
             path = relative.parent/name
             if '..' not in path.parts and not path.is_absolute():
                 paths.add(str(path))
+        for group in re.findall(r'^\s*srcs\s*:\s*\[([^\]]+)\]', body, re.M):
+            for name in pattern.findall(group):
+                full = relative.parent/name
+                if full.is_absolute() or '..' in full.parts or '.git' in full.parts:
+                    continue
+                prefix = str(full).split('*',1)[0].rpartition('/')[0]
+                expr = re.escape(str(full)).replace(r'\*\*/','(?:.*/)?').replace(r'\*','[^/]*')
+                native.setdefault(prefix,set()).add(re.compile(expr))
+
+    def matched(name):
+        if not name.endswith(('.cpp','.cc','.c','.S','.s','.asm')):
+            return False
+        parent = name.rpartition('/')[0]
+        while True:
+            if any(rx.fullmatch(name) for rx in native.get(parent,())):
+                return True
+            if not parent:
+                return False
+            parent = parent.rpartition('/')[0]
+
     found = {}
     with gzip.open(work/'reports/inventory.tsv.gz','rt') as stream:
         for line in stream:
             kind,size,name = line.rstrip('\n').split('\t')
-            if kind=='symlink' or name not in paths:
+            if kind=='symlink' or (name not in paths and not matched(name)):
                 continue
             dest = tree/name
             if not dest.exists() and not dest.is_symlink():
