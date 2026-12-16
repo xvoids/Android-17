@@ -59,6 +59,7 @@ paths.add('frameworks/base/api/docs')
 health = 'packages/modules/HealthFitness/testapps/toolbox'
 paths.add(health+'/tests/res')
 resources = {
+    'frameworks/opt/car/services/updatableServices/src',
     health+'/res',
     'frameworks/base/docs/html',
     'prebuilts/r8/tests/samples/HelloActivityWithR8',
@@ -530,3 +531,18 @@ print('Verified HealthConnectToolboxUITests resources')
 
 if hashlib.sha256((tree/sap_options).read_bytes()).hexdigest()!='f807c33d62b806cb244c500ec082cddb47f1323f25df3258c72755722c080d3e':
     sys.exit('Unexpected librilutils nanopb options')
+
+# The system-server APEX consumes a java_library through a filegroup glob.
+# Check Git blob IDs and paths from platform/frameworks/opt/car/services
+# 2bb3349c1a84b9b15c5ef05ef9c2e3dc6dde427a, not just file count or size.
+car = tree/'frameworks/opt/car/services'
+entries = []
+for source in (car/'updatableServices/src').rglob('*.java'):
+    if source.resolve()!=source or not source.is_file():
+        sys.exit('Unsafe car service source')
+    data = source.read_bytes()
+    oid = hashlib.sha1(f'blob {len(data)}\0'.encode()+data).hexdigest()
+    entries.append(f'{oid}\t{source.relative_to(car)}\n')
+if hashlib.sha256(''.join(sorted(entries)).encode()).hexdigest() != '2757d3bc47f37a72eae50077f28010fc1aa59adeace93a473f0866f720731148':
+    sys.exit('Incomplete car-frameworks-service-module sources')
+print('Verified car-frameworks-service-module Java sources',len(entries))

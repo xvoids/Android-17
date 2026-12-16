@@ -4,7 +4,9 @@ set -euo pipefail
 invoked_ms=$(date +%s%3N)
 umask 077
 if [[ $# == 1 ]]; then
-    if [[ -d $1-interim && -d $1-results && ! -e $1-components && ! -L $1 ]]; then
+    if [[ -d $1-components && -d $1-results && ! -L $1 ]]; then
+        set -- "$1" resume-graph
+    elif [[ -d $1-interim && -d $1-results && ! -e $1-components && ! -L $1 ]]; then
         set -- "$1" resume-q
     else
         set -- "$1" compact
@@ -30,7 +32,7 @@ work=$(realpath "$1")
 [[ $work != / && $work != *[[:space:]]* ]]
 cd "$(dirname "$0")"
 exec 9>"$work/.linux-build.lock"
-if [[ $2 == resume-q || $2 == package || $2 == final-kit || $2 == prepare || $2 == recover-images || $2 == images || $2 == continue-images || $2 == resume-inputs || $2 == retire-restored || $2 == retire-mobile || $2 == expand-images || $2 == compact || $2 == all || $2 == resume || $2 == save || $2 == retire-kit || $2 == retire-q-objects || $2 == retire-build || $2 == inputs || $2 == host || $2 == mobile ]]; then
+if [[ $2 == resume-graph || $2 == resume-q || $2 == package || $2 == final-kit || $2 == prepare || $2 == recover-images || $2 == images || $2 == continue-images || $2 == resume-inputs || $2 == retire-restored || $2 == retire-mobile || $2 == expand-images || $2 == compact || $2 == all || $2 == resume || $2 == save || $2 == retire-kit || $2 == retire-q-objects || $2 == retire-build || $2 == inputs || $2 == host || $2 == mobile ]]; then
     flock -n 9
 else
     flock -sn 9
@@ -370,6 +372,21 @@ resume_q() {
 }
 main() {
     unset K518_STAGED
+    if [[ $1 == resume-graph ]]; then
+        tools/linux-check-graph-resume "$work"
+        local prior strict
+        strict=$(awk '$1=="q-graph"{rc=$6} END{print rc}' "$work/reports/budget.tsv")
+        [[ $strict =~ ^[0-9]+$ ]]
+        prior=$(mktemp -d "$work/.failed-graph.XXXXXXXX")
+        mv -T "$work-results" "$prior/results"
+        trap finish_build EXIT
+        git rev-parse HEAD >> "$work/reports/resumed-with.txt"
+        step sources
+        step coverage
+        step images
+        step package "$strict"
+        exit 0
+    fi
     if [[ $1 == compact || $1 == resume-q ]]; then export K518_STAGED=1; fi
     if [[ $1 == resume-q || $1 == compact || $1 == all || $1 == resume ]]; then
         export K518_Q_GRAPH_MIB=${K518_Q_GRAPH_MIB:-16384} K518_Q_JOBS=${K518_Q_JOBS:-4}

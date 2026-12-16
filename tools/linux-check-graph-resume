@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Resume only an exported, unchanged compact tree before any graph retirement.
+set -euo pipefail
+work=${1:?expected work}
+tree=$work/run/platform17
+log=$work/reports
+[[ $(realpath -e "$tree") == "$tree" && $(realpath -e "$log") == "$log" ]]
+[[ ! -e $work-kit && ! -L $work-kit && ! -e $tree/frameworks/opt/car/services/updatableServices/src ]]
+for dir in "$work-components" "$work-results"; do
+    [[ $(realpath -e "$dir") == "$dir" && -f $dir/SHA256SUMS ]]
+    (cd "$dir"; sha256sum --quiet -c SHA256SUMS)
+    cmp "$dir/reports/linux/build-script.commit" "$log/build-script.commit"
+done
+cmp "$work-results/reports/linux/budget.tsv" "$log/budget.tsv"
+cmp "$work-results/reports/linux/images.log" "$log/images.log"
+cmp "$work-results/reports/linux/k518-stages.tsv" "$tree/out/k518-stages.tsv"
+[[ $(cut -f1 "$tree/out/k518-stages.tsv") == $'platform-graph\nend-1' ]]
+grep -Fq 'Dependency "car-frameworks-service-module" had nil builtFile' "$tree/out/error.log"
+grep -Fq 'Dependency "car-frameworks-service-module" had nil builtFile' "$log/images.log"
+cmp "$work/staged-graph.py" "$(dirname "$0")/linux-staged-graph"
+sha=$(awk -v path="$tree/out/soong_ui" '$2==path {print $1}' "$work-results/reports/linux/bootstrap.log")
+[[ $sha =~ ^[0-9a-f]{64}$ ]]
+echo "$sha  $tree/out/soong_ui" | sha256sum -c -
+awk -F '\t' 'NR>1 {code[$1]=$6; reason[$1]=$12}
+    END {exit !(code["images"]=="1" && reason["images"]=="command" &&
+        code["coverage"]=="0" && code["dedupe-inputs"]=="0" && code["save"]=="0" &&
+        code["policy"]=="0" && code["apex-contents"]=="0" && "q-graph" in code)}' "$log/budget.tsv"
