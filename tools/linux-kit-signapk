@@ -60,7 +60,7 @@ class VerifiedSegments(Partition):
             tmp = path.with_suffix('.restoring')
             if tmp.is_symlink():
                 raise ValueError('Bad temporary path')
-            for attempt in range(6):
+            for attempt in range(9):
                 with tmp.open('wb') as f:
                     proc = subprocess.run(['gh','api','-H','Accept: application/octet-stream',
                                            'repos/xvoids/Android-17/releases/assets/'+str(asset['id'])],stdout=f)
@@ -69,8 +69,8 @@ class VerifiedSegments(Partition):
                         if hashlib.file_digest(f,'sha256').hexdigest()==digest:
                             break
                 print('Failed segment attempt',path.name,attempt+1,tmp.stat().st_size,flush=True)
-                if attempt<5:
-                    time.sleep(2**attempt)
+                if attempt<8:
+                    time.sleep(min(60, 2**attempt))
             else:
                 raise ValueError('Segment download or validation failed '+path.name)
             tmp.replace(path)

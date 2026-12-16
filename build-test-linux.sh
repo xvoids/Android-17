@@ -4,7 +4,10 @@ set -euo pipefail
 invoked_ms=$(date +%s%3N)
 umask 077
 if [[ $# == 1 ]]; then
-    if [[ -d $1-components && -d $1-results && ! -L $1 ]]; then
+    if [[ -f $1/reports/budget.tsv && ! -L $1 ]] &&
+       awk 'END{exit !($1=="kit" && $6!=0)}' "$1/reports/budget.tsv"; then
+        set -- "$1" resume-kit
+    elif [[ -d $1-components && -d $1-results && ! -L $1 ]]; then
         set -- "$1" resume-graph
     elif [[ -d $1-interim && -d $1-results && ! -e $1-components && ! -L $1 ]]; then
         set -- "$1" resume-q
@@ -32,7 +35,7 @@ work=$(realpath "$1")
 [[ $work != / && $work != *[[:space:]]* ]]
 cd "$(dirname "$0")"
 exec 9>"$work/.linux-build.lock"
-if [[ $2 == refresh-results || $2 == icu-sources || $2 == check-icu || $2 == rescue-export || $2 == resume-graph || $2 == resume-q || $2 == package || $2 == final-kit || $2 == prepare || $2 == recover-images || $2 == images || $2 == continue-images || $2 == resume-inputs || $2 == retire-restored || $2 == retire-mobile || $2 == expand-images || $2 == compact || $2 == all || $2 == resume || $2 == save || $2 == retire-kit || $2 == retire-q-objects || $2 == retire-build || $2 == inputs || $2 == host || $2 == mobile ]]; then
+if [[ $2 == resume-kit || $2 == refresh-results || $2 == icu-sources || $2 == check-icu || $2 == rescue-export || $2 == resume-graph || $2 == resume-q || $2 == package || $2 == final-kit || $2 == prepare || $2 == recover-images || $2 == images || $2 == continue-images || $2 == resume-inputs || $2 == retire-restored || $2 == retire-mobile || $2 == expand-images || $2 == compact || $2 == all || $2 == resume || $2 == save || $2 == retire-kit || $2 == retire-q-objects || $2 == retire-build || $2 == inputs || $2 == host || $2 == mobile ]]; then
     flock -n 9
 else
     flock -sn 9
@@ -426,6 +429,19 @@ main() {
         step package "$strict"
         exit 0
     fi
+    local retained=0
+    if [[ $1 == resume-kit ]]; then
+        grep -Fxq 'ninja_tmpfs=OK' "$work/reports/preflight.txt"
+        awk 'NR>1 && $1!="kit"{seq=seq" "$1; if ($6!=0) bad=1}
+             END{exit !(seq==" native-host preflight host inputs boot mobile-host client runtime q-soong" &&
+                        !bad && $1=="kit" && $6!=0)}' "$work/reports/budget.tsv"
+        for key in host inputs boot mobile-host client runtime; do complete "$key"; done
+        (cd "$tree/soong-linux"; sha256sum --quiet -c generator.sha256)
+        grep -Fxq "$(cat "$tree/soong-linux/generator.sha256")" "$work/reports/q-soong.log"
+        [[ -x $work/native-tools/bin/ninja && -x $tree/soong-linux/soong_build ]]
+        retained=1
+        set -- compact
+    fi
     if [[ $1 == compact || $1 == resume-q ]]; then export K518_STAGED=1; fi
     if [[ $1 == resume-q || $1 == compact || $1 == all || $1 == resume ]]; then
         export K518_Q_GRAPH_MIB=${K518_Q_GRAPH_MIB:-16384} K518_Q_JOBS=${K518_Q_JOBS:-4}
@@ -440,8 +456,15 @@ main() {
             qsteps=()
             set -- compact
         else
-            if [[ $1 != resume || ! -x $work/native-tools/bin/ninja ]]; then step prepare; fi
-            for stage in host inputs boot mobile client runtime soong kit catalog graph thin generators versioner overlay mng hosts measure gcc plan inventory definitions sdk-api api gki soong-inputs link-inputs stage check qnative qdry qobjects qmanifest qhost qsdk; do
+            local -a initial=(host inputs boot mobile client runtime soong)
+            if ((retained)); then
+                git rev-parse HEAD >> "$work/reports/resumed-with.txt"
+                echo "Verified compact checkpoints through Q Soong. Retrying source kit."
+                initial=()
+            elif [[ $1 != resume || ! -x $work/native-tools/bin/ninja ]]; then
+                step prepare
+            fi
+            for stage in "${initial[@]}" kit catalog graph thin generators versioner overlay mng hosts measure gcc plan inventory definitions sdk-api api gki soong-inputs link-inputs stage check qnative qdry qobjects qmanifest qhost qsdk; do
                 key=$stage
                 if [[ $stage == qnative ]]; then key=q-graph-native; fi
                 if [[ $stage == mobile ]]; then key=mobile-host; fi
