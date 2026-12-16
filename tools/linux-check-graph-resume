@@ -14,7 +14,15 @@ done
 cmp "$work-results/reports/linux/budget.tsv" "$log/budget.tsv"
 cmp "$work-results/reports/linux/images.log" "$log/images.log"
 cmp "$work-results/reports/linux/k518-stages.tsv" "$tree/out/k518-stages.tsv"
-awk -F '\t' 'NR%2 ? $1!="platform-graph" : $1!~/^end-[01]$/ {bad=1} END{exit bad || !NR || NR%2}' "$tree/out/k518-stages.tsv"
+camera=frameworks/native/data/etc/android.hardware.camera.external.xml
+if grep -Fq "ninja: '$camera', needed by" "$tree/out/error.log"; then
+    [[ ! -e $tree/$camera && ! -e $log/shard-store.active ]]
+    [[ $(tail -4 "$tree/out/k518-stages.tsv" | cut -f1) == $'platform-graph\ngraph-retire\nplatform-ninja\nend-1' ]]
+    grep -Fq 'staged-graph skipped released_bytes=0 Ninja probe failed' "$log/images.log"
+    cmp "$tree/out/error.log" "$work-results/reports/platform17/error.log"
+    cmp "$work/shard-store.py" "$(dirname "$0")/linux-shard-store"
+else
+    awk -F '\t' 'NR%2 ? $1!="platform-graph" : $1!~/^end-[01]$/ {bad=1} END{exit bad || !NR || NR%2}' "$tree/out/k518-stages.tsv"
 if awk '$1=="images"{disk=$6==125 && $12=="disk-limit"} END{exit !disk}' "$log/budget.tsv"; then
     [[ ! -e $work/shard-store.py && ! -e $tree/out/soong/build.aosp_arm.ninja ]]
     grep -Fq 'Verified recovery prebuilt_res files 510' "$log/sources.log"
@@ -47,6 +55,7 @@ else
     [[ ! -e $tree/frameworks/opt/car/services/updatableServices/src ]]
     grep -Fq 'Dependency "car-frameworks-service-module" had nil builtFile' "$tree/out/error.log"
     grep -Fq 'Dependency "car-frameworks-service-module" had nil builtFile' "$log/images.log"
+fi
 fi
 cmp "$work/staged-graph.py" "$(dirname "$0")/linux-staged-graph"
 receipt=$work-results/reports/linux/bootstrap.log

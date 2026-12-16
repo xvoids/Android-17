@@ -55,6 +55,8 @@ if error_log.is_file() and error_log.resolve()==error_log:
             diagnostics.add(str(path))
             paths.update(str(p) for p in path.parents if p!=Path('.'))
             paths.add(str(path))
+camera_external = 'frameworks/native/data/etc/android.hardware.camera.external.xml'
+paths.add(camera_external)
 paths.add('frameworks/base/api/docs')
 media = 'packages/providers/MediaProvider'
 media_links = {'tests/main_res': 'res', 'tests/photopicker_res': 'photopicker/res'}
@@ -607,3 +609,7 @@ for name,(oid,mode) in cvd_blobs.items():
             or subprocess.check_output(['git','hash-object',path],text=True).strip()!=oid):
         sys.exit('Missing or changed Cuttlefish host input '+name)
 print('Verified Cuttlefish host inputs',len(cvd_blobs))
+
+if hashlib.sha256((tree/camera_external).read_bytes()).hexdigest()!='e4da42e3028b96fd81e31048151ab5af272044861d3927d537f5f4be6d28fe0b':
+    sys.exit('Wrong external camera permission definition')
+print('Verified external camera permission XML')

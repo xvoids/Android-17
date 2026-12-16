@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""Measure missing source inputs across all six TEST targets before compiling."""
+import gzip
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+start = time.monotonic_ns()
+work = Path(sys.argv[1]).resolve()
+tree = work/'run/platform17'
+reports = work/'reports'
+store = Path(__file__).resolve().with_name('linux-shard-store')
+if tree.resolve()!=tree or reports.resolve()!=reports or (reports/'shard-store.active').exists():
+    sys.exit('Unsafe or active graph')
+if (work/'shard-store.py').read_bytes()!=store.read_bytes():
+    sys.exit('Changed shard helper')
+cmd = ['/usr/bin/python3','-I',store]
+ninja = 'prebuilts/build-tools/linux-x86/bin/ninja'
+goals = 'apexd_host checkvintf deapexer simg2img systemimage vendorimage'.split()
+subprocess.run(cmd+['open'],cwd=tree,check=True)
+try:
+    missing = set()
+    with subprocess.Popen([ninja,'-o','usesphonyoutputs=yes','-w','dupbuild=err',
+                           '-f','out/combined-aosp_arm.ninja','-t','inputs','-d',*goals],
+                           cwd=tree,stdout=subprocess.PIPE) as proc:
+        for line in proc.stdout:
+            name = os.fsdecode(line.rstrip(b'\n')).strip("'")
+            if not name or name.startswith(('out/','/')) or (tree/name).exists():
+                continue
+            if '..' in Path(name).parts or '.git' in Path(name).parts or '\t' in name:
+                sys.exit('Invalid graph input')
+            missing.add(name)
+        if proc.wait():
+            sys.exit('Cannot traverse TEST graph')
+finally:
+    subprocess.run(cmd+['close'],cwd=tree,check=True)
+items = {}
+with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
+    for row in stream:
+        category,size,name = row.rstrip('\n').split('\t')
+        if name in missing:
+            items[name] = category,int(size)
+with (reports/'ninja-missing.tsv').open('w') as stream:
+    for name in sorted(missing):
+        print(*items.get(name,('unknown',0)),name,sep='\t',file=stream)
+print('Missing',len(missing),'in inventory',len(items),'bytes',sum(s for _,s in items.values()),
+      'duration_ms',(time.monotonic_ns()-start)//1000000)
