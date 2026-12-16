@@ -14,20 +14,22 @@ source = top/'build/soong'
 out = top/'out'
 start = time.monotonic()
 legacy_pin = 'd8e2e9b69c19ea9f5f3b51bfd0af62361a3c3249c45bd3f05f3e9f12a83e77c2'
+previous_pin = '1d4baf452fbf849ab2762f33647e873a9dc62117d6954917f87b194b69bff583'
 with tempfile.TemporaryDirectory(dir=out) as folder:
     overlay = {}
     for name,pin in [('build.go','a2ecd6622094af64a788d61c53414587eb195292d3af21e66c9f5fed61c4ac49'),
-                     ('ninja.go','1d4baf452fbf849ab2762f33647e873a9dc62117d6954917f87b194b69bff583')]:
+                     ('ninja.go','0b1a8b0bee3433d133e605d059ff6b79e62c4e5535db586c0f4bf9389815de7e')]:
         path = source/'ui/build'/name
         if path.resolve()!=path:
             raise SystemExit('Unsafe Soong UI '+name)
         body = path.read_bytes().decode()
         # Older staged graphs retain diagnostic files. Only change the Go
         # overlay for the pinned native Ninja invocation on these machines.
-        if name=='ninja.go' and hashlib.sha256(body.encode()).hexdigest()==legacy_pin:
+        if name=='ninja.go' and hashlib.sha256(body.encode()).hexdigest() in (legacy_pin,previous_pin):
             args = '\t\texecutable = config.NinjaBin()\n\t\targs = []string{\n'
             retain = '\t\t\t"-d", "keepdepfile",\n\t\t\t"-d", "keeprsp",\n'
-            body = body.replace(args + retain, args, 1)
+            dep = '\t\t\t"-d", "keepdepfile",\n'
+            body = body.replace(args + retain, args, 1).replace(args, args + dep, 1)
         if hashlib.sha256(body.encode()).hexdigest()!=pin:
             raise SystemExit('Unknown Soong UI '+name)
         if name=='build.go':
