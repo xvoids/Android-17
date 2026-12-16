@@ -238,6 +238,9 @@ step() (
             step final-kit ;;
         images|recover-images)
             trap 'tools/linux-report "$work" >/dev/null || true' EXIT
+            if [[ -f $work/shard-store.py ]]; then
+                run abi-tools tools/linux-abi-tools "$work"
+            fi
             action=$1
             attempts=0
             while :; do

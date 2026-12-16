@@ -15,7 +15,14 @@ cmp "$work-results/reports/linux/budget.tsv" "$log/budget.tsv"
 cmp "$work-results/reports/linux/images.log" "$log/images.log"
 cmp "$work-results/reports/linux/k518-stages.tsv" "$tree/out/k518-stages.tsv"
 camera=frameworks/native/data/etc/android.hardware.camera.external.xml
-if grep -Fq "ninja: '$camera', needed by" "$tree/out/error.log"; then
+abi=prebuilts/clang-tools/linux-x86/bin/header-abi-dumper
+if grep -Fq "ninja: '$abi', needed by" "$tree/out/error.log"; then
+    [[ ! -e $tree/$abi && ! -e $log/shard-store.active ]]
+    [[ $(tail -4 "$tree/out/k518-stages.tsv" | cut -f1) == $'platform-graph\ngraph-retire\nplatform-ninja\nend-1' ]]
+    tail -12 "$log/images.log" | grep -Fq 'staged-graph skipped released_bytes=0 Ninja probe failed'
+    cmp "$tree/out/error.log" "$work-results/reports/platform17/error.log"
+    cmp "$work/shard-store.py" "$(dirname "$0")/linux-shard-store"
+elif grep -Fq "ninja: '$camera', needed by" "$tree/out/error.log"; then
     [[ ! -e $tree/$camera && ! -e $log/shard-store.active ]]
     [[ $(tail -4 "$tree/out/k518-stages.tsv" | cut -f1) == $'platform-graph\ngraph-retire\nplatform-ninja\nend-1' ]]
     grep -Fq 'staged-graph skipped released_bytes=0 Ninja probe failed' "$log/images.log"
