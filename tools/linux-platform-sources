@@ -61,7 +61,10 @@ media_links = {'tests/main_res': 'res', 'tests/photopicker_res': 'photopicker/re
 paths.update(media+'/'+name for name in media_links)
 health = 'packages/modules/HealthFitness/testapps/toolbox'
 paths.add(health+'/tests/res')
+recovery_dirs = ['bootable/recovery/res-'+dpi+'/images'
+                 for dpi in ('mdpi','hdpi','xhdpi','xxhdpi','xxxhdpi')]
 resources = {
+    *recovery_dirs,
     'frameworks/opt/car/services/updatableServices/src',
     health+'/res',
     'frameworks/base/docs/html',
@@ -556,3 +559,17 @@ for name, target in media_links.items():
     if not link.is_symlink() or link.resolve()!=expected or not any(expected.rglob('*.xml')):
         sys.exit('Incomplete MediaProvider resource link '+name)
 print('Verified MediaProviderTests resource links',len(media_links))
+
+# Empty prebuilt_res globs otherwise leave AndroidMkEntries with no outputs.
+# Git tree platform/bootable/recovery 080f671785c84ae1ac38797fe1fa7364d158fab4.
+entries = []
+for directory in recovery_dirs:
+    for source in (tree/directory).glob('*.png'):
+        if source.resolve()!=source or not source.is_file():
+            sys.exit('Unsafe recovery resource')
+        data = source.read_bytes()
+        oid = hashlib.sha1(f'blob {len(data)}\0'.encode()+data).hexdigest()
+        entries.append(f'{oid}\t{source.relative_to(tree/"bootable/recovery")}\n')
+if hashlib.sha256(''.join(sorted(entries)).encode()).hexdigest() != '272397f729327dee604c84c1ded59ba90b5c1028d69dd60f689184f73647bf6f':
+    sys.exit('Incomplete recovery PNG resources')
+print('Verified recovery prebuilt_res files',len(entries))

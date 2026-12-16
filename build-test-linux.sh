@@ -381,6 +381,7 @@ main() {
         mv -T "$work-results" "$prior/results"
         trap finish_build EXIT
         git rev-parse HEAD >> "$work/reports/resumed-with.txt"
+        run share-exports tools/linux-share-exports "$work"
         step sources
         step coverage
         step images

@@ -15,7 +15,10 @@ cmp "$work-results/reports/linux/budget.tsv" "$log/budget.tsv"
 cmp "$work-results/reports/linux/images.log" "$log/images.log"
 cmp "$work-results/reports/linux/k518-stages.tsv" "$tree/out/k518-stages.tsv"
 awk -F '\t' '$1!=(NR%2 ? "platform-graph" : "end-1") {bad=1} END{exit bad || !NR || NR%2}' "$tree/out/k518-stages.tsv"
-if grep -Fxq Killed "$tree/out/error.log"; then
+if grep -Fq 'translateAndroidMkModule for module recovery-resources-common-hdpi' "$tree/out/error.log"; then
+    grep -Fq 'translateAndroidMkModule for module recovery-resources-common-hdpi' "$log/images.log"
+    [[ ! -e $tree/bootable/recovery/res-hdpi/images ]]
+elif grep -Fxq Killed "$tree/out/error.log"; then
     grep -Fxq Killed "$log/images.log"
     grep -Fq 'Outputs: out/soong/build.aosp_arm.ninja' "$tree/out/error.log"
     grep -Fq 'Verified car-frameworks-service-module Java sources 10' "$log/sources.log"
