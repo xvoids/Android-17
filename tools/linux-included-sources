@@ -134,6 +134,12 @@ if sys.argv[2:]!=['--kotlin']:
         if len(group)!=count or not all((tree/n).is_file() and (tree/n).stat().st_size==sizes[n] for n in group):
             sys.exit('Incomplete ICU4J source group '+folder)
     print('Verified ICU4J and libcore bridge sources',646,flush=True)
+# Raw GitHub downloads omit the executable bit required by init's genrule.
+generator = tree/'system/core/init/host_builtin_map.py'
+if (generator.resolve()!=generator or generator.stat().st_nlink!=1 or
+        hashlib.sha256(generator.read_bytes()).hexdigest()!='9a1c03509bb8d3a83b8d3da527c0e9b0f8499be60ee74bedeb12070dbb3dc975'):
+    sys.exit('Unknown init generator')
+generator.chmod(0o700)
 pending = set(kotlin_jars())
 # ART imports the implementation through the dlmalloc header module.
 dlmalloc = 'external/dlmalloc/dlmalloc.c'
