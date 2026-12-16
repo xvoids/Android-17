@@ -437,7 +437,16 @@ main() {
     fi
     if [[ $1 == resume-graph ]]; then
         tools/linux-check-graph-resume "$work"
-        local prior strict
+        local prior strict disk_stop=0
+        if [[ $(tail -2 "$tree/platform17/out/k518-stages.tsv" | head -1 | cut -f1) == platform-ninja ]] &&
+           awk '$1=="images"{disk=$6==125 && $12=="disk-limit"} END{exit !disk}' "$work/reports/budget.tsv"; then
+            if [[ -s $work-results/components/android17/vendor1-prefix.img ]] &&
+               grep -q '^Verified TEST vendor entries 20$' "$work/reports/vendor-prefix.log"; then
+                tools/linux-budget-run "$work" --record-space
+            else
+                disk_stop=1
+            fi
+        fi
         strict=$(awk '$1=="q-graph"{rc=$6} END{print rc}' "$work/reports/budget.tsv")
         [[ $strict =~ ^[0-9]+$ ]]
         prior=$(mktemp -d "$work/.failed-graph.XXXXXXXX")
@@ -445,10 +454,7 @@ main() {
         trap finish_build EXIT
         git rev-parse HEAD >> "$work/reports/resumed-with.txt"
         run share-exports tools/linux-share-exports "$work"
-        if [[ $(tail -2 "$tree/platform17/out/k518-stages.tsv" | head -1 | cut -f1) == platform-ninja ]] &&
-           awk '$1=="images"{disk=$6==125 && $12=="disk-limit"} END{exit !disk}' "$work/reports/budget.tsv"; then
-            exit 125
-        fi
+        if ((disk_stop)); then exit 125; fi
         if [[ ! -e $work/shard-store.py ]]; then
             run shard-prepare tools/linux-shard-prepare "$work" rebuild
         fi

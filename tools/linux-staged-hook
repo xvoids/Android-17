@@ -34,12 +34,19 @@ hook = r'''	mark := func(name string) {
 	runNinja(ctx, config, []string{"vendorimage"})
 	mark("platform-ninja")
 '''
-data = source.read_text()
-base = data.replace(hook, '', 1).replace('\t"os/exec"\n', '', 1)
+# Keep the Siso and N2 branches intact. Let the native Ninja remove consumed
+# depfiles and response files. The error checks and dependency log stay enabled.
+args = '\t\texecutable = config.NinjaBin()\n\t\targs = []string{\n'
+retain = '\t\t\t"-d", "keepdepfile",\n\t\t\t"-d", "keeprsp",\n'
+stats = '\t\t\t"-d", "stats",\n'
+data = source.read_bytes().decode()
+base = data.replace(args + stats, args + retain + stats, 1)
+base = base.replace(hook, '', 1).replace('\t"os/exec"\n', '', 1)
 if hashlib.sha256(base.encode()).hexdigest() != pin or base.count(original) != 1:
     sys.exit('Unexpected Soong Ninja source')
-patched = base.replace('\t"os"\n','\t"os"\n\t"os/exec"\n').replace(original, hook+original)
-if data == base:
+legacy = base.replace('\t"os"\n','\t"os"\n\t"os/exec"\n').replace(original, hook+original)
+patched = legacy.replace(args + retain + stats, args + stats, 1)
+if data in (base, legacy):
     source.write_text(patched)
 elif data != patched:
     sys.exit('Unexpected Ninja hook')

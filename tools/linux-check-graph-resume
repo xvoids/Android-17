@@ -24,8 +24,15 @@ if [[ $(tail -2 "$tree/out/k518-stages.tsv" | head -1 | cut -f1) == platform-nin
     if [[ -e $work-results/components/android17/vendor1-prefix.img ]]; then
         cmp "$work-results/components/android17/vendor1-prefix.img" "$work/run/test-images/vendor1-prefix.img"
         if grep -q '^Verified TEST vendor entries 20$' "$log/vendor-prefix.log"; then
-            echo 'System pass stopped at the disk limit. Vendor component already verified.' >&2
-            exit 125
+            tools=$(dirname "$0")
+            "$tools/linux-budget-run" "$work" --check-space
+            for file in .ninja_log .ninja_deps combined-aosp_arm.ninja build-aosp_arm.ninja build-aosp_arm-package.ninja soong/build.aosp_arm.ninja; do
+                [[ -s $tree/out/$file && -f $tree/out/$file && ! -L $tree/out/$file ]]
+            done
+            cmp "$tree/out/soong/soong.aosp_arm.variables" "$work-results/reports/platform17/soong.aosp_arm.variables"
+            cmp "$log/included-sources.sha256" "$work-results/reports/linux/included-sources.sha256"
+            (cd "$tree"; sha256sum --quiet -c "$log/included-sources.sha256")
+            "$tools/linux-recover-shards" "$work" --verify-closed
         fi
     fi
 elif grep -Fq 'could not resolve android.icu.text.Bidi' "$tree/out/error.log"; then

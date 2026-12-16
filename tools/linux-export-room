@@ -18,6 +18,10 @@ if last.get('images',{}).get('exit','0') == '0':
     sys.exit(0)
 before = shutil.disk_usage(root).free
 budget = json.loads((root/'reports/budget.json').read_text())
+history = root/'reports/disk-resumes.tsv'
+if history.exists():
+    for line in history.read_text().splitlines():
+        budget['free_bytes'] = max(budget['free_bytes'],int(line.split()[1]))
 room = min(before-3*2**30, budget['budget_bytes']-2**28-max(0,budget['free_bytes']-before))
 if room >= 2**30:
     sys.exit(0)

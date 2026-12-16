@@ -8,6 +8,7 @@ K518_BUDGET_GIB sets a whole-GiB limit on first use (default 45).
 Samples cover all users of the filesystem and current cgroup. This is a
 guard against running out of space, not a hard quota. Run foreground jobs.
 """
+import csv
 import fcntl
 import json
 import os
@@ -73,7 +74,37 @@ def initialize(work, start):
                 print(json.dumps(base), file=out)
         if not os.fstat(log.fileno()).st_size:
             log.write(HEADER)
+    # A restored overlay may expose more free space than the original
+    # filesystem. Keep the original data and never loosen either guard.
+    history = reports/'disk-resumes.tsv'
+    if history.exists():
+        if history.resolve()!=history:
+            sys.exit('Unsafe disk history')
+        for line in history.read_text().splitlines():
+            _,free = map(int,line.split('\t'))
+            base["free_bytes"] = max(base["free_bytes"],free)
     return reports, base
+
+
+def check_resume(work, record):
+    reports,base = initialize(work,now_ms())
+    with (reports/'budget.tsv').open() as stream:
+        last = {r['stage']:r for r in csv.DictReader(stream,delimiter='\t')}
+    stage = last['images']
+    if (stage['exit'],stage['reason'],last['save']['exit'])!=('125','disk-limit','0'):
+        sys.exit('Expected an exported system disk stop')
+    free = available(work)
+    baseline = max(base['free_bytes'],free)
+    room = min(free-RESERVE,base['budget_bytes']-MARGIN-(baseline-free))
+    print('System resume free_bytes',free,'baseline_bytes',baseline,'headroom',room,flush=True)
+    # Allow for moving the export across overlay layers and Go bootstrap.
+    if room < 2*GIB or free <= int(stage['min_free_bytes']):
+        return 125
+    if record:
+        history = reports/'disk-resumes.tsv'
+        with os.fdopen(os.open(history,os.O_WRONLY|os.O_APPEND|os.O_CREAT|os.O_NOFOLLOW,0o600),'a') as log:
+            print(now_ms(),free,sep='\t',file=log)
+    return 0
 
 
 def terminate_group(child, sig):
@@ -88,6 +119,8 @@ def terminate_group(child, sig):
 
 
 def main():
+    if len(sys.argv)==3 and sys.argv[2] in ('--check-space','--record-space'):
+        return check_resume(Path(sys.argv[1]),sys.argv[2]=='--record-space')
     if len(sys.argv) < 5 or sys.argv[3] != "--" or not re.fullmatch(
             r"[A-Za-z0-9_.-]+", sys.argv[2]):
         sys.exit(__doc__)

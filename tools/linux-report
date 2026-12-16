@@ -61,6 +61,12 @@ lines.extend(['',f"До последнего завершённого этапа
               f"Максимальный наблюдавшийся прирост занятого места {disk/(1<<30):.3f} ГиБ.",
               f"Память cgroup с кешем достигала {memory/(1<<30):.3f} ГиБ." if memory>=0 else "Нет данных о памяти.",
               "Выборочные измерения всего тома и cgroup."])
+resumes = reports/'disk-resumes.tsv'
+if resumes.is_file():
+    for row in resumes.read_text().splitlines():
+        tick,free = map(int,row.split())
+        lines.append(f'Возобновление через {(tick-base["start_ms"])/1000:.3f} с при свободном месте {free} Б.')
+    lines.append('Прирост места измерен по отдельным интервалам. Общий объём всех слоёв диска неизвестен.')
 # These are per-stage effort totals. Intersecting intervals contribute
 # only once to the wall time covered by the outer budget log.
 covered = 0

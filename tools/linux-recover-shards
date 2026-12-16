@@ -16,9 +16,20 @@ def check(ok):
     if not ok:
         sys.exit('Unsafe or incomplete interrupted Ninja session')
 
+closed = sys.argv[2:]==['--verify-closed']
+if closed:
+    check(not os.path.lexists(log))
+    exports = work.with_name(work.name+'-results')/'reports/linux'
+    sessions = re.findall(r'^shard-store close (k518-[a-z0-9_]{8}) duration_ms ',(exports/'images.log').read_text(),re.M)
+    check(sessions)
+    log = log.with_name('shard-store-'+sessions[-1]+'.jsonl')
+    check(log.read_bytes()==(exports/log.name).read_bytes())
 check(out.resolve()==out and log.resolve()==log and log.is_file())
 rows = [json.loads(s) for s in log.read_text().splitlines()]
 first,last = rows[0],rows[-1]
+if closed:
+    check(last['event']=='close')
+    last = rows[-2]
 folder = first['folder']
 check(first['tree']==str(tree) and re.fullmatch('k518-[a-z0-9_]{8}',folder))
 archive = log.with_name('shard-store-'+folder+'.jsonl')
@@ -31,7 +42,7 @@ check(last['event']=='open' and set(last['links'])==set(parts)==names)
 for name,part in parts.items():
     link = out/name
     source = out/(name+'.gz')
-    check(not os.path.lexists(link) or (link.is_symlink() and os.readlink(link)==str(root/name)))
+    check(not os.path.lexists(link) or (not closed and link.is_symlink() and os.readlink(link)==str(root/name)))
     check(source.resolve()==source and source.stat().st_size==part['compressed_bytes'])
     with gzip.open(source,'rb') as f:
         check(hashlib.file_digest(f,'sha256').hexdigest()==part['sha256'])
