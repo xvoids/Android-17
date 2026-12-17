@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Check lifetime, indirect readers and diagnostics with the Android Ninja executable."""
+import os
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+start = time.monotonic()
+tools = Path(__file__).resolve().parents[1]
+ninja = Path(sys.argv[1]).resolve(strict=True)
+module = runpy.run_path(str(tools/'linux-live-outputs'))
+goals = sorted(module['GOALS'])
+root = 'out/soong/.intermediates/'
+
+
+def test(work, fail):
+    tree = work/'run/platform17'
+    (tree/root).mkdir(parents=True)
+    (work/'reports').mkdir()
+    (tree/'out/k518-stages.tsv').write_text('ninja-plan\t0\n')
+    tool = 'prebuilts/build-tools/linux-x86/bin/ninja'
+    (tree/tool).parent.mkdir(parents=True)
+    (tree/tool).symlink_to(ninja)
+    (tree/'src').write_text('abc')
+    (tree/'build.ninja').write_text(f'''builddir = out
+rule compile
+  command = cp $in $out && echo "$out: $in" > $out.d
+  depfile = $out.d
+  deps = gcc
+rule archive
+  command = ar crT $out $in
+rule read
+  command = sleep .1 && ar p $in > $out
+rule copy
+  command = cp $in $out
+rule jar
+  command = cp $in $out && ln $out survivor
+rule validate
+  command = {'false' if fail else 'cp $in $out'}
+build {root}a.o: compile src
+build {root}thin-link/lib.a: archive {root}a.o
+build {root}new.jar: copy src
+build {root}keep.jar: jar src
+build obj1: read {root}thin-link/lib.a
+build obj2: read {root}thin-link/lib.a
+build valid: validate {root}new.jar
+build all: phony obj1 obj2 {root}keep.jar |@ valid
+''' + ''.join('build '+g+': phony all\n' for g in goals))
+    fifo = tree/'out/.ninja_fifo'
+    os.mkfifo(fifo)
+    data = bytearray()
+
+    def drain():
+        with fifo.open('rb') as src:
+            data.extend(src.read())
+
+    thread = threading.Thread(target=drain, daemon=True)
+    thread.start()
+    proc = subprocess.run(['/usr/bin/python3', '-I', tools/'linux-live-outputs', tool, '-d', 'keepdepfile',
+                           '-d', 'stats', '--frontend_file', 'out/.ninja_fifo', '-o', 'usesphonyoutputs=yes',
+                           '-w', 'dupbuild=err', '-w', 'missingdepfile=err', '-j', '4',
+                           '-w', 'missingoutfile=err', *goals, '-f', 'build.ninja'],
+                          cwd=tree, timeout=30)
+    thread.join(timeout=1)
+    assert proc.returncode == int(fail) and not thread.is_alive() and data
+    assert (tree/root/'keep.jar').samefile(tree/'survivor')
+    assert (tree/root/'new.jar').exists() == fail
+    if not fail:
+        for name in ('obj1', 'obj2', 'valid'):
+            assert (tree/name).read_text() == 'abc'
+        for name in ('a.o', 'a.o.d', 'thin-link/lib.a'):
+            assert not (tree/root/name).exists(), name
+        assert (work/'reports/live-outputs.tsv').read_text().splitlines()[-1].endswith('\t0')
+    print('PASS', 'failure' if fail else 'build', 'frontend bytes', len(data))
+
+
+with tempfile.TemporaryDirectory() as folder:
+    for case in (False, True):
+        test(Path(folder)/str(case), case)
+print('PASS live Ninja duration_ms', int(1000*(time.monotonic()-start)))

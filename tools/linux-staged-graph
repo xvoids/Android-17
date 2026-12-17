@@ -20,9 +20,27 @@ ABI = {'vndk': '323441eaf866f31548025ea544432e9285e441fc',
        'platform': 'ef217c4b8e3b217fb32938a4ddb016afc2c53dc0'}
 DARWIN = re.compile(r'^prebuilts/(?:clang/host|build-tools|jdk/jdk\d+|sdk/tools|misc)/darwin(?:-x86(?:_64)?|-arm64)?/')
 SDK = re.compile(r'^prebuilts/sdk/(?:[0-9]+(?:\.[0-9]+)?|extensions)/.+\.jar$')
-PREFIXES = ('prebuilts/', NPU)
-TOKEN = re.compile(rb'(?:prebuilts/|packages/modules/NpuManager/)[A-Za-z0-9_./@+-]+')
-FLAGS = ['-o', 'usesphonyoutputs=yes', '-w', 'dupbuild=err',
+# Limit retirement to the TEST product. Do not generalize this list to all
+# headers or all paths containing "test" (host tools also build test helpers).
+EXTRA = ('external/cronet/', 'external/deqp/', 'external/deqp-deps/',
+         'external/robolectric/', 'external/swiftshader/', 'test/mlts/',
+         'packages/modules/NeuralNetworks/runtime/test/',
+         'packages/modules/NeuralNetworks/tools/test_generator/',
+         'frameworks/base/docs/', 'docs/', 'external/mesa3d/docs/',
+         'development/tools/motion/mechanics/MechanicsDocumentationSamples/',
+         'prebuilts/android-emulator/trusty-x86_64/')
+PREFIXES = ('prebuilts/', NPU, *EXTRA)
+GOALS = {'systemimage', 'vendorimage', 'simg2img', 'checkvintf', 'apexd_host', 'deapexer'}
+RAW = 'out/soong/raw-aosp_arm/'
+METADATA = ('out/.kati_stamp-aosp_arm', 'out/soong/Android-aosp_arm.mk',
+            'out/soong/late-aosp_arm.mk', 'out/soong/installs-aosp_arm.mk',
+            'out/soong/module_bp_cc_deps.json', 'out/soong/module_bp_java_deps.json',
+            'out/soong/build.aosp_arm.ninja.globs')
+TOKEN = re.compile(rb'(?:prebuilts/|packages/modules/|external/|test/mlts|frameworks/base/docs|'
+                   rb'docs/|development/tools/motion/|out/soong/raw-aosp_arm/)[A-Za-z0-9_./@+-]*')
+INCLUDE = re.compile(rb'-(?:I|isystem|iquote|idirafter|include|imacros|isysroot|F|iframework)'
+                     rb'[= \t]*[\x22\x27]?([A-Za-z0-9_./@+-]+)')
+FLAGS = ['-d', 'keepdepfile', '-o', 'usesphonyoutputs=yes', '-w', 'dupbuild=err',
          '-w', 'missingdepfile=err', '-w', 'missingoutfile=err']
 
 
@@ -48,11 +66,11 @@ def receipt(group):
 
 
 def candidates():
-    keep = {n for group in ('literal', 'extra-api') for n, _ in receipt(group)}
+    keep = {n for group in ('literal', 'extra-api', 'included-sources') for n, _ in receipt(group)}
     selected = {}
     for group in ('sdk-jars', 'declared-inputs', 'soong-inputs', 'header-inputs', 'snapshot', 'wear'):
         for name, sha in receipt(group):
-            if name in keep or not (SDK.fullmatch(name) or name.startswith(NPU) or DARWIN.match(name)):
+            if name in keep or not (SDK.fullmatch(name) or name.startswith((NPU, *EXTRA)) or DARWIN.match(name)):
                 continue
             if (not re.fullmatch(r'[A-Za-z0-9_./@+-]+', name) or
                     any(x in ('', '.', '..', '.git') for x in name.split('/'))):
@@ -76,6 +94,30 @@ def candidates():
     return selected
 
 
+def kati_metadata(combined, goals):
+    # linux-ninja-resume skips both generators. It reads last_kati_suffix,
+    # env-aosp_arm.sh and these three manifests to recreate the dispatcher.
+    # Preserve all of them and require the complete TEST handoff.
+    if Path(combined).absolute() != TREE/'out/combined-aosp_arm.ninja' or set(goals) != GOALS:
+        return {}
+    suffix = TREE/'out/last_kati_suffix'
+    if not plain(suffix) or suffix.read_bytes() != b'-aosp_arm':
+        return {}
+    manifests = ('out/build-aosp_arm.ninja', 'out/build-aosp_arm-package.ninja',
+                 'out/soong/build.aosp_arm.ninja')
+    dispatcher = Path(combined).read_text().splitlines()
+    if (not plain(TREE/'out/env-aosp_arm.sh') or
+            any(not plain(TREE/name) or 'subninja '+name not in dispatcher for name in manifests)):
+        return {}
+    generated = {name: (None, None) for name in METADATA}
+    root = TREE/RAW
+    if root.is_dir() and root.resolve() == root:
+        for path in root.glob('??/*'):
+            if re.fullmatch('[0-9a-f]{40}', path.name) and path.parent.name == path.name[:2]:
+                generated[str(path.relative_to(TREE))] = (None, None)
+    return generated
+
+
 def unchanged(file, info):
     current = file.stat()
     return (os.path.samestat(current, info) and current.st_mtime_ns == info.st_mtime_ns
@@ -96,10 +138,18 @@ def inspect_file(name, sha, secondary):
     elif (info.st_nlink != 2 or secondary is None or
           not plain(secondary) or not secondary.samefile(file)):
         return None
-    with file.open('rb') as stream:
-        digest = hashlib.file_digest(stream, 'sha256')
-    if digest.hexdigest() != sha or not unchanged(file, info):
-        raise ValueError('changed candidate '+name)
+    if sha is not None:
+        with file.open('rb') as stream:
+            digest = hashlib.file_digest(stream, 'sha256')
+        if digest.hexdigest() != sha or not unchanged(file, info):
+            raise ValueError('changed candidate '+name)
+    elif name.startswith(RAW) and info.st_nlink == 1:
+        # Validate the generator's own content address before moving a raw input.
+        with file.open('rb') as stream:
+            if hashlib.file_digest(stream, 'sha1').hexdigest() != file.name or not unchanged(file, info):
+                raise ValueError('raw input hash mismatch '+name)
+    elif name not in METADATA or info.st_nlink != 1:
+        raise ValueError('unverified candidate '+name)
     return file, secondary, info
 
 
@@ -137,6 +187,8 @@ def stage(ninja, combined, *goals):
             cache.mkdir(mode=0o700)
             log('bootstrap_cache_bytes=%d' % (shutil.disk_usage(WORK).free-before_cache))
     selected = candidates()
+    metadata = kati_metadata(combined, goals)
+    selected.update(metadata)
     protected = set()
     ancestors = {str(p) for name in selected for p in Path(name).parents}
     # A VNDK dump can be a symlink into the sibling platform project.
@@ -150,30 +202,44 @@ def stage(ninja, combined, *goals):
                     if target.is_relative_to(TREE):
                         protected.add(str(target.relative_to(TREE)))
 
-    go = 'out/host/linux-x86/bin/go'
-    go_needed = False
+    def protect(name):
+        # Android adds -I. to a number of C commands. It does not make
+        # every test dataset, SDK JAR and Kati makefile a header.
+        if name == '.':
+            return
+        if name in selected or name in ancestors:
+            protected.add(name)
+        # The first compile has no depfile yet. A local include may read
+        # siblings of a source even when only that source is a Ninja input.
+        if name.startswith(EXTRA) and name.endswith(('.c', '.cc', '.cpp', '.h', '.hpp', '.inc')):
+            protected.add(name.rpartition('/')[0])
 
-    def mark(line):
-        nonlocal go_needed
+    def mark(line, include=False):
         name = os.fsdecode(line.rstrip(b'\n')).strip("'")
-        if name == go or name.startswith(go+'/'):
-            go_needed = True
-        if name.startswith('out/') or not name:
+        if not name:
+            return
+        if name.startswith('out/') and not include:
+            protect(name)
             return
         path = TREE/name
         for p in (path, path.resolve()):
             if p.is_relative_to(TREE):
-                rel = str(p.relative_to(TREE))
-                if rel in selected or rel in ancestors:
-                    protected.add(rel)
+                protect(str(p.relative_to(TREE)))
+
+    directories = set()
+    filenames = {os.fsencode(os.path.basename(name)): name for name in METADATA if name in metadata}
 
     def scan_command(line):
-        nonlocal go_needed
-        if (go+'/').encode() in line:
-            go_needed = True
         for token in TOKEN.findall(line):
-            name = token.decode().rstrip('/')
-            if name in selected or name in ancestors:
+            protect(os.fsdecode(token).rstrip('/'))
+        # Include directories can be aliases outside the selected tree,
+        # e.g. -Ithird_party/foo or -isystem "vendor/include".
+        for directory in INCLUDE.findall(line):
+            if directory not in directories:
+                directories.add(directory)
+                mark(directory, include=True)
+        for basename, name in filenames.items():
+            if basename in line:
                 protected.add(name)
 
     probe(command+['-t', 'inputs', '-d', '-i', *goals], mark)
@@ -190,21 +256,13 @@ def stage(ninja, combined, *goals):
     # Keep secondary names in place until the dry-run comparison succeeds.
     # A failed rollback must leave the quarantine intact for manual recovery.
     quarantine = Path(tempfile.mkdtemp(prefix='.graph-hold.', dir=WORK))
-    # The bootstrap packages are separate from the installed soong_build
-    # executable. Require a completed bootstrap and an unchanged six-goal plan.
-    packages = TREE/go
-    held_go = quarantine/'bootstrap-go'
-    discard_go = (not go_needed and plain(packages.parent/'soong_build')
-                  and plain(packages/'soong_build/pkg/soong_build')
-                  and packages.resolve() == packages and not packages.is_mount()
-                  and shutil.rmtree.avoids_symlink_attacks)
+    # bin/go holds real Ninja outputs. Removing it can dirty every tool
+    # depending on those packages in the next invocation.
     moved = []
     committed = False
-    released = 0
+    released = generated = metadata_bytes = 0
     try:
         try:
-            if discard_go:
-                packages.rename(held_go)
             renamed = {}
             for file, secondary, info in plan:
                 # A rename updates ctime of every link to the same inode.
@@ -227,14 +285,15 @@ def stage(ninja, combined, *goals):
             if after != before:
                 raise ValueError('dry-run command set changed')
             for _, hold, secondary, info in moved:
-                if (not plain(hold) or not os.path.samestat(hold.stat(), info) or
+                current = hold.lstat()
+                if (not plain(hold) or not os.path.samestat(current, info) or
+                        current.st_size != info.st_size or current.st_mtime_ns != info.st_mtime_ns or
+                        current.st_nlink != info.st_nlink or
                         (secondary and (not plain(secondary) or not secondary.samefile(hold)))):
                     raise ValueError('quarantine changed')
             committed = True
         finally:
             if not committed:
-                if held_go.exists():
-                    held_go.rename(packages)
                 for file, hold, _, _ in reversed(moved):
                     if hold.exists():
                         if file.is_symlink() or file.exists() or file.parent.resolve() != file.parent:
@@ -242,11 +301,10 @@ def stage(ninja, combined, *goals):
                         hold.rename(file)
                 log('rolled back', len(moved))
             else:
-                if discard_go:
-                    free = shutil.disk_usage(WORK).free
-                    shutil.rmtree(held_go)
-                    log('bootstrap_packages_bytes=%d' % (shutil.disk_usage(WORK).free-free))
-                for _, hold, secondary, info in moved:
+                for file, hold, secondary, info in moved:
+                    if str(file.relative_to(TREE)) in metadata:
+                        generated += 1
+                        metadata_bytes += info.st_blocks * 512
                     if secondary and plain(secondary) and secondary.samefile(hold):
                         secondary.unlink()
                     if hold.stat().st_nlink == 1:
@@ -257,7 +315,9 @@ def stage(ninja, combined, *goals):
             if files:
                 raise RuntimeError('incomplete transaction, inspect '+str(quarantine))
             Path(directory).rmdir()
-    log('files=%d released_bytes=%d' % (len(moved), released))
+    # linux-restore-graph reconciles only recoverable source paths.
+    log('metadata_files=%d released_bytes=%d' % (generated, metadata_bytes))
+    log('files=%d released_bytes=%d' % (len(moved)-generated, released-metadata_bytes))
 
 
 def interrupt(signum, frame):

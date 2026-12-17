@@ -17,7 +17,7 @@ from k518_ninja_plan import plan
 
 TOOLS = Path(__file__).resolve().parent
 NINJA = 'prebuilts/build-tools/linux-x86/bin/ninja'
-FLAGS = ['-o','usesphonyoutputs=yes','-w','dupbuild=err','-w','missingdepfile=err','-w','missingoutfile=err']
+FLAGS = ['-d','keepdepfile','-o','usesphonyoutputs=yes','-w','dupbuild=err','-w','missingdepfile=err','-w','missingoutfile=err']
 GOALS = ['apexd_host','checkvintf','deapexer','simg2img','systemimage','vendorimage']
 REQUIRED = 'k518-stage-required'
 STAGE_GOALS = [*GOALS,REQUIRED]

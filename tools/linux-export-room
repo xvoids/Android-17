@@ -51,10 +51,10 @@ if last['images']['reason']=='disk-limit' and events.is_file():
         print('Graph free_delta',shutil.disk_usage(root).free-before)
         if shutil.disk_usage(root).free-before >= 2**30:
             sys.exit(0)
-for cache in (out/'go-cache',out/'host/linux-x86/bin/go'):
+for cache in (out/'go-cache',):
     if cache.is_symlink() or cache.resolve()!=cache or cache.is_mount():
         sys.exit('Unexpected Go output path')
     if cache.is_dir():
         shutil.rmtree(cache)
-print('Retired temporary Go outputs before saving',shutil.disk_usage(root).free-before,
+print('Retired bootstrap Go cache before saving',shutil.disk_usage(root).free-before,
       'bytes, duration_ms',(time.monotonic_ns()-start)//1000000,flush=True)

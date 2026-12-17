@@ -13,6 +13,7 @@ go = top/'prebuilts/go/linux-x86'
 source = top/'build/soong'
 out = top/'out'
 start = time.monotonic()
+live_pin = '18dc6e3a5a1d504b3db3222b245aa6413469f9e7479d97a4b6adabe192bb84d1'
 legacy_pin = 'd8e2e9b69c19ea9f5f3b51bfd0af62361a3c3249c45bd3f05f3e9f12a83e77c2'
 previous_pin = '1d4baf452fbf849ab2762f33647e873a9dc62117d6954917f87b194b69bff583'
 with tempfile.TemporaryDirectory(dir=out) as folder:
@@ -30,7 +31,13 @@ with tempfile.TemporaryDirectory(dir=out) as folder:
             retain = '\t\t\t"-d", "keepdepfile",\n\t\t\t"-d", "keeprsp",\n'
             dep = '\t\t\t"-d", "keepdepfile",\n'
             body = body.replace(args + retain, args, 1).replace(args, args + dep, 1)
-        if hashlib.sha256(body.encode()).hexdigest()!=pin:
+        live = name == 'ninja.go' and hashlib.sha256(body.encode()).hexdigest() == live_pin
+        if live:
+            for helper in ('linux-live-outputs', 'k518_ninja_plan.py'):
+                copy = top.parent/helper
+                if copy.resolve()!=copy or copy.read_bytes()!=Path(__file__).with_name(helper).read_bytes():
+                    raise SystemExit('Changed Ninja helper '+helper)
+        elif hashlib.sha256(body.encode()).hexdigest()!=pin:
             raise SystemExit('Unknown Soong UI '+name)
         if name=='build.go':
             # Use Soong's existing RunKatiNinja path and last Kati suffix.
@@ -46,7 +53,8 @@ with tempfile.TemporaryDirectory(dir=out) as folder:
 	what &^= RunSoong | RunKati
 ''')
         else:
-            body = body[:body.index('\tmark("graph-retire")')] + body[body.index('\tmark("ninja-host")'):]
+            marker = 'ninja-plan' if live else 'ninja-host'
+            body = body[:body.index('\tmark("graph-retire")')] + body[body.index('\tmark("'+marker+'")'):]
             body = body.replace('\t"os/exec"\n','',1)
             if (top.parent.parent/'reports/stage-inputs.sha256').is_file():
                 invoke = 'runNinja(ctx, config, config.NinjaArgs())'

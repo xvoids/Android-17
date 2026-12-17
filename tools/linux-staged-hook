@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Split TEST targets after Kati, keeping the complete final Ninja invocation."""
+"""Execute all TEST goals in one supervised pass after Kati."""
 import hashlib
 from pathlib import Path
 import sys
@@ -26,13 +26,14 @@ hook = r'''	mark := func(name string) {
 	if err := stage.Run(); err != nil {
 		ctx.Fatalf("K518 graph transition: %v", err)
 	}
-	// Keep the full set of requested goals for the last incremental pass.
-	// Use Soong's runner for each subset so validation and Kati env stay intact.
-	mark("ninja-host")
-	runNinja(ctx, config, []string{"apexd_host", "checkvintf", "deapexer", "simg2img"})
-	mark("ninja-vendor")
-	runNinja(ctx, config, []string{"vendorimage"})
-	mark("platform-ninja")
+	mark("ninja-plan")
+'''
+dispatch = '\tcmd := Command(ctx, config, e, "ninja", executable, args...)'
+wrap = '''	if config.ninjaCommand != NINJA_NINJA {
+		ctx.Fatalf("Expected Android Ninja for TEST")
+	}
+	args = append([]string{"-I", "../linux-live-outputs", executable}, args...)
+	executable = "/usr/bin/python3"
 '''
 # Only discard consumed Ninja response files. Rust protoc also declares
 # its depfile as a required output, so keepdepfile is mandatory.
@@ -41,18 +42,28 @@ retain = '\t\t\t"-d", "keepdepfile",\n\t\t\t"-d", "keeprsp",\n'
 dep = '\t\t\t"-d", "keepdepfile",\n'
 stats = '\t\t\t"-d", "stats",\n'
 data = source.read_bytes().decode()
-base = data.replace(args + stats, args + retain + stats, 1)
+base = data.replace(wrap, '', 1).replace(args + stats, args + retain + stats, 1)
 base = base.replace(args + dep + stats, args + retain + stats, 1)
 base = base.replace(hook, '', 1).replace('\t"os/exec"\n', '', 1)
 if hashlib.sha256(base.encode()).hexdigest() != pin or base.count(original) != 1:
     sys.exit('Unexpected Soong Ninja source')
-legacy = base.replace('\t"os"\n','\t"os"\n\t"os/exec"\n').replace(original, hook+original)
-previous = legacy.replace(args + retain + stats, args + stats, 1)
-patched = legacy.replace(args + retain + stats, args + dep + stats, 1)
-if data in (base, legacy, previous):
+if base.count(dispatch) != 1:
+    sys.exit('Unexpected Ninja invocation')
+patched = base.replace('\t"os"\n','\t"os"\n\t"os/exec"\n').replace(original, hook+original)
+patched = patched.replace(args + retain + stats, args + dep + stats, 1).replace(dispatch, wrap+dispatch)
+if data == base:
     source.write_text(patched)
 elif data != patched:
     sys.exit('Unexpected Ninja hook')
+for name in ('linux-live-outputs', 'k518_ninja_plan.py'):
+    content = Path(__file__).with_name(name).read_bytes()
+    target = Path('..')/name
+    if not target.exists():
+        with target.open('xb') as f:
+            f.write(content)
+    if target.is_symlink() or target.read_bytes() != content:
+        sys.exit('Changed Ninja helper '+name)
+    print(name, hashlib.sha256(content).hexdigest())
 helper = Path('../../staged-graph.py')
 script = Path(__file__).with_name('linux-staged-graph').read_bytes()
 if not helper.exists():

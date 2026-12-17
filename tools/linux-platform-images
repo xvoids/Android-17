@@ -36,6 +36,9 @@ if ((prior)) && [[ $label == platform-graph ]]; then /usr/bin/python3 -I "$tools
 if [[ -f ../../staged-graph.py ]]; then
     "$tools/linux-soong-memory"
     export SOONG_INCREMENTAL_ANALYSIS=false
+    # Limit intermediate C/C++ DWARF via the supported Soong flag.
+    # Retain userdebug, link checks, debug frames and the normal strip rules.
+    export CLANG_DEFAULT_DEBUG_LEVEL=debug_level_0
     printf "$label\t%s\n" "$(date +%s%3N)" >>out/k518-stages.tsv
     trap 'printf "end-%s\t%s\n" "$?" "$(date +%s%3N)" >>out/k518-stages.tsv; cp out/k518-stages.tsv "$work/reports/"' EXIT
 fi

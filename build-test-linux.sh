@@ -457,7 +457,7 @@ main() {
         local strict
         strict=$(awk '$1=="q-graph"{rc=$6} END{print rc}' "$work/reports/budget.tsv")
         [[ $strict == 0 && ! -e $work-kit ]]
-        [[ $(tail -1 "$tree/platform17/out/k518-stages.tsv" | cut -f1) =~ ^(ninja-host|ninja-vendor|platform-ninja)$ ]]
+        [[ $(tail -1 "$tree/platform17/out/k518-stages.tsv" | cut -f1) =~ ^(ninja-host|ninja-vendor|ninja-plan|platform-ninja)$ ]]
         (cd "$work-components"; sha256sum --quiet -c SHA256SUMS)
         cmp "$work-components/reports/linux/build-script.commit" "$work/reports/build-script.commit"
         cmp "$work/shard-store.py" tools/linux-shard-store
@@ -526,9 +526,9 @@ main() {
             run restore-graph env PYTHONPATH="$work/apfs-lib" tools/linux-restore-graph "$work" --restore
             step coverage
             step images
-        elif grep -Fq $'ninja-host\t' "$tree/platform17/out/k518-stages.tsv"; then
+        elif grep -Eq $'^(ninja-host|ninja-plan)\t' "$tree/platform17/out/k518-stages.tsv"; then
             local -a scope=()
-            if grep -Fq $'ninja-vendor\t' "$tree/platform17/out/k518-stages.tsv"; then scope=(--resume); fi
+            if grep -Eq $'^(ninja-vendor|ninja-plan)\t' "$tree/platform17/out/k518-stages.tsv"; then scope=(--resume); fi
             run included-sources tools/linux-included-sources "$work" "${scope[@]}"
             run bindgen-clang tools/linux-bindgen-clang "$work"
             if grep -Eq '^Command depended on "system/core/(libprocessgroup/rust|init/libprefetch/prefetch)/src/.+\.rs", which was not listed as an input$' "$tree/platform17/out/error.log"; then
