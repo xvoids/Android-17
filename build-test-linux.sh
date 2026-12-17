@@ -7,7 +7,9 @@ if [[ $# == 1 ]]; then
     if [[ -f $1/reports/budget.tsv && ! -L $1 ]] &&
        awk 'END{exit !($1=="kit" && $6!=0)}' "$1/reports/budget.tsv"; then
         set -- "$1" resume-kit
-    elif [[ -d $1-components && ! -e $1-results && -f $1/reports/shard-store.active && ! -L $1 ]]; then
+    elif [[ -d $1-components && ! -e $1-results && ! -L $1 ]] &&
+         { [[ -f $1/reports/shard-store.active ]] ||
+           awk 'END{exit !($1=="save" && $6==125)}' "$1/reports/budget.tsv"; }; then
         set -- "$1" resume-graph
     elif [[ -d $1-components && -d $1-results && ! -L $1 ]]; then
         set -- "$1" resume-graph
@@ -51,6 +53,9 @@ run() {
     local name=$1
     shift
     if [[ $name == images ]]; then
+        if [[ -f $work/reports/stage-inputs.sha256 ]]; then
+            run stage-verify tools/linux-compact-outputs "$work" --verify || return $?
+        fi
         run test-board tools/linux-test-board "$work" || return $?
         run timezone tools/linux-timezone "$work" || return $?
     fi
@@ -364,8 +369,17 @@ complete() {
         *) return 1 ;;
     esac
 }
+split_graph() (
+    set -eo pipefail
+    cmp "$work/shard-store.py" tools/linux-shard-store || exit 1
+    (cd "$work-components" && sha256sum --quiet -c SHA256SUMS) || exit 1
+    cmp "$work-components/reports/linux/build-script.commit" "$work/reports/build-script.commit" || exit 1
+    tools/linux-recover-shards "$work" --verify-local || exit 1
+    tools/linux-compact-outputs "$work" --split 2>&1 | tee -a "$work/reports/compact-outputs.log"
+)
 finish_build() {
     local rc=$?
+    local next_stage=0
     trap - EXIT
     set +e
     if [[ -s $work/reports/budget.tsv && ! -e $work-results && ! -L $work-results ]] &&
@@ -373,10 +387,19 @@ finish_build() {
         if (( rc == 125 )) && [[ -s $tree/platform17/out/k518-stages.tsv ]] &&
            [[ $(tail -2 "$tree/platform17/out/k518-stages.tsv" | head -1 | cut -f1) == platform-ninja ]] &&
            awk '$1=="images"{disk=$6==125 && $12=="disk-limit"} END{exit !disk}' "$work/reports/budget.tsv"; then
-            step vendor-prefix || echo "Vendor component check failed" >&2
+            if [[ -d $work-components ]] && split_graph; then
+                (set -e; step vendor-prefix) && next_stage=1
+            else
+                (set -e; step vendor-prefix) || echo "Vendor component check failed" >&2
+            fi
         fi
         (set -e; step save)
         local saved=$?
+        if ((next_stage && saved==0)); then
+            echo 'Continuing with the verified stage inputs'
+            exec 8>&- 9>&-
+            exec ./build-test-linux.sh "$work"
+        fi
         if (( saved && !rc )); then rc=$saved; fi
     fi
     if [[ -s $work/reports/budget.tsv ]]; then
@@ -435,13 +458,19 @@ main() {
         exit 0
     fi
     if [[ $1 == rescue-export || ( $1 == resume-graph && ! -e $work-results/SHA256SUMS ) ]]; then
-        [[ $(realpath -e "$work-results") == "$work-results" && ! -e $work-results/SHA256SUMS && ! -L $work-results/SHA256SUMS ]]
-        cmp "$work-results/reports/linux/build-script.commit" "$work/reports/build-script.commit"
+        [[ $(realpath -m "$work-results") == "$work-results" && ! -e $work-results/SHA256SUMS && ! -L $work-results/SHA256SUMS ]]
         awk '$1=="images"{disk=$6==125 && $12=="disk-limit"} END{exit !(disk && $1=="save" && $6==125)}' "$work/reports/budget.tsv"
+        if [[ -e $work-results ]]; then
+            cmp "$work-results/reports/linux/build-script.commit" "$work/reports/build-script.commit"
+        fi
+        split_graph
         tools/linux-export-room "$work"
-        local interrupted
-        interrupted=$(mktemp -d "$work/.partial-export.XXXXXXXX")
-        mv -T "$work-results" "$interrupted/results"
+        if [[ -e $work-results ]]; then
+            local interrupted
+            interrupted=$(mktemp -d "$work/.partial-export.XXXXXXXX")
+            mv -T "$work-results" "$interrupted/results"
+        fi
+        step vendor-prefix
         step save
         if [[ $1 == rescue-export ]]; then return; fi
     fi
@@ -450,10 +479,13 @@ main() {
         local prior strict disk_stop=0
         if [[ $(tail -2 "$tree/platform17/out/k518-stages.tsv" | head -1 | cut -f1) == platform-ninja ]] &&
            awk '$1=="images"{disk=$6==125 && $12=="disk-limit"} END{exit !disk}' "$work/reports/budget.tsv"; then
-            if [[ -s $work-results/components/android17/vendor1-prefix.img ]] &&
-               grep -q '^Verified TEST vendor entries 20$' "$work/reports/vendor-prefix.log"; then
-                tools/linux-budget-run "$work" --record-space
-            else
+            if tools/linux-budget-run "$work" --check-space; then :; else
+                [[ $? == 125 ]] || exit 1
+                split_graph
+            fi
+            tools/linux-budget-run "$work" --record-space
+            if [[ ! -s $work-results/components/android17/vendor1-prefix.img ]] ||
+               ! grep -q '^Verified TEST vendor entries 20$' "$work/reports/vendor-prefix.log"; then
                 disk_stop=1
             fi
         fi
@@ -464,7 +496,7 @@ main() {
         trap finish_build EXIT
         git rev-parse HEAD >> "$work/reports/resumed-with.txt"
         run share-exports tools/linux-share-exports "$work"
-        if ((disk_stop)); then exit 125; fi
+        if ((disk_stop)); then step vendor-prefix; fi
         if awk '$1=="images"{ok=$6=="0"} END{exit !ok}' "$work/reports/budget.tsv"; then
             # linux-check-graph-resume verified the completed system package.
             step vendor-prefix

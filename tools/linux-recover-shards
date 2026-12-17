@@ -16,10 +16,11 @@ def check(ok):
     if not ok:
         sys.exit('Unsafe or incomplete interrupted Ninja session')
 
-closed = sys.argv[2:]==['--verify-closed']
+local = sys.argv[2:]==['--verify-local']
+closed = local or sys.argv[2:]==['--verify-closed']
 if closed:
     check(not os.path.lexists(log))
-    exports = work.with_name(work.name+'-results')/'reports/linux'
+    exports = work/'reports' if local else work.with_name(work.name+'-results')/'reports/linux'
     sessions = re.findall(r'^shard-store close (k518-[a-z0-9_]{8}) duration_ms ',(exports/'images.log').read_text(),re.M)
     check(sessions)
     log = log.with_name('shard-store-'+sessions[-1]+'.jsonl')

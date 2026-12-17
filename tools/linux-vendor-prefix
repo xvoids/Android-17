@@ -68,7 +68,7 @@ if [[ ! -e $dest ]]; then
 elif ! cmp -s "$dest" "$tmp/padded"; then
     work=$(realpath ..)
     [[ ! -e $work-kit && ! -L $work-kit ]] || die 'existing kit'
-    awk '$1=="images"{ok=$6==0; stop=stop || ($6==125 && $12=="disk-limit")}
+    awk '$1=="images"{disk=$6==125 && $12=="disk-limit"; ok=$6==0 || disk; stop=stop || disk}
          END{exit !(ok && stop)}' "$work/reports/budget.tsv" || die 'conflicting existing output'
     old=$(sha256sum "$dest" | cut -d' ' -f1)
     verified=
