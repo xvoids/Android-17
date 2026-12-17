@@ -50,6 +50,9 @@ export PATH="$work/native-tools/cmake/data/bin:$work/native-tools/bin:$PATH"
 run() {
     local name=$1
     shift
+    if [[ $name == images ]]; then
+        run timezone tools/linux-timezone "$work" || return $?
+    fi
     exec 8>"$work/.$name.lock"
     flock -n 8
     tools/linux-budget-run "$work" "$name" -- "$@" 2>&1 | tee -a "$work/reports/$name.log"

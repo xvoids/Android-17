@@ -82,6 +82,8 @@ chmod 700 "$work/tools/bin/debugfs"
     --system_path "$platform" --system_ext_path "$platform/system_ext" \
     --product_path "$product" --vendor_path "$work/vendor"
 grep -c '<apex-info ' "$work/apex/apex-info-list.xml"
+phase=timezone
+"$tools/linux-timezone" "$base" --check-apex "$work/apex"
 phase=checkvintf
 verdict=FAILED
 "$host/checkvintf" --check-compat \
