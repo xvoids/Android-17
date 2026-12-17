@@ -163,12 +163,18 @@ if sys.argv[2:]!=['--kotlin']:
         if len(group)!=count or not all((tree/n).is_file() and (tree/n).stat().st_size==sizes[n] for n in group):
             sys.exit('Incomplete ICU4J source group '+folder)
     print('Verified ICU4J and libcore bridge sources',646,flush=True)
-# Raw GitHub downloads omit the executable bit required by init's genrule.
-generator = tree/'system/core/init/host_builtin_map.py'
-if (generator.resolve()!=generator or generator.stat().st_nlink!=1 or
-        hashlib.sha256(generator.read_bytes()).hexdigest()!='9a1c03509bb8d3a83b8d3da527c0e9b0f8499be60ee74bedeb12070dbb3dc975'):
-    sys.exit('Unknown init generator')
-generator.chmod(0o700)
+# Raw GitHub downloads omit mode 100755 from these system/core genrules.
+for relative,digest in [
+        ('init/host_builtin_map.py','9a1c03509bb8d3a83b8d3da527c0e9b0f8499be60ee74bedeb12070dbb3dc975'),
+        ('toolbox/generate-input.h-labels.py','b219401003bb3418a3842deafc26fcb5353827cbf6565ffac2c75ec6a69ba90a')]:
+    generator = tree/'system/core'/relative
+    if (generator.resolve()!=generator or
+            hashlib.sha256(generator.read_bytes()).hexdigest()!=digest):
+        sys.exit('Unknown system/core generator '+relative)
+    if not os.access(generator,os.X_OK):
+        if generator.stat().st_nlink!=1:
+            sys.exit('Shared system/core generator '+relative)
+        generator.chmod(0o700)
 pending = set(kotlin_jars())
 # TableGen follows its own 'include "..."' rules. Ninja lists just the
 # top-level descriptions, so restore the full non-test LLVM/Clang group.
