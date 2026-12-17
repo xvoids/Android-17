@@ -170,6 +170,19 @@ if (generator.resolve()!=generator or generator.stat().st_nlink!=1 or
     sys.exit('Unknown init generator')
 generator.chmod(0o700)
 pending = set(kotlin_jars())
+# TableGen follows its own 'include "..."' rules. Ninja lists just the
+# top-level descriptions, so restore the full non-test LLVM/Clang group.
+tablegen = [n for n in sizes if n.endswith('.td') and n.startswith(
+            ('external/llvm/include/','external/llvm/lib/','external/clang/include/'))]
+if len(tablegen)!=282:
+    sys.exit('Unexpected TableGen inventory')
+for name in tablegen:
+    path = tree/name
+    if path.resolve()!=path or (path.exists() and path.stat().st_size!=sizes[name]):
+        sys.exit('Invalid TableGen input '+name)
+    if not path.exists():
+        pending.add(name)
+
 # ART imports the implementation through the dlmalloc header module.
 dlmalloc = 'external/dlmalloc/dlmalloc.c'
 if sizes.get(dlmalloc)!=222902 or project(dlmalloc)!='external/dlmalloc':

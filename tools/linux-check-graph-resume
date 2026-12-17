@@ -81,10 +81,13 @@ elif grep -Fq 'could not resolve android.icu.text.Bidi' "$tree/out/error.log"; t
         [[ $(unzip -Z1 "$jar") == $'META-INF/\nMETA-INF/MANIFEST.MF' ]]
     done
     fi
-elif grep -Fq 'Unable to find libclang:' "$tree/out/error.log" ||
+elif grep -Fq "Could not find include file 'llvm/CodeGen/ValueTypes.td'" "$tree/out/error.log" ||
+     grep -Fq 'Unable to find libclang:' "$tree/out/error.log" ||
      grep -Fq "'third-party/expat/lib/expat.h' file not found" "$tree/out/error.log"; then
     [[ $(tail -2 "$tree/out/k518-stages.tsv" | cut -f1) == $'platform-ninja\nend-1' ]]
-    if grep -Fq 'Unable to find libclang:' "$tree/out/error.log"; then
+    if grep -Fq "Could not find include file 'llvm/CodeGen/ValueTypes.td'" "$tree/out/error.log"; then
+        grep -Fq 'FAILED: LLVM TableGen external/llvm/include/llvm/IR/Intrinsics.td' "$tree/out/error.log"
+    elif grep -Fq 'Unable to find libclang:' "$tree/out/error.log"; then
         grep -Fq 'LIBCLANG_PATH=prebuilts/clang/host/linux-x86/clang-r584948/lib/' "$tree/out/error.log"
     else
         grep -Fq 'external/XMP-Toolkit-SDK/XMPCore/source/ExpatAdapter.cpp' "$tree/out/error.log"
