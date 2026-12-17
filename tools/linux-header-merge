@@ -32,6 +32,19 @@ else:
     expected = 'cf5400ab5c3be9202630c8a1ab80024512737dd0929b6bcbc3c3496164fd910b'
 if digest(sums)!=expected:
     sys.exit('Incomplete inventory')
+# These are read-only input sets. Coalesce before linking them into the platform.
+# The loop below verifies each resulting file against its own extraction receipt.
+if not declared and os.getenv('K518_STAGED') == '1':
+    import shutil
+    import subprocess
+    before = shutil.disk_usage(root).free
+    for name in ('external/cronet', 'prebuilts/vndk'):
+        folder = src/name
+        if folder.resolve(strict=True) != folder or not folder.is_dir():
+            sys.exit('Unsafe header group '+name)
+        subprocess.run(['hardlink','--mount','--ignore-time','--respect-xattrs',
+                        '--minimum-size','4096',folder],check=True)
+    print('Shared verified header bytes',shutil.disk_usage(root).free-before)
 added = 0
 with (reports/(f'{group}-merge.tsv' if declared else 'header-merge.tsv')).open('w') as log:
     for name in sorted(sums):

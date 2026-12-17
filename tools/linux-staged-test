@@ -43,6 +43,11 @@ def exercise(root, mode, ninja):
         put(name, 'sdk-jars')
     put(npu, 'declared-inputs')
     put(abi, 'abi-dumps', False)
+    alias = abi.replace('30/lib', '31/lib')
+    (tree/alias).parent.mkdir(exist_ok=True, parents=True)
+    (tree/alias).hardlink_to(tree/abi)
+    with (reports/'abi-dumps.sha256').open('a') as out:
+        print(hashlib.sha256((tree/alias).read_bytes()).hexdigest(), alias, sep='  ', file=out)
     put(darwin, 'header-inputs')
     (reports/'literal.sha256').write_text('0'*64+'  '+excluded+'\n')
     (reports/'platform-cmake.tsv').write_text('prebuilts/abi-dumps/vndk\t323441eaf866f31548025ea544432e9285e441fc\ttest\n')
@@ -82,15 +87,15 @@ default obj
     if mode=='changed':
         assert 'dry-run command set changed' in result.stdout and 'rolled back' in result.stdout
     if mode=='default':
-        assert 'after lines=' in result.stdout and 'files=6' in result.stdout
+        assert 'after lines=' in result.stdout and 'files=7' in result.stdout
         assert (tree/required).exists()
-        for name in (jar, validation, npu, abi, darwin, other):
+        for name in (jar, validation, npu, abi, alias, darwin, other):
             assert not (tree/name).exists()
         assert not (root/'sdk-jars'/jar).exists()
     else:
         assert 'released_bytes=0' in result.stdout
         assert (tree/jar).samefile(root/'sdk-jars'/jar)
-        assert all((tree/n).exists() for n in (npu, abi, darwin, validation, other))
+        assert all((tree/n).exists() for n in (npu, abi, alias, darwin, validation, other))
         if mode=='validation':
             assert 'rolled back' in result.stdout
             subprocess.run([ninja, '-f', graph, '-n', 'final'], cwd=tree, check=True)

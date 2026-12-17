@@ -89,7 +89,9 @@ def inspect_file(name, sha, secondary):
     info = file.stat()
     if not stat.S_ISREG(info.st_mode):
         return None
-    if info.st_nlink == 1:
+    if info.st_nlink == 1 or (secondary is None and name.startswith('prebuilts/abi-dumps/')):
+        # Only the checked ABI name is quarantined. Other aliases remain in
+        # place, including every name protected by the command/input scan.
         secondary = None
     elif (info.st_nlink != 2 or secondary is None or
           not plain(secondary) or not secondary.samefile(file)):
@@ -184,13 +186,23 @@ def stage(ninja, combined, *goals):
     released = 0
     try:
         try:
+            renamed = {}
             for file, secondary, info in plan:
+                # A rename updates ctime of every link to the same inode.
+                key = info.st_dev, info.st_ino
+                info = renamed.get(key, info)
                 if not plain(file) or not unchanged(file, info):
                     raise ValueError('candidate changed before quarantine')
                 hold = quarantine/file.relative_to(TREE)
                 hold.parent.mkdir(parents=True, exist_ok=True)
                 moved.append((file, hold, secondary, info))
                 file.rename(hold)
+                if info.st_nlink > 1 and secondary is None:
+                    current = hold.stat()
+                    if (not os.path.samestat(info, current) or current.st_size != info.st_size
+                            or current.st_mtime_ns != info.st_mtime_ns or current.st_nlink != info.st_nlink):
+                        raise ValueError('ABI alias changed during quarantine')
+                    renamed[key] = current
             after = probe(dry)
             log('after lines=%d sha256=%s' % after)
             if after != before:

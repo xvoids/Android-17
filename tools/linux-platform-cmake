@@ -127,6 +127,11 @@ if [[ ${K518_STAGED:-} == 1 ]]; then
          LC_ALL=C sort -z | xargs -0 -r sha256sum) > reports/abi-dumps.sha256
     test -s reports/abi-dumps.sha256
     before=$(df -B1 --output=avail . | tail -1)
+    (cd run/platform17
+     hardlink --mount --ignore-time --respect-xattrs --include '\.lsdump$' prebuilts/abi-dumps/{platform,vndk}
+     sha256sum --quiet -c "$OLDPWD/reports/abi-dumps.sha256")
+    echo "shared ABI bytes $(( $(df -B1 --output=avail . | tail -1) - before ))"
+    before=$(df -B1 --output=avail . | tail -1)
     for path in "${scratch[@]}"; do
         [[ $(realpath -e "$path") == "$path" && -d $path ]]
         rm -rf --one-file-system -- "$path"
