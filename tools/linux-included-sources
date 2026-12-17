@@ -105,6 +105,42 @@ def inputs():
                 yield os.path.relpath(os.path.join(parent,name),tree)
 
 
+def puffin_link():
+    # The sparse graph may have materialized puffin/src/puffin.proto
+    # under a directory that is actually a Git symlink to ../src.
+    root = tree/'external/puffin'
+    link = root/'puffin/src'
+    src = root/'src'
+    def blob(data):
+        return hashlib.sha1(f'blob {len(data)}\0'.encode()+data).hexdigest()
+    if (projects['external/puffin'].get('revision')!='27743a0e25abcf17482e2b510163788b8352c274' or
+            link.parent.resolve()!=link.parent or src.resolve()!=src or
+            blob((src/'bit_reader.h').read_bytes())!='da2502802929e33ceb8effc86881dd187d6e6d9a' or
+            blob((src/'puffin.proto').read_bytes())!='c4c4bcf6f0e611d8aeec9f57d03274c3fdd7ef4a'):
+        sys.exit('Unexpected Puffin checkout')
+    if not link.is_symlink():
+        if link.exists():
+            proto = link/'puffin.proto'
+            if (not link.is_dir() or list(link.iterdir())!=[proto] or proto.is_symlink() or
+                    proto.read_bytes()!=(src/proto.name).read_bytes()):
+                sys.exit('Conflicting Puffin sources')
+            with tempfile.TemporaryDirectory(dir=root) as tmp:
+                prior = Path(tmp)/'previous'
+                link.rename(prior)
+                try:
+                    link.symlink_to('../src')
+                except OSError:
+                    prior.rename(link)
+                    raise
+        else:
+            link.parent.mkdir(exist_ok=True)
+            link.symlink_to('../src')
+    if (blob(os.readlink(link).encode())!='5cd551cf2693e4b4f65d7954ec621454c2b20326' or
+            link.resolve()!=src or not (link/'bit_reader.h').samefile(src/'bit_reader.h')):
+        sys.exit('Invalid Puffin include link')
+    print('Verified Puffin source alias')
+
+
 def xmp_links():
     # Two mode-120000 entries in the pinned AOSP XMP tree cross project
     # boundaries. Keep the general same-project link policy unchanged.
@@ -272,6 +308,7 @@ if sys.argv[2:]==['--list']:
     for name in sorted(pending):
         print(name)
     sys.exit(0)
+puffin_link()
 xmp_links()
 receipt = reports/'included-sources.sha256'
 with concurrent.futures.ThreadPoolExecutor(6) as pool, receipt.open('a') as log:
