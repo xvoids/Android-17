@@ -112,7 +112,13 @@ def xmp_links():
     for name,header,oid in [('expat','lib/expat.h','2100fb19e8981b626243b952de160d18b833dc3a'),
                             ('zlib','zlib.h','c5bebec6157b99eaa6a15eed5df2b26abd11aacd')]:
         link = tree/base/'third-party'/name
-        target = tree/'external'/name/header
+        root = tree/'external'/name
+        # Expat's own lib entry is also a pinned symlink (lib -> expat/lib).
+        target = root/('expat/lib/expat.h' if name=='expat' else header)
+        if name=='expat':
+            alias = root/'lib'
+            if not alias.is_symlink() or os.readlink(alias)!='expat/lib':
+                sys.exit('Unexpected Expat lib alias')
         rel = '../../'+name
         if (link.parent.resolve()!=link.parent or target.resolve()!=target or
                 not target.is_file() or not target.stat().st_size or
