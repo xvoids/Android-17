@@ -212,20 +212,31 @@ def main():
     verify(log)
     if sys.argv[2:]==['--verify']:
         return
-    check(sys.argv[2:]==['--split'], 'Expected --verify or --split')
+    early = sys.argv[2:]==['--before-resume']
+    check(early or sys.argv[2:]==['--split'], 'Expected --verify, --before-resume or --split')
     with (reports/'budget.tsv').open() as stream:
         last = {r['stage']:r for r in csv.DictReader(stream,delimiter='\t')}
-    check(last['images']['reason']=='disk-limit' and last['images']['exit']=='125' and
-          (tree/'out/k518-stages.tsv').read_text().splitlines()[-2].split()[0]=='platform-ninja',
-          'Expected a disk stop in the final pass')
     history = reports/'disk-resumes.tsv'
-    since = int(json.loads((reports/'budget.json').read_text())['start_ms'])
+    budget = json.loads((reports/'budget.json').read_text())
+    since = int(budget['start_ms'])
+    baseline = budget['free_bytes']
     if history.exists():
         since = int(history.read_text().splitlines()[-1].split()[0])
+        baseline = max(baseline,max(int(row.split()[1]) for row in history.read_text().splitlines()))
     before = shutil.disk_usage(work).free
+    final = (tree/'out/k518-stages.tsv').read_text().splitlines()[-2].split()[0]=='platform-ninja'
+    if early:
+        room = min(before-3*(1<<30),budget['budget_bytes']-(1<<28)-max(0,baseline-before))
+        if not final or room>=2*(1<<30) or last['images']['reason']=='disk-limit':
+            return
+        check(last['images']['exit']=='1' and last['save']['exit']=='0','Expected a verified command retry')
+    else:
+        check(final and last['images']['reason']=='disk-limit' and last['images']['exit']=='125',
+              'Expected a disk stop in the final pass')
     store = ['/usr/bin/python3','-I',str(TOOLS/'linux-shard-store')]
     started = time.time_ns()//1000000
-    subprocess.run([*store,'open'],check=True)
+    with (reports/'images.log').open('a') as images:
+        subprocess.run([*store,'open'],stdout=images,check=True)
     try:
         with tempfile.TemporaryDirectory(dir='/dev/shm',prefix='k518-plan-') as folder:
             tmp = Path(folder)
@@ -234,7 +245,8 @@ def main():
             state = Path(tempfile.mkdtemp(dir=OUT,prefix='stage-retire-'))
             commit(tmp,state,*result,log)
     finally:
-        subprocess.run([*store,'close'],check=True)
+        with (reports/'images.log').open('a') as images:
+            subprocess.run([*store,'close'],stdout=images,check=True)
     # Export a closed-session receipt for the new compressed graph.
     with (reports/'images.log').open('a') as images:
         subprocess.run([*store,'open'],stdout=images,check=True)

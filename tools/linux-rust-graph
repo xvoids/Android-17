@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Re-expand libprocessgroup's Rust input glob on a verified, retired Soong graph."""
+"""Re-expand system/core Rust input globs on a verified, retired Soong graph."""
 import gzip
 import hashlib
 import os
@@ -17,22 +17,31 @@ work = Path(sys.argv[1]).resolve()
 tree = work/'run/platform17'
 out = tree/'out/soong'
 log = work/'reports'
-module = 'system/core/libprocessgroup/rust/'
-missing = module+'src/sched.rs'
 require(not os.path.lexists(log/'shard-store.active') and out.resolve()==out)
-require(f'Command depended on "{missing}", which was not listed as an input'
-        in (tree/'out/error.log').read_text().splitlines())
-require(hashlib.sha256((tree/missing).read_bytes()).hexdigest()==
-        '3398622ba945082cdbf072e0be568c4082e9204dc491c3f0a0360c6c5947a0de')
+errors = (tree/'out/error.log').read_text().splitlines()
+if errors[0].startswith('FAILED: //system/core/init/libprefetch/prefetch:libprefetch_rs '):
+    module = 'system/core/init/libprefetch/prefetch/'
+    old = '15ab78051bc60cdd162cb32fa1fecd19ef1a52bd'
+    pin = '6ecc1e187ce24894985051e56539a12db59462c31a851fdf1b802c3f86a2812a'
+    absent = 8
+else:
+    module = 'system/core/libprocessgroup/rust/'
+    old = '58dff04beb4493f254c71bc377037fd09bd19058'
+    pin = '72d958f7df0941b55fbdb968a462adee3da735f68f6e098a9cb599468b956696'
+    absent = 1
 # Mirror crateSources() and android.WriteFileRule. The first three entries
 # are the explicit root and compiler inputs. The fourth is from **/*.rs.
-old = '58dff04beb4493f254c71bc377037fd09bd19058'
 raw = out/'raw-aosp_arm'
 manifest = raw/old[:2]/old
 require(manifest.resolve()==manifest and hashlib.sha1(manifest.read_bytes()).hexdigest()==old)
 sources = manifest.read_text().splitlines()
 expanded = sorted(str(p.relative_to(tree)) for p in (tree/module).rglob('*.rs') if p.is_file())
-require(expanded==sources[3:5]+[missing])
+missing = set(expanded)-set(sources)
+require(len(missing)==absent and set(sources[3:5])<=set(expanded))
+receipts = (log/'included-sources.sha256').read_text().splitlines()
+for name in missing:
+    require(f'Command depended on "{name}", which was not listed as an input' in errors)
+    require(hashlib.sha256((tree/name).read_bytes()).hexdigest()+'  '+name in receipts)
 newdata = ('\n'.join(sources[:3]+expanded+sources[5:])+'\n').encode()
 new = hashlib.sha1(newdata).hexdigest()
 dest = raw/new[:2]/new
@@ -42,17 +51,24 @@ require(archive.resolve()==archive)
 with gzip.open(archive,'rb') as stream:
     data = stream.read()
 before = hashlib.sha256(data).hexdigest()
-require(before=='72d958f7df0941b55fbdb968a462adee3da735f68f6e098a9cb599468b956696')
-# Include sched.rs in the implicit inputs of rustc, clippy and rustdoc,
+if before in ('6ecc1e187ce24894985051e56539a12db59462c31a851fdf1b802c3f86a2812a',
+              'b89444f016a0a28e64843d1f7a7ee2adc9b95258512d770fd1048f15c13e3877') and dest.exists():
+    require(dest.read_bytes()==newdata and all(data.count(n.encode())==10 for n in missing))
+    print('Verified expanded Rust source list',new,before)
+    sys.exit(0)
+require(before==pin)
+# Include all modules in the implicit inputs of rustc, clippy and rustdoc,
 # but not in the C++ bridge generator's command line.
-anchor = ('        '+sources[4]+' $\n        '+sources[5]).encode()
-updated = ('        '+sources[4]+' $\n        '+missing+' $\n        '+sources[5]).encode()
+def block(names):
+    return ''.join('        '+n+' $\n' for n in names).encode()
+anchor = block(sources[3:5])
+updated = block(expanded)
 def reference(key):
     return f'out/soong/raw-aosp_arm/{key[:2]}/{key}'.encode()
-require(data.count(anchor)==10 and data.count(reference(old))==3 and missing.encode() not in data)
+require(data.count(anchor)==10 and data.count(reference(old))==3 and all(n.encode() not in data for n in missing))
 data = data.replace(anchor,updated).replace(reference(old),reference(new))
 after = hashlib.sha256(data).hexdigest()
-require(data.count(missing.encode())==10 and data.count(reference(new))==3)
+require(data.count(updated)==10 and data.count(reference(new))==3)
 with tempfile.TemporaryDirectory(dir=out) as tmp:
     rebuilt = Path(tmp)/archive.name
     with gzip.open(rebuilt,'wb',compresslevel=2) as stream:
