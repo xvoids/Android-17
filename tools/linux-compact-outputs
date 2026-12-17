@@ -19,6 +19,8 @@ TOOLS = Path(__file__).resolve().parent
 NINJA = 'prebuilts/build-tools/linux-x86/bin/ninja'
 FLAGS = ['-o','usesphonyoutputs=yes','-w','dupbuild=err','-w','missingdepfile=err','-w','missingoutfile=err']
 GOALS = ['apexd_host','checkvintf','deapexer','simg2img','systemimage','vendorimage']
+REQUIRED = 'k518-stage-required'
+STAGE_GOALS = [*GOALS,REQUIRED]
 OUT = Path('out/soong')
 MAIN = OUT/'build.aosp_arm.ninja'
 COMBINED = Path('out/combined-aosp_arm.ninja')
@@ -104,12 +106,37 @@ def prepare(tmp, base, held, approved):
     return [*base,'-f',str(tmp/'all.ninja')]
 
 
+def require_outputs(tmp, names):
+    # Validation edges may be attached to an ancestor of a completed
+    # producer. Keep every displaced action as an explicit additional goal.
+    path = tmp/SHARDS[-1]
+    marker = b'build '+REQUIRED.encode()+b': phony'
+    suffix = b'\n phony_output = true\n\n'
+    check(all(re.fullmatch(rb'out/[A-Za-z0-9_@./+~=-]+',n) and b'..' not in n.split(b'/')
+              for n in names),'Unexpected validation path')
+    with path.open('r+b') as stream:
+        stream.seek(max(0,path.stat().st_size-(4<<20)))
+        tail = stream.read()
+        if marker in tail:
+            index = tail.rindex(marker)
+            check(tail.endswith(suffix),'Unexpected required targets')
+            previous = tail[index+len(marker):-len(suffix)].strip()
+            check(b'\n' not in previous,'Unexpected validation rule')
+            names = names | set(previous.split())
+            stream.seek(index-len(tail),2)
+            stream.truncate()
+        statement = marker+b' '+b' '.join(sorted(names))+suffix
+        check(len(statement)<(4<<20),'Oversized validation list')
+        stream.write(b'\n\n'+statement)
+
+
 def split(tmp, since, frozen=()):
     base = [NINJA,*FLAGS]
     full = [*base,'-f',str(COMBINED)]
-    initial = inputs(full)
+    goals = STAGE_GOALS if frozen else GOALS
+    initial = inputs(full,goals)
     details = {}
-    scheduled,protected,signature,count = plan(full,GOALS,tmp,details)
+    scheduled,protected,signature,count = plan(full,goals,tmp,details)
     print('Pending',count,signature,'reachable',len(initial),flush=True)
     stamps = {}
     with open('out/.ninja_log','rb') as stream:
@@ -123,8 +150,9 @@ def split(tmp, since, frozen=()):
     for attempt in range(3):
         held = set()
         derived = prepare(tmp, base, held, approved)
+        require_outputs(tmp,set())
         current = {}
-        actual = plan(derived,GOALS,tmp,current)
+        actual = plan(derived,STAGE_GOALS,tmp,current)
         if actual==expected:
             break
         added,omitted = actual[0]-scheduled,scheduled-actual[0]
@@ -136,14 +164,19 @@ def split(tmp, since, frozen=()):
         # A restat-producing action may have a newer log time than its
         # output. Retain every producer feeding a newly dirty command.
         affected = sorted(added|changed)
+        if omitted and not affected:
+            require_outputs(tmp,omitted)
+            check(plan(derived,STAGE_GOALS,tmp)==expected,'Validation goals do not reproduce the plan')
+            print('Required displaced validation outputs',len(omitted),flush=True)
+            break
         check(affected and len(affected)<1500, 'Candidate changes the pending Ninja actions')
         restore = inputs(derived,affected) & held
         check(restore, 'No producer restores the original plan')
         approved -= restore
     else:
         raise ValueError('No unchanged stage boundary')
-    remaining = inputs(derived)
-    check(held and remaining<=initial, 'Inconsistent stage inputs')
+    remaining = inputs(derived,STAGE_GOALS)
+    check(held and remaining, 'Inconsistent stage inputs')
     keep = held & remaining
     check(keep, 'No validated boundary')
     print('Identical pending plan',count,signature,flush=True)
@@ -199,7 +232,7 @@ def commit(tmp, state, derived, expected, paths, keep, log):
             dest = state/str(index)
             os.rename(name,dest)
             moved.append((name,dest))
-        check(plan(derived,GOALS,tmp)==expected,'Removing intermediates changed the Ninja plan')
+        check(plan(derived,STAGE_GOALS,tmp)==expected,'Removing intermediates changed the Ninja plan')
         verify(receipt)
         for name in SHARDS:
             original = OUT/(name+'.gz')

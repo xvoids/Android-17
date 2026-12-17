@@ -48,6 +48,11 @@ with tempfile.TemporaryDirectory(dir=out) as folder:
         else:
             body = body[:body.index('\tmark("graph-retire")')] + body[body.index('\tmark("ninja-host")'):]
             body = body.replace('\t"os/exec"\n','',1)
+            if (top.parent.parent/'reports/stage-inputs.sha256').is_file():
+                invoke = 'runNinja(ctx, config, config.NinjaArgs())'
+                if body.count(invoke)!=1:
+                    raise SystemExit('Unexpected platform Ninja invocation')
+                body = body.replace(invoke,'runNinja(ctx, config, append(config.NinjaArgs(), "k518-stage-required"))')
         dest = Path(folder)/name
         dest.write_text(body)
         overlay[str(path)] = str(dest)
