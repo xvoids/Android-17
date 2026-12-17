@@ -229,6 +229,18 @@ for name in sizes:
             sys.exit('Unsafe NDK header '+name)
         if not header.exists():
             pending.add(name)
+# mclinker resolves some templates from the module's public include root,
+# outside the including source directory.
+templates = [n for n in sizes if n.endswith('.tcc') and
+             n.startswith('frameworks/compile/mclinker/include/mcld/')]
+if len(templates)!=6:
+    sys.exit('Unexpected mclinker template inventory')
+for name in templates:
+    path = tree/name
+    if path.resolve()!=path or (path.exists() and path.stat().st_size!=sizes[name]):
+        sys.exit('Invalid mclinker template '+name)
+    if not path.exists():
+        pending.add(name)
 # TableGen follows its own 'include "..."' rules. Ninja lists just the
 # top-level descriptions, so restore the full non-test LLVM/Clang group.
 tablegen = [n for n in sizes if n.endswith('.td') and n.startswith(
