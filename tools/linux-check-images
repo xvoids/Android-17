@@ -68,6 +68,11 @@ platform=$work/system/system
 product=$platform/product
 [[ -d $product ]] || product=$work/empty
 [[ -d $platform/etc/vintf && -f $work/vendor/etc/vintf/manifest.xml ]]
+phase=board
+(cd "$aosp"; sha256sum -c "$base/reports/test-board.sha256")
+first_api=$("$tools/linux-test-board" "$base" --check-vendor "$work/vendor/build.prop")
+[[ $first_api == 25 ]]
+echo "TEST vendor RK3288 K518 Mali first_api_level=$first_api"
 phase=apex-activation
 for tool in checkvintf apexd_host deapexer; do
     [[ -x $host/$tool ]] || { echo "Missing Soong tool: $tool"; exit 1; }
@@ -82,6 +87,8 @@ chmod 700 "$work/tools/bin/debugfs"
     --system_path "$platform" --system_ext_path "$platform/system_ext" \
     --product_path "$product" --vendor_path "$work/vendor"
 grep -c '<apex-info ' "$work/apex/apex-info-list.xml"
+phase=netbpfload
+grep -aFq '5.10.275-k518-ro' "$work/apex/com.android.tethering/bin/netbpfload"
 phase=timezone
 "$tools/linux-timezone" "$base" --check-apex "$work/apex"
 phase=checkvintf
@@ -90,7 +97,7 @@ verdict=FAILED
     --dirmap "/system:$platform" --dirmap "/system_ext:$platform/system_ext" \
     --dirmap "/product:$product" --dirmap "/apex:$work/apex" \
     --dirmap "/odm:$work/empty" --dirmap "/vendor_dlkm:$work/empty" \
-    --dirmap "/vendor:$work/vendor" --property ro.product.first_api_level=25 \
+    --dirmap "/vendor:$work/vendor" --property "ro.product.first_api_level=$first_api" \
     --kernel "5.10.275:$kernel" | tee "$work/verdict"
 grep -Fxq COMPATIBLE "$work/verdict"
 verdict=COMPATIBLE

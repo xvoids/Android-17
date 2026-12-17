@@ -51,6 +51,7 @@ run() {
     local name=$1
     shift
     if [[ $name == images ]]; then
+        run test-board tools/linux-test-board "$work" || return $?
         run timezone tools/linux-timezone "$work" || return $?
     fi
     exec 8>"$work/.$name.lock"
