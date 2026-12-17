@@ -381,6 +381,10 @@ finish_build() {
     if [[ -s $work/reports/budget.tsv ]]; then
         tools/linux-report "$work" || rc=1
     fi
+    if ((rc == 0)) && [[ -d $work-kit && -d $work-interim && -d $work-components ]]; then
+        exec 8>&-
+        tools/linux-clean-work "$work" --apply --lock-fd 9 || rc=$?
+    fi
     echo "TEST exit=$rc elapsed_ms=$(($(date +%s%3N)-invoked_ms))"
     exit "$rc"
 }
