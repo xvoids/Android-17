@@ -49,6 +49,41 @@ def export(root):
     return files
 
 
+def prefix(path, copy):
+    if path.stat().st_size > copy.stat().st_size:
+        return False
+    with path.open('rb') as src, copy.open('rb') as dst:
+        while chunk := src.read(1 << 20):
+            if chunk != dst.read(len(chunk)):
+                return False
+    return True
+
+
+def partial_export(root, results, saved, ledger, snapshot):
+    # A save stopped by the disk guard may not have reached its manifest.
+    # Require evidence of that exact stop and a retained copy of every byte.
+    private(root)
+    require(not os.path.lexists(root/'SHA256SUMS'), root)
+    for name in ('reports/linux/build-script.commit', 'reports/linux/budget.json', 'boot-subset/SHA256SUMS'):
+        require(digest(root/name) == saved[name], root/name)
+    journal = root/'reports/linux/budget.tsv'
+    require(journal.resolve(strict=True) == journal and journal.is_file(), journal)
+    history = journal.read_bytes()
+    require(history.endswith(b'\n') and ledger.startswith(history) and history != ledger, journal)
+    following = ledger[len(history):].splitlines()[0].split(b'\t')
+    require(len(following) == 12 and following[0] == b'save' and
+            following[5] == b'125' and following[-1] == b'disk-limit', journal)
+    for folder, _, names in root.walk(on_error=sys.exit):
+        snapshot[folder] = folder.lstat()
+        require(folder.lstat().st_uid == os.getuid() and (results/folder.relative_to(root)).is_dir(), folder)
+        for name in names:
+            path = folder/name
+            rel = str(path.relative_to(root))
+            snapshot[path] = path.lstat()
+            require(path.lstat().st_uid == os.getuid() and path.resolve(strict=True) == path and
+                    path.is_file() and rel in saved and prefix(path, results/rel), path)
+
+
 def idle(roots, lock):
     def inside(path):
         return any(path.is_relative_to(root) for root in roots)
@@ -103,6 +138,8 @@ def main():
 
     images, saved = export(kit), export(results)
     require(saved['reports/kit.sha256'] == digest(kit/'SHA256SUMS'), kit)
+    require(saved['components/android17/vendor1-prefix.img'] == images['images/vendor1-prefix.img'],
+            'exported vendor differs from the installation kit')
     for name in ('RESTORE-TEST.md', 'tools/k518-restore', 'reports/packager.commit'):
         require(name in images and (kit/name).stat().st_size, name)
     require('reports/issues.txt' in saved, 'issues.txt')
@@ -120,6 +157,7 @@ def main():
             revision == (kit/'reports/packager.commit').read_text().strip(), receipt)
     verdict = (log/'VINTF.txt').read_text().splitlines()
     require(saved['reports/VINTF.txt'] == images['reports/VINTF.txt'] and 'COMPATIBLE' in verdict
+            and 'Combined CIL compiled with neverallow checks, mapping=202604, policyvers=30' in verdict
             and any(line.startswith('Verified activated com.android.tzdata 2026f') for line in verdict)
             and verdict[-1].startswith('VINTF=COMPATIBLE stage=complete exit=0 '), 'VINTF')
     checked = {work/'run/out/.config': saved['reports/kernel.config']}
@@ -140,6 +178,7 @@ def main():
     entries = {p: p.lstat() for p in work.iterdir()}
     require(overlay in entries and overlay.is_dir(), overlay)
     archives = [interim, components]
+    partials = {}
     for path in entries:
         require(not path.is_symlink() and path.lstat().st_uid == os.getuid(), path)
         if path.is_dir():
@@ -147,6 +186,10 @@ def main():
                 private(path)
                 require(list(path.iterdir()) == [path/'results'], path)
                 archives.append(path/'results')
+            elif re.fullmatch(r'\.partial-export\.[A-Za-z0-9]{8}', path.name):
+                partials[path] = private(path)
+                require(list(path.iterdir()) == [path/'results'], path)
+                partial_export(path/'results', results, saved, ledger, partials)
             elif re.fullmatch(r'thin\.[A-Za-z0-9]{8}', path.name):
                 require(digest(path/'linux-link-thin.patch') == saved['reports/linux/linux-link-thin.patch'], path)
             else:
@@ -167,6 +210,9 @@ def main():
     require(set(work.iterdir()) == entries.keys() and (log/'budget.tsv').read_bytes() == ledger, work)
     for path, st in entries.items():
         require(os.path.samestat(st, path.lstat()), path)
+    for path, st in partials.items():
+        current = path.lstat()
+        require(os.path.samestat(st, current) and st.st_ctime_ns == current.st_ctime_ns, path)
     before = shutil.disk_usage(work.parent).free
     if args.apply:
         for path in [interim, components, *sorted(entries.keys() - {lock})]:

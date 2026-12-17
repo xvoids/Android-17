@@ -21,6 +21,7 @@ import time
 
 GIB = 1 << 30
 RESERVE = 3 * GIB
+SPLIT_SPACE = GIB
 MARGIN = GIB // 4
 HEADER = ("stage\tstart_ms\tend_ms\tduration_ms\telapsed_ms\texit\t"
           "free_start_bytes\tfree_end_bytes\tmin_free_bytes\tpeak_delta_bytes\t"
@@ -86,6 +87,28 @@ def initialize(work, start):
     return reports, base
 
 
+def platform_pass(work, start, end=None):
+    # Only this compact pass can split the graph. The old and replacement
+    # compressed Ninja shards must coexist until the new plan is verified.
+    if not (work/'shard-store.py').is_file() or not work.with_name(work.name+'-components').is_dir():
+        return False
+    try:
+        with (work/'run/platform17/out/k518-stages.tsv').open('rb') as events:
+            events.seek(max(0, events.seek(0, os.SEEK_END)-128))
+            lines = events.read().splitlines()
+    except FileNotFoundError:
+        return False
+    # Never inherit an earlier platform-ninja marker while the next images
+    # process is still bootstrapping. On resume require its matching end.
+    if end is not None:
+        closed = lines and re.fullmatch(rb'end-\d+\t(\d+)', lines.pop())
+        if not closed or int(closed[1]) > end:
+            return False
+        end = int(closed[1])
+    phase = lines and re.fullmatch(rb'platform-ninja\t(\d+)', lines[-1])
+    return bool(phase and start <= int(phase[1]) <= (now_ms() if end is None else end))
+
+
 def check_resume(work, record):
     reports,base = initialize(work,now_ms())
     with (reports/'budget.tsv').open() as stream:
@@ -95,7 +118,10 @@ def check_resume(work, record):
         sys.exit('Expected an exported system disk stop')
     free = available(work)
     baseline = max(base['free_bytes'],free)
-    room = min(free-RESERVE,base['budget_bytes']-MARGIN-(baseline-free))
+    reserve = RESERVE
+    if platform_pass(work, int(stage['start_ms']), int(stage['end_ms'])):
+        reserve += SPLIT_SPACE
+    room = min(free-reserve,base['budget_bytes']-MARGIN-(baseline-free))
     print('System resume free_bytes',free,'baseline_bytes',baseline,'headroom',room,flush=True)
     # Allow for moving the export across overlay layers and Go bootstrap.
     if room < 2*GIB or free <= int(stage['min_free_bytes']):
@@ -143,7 +169,8 @@ def main():
         signal.signal(sig, cancel)
     try:
         while True:
-            low = min(low, available(work))
+            free = available(work)
+            low = min(low, free)
             try:
                 peak = max(peak, int(counter.read_text()))
             except (OSError, ValueError):
@@ -152,6 +179,9 @@ def main():
                 rc, reason = 128 + interrupted, "signal"
                 break
             if low <= RESERVE or base["free_bytes"] - low >= base["budget_bytes"] - MARGIN:
+                break
+            if (stage == 'images' and child is not None and free <= RESERVE + SPLIT_SPACE
+                    and platform_pass(work, start)):
                 break
             if child is None:
                 try:
