@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Resume only an exported, unchanged compact tree before any graph retirement.
+# Resume only a verified compact checkpoint with an intact export.
 set -euo pipefail
 work=${1:?expected work}
 tree=$work/run/platform17
@@ -14,19 +14,39 @@ done
 cmp "$work-results/reports/linux/budget.tsv" "$log/budget.tsv"
 cmp "$work-results/reports/linux/images.log" "$log/images.log"
 cmp "$work-results/reports/linux/k518-stages.tsv" "$tree/out/k518-stages.tsv"
-# A previous packer may have refused to replace an exported standalone
-# vendor image. Reuse both system images only if their receipts still match.
+# Retry packaging without rebuilding the platform or overwriting system.img.
 if awk '$1=="images"{ok=$6=="0"} END{exit !ok}' "$log/budget.tsv"; then
-    awk 'NR>1 {code[$1]=$6; time[$1]=NR}
-        END{exit !(code["q-graph"]=="0" && code["system-host"]=="0" &&
-            code["system-image"]=="0" && code["vendor-prefix"]=="1" && code["save"]=="0" &&
-            time["images"] < time["system-host"] && time["system-host"] < time["system-image"] &&
-            time["system-image"] < time["vendor-prefix"] && time["vendor-prefix"] < time["save"])}' "$log/budget.tsv"
+    failed=$(awk 'NR>1 {code[$1]=$6; pos[$1]=NR; why[$1]=$12}
+        END {
+            if (!(code["q-graph"]=="0" && code["system-host"]=="0" &&
+                code["system-image"]=="0" && code["save"]=="0" && pos["save"]==NR &&
+                pos["q-graph"]<pos["images"] && pos["images"]<pos["system-host"] &&
+                pos["system-host"]<pos["system-image"] && pos["system-image"]<pos["vendor-prefix"])) exit 1
+            if (code["vendor-prefix"]=="1" && pos["vendor-prefix"]==NR-1) print "vendor-prefix"
+            else if (code["vendor-prefix"]=="0" && pos["vendor-prefix"]<pos["check-images"]) {
+                if (code["check-images"]~/^[1-9][0-9]*$/ && why["check-images"]=="command" && pos["check-images"]==NR-1) print "check-images"
+                else if (code["check-images"]=="0" && code["final-kit"]~/^[1-9][0-9]*$/ && why["final-kit"]=="command" &&
+                         pos["check-images"]<pos["final-kit"] && pos["final-kit"]==NR-1) print "final-kit"
+                else exit 1
+            } else exit 1
+        }' "$log/budget.tsv")
     [[ ! -e $log/shard-store.active && $(tail -2 "$tree/out/k518-stages.tsv" | cut -f1) == $'platform-ninja\nend-0' ]]
     for stage in system-host system-image vendor-prefix; do
         cmp "$log/$stage.log" "$work-results/reports/linux/$stage.log"
     done
-    grep -Fxq 'vendor1-prefix: conflicting existing output' "$log/vendor-prefix.log"
+    if [[ $failed == vendor-prefix ]]; then
+        grep -Fxq 'vendor1-prefix: conflicting existing output' "$log/vendor-prefix.log"
+    else
+        for file in check-images.log VINTF.txt "$failed.log"; do
+            cmp "$log/$file" "$work-results/reports/linux/$file"
+        done
+        vendor=$work/run/test-images/vendor1-prefix.img
+        [[ $(realpath -e "$vendor") == "$vendor" && $(stat -c %s "$vendor") == 234881024 ]]
+        cmp "$vendor" "$work-results/components/android17/vendor1-prefix.img"
+        hash=$(awk '$2=="test-images/vendor1-prefix.img"{digest=$1} END{print digest}' "$log/vendor-prefix.log")
+        [[ $hash =~ ^[0-9a-f]{64}$ ]]
+        printf '%s  %s\n' "$hash" "$vendor" | sha256sum -c -
+    fi
     (cd "$work/system-host"; sha256sum --quiet -c SHA256SUMS)
     packed=$work/run/test-images/system.img
     [[ $(stat -c %s "$packed") == 973078528 ]]

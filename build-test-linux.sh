@@ -56,6 +56,9 @@ run() {
         if [[ -f $work/reports/stage-inputs.sha256 ]]; then
             run stage-verify tools/linux-compact-outputs "$work" --verify || return $?
         fi
+        if [[ -f $work/shard-store.py ]]; then
+            run abi-tools tools/linux-abi-tools "$work" || return $?
+        fi
         run test-board tools/linux-test-board "$work" || return $?
         run timezone tools/linux-timezone "$work" || return $?
     fi
@@ -273,7 +276,6 @@ step() (
             trap 'tools/linux-report "$work" >/dev/null || true' EXIT
             if [[ -f $work/shard-store.py ]]; then
                 run included-sources tools/linux-included-sources "$work"
-                run abi-tools tools/linux-abi-tools "$work"
                 run bindgen-clang tools/linux-bindgen-clang "$work"
             fi
             action=$1
