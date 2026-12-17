@@ -485,6 +485,9 @@ main() {
             if grep -Fq $'ninja-vendor\t' "$tree/platform17/out/k518-stages.tsv"; then scope=(--resume); fi
             run included-sources tools/linux-included-sources "$work" "${scope[@]}"
             run bindgen-clang tools/linux-bindgen-clang "$work"
+            if grep -Fxq 'Command depended on "system/core/libprocessgroup/rust/src/sched.rs", which was not listed as an input' "$tree/platform17/out/error.log"; then
+                run rust-graph tools/linux-rust-graph "$work"
+            fi
             run images tools/linux-platform-images "$work" --resume-ninja
         else
             step sources
