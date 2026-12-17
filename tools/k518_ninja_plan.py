@@ -42,7 +42,7 @@ def _message(raw):
     return fields
 
 
-def _read(stream):
+def _read(stream, details=None):
     inputs, outputs, pending = set(), set(), set()
     hashes = []
     total = started = finished = 0
@@ -74,6 +74,9 @@ def _read(stream):
                     digest.update(bytes([number]) + len(item).to_bytes(8, 'big'))
                     digest.update(item)
             hashes.append(digest.digest())
+            if details is not None:
+                for name in event[4]:
+                    details[name] = (digest.digest(),hashlib.sha256(command).digest())
         elif kind == 5:
             edge, = event[1]
             _require(edge in pending and event[3] == [0] and not any(event.get(15, ())))
@@ -86,7 +89,7 @@ def _read(stream):
     return outputs, inputs, hashlib.sha256(b''.join(sorted(hashes))).hexdigest(), total
 
 
-def plan(command, goals, tmpdir):
+def plan(command, goals, tmpdir, details=None):
     with tempfile.TemporaryDirectory(dir=tmpdir) as folder:
         fifo = Path(folder)/'frontend'
         os.mkfifo(fifo, 0o600)
@@ -97,7 +100,7 @@ def plan(command, goals, tmpdir):
             with subprocess.Popen(args, pass_fds=(anchor.fileno(),)) as proc:
                 anchor.close()
                 try:
-                    result = _read(stream)
+                    result = _read(stream,details)
                 except BaseException:
                     proc.kill()
                     raise

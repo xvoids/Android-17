@@ -51,9 +51,9 @@ def plain(name, stamp):
             and path.resolve()==path.absolute())
 
 
-def inputs(cmd):
+def inputs(cmd, goals=GOALS):
     # Include intermediates, implicit inputs and depfile dependencies.
-    with subprocess.Popen([*cmd,'-t','inputs','-d','-i',*GOALS], stdout=subprocess.PIPE) as proc:
+    with subprocess.Popen([*cmd,'-t','inputs','-d','-i',*goals], stdout=subprocess.PIPE) as proc:
         paths = {s.rstrip(b'\n').strip(b"'") for s in proc.stdout if ROOT in s}
         check(proc.wait()==0 and paths, 'No reachable intermediates')
     return paths
@@ -108,7 +108,8 @@ def split(tmp, since, frozen=()):
     base = [NINJA,*FLAGS]
     full = [*base,'-f',str(COMBINED)]
     initial = inputs(full)
-    scheduled,protected,signature,count = plan(full,GOALS,tmp)
+    details = {}
+    scheduled,protected,signature,count = plan(full,GOALS,tmp,details)
     print('Pending',count,signature,'reachable',len(initial),flush=True)
     stamps = {}
     with open('out/.ninja_log','rb') as stream:
@@ -118,14 +119,34 @@ def split(tmp, since, frozen=()):
                 stamps[row[3]]=int(row[2])
     approved = {n for n,t in stamps.items() if n.endswith(COMPLETED) and
                 n not in scheduled and plain(n,t)}
-    held = set()
-    derived = prepare(tmp, base, held, approved)
+    expected = scheduled,protected,signature,count
+    for attempt in range(3):
+        held = set()
+        derived = prepare(tmp, base, held, approved)
+        current = {}
+        actual = plan(derived,GOALS,tmp,current)
+        if actual==expected:
+            break
+        added,omitted = actual[0]-scheduled,scheduled-actual[0]
+        changed = {n for n in scheduled & actual[0] if current[n]!=details[n]}
+        for label,group in [('additional',added),('absent',omitted),('different',changed)]:
+            print(label,len(group),[os.fsdecode(n) for n in sorted(group)[:4]],flush=True)
+        print('New action count',actual[3],'changed commands',
+              sum(current[n][1]!=details[n][1] for n in changed),flush=True)
+        # A restat-producing action may have a newer log time than its
+        # output. Retain every producer feeding a newly dirty command.
+        affected = sorted(added|changed)
+        check(affected and len(affected)<1500, 'Candidate changes the pending Ninja actions')
+        restore = inputs(derived,affected) & held
+        check(restore, 'No producer restores the original plan')
+        approved -= restore
+    else:
+        raise ValueError('No unchanged stage boundary')
     remaining = inputs(derived)
     check(held and remaining<=initial, 'Inconsistent stage inputs')
     keep = held & remaining
     check(keep, 'No validated boundary')
-    check(plan(derived,GOALS,tmp)==(scheduled,protected,signature,count),
-          'Candidate changes the pending Ninja actions')
+    print('Identical pending plan',count,signature,flush=True)
     paths = []
     for name in sorted((initial-remaining-protected-scheduled).difference(frozen)):
         stamp = stamps.get(name,0)
