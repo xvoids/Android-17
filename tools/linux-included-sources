@@ -274,10 +274,15 @@ templates = [n for n in sizes if n.endswith('.tcc') and
              n.startswith('frameworks/compile/mclinker/include/mcld/')]
 if len(templates)!=6:
     sys.exit('Unexpected mclinker template inventory')
-for name in templates:
+# strace compiles fragments via -Ilinux/arm followed by -Ilinux. Preserve
+# both locations so the compiler chooses the ARM variant when it exists.
+fragments = [n for n in sizes if re.fullmatch(r'external/strace/linux/(?:arm/)?[^/]+\.c',n)]
+if len(fragments)!=14:
+    sys.exit('Unexpected strace ARM fragment inventory')
+for name in templates+fragments:
     path = tree/name
     if path.resolve()!=path or (path.exists() and path.stat().st_size!=sizes[name]):
-        sys.exit('Invalid mclinker template '+name)
+        sys.exit('Invalid included source '+name)
     if not path.exists():
         pending.add(name)
 # TableGen follows its own 'include "..."' rules. Ninja lists just the
