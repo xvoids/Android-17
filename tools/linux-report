@@ -36,7 +36,11 @@ transitions = reports/'k518-stages.tsv'
 if transitions.is_file():
     events = [line.split('\t') for line in transitions.read_text().splitlines()]
     for (name,start),(next_name,end) in zip(events,events[1:]):
-        if not name.startswith('end-') and next_name!='platform-graph':
+        if not name.startswith('end-'):
+            if next_name in ('platform-graph','ninja-resume'):
+                # The next invocation is not an end timestamp for an interrupted phase.
+                entries.append((int(start),'↳ '+name,None,'прервано'))
+                continue
             rc = next_name[4:] if next_name.startswith('end-') else '0'
             if next_name.startswith('end-'):
                 # The shell EXIT trap may report 0 on SIGTERM. Use the outer
@@ -50,22 +54,39 @@ if inner.exists():
     for line in inner.read_text().splitlines():
         stage,start,end,duration,elapsed,rc = line.split('\t')
         entries.append((int(start),'↳ '+stage,duration,rc))
-lines = ['# K518 TEST · Linux','',
-         'Измерения компонентов. Установочный комплект не подтверждён.',
+kit = work.with_name(work.name+'-kit')
+latest = {row['stage']:row['exit'] for row in rows}
+status = 'Измерения компонентов. Установочный комплект не подтверждён.'
+if (latest.get('final-kit') == latest.get('check-images') == '0'
+        and (kit/'SHA256SUMS').is_file() and not kit.is_symlink()
+        and (kit/'reports/VINTF.txt').is_file()
+        and any(s.startswith('VINTF=COMPATIBLE stage=complete exit=0 ')
+                for s in (kit/'reports/VINTF.txt').read_text().splitlines())):
+    status = 'Скрипт проверил установочный комплект и VINTF. На планшете испытаний не было.'
+lines = ['# K518 TEST · Linux','', status,
          'Длительности параллельных и вложенных этапов не складываются.',
          '', '| Этап | От старта, с | Длительность, с | Код |',
          '|---|---:|---:|---:|']
 for start,stage,duration,rc in sorted(entries):
-    lines.append(f"| {stage} | {(start-base['start_ms'])/1000:.3f} | {int(duration)/1000:.3f} | {rc} |")
+    seconds = '—' if duration is None else f'{int(duration)/1000:.3f}'
+    lines.append(f"| {stage} | {(start-base['start_ms'])/1000:.3f} | {seconds} | {rc} |")
 lines.extend(['',f"До последнего завершённого этапа прошло {(finish-base['start_ms'])/1000:.3f} с.",
               f"Максимальный наблюдавшийся прирост занятого места {disk/(1<<30):.3f} ГиБ.",
               f"Память cgroup с кешем достигала {memory/(1<<30):.3f} ГиБ." if memory>=0 else "Нет данных о памяти.",
               "Выборочные измерения всего тома и cgroup."])
 resumes = reports/'disk-resumes.tsv'
 if resumes.is_file():
+    boundary = base['start_ms']
+    def interval_peak(end):
+        values = [int(r['peak_delta_bytes']) for r in rows if boundary<=int(r['start_ms'])<end]
+        if values:
+            lines.append(f'Пиковый прирост в интервале от {(boundary-base["start_ms"])/1000:.3f} с составил {max(values)} Б.')
     for row in resumes.read_text().splitlines():
         tick,free = map(int,row.split())
+        interval_peak(tick)
+        boundary = tick
         lines.append(f'Возобновление через {(tick-base["start_ms"])/1000:.3f} с при свободном месте {free} Б.')
+    interval_peak(finish+1)
     lines.append('Прирост места измерен по отдельным интервалам. Общий объём всех слоёв диска неизвестен.')
 # These are per-stage effort totals. Intersecting intervals contribute
 # only once to the wall time covered by the outer budget log.
