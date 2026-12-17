@@ -23,11 +23,13 @@ if hashlib.sha256(manifest.read_bytes()).hexdigest()!='9a6418a8ce9312da1c8c48496
 projects = {p.get('path',p.get('name')): p for p in ET.parse(manifest).iter('project')}
 suffix = ('.cc','.c','.cpp','.cxx','.S','.s','.inl','.inc','.def','.ipp')
 includes = re.compile(rb'^[ \t]*#[ \t]*include[ \t]*"([a-zA-Z0-9._+/-]+)"',re.M)
+ndk_headers = 'prebuilts/ndk/current/sources/cxx-stl/system/include/'
 sizes = {}
 with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
     for row in stream:
         category,size,name = row.rstrip('\n').split('\t')
-        if category!='symlink' and '.git' not in name.split('/') and not name.startswith(('out/','prebuilts/')):
+        if category!='symlink' and '.git' not in name.split('/') and (
+                name.startswith(ndk_headers) or not name.startswith(('out/','prebuilts/'))):
             sizes[name] = int(size)
 
 
@@ -132,6 +134,21 @@ def xmp_links():
         print('Verified XMP link',name,oid)
 
 
+def verify_ndk_headers():
+    # Compare the complete, flat header directory with the Git tree in
+    # platform/prebuilts/ndk@07e4c9cedacc5d60276ab061f52684f57d7dc87e.
+    data = bytearray()
+    for header in sorted((tree/ndk_headers).iterdir()):
+        if header.resolve()!=header or not header.is_file() or header.stat().st_mode & 0o111:
+            sys.exit('Unexpected NDK system header '+str(header))
+        body = header.read_bytes()
+        blob = hashlib.sha1(f'blob {len(body)}\0'.encode()+body).digest()
+        data.extend(f'100644 {header.name}\0'.encode()+blob)
+    if hashlib.sha1(f'tree {len(data)}\0'.encode()+data).hexdigest()!='d971fd842f48346fe931c02b455a02c79be32093':
+        sys.exit('Wrong NDK system STL headers')
+    print('Verified NDK system STL headers against Git tree')
+
+
 def kotlin_jars():
     # The Kotlin preloader follows folded Class-Path entries in the JAR
     # manifest. These inputs are absent from Ninja's explicit file list.
@@ -176,6 +193,14 @@ for relative,digest in [
             sys.exit('Shared system/core generator '+relative)
         generator.chmod(0o700)
 pending = set(kotlin_jars())
+# System STL supplies extensionless headers such as cstddef and utility.
+for name in sizes:
+    if name.startswith(ndk_headers):
+        header = tree/name
+        if header.resolve()!=header or header.parent!=tree/ndk_headers:
+            sys.exit('Unsafe NDK header '+name)
+        if not header.exists():
+            pending.add(name)
 # TableGen follows its own 'include "..."' rules. Ninja lists just the
 # top-level descriptions, so restore the full non-test LLVM/Clang group.
 tablegen = [n for n in sizes if n.endswith('.td') and n.startswith(
@@ -211,6 +236,7 @@ with concurrent.futures.ThreadPoolExecutor(6) as pool, receipt.open('a') as log:
         for record in pool.map(fetch,sorted(pending)):
             print(record,file=log,flush=True)
         pending = set(discover(n for n in pending if not n.endswith(".jar")))
+verify_ndk_headers()
 if list(kotlin_jars()):
     sys.exit('Incomplete Kotlin compiler class path')
 if receipt.stat().st_size:
