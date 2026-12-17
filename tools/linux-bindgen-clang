@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Provision the pinned C API and compiler used by Android's Rust bindgen."""
+import ctypes
+import hashlib
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+
+rev = '7f0f6b2368ece64291856c2b9dcb909f3c87a8d5'
+project = 'prebuilts/clang/host/linux-x86'
+version = 'clang-r584948'
+origin = 'https://raw.githubusercontent.com/msft-mirror-aosp/platform.prebuilts.clang.host.linux-x86'
+os.umask(0o077)
+work = Path(sys.argv[1]).resolve()
+tree = work/'run/platform17'
+host = tree/project
+clang = host/version
+if host.resolve()!=host or clang.resolve()!=clang or not any(
+        x.get('path')==project and x.get('revision')==rev
+        for x in ET.parse(work/'run/base/default.xml').iter('project')):
+    sys.exit('Unexpected Android clang source')
+# The C/C++ build and Rust use different LLVM revisions. Both publish
+# the exact same Git tree for the resource headers.
+def tree_id(folder):
+    entries = []
+    for p in sorted(folder.iterdir(),key=lambda p:p.name+('/' if p.is_dir() else '')):
+        if p.is_symlink():
+            sys.exit('Unexpected header link '+str(p))
+        if p.is_dir():
+            oid,mode = tree_id(p),'40000'
+        else:
+            data = p.read_bytes()
+            oid = hashlib.sha1(f'blob {len(data)}\0'.encode()+data).digest()
+            mode = '100755' if p.stat().st_mode & 0o111 else '100644'
+        entries.append(f'{mode} {p.name}\0'.encode()+oid)
+    data = b''.join(entries)
+    return hashlib.sha1(f'tree {len(data)}\0'.encode()+data).digest()
+
+
+headers = host/(version+'b')/'lib/clang/22/include'
+if headers.resolve()!=headers or tree_id(headers).hex()!='dee9fa1731b50f718a3985a8befad9bfac0a0f33':
+    sys.exit('Unexpected Clang 22 resource headers')
+pins = {
+    'bin/clang': '11e28b076044ee3c3d06d89bf402998c3986e032',
+    'bin/clang-22': '8035d6dda3c22ada763590f7983abd228ae81e80',
+    'lib/libclang.so': 'adc413c8490b5b5d2ae5bc4b81fde102d481adf1',
+    'lib/libxml2.so.16': 'f116910e574584caebaf653f7f8aec49e8fbb30d',
+    'lib/x86_64-unknown-linux-gnu/libc++.so': '6d0cecd21ede5fb8a9e7c652b6f904d94f3649cb',
+    'lib/x86_64-unknown-linux-gnu/libc++abi.so': 'f7d00f42ba21287df583260b0d5284e4826390bc',
+}
+def verify(file,expected):
+    if subprocess.check_output(['git','hash-object','--no-filters',file],text=True).strip()!=expected:
+        sys.exit('Wrong clang Git blob '+str(file))
+
+
+with (work/'reports/bindgen-clang.sha256').open('w') as log:
+    for name,pin in pins.items():
+        dest = clang/name
+        if dest.resolve()!=dest or dest.is_symlink():
+            sys.exit('Unsafe clang path '+name)
+        if not dest.exists():
+            dest.parent.mkdir(parents=True,exist_ok=True)
+            with tempfile.NamedTemporaryFile(dir=dest.parent) as tmp:
+                subprocess.run(['curl','-fsSL','--retry','3','--max-time','300',
+                                '-o',tmp.name,f'{origin}/{rev}/{version}/{name}'],check=True)
+                verify(tmp.name,pin)
+                os.fchmod(tmp.fileno(),0o755 if name.startswith('bin/') else 0o644)
+                os.link(tmp.name,dest)
+        verify(dest,pin)
+        with dest.open('rb') as f:
+            print(hashlib.file_digest(f,'sha256').hexdigest(),dest.relative_to(tree),sep='  ',file=log,flush=True)
+links = {'bin/clang-real':'clang-22', 'lib/clang/22/include':os.path.relpath(headers,clang/'lib/clang/22')}
+for library in ['libc++.so','libc++abi.so']:
+    links['lib/x86_64-unknown-linux-gnu/'+library+'.1'] = library
+    links['lib/'+library+'.1'] = 'x86_64-unknown-linux-gnu/'+library+'.1'
+for name,target in links.items():
+    p = clang/name
+    if p.parent.resolve()!=p.parent:
+        sys.exit('Unsafe clang directory')
+    p.parent.mkdir(parents=True,exist_ok=True)
+    if not os.path.lexists(p):
+        p.symlink_to(target)
+    if not p.is_symlink() or os.readlink(p)!=target or not p.exists():
+        sys.exit('Incorrect clang link '+name)
+lib = ctypes.CDLL(str(clang/'lib/libclang.so'))
+lib.clang_createIndex.restype = ctypes.c_void_p
+idx = lib.clang_createIndex(0,0)
+if not idx:
+    sys.exit('Unable to initialize libclang')
+lib.clang_disposeIndex(ctypes.c_void_p(idx))
+subprocess.run([clang/'bin/clang','-fsyntax-only','-x','c','-'],input=b'#include <stddef.h>\nsize_t n;\n',check=True)
+print('Verified bindgen libclang and compiler',version,rev)

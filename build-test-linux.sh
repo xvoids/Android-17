@@ -265,6 +265,7 @@ step() (
             if [[ -f $work/shard-store.py ]]; then
                 run included-sources tools/linux-included-sources "$work"
                 run abi-tools tools/linux-abi-tools "$work"
+                run bindgen-clang tools/linux-bindgen-clang "$work"
             fi
             action=$1
             attempts=0
@@ -420,6 +421,7 @@ main() {
         run recover-shards tools/linux-recover-shards "$work" --recover
         trap finish_build EXIT
         git rev-parse HEAD >> "$work/reports/resumed-with.txt"
+        run bindgen-clang tools/linux-bindgen-clang "$work"
         run images tools/linux-platform-images "$work" --resume-ninja
         step package "$strict"
         exit 0
@@ -474,6 +476,7 @@ main() {
             local -a scope=()
             if grep -Fq $'ninja-vendor\t' "$tree/platform17/out/k518-stages.tsv"; then scope=(--kotlin); fi
             run included-sources tools/linux-included-sources "$work" "${scope[@]}"
+            run bindgen-clang tools/linux-bindgen-clang "$work"
             run images tools/linux-platform-images "$work" --resume-ninja
         else
             step sources
