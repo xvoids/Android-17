@@ -22,7 +22,7 @@ if hashlib.sha256(manifest.read_bytes()).hexdigest()!='9a6418a8ce9312da1c8c48496
     sys.exit('Unknown Android manifest')
 projects = {p.get('path',p.get('name')): p for p in ET.parse(manifest).iter('project')}
 suffix = ('.cc','.c','.cpp','.cxx','.S','.s','.inl','.inc','.def','.ipp')
-includes = re.compile(rb'^[ \t]*#[ \t]*include[ \t]*"([a-zA-Z0-9._+/-]+)"',re.M)
+includes = re.compile(rb'^[ \t]*(?:#[ \t]*|\.)include[ \t]*"([a-zA-Z0-9._+/-]+)"',re.M)
 ndk_headers = 'prebuilts/ndk/current/sources/cxx-stl/system/include/'
 sizes = {}
 with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
@@ -173,7 +173,7 @@ def kotlin_jars():
             sys.exit('Invalid Kotlin input '+name)
 
 
-if sys.argv[2:]!=['--kotlin']:
+if sys.argv[2:]!=['--resume']:
     base = 'external/icu/android_icu4j/'
     for folder,count in [('src/main/java/android/icu/',601), ('libcore_bridge/src/java/',45)]:
         group = [n for n in sizes if n.startswith(base+folder) and n.endswith('.java')]
@@ -222,8 +222,11 @@ if not (tree/dlmalloc).exists():
     pending.add(dlmalloc)
 elif (tree/dlmalloc).resolve()!=tree/dlmalloc or (tree/dlmalloc).stat().st_size!=sizes[dlmalloc]:
     sys.exit('Invalid ART allocator')
-if sys.argv[2:]!=['--kotlin']:
+if sys.argv[2:]!=['--resume']:
     pending.update(discover(inputs()))
+else:
+    # ARM assembly includes other .asm.S files and vpx_config.asm.
+    pending.update(discover(n for n in sizes if n.endswith(('.asm.S','.asm.s'))))
 print('Missing implementation includes',len(pending),'bytes',sum(sizes[n] for n in pending),flush=True)
 if sys.argv[2:]==['--list']:
     for name in sorted(pending):

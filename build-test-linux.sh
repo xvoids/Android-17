@@ -474,7 +474,7 @@ main() {
             step images
         elif grep -Fq $'ninja-host\t' "$tree/platform17/out/k518-stages.tsv"; then
             local -a scope=()
-            if grep -Fq $'ninja-vendor\t' "$tree/platform17/out/k518-stages.tsv"; then scope=(--kotlin); fi
+            if grep -Fq $'ninja-vendor\t' "$tree/platform17/out/k518-stages.tsv"; then scope=(--resume); fi
             run included-sources tools/linux-included-sources "$work" "${scope[@]}"
             run bindgen-clang tools/linux-bindgen-clang "$work"
             run images tools/linux-platform-images "$work" --resume-ninja
