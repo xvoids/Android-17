@@ -6,6 +6,8 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
+from k518_vendor_policy import CIL, expected
+
 run = Path(sys.argv[1]).resolve()/'run'
 image = run/'test-images/vendor1-prefix.img'
 if len(sys.argv)==3:
@@ -35,7 +37,9 @@ paths += ['etc/selinux/vendor_sepolicy.cil','etc/selinux/vendor_file_contexts',
 for name in paths:
     source = root/name
     data = subprocess.check_output([run/'apex-host/bin/debugfs','-R','cat /'+name,image])
-    if not data or source.resolve()!=source or source.read_bytes()!=data:
+    original = source.read_bytes()
+    compare = expected(original) if '/'+name == CIL else original
+    if not data or source.resolve()!=source or compare!=data:
         sys.exit('Missing or changed vendor entry '+name)
     if name.startswith(('bin/','lib/')):
         if data[:6]!=b'\x7fELF\x01\x01' or data[18:20]!=b'\x28\x00':

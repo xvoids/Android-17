@@ -59,10 +59,13 @@ ext_tool e2fsck -fn "$raw"
 cp --sparse=always --reflink=never "$raw" "$tmp/padded"
 cmp "$raw" "$tmp/padded"
 truncate -s "$limit" "$tmp/padded"
+chmod 600 "$tmp/padded"
+python3 -B "$tools/k518_vendor_policy.py" "$tmp/padded" "$PWD/apex-host/bin/debugfs"
+ext_tool e2fsck -fn "$tmp/padded"
 chmod 644 "$tmp/padded"
 # Rebuilding the product may update build.prop even after the vendor
 # component was exported at a disk stop. Never replace an unknown file.
-"$tools/linux-check-vendor" "$PWD/.." "$tmp/padded"
+python3 -B "$tools/linux-check-vendor" "$PWD/.." "$tmp/padded"
 if [[ ! -e $dest ]]; then
     ln -T "$tmp/padded" "$dest"
 elif ! cmp -s "$dest" "$tmp/padded"; then

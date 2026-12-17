@@ -122,6 +122,8 @@ export PATH="$base/host-deb/usr/bin:$PATH"
 sed -n '133,198{ s/stat -f %Lp/stat -c %a/g; s|"$root/system/ota.dex"|"$mng/classes/classes.dex"|g; p; }' \
     "$root/MacBuild/check-images" >"$work/check-content"
 source "$work/check-content"
+phase=selinux
+"$tools/linux-kit-policy" --extracted "$platform" "$work/vendor" "$host/secilc"
 phase=final-hashes
 sha256sum -c "$work/checked.sha256"
 (cd "$boot"; sha256sum -c SHA256SUMS)

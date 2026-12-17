@@ -14,6 +14,7 @@ for key in boot client mng q-graph-native q-libs q-shared-link q-compile q-paylo
     }
 done
 grep -Fxq COMPATIBLE reports/VINTF.txt
+grep -Fxq 'Combined CIL compiled with neverallow checks, mapping=202604, policyvers=30' reports/VINTF.txt
 grep -Fq 'Verified activated com.android.tzdata 2026f' reports/VINTF.txt
 grep -q '^VINTF=COMPATIBLE stage=complete exit=0 ' reports/VINTF.txt
 [[ $(wc -l <reports/validated-images.sha256) == 6 ]]
