@@ -8,6 +8,7 @@ trap 'rm -rf -- "$tmp"' EXIT
 cd "$tmp"
 mkdir -p clone/tools
 cp "$here/build-test-linux.sh" clone/
+cp "$here/tools/k518_segment_cache.py" clone/tools/
 git -C clone init -q
 git -C clone -c user.email=test@example.invalid -c user.name=test commit -qm fixture --allow-empty
 cat >clone/tools/linux-budget-run <<'FAKE'
@@ -20,6 +21,13 @@ echo "$s" >> "$d/trace"
 echo "${K518_BUDGET_GIB-45}" >> "$d/budgets"
 if [[ $s == "${FAIL:-}" ]];then rc=37;fi
 case $s in
+    retire-kit|header-inputs|declared-inputs)
+        read -ra handles <<<"$K518_SEGMENT_FDS"
+        [[ ${#handles[@]} == 40 ]]
+        for fd in "${handles[@]}"; do [[ -e /proc/$$/fd/$fd ]]; done ;;
+    images)
+        [[ -z ${K518_SEGMENT_FDS:-} ]]
+        if readlink /proc/$$/fd/* | grep -q '^/memfd:k518-'; then exit 96; fi ;;
     q-graph)
         if [[ $d == */all-strict ]];then
             echo 'failed to find dex jar path for module "android_stubs_current"'

@@ -1,11 +1,88 @@
 #!/usr/bin/env bash
-# Copy only control results to a new private sibling before scratch cleanup.
+# Save only control results to a new private sibling before scratch cleanup.
 set -euo pipefail
 umask 077
 work=$(realpath -e "${1:?expected work}")
 output=$(realpath -m "${2:?expected new results directory}")
 [[ $output != "$work" && $output != "$work"/* && ! -e $output && ! -L $output ]]
 tree=$work/run
+# Only compact checkpoints may share immutable products. The kit, final
+# results, refresh-results and all logs and manifests stay independent.
+checkpoint=0
+if [[ $output == "$work-results" && ! -e $work-kit && ! -L $work-kit &&
+      ( ${K518_STAGED:-} == 1 || -d $work-components ) ]]; then
+    checkpoint=1
+fi
+save_verified() {
+    # The caller has already verified this manifest. Only link products
+    # installed once or replaced by rename, never an arbitrary directory.
+    if (( ! checkpoint )); then
+        local root=$1 destination=$2
+        shift 3
+        if (( $# )); then
+            cp -a -- "${@/#/$root/}" "$destination/"
+        else
+            cp -a -- "$root/." "$destination/"
+        fi
+        return
+    fi
+    python3 - "$@" <<'PY'
+import errno
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import sys
+
+source, dest, receipt, *names = sys.argv[1:]
+root, target = Path(source), Path(dest)
+if root.resolve(strict=True) != root or target.resolve(strict=True) != target:
+    sys.exit('Unexpected checkpoint path')
+allowed = {
+    'boot-subset': r'(boot|recovery|resource)\.img',
+    'q-versioner': r'versioner|usr/lib/x86_64-linux-gnu/libclang-cpp\.so\.19\.1',
+    'tree': r'lib/[^/]+\.so|etc/[^/]+\.txt|apex_manifest\.pb',
+}.get(root.name, r'com\.android\.vndk\.v29\.apex')
+verified = set()
+for line in (root/receipt).read_text().splitlines():
+    sha, _, name = line.partition('  ')
+    if re.fullmatch('[0-9a-f]{64}', sha) and re.fullmatch(allowed, name):
+        verified.add(name)
+linked = 0
+
+def save(src, dst):
+    global linked
+    info = src.lstat()
+    if stat.S_ISDIR(info.st_mode):
+        dst.mkdir()
+        for child in src.iterdir():
+            save(child, dst/child.name)
+        return
+    if not stat.S_ISREG(info.st_mode) or os.path.lexists(dst):
+        sys.exit('Unsafe checkpoint file: ' + str(src))
+    if str(src.relative_to(root)) in verified:
+        try:
+            os.link(src, dst, follow_symlinks=False)
+        except OSError as exc:
+            if exc.errno not in (errno.EXDEV, errno.EMLINK, errno.EPERM, errno.EOPNOTSUPP):
+                raise
+        else:
+            if not os.path.samestat(info, dst.lstat()):
+                sys.exit('Changed checkpoint file: ' + str(src))
+            linked += info.st_blocks * 512
+            return
+    with src.open('rb') as source, dst.open('xb') as copy:
+        shutil.copyfileobj(source, copy)
+    shutil.copystat(src, dst)
+
+for name in names or os.listdir(root):
+    save(root/name, target/name)
+if linked:
+    print('checkpoint', target.name, 'linked_allocated_bytes', linked)
+PY
+    (cd "$2" && sha256sum --quiet -c "$3")
+}
 "$(dirname "$0")/linux-download-report" "$work"
 client=$(sed -n 's/^K518_SOURCE_TABLET_CLIENT_DIR=//p' "$work/reports/client.log" | tail -1)
 [[ $client == "$tree"/client-build.* && -s $client/tabletSetup ]]
@@ -13,7 +90,8 @@ client=$(sed -n 's/^K518_SOURCE_TABLET_CLIENT_DIR=//p' "$work/reports/client.log
 (cd "$tree/boot-subset" && sha256sum -c SHA256SUMS)
 mkdir "$output"
 mkdir "$output"/{reports,components,components/board}
-cp -a "$tree/boot-subset" "$output/"
+mkdir "$output/boot-subset"
+save_verified "$tree/boot-subset" "$output/boot-subset" SHA256SUMS
 cp -a "$work/reports" "$output/reports/linux"
 cp -a "$tree/reports" "$output/reports/inputs"
 cp "$work/platform.sha256" "$tree/linux.sha256" "$tree/client.tsv" "$output/reports/"
@@ -51,7 +129,7 @@ done
 if [[ -f $tree/q-versioner/versioner.sha256 ]]; then
     (cd "$tree/q-versioner" && sha256sum -c versioner.sha256)
     mkdir "$output/components/versioner"
-    cp -a "$tree/q-versioner/"{versioner,versioner.sha256,usr} "$output/components/versioner/"
+    save_verified "$tree/q-versioner" "$output/components/versioner" versioner.sha256 versioner versioner.sha256 usr
 fi
 if [[ -f $tree/q-shared/objects/SHA256SUMS ]]; then
     (cd "$tree/q-shared/objects" && sha256sum --quiet -c SHA256SUMS)
@@ -70,12 +148,13 @@ if [[ -s $tree/apex-tools/apex_manifest.pb ]]; then
 fi
 if [[ -f $work/reports/q-payload-dir ]]; then
     read -r payload < "$work/reports/q-payload-dir"
-    [[ $payload == "$tree"/q-payload.* ]]
+    [[ $payload == "$tree"/q-payload.* && ${payload%/*} == "$tree" ]]
     (cd "$payload/tree" && sha256sum --quiet -c SHA256SUMS)
-    cp -a "$payload/tree" "$output/components/vndk29-payload"
+    mkdir "$output/components/vndk29-payload"
+    save_verified "$payload/tree" "$output/components/vndk29-payload" SHA256SUMS
     if [[ -s $payload/apex.sha256 ]]; then
         (cd "$payload" && sha256sum -c apex.sha256)
-        cp "$payload/"{com.android.vndk.v29.apex,apex.sha256} "$output/components/"
+        save_verified "$payload" "$output/components" apex.sha256 com.android.vndk.v29.apex apex.sha256
     fi
 fi
 if [[ -f $work/reports/native-dir ]]; then

@@ -185,7 +185,11 @@ def main():
                 break
             if child is None:
                 try:
-                    child = subprocess.Popen(sys.argv[4:], start_new_session=True)
+                    inherit = ()
+                    if stage in ('retire-kit', 'header-inputs', 'declared-inputs') and os.getenv('K518_SEGMENT_FDS'):
+                        from k518_segment_cache import descriptors
+                        inherit = descriptors()
+                    child = subprocess.Popen(sys.argv[4:], start_new_session=True, pass_fds=inherit)
                 except OSError as error:
                     print(error, file=sys.stderr)
                     rc, reason = (127 if isinstance(error, FileNotFoundError) else 126), "exec"

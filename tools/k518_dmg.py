@@ -12,6 +12,12 @@ import struct
 PIN = '5cb1bf087aeddd0877027c525437cb231aa9bc2557e4ccd7b6d31c9b2d5b7843'
 
 
+def segment_name(n):
+    if not 1 <= n <= 40:
+        raise ValueError('Segment number out of range')
+    return 'platform.dmg' if n == 1 else f'platform.{n:03d}.dmgpart'
+
+
 def stamp(path):
     if path.is_symlink() or not path.is_file():
         raise ValueError(f'Expected regular segment {path}')
@@ -64,7 +70,7 @@ class Partition(io.RawIOBase):
             raise ValueError('Incomplete APFS extent map')
 
     def segment(self, n):
-        return self.path / ('platform.dmg' if n == 1 else f'platform.{n:03d}.dmgpart')
+        return self.path / segment_name(n)
 
     @lru_cache(maxsize=256)
     def block(self, i):

@@ -48,4 +48,4 @@ before=shutil.disk_usage(parts).free
 count=sum(p.stat().st_size for p in files)
 from k518_sdk_jars import extract
 extract(root,retire=True)
-print('retired_bytes',count,'free_delta',shutil.disk_usage(parts).free-before)
+print('retired_bytes',count-sum(p.stat().st_size for p in files if p.exists()),'free_delta',shutil.disk_usage(parts).free-before)

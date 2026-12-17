@@ -23,6 +23,10 @@ fi
     echo 'Usage: build-test-linux.sh WORK [compact] or WORK {prepare|host|inputs|icu-sources|check-icu|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|gki|soong-inputs|link-inputs|header-inputs|header-merge|npu-inputs|npu-merge|resource-inputs|resource-merge|declared-inputs|declared-merge|wear-inputs|sdk-api|sdk-jars|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|api|extra-api|local-signing|cmake|sources|coverage|glob-report|include-report|expand|expand-images|system-host|system-image|vendor-prefix|check-images|final-kit|package|continue-images|recover-images|images|platform|report|refresh-results|save|retire-kit|retire-q-objects|retire-build|retire-mobile|retire-restored|resume-inputs|compact|resume|all}' >&2
     exit 2
 }
+# Hold unlinked RAM descriptors in this same process only through the input passes.
+if [[ ( $2 == compact || $2 == resume-kit ) && -z ${K518_SEGMENT_FDS:-} ]]; then
+    exec python3 -B "$(dirname "$0")/tools/k518_segment_cache.py" "$@"
+fi
 case $2 in
     compact|all|prepare)
         [[ -n $1 && ! -L $1 ]] || exit 2
@@ -68,6 +72,27 @@ run() {
 }
 mkdir -p "$work/reports"
 tree=$work/run
+platform_inputs() {
+    local group key fd
+    for key in modules cmake sources policy; do
+        awk -v stage="$key" '$1==stage{ok=$6==0}END{exit !ok}' "$work/reports/budget.tsv"
+    done
+    for group in header declared; do
+        if ! awk -v stage="$group-inputs" '$1==stage{ok=$6==0}END{exit !ok}' "$work/reports/budget.tsv"; then
+            step "$group-inputs"
+        fi
+        step "$group-merge"
+    done
+    if [[ -n ${K518_SEGMENT_FDS:-} ]]; then
+        for fd in $K518_SEGMENT_FDS; do exec {fd}>&-; done
+        unset K518_SEGMENT_FDS
+    fi
+    if [[ ${K518_STAGED:-} == 1 ]]; then
+        run dedupe-inputs tools/linux-dedupe-inputs "$work"
+    fi
+    step sources
+    step coverage
+}
 step() (
     case $1 in
         report) tools/linux-report "$work" ;;
@@ -302,20 +327,7 @@ step() (
         coverage) run coverage tools/linux-platform-coverage "$work" ;;
         continue-images)
             trap 'tools/linux-report "$work" >/dev/null || true' EXIT
-            for key in modules cmake sources policy; do
-                awk -v stage="$key" '$1==stage{ok=$6==0}END{exit !ok}' "$work/reports/budget.tsv"
-            done
-            for group in header declared; do
-                if ! awk -v stage="$group-inputs" '$1==stage{ok=$6==0}END{exit !ok}' "$work/reports/budget.tsv"; then
-                    step "$group-inputs"
-                fi
-                step "$group-merge"
-            done
-            if [[ ${K518_STAGED:-} == 1 ]]; then
-                run dedupe-inputs tools/linux-dedupe-inputs "$work"
-            fi
-            step sources
-            step coverage
+            platform_inputs
             step images ;;
         expand-images)
             trap 'tools/linux-report "$work" || true' EXIT
@@ -618,7 +630,9 @@ main() {
         if [[ $1 == all ]]; then
             step expand-images
         else
-            step continue-images
+            # Close the cache in the parent shell before generating the graph.
+            platform_inputs
+            step images
         fi
         step package "$status"
         echo "TEST kit checked: $work-kit"

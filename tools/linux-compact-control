@@ -157,6 +157,12 @@ def main():
             profile(work, logs, hold, data, samples, sink)
         (logs/'monitor.json').write_text(json.dumps(data, indent=2)+'\n')
         print(json.dumps(data))
+    # Post-processing is outside the measured build and its disk reservation.
+    # A report failure must not mask the build status or the disk guard.
+    try:
+        subprocess.run([REPO/'tools/linux-control-report', work], check=True)
+    except (OSError, subprocess.CalledProcessError) as error:
+        print(f'Control report failed: {error}', file=sys.stderr)
     return data['exit'] or (0 if data['valid'] else 1)
 
 

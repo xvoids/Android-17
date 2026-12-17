@@ -222,6 +222,8 @@ class HeaderReader(VerifiedSegments):
     """Use RAM for restored segments while preserving any complete original kit."""
     def __init__(self):
         import csv
+        import os
+        self.cached = None
         self.ram = {}
         self.disk = set()
         if not all((parts/p).is_file() for p in hashes):
@@ -234,12 +236,18 @@ class HeaderReader(VerifiedSegments):
                 cap = maximum.read_text().strip()
                 if cap!='max' and int(cap)<28*(1<<30):
                     sys.exit('Use a full kit or provide at least 28 GiB memory')
+            if os.getenv('K518_SEGMENT_FDS'):
+                from k518_segment_cache import complete
+                self.cached = complete(root)
+                self.load_table(parts)
+                return
             restored = reports/'restored.tsv'
             recorded = {row[0]:row[-1] for row in csv.reader(restored.read_text().splitlines(),delimiter='\t')} if restored.exists() else {}
             for name in sorted(hashes):
                 path = parts/name
                 if path.exists():
-                    if recorded.get(name)!=hashes[name]:
+                    if (recorded.get(name)!=hashes[name] and
+                            receipt[name] != [hashes[name], stamp(path)]):
                         sys.exit('Unknown recovery segment '+name)
                     self.place(path)
         else:
@@ -258,6 +266,8 @@ class HeaderReader(VerifiedSegments):
         return self.ram[path.name]
 
     def segment(self,n):
+        if self.cached:
+            return self.cached[n]
         name = Partition.segment(self,n).name
         if name in self.ram:
             return self.ram[name]

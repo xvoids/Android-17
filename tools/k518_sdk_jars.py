@@ -50,14 +50,27 @@ def extract(root, retire=False):
         records.append((first,name,extents))
     print('Indexed SDK jars',len(records),'bytes',sum(paths.values()),flush=True)
     retired = 0
+    cache = ()
+    if retire and os.getenv('K518_SEGMENT_FDS'):
+        import json
+        import time
+        from k518_segment_cache import EARLY, descriptors, transfer
+        cache = descriptors()
+        receipts = json.loads((reports/'verified-kit.json').read_text())
+    cache_ms = 0
 
     def release(stop):
-        nonlocal retired
+        nonlocal retired, cache_ms
         while retire and retired<stop:
             p = segments[retired]
             if stamp(p)!=stamps[retired] or p.stat().st_nlink!=1:
                 raise ValueError('Changed segment '+p.name)
-            p.unlink()
+            if not cache:
+                p.unlink()
+            elif retired < EARLY:
+                start = time.monotonic_ns()
+                transfer(p, cache[retired], receipts[p.name][0], stamps[retired])
+                cache_ms += (time.monotonic_ns()-start)//10**6
             retired += 1
 
     with (reports/'sdk-jars.sha256.tmp').open('w') as sums:
@@ -97,6 +110,9 @@ def extract(root, retire=False):
                 print('SDK jars',i,'retired segments',retired,flush=True)
     (reports/'sdk-jars.sha256.tmp').replace(reports/'sdk-jars.sha256')
     release(len(segments))
+    if cache:
+        print('Cached initial segments', EARLY, 'duration_ms', cache_ms,
+              'bytes', sum(x[2] for x in stamps[:EARLY]), flush=True)
 
 
 if __name__=='__main__':
