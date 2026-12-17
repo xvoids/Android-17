@@ -97,6 +97,14 @@ def retire(root):
         "drivers", "net", "fs", "crypto", "block", "kernel", "security", "sound",
         "mm", "lib", "ipc", "certs", "init", "virt", "usr"))
     files = ["out/vmlinux", "out/vmlinux.o", "out/vmlinux.a", "out/System.map", "linux-source.tar.zst"]
+    graph = (reports/"native-dir").read_text().strip()
+    require(re.fullmatch(r"native-graph\.[A-Za-z0-9]{8}", graph), "Unexpected Q graph")
+    # Keep graph.ninja, targets.txt, the Ninja log and the checked bionic
+    # sample for the final export. No Q compile runs after this checkpoint.
+    base = "soong-linux/" + graph
+    files.append(base + "/compile.ninja")
+    directories.extend(base + "/.intermediates/" + project
+                       for project in ("hardware", "external", "frameworks", "system"))
     # Only retire the cross-compiler internals after matching the package list.
     # Keep host-deb/usr/bin (xmllint), archives for download accounting, JDK,
     # native-tools and apex-host for platform checks and final packaging.

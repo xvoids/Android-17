@@ -150,8 +150,14 @@ def stage(ninja, combined, *goals):
                     if target.is_relative_to(TREE):
                         protected.add(str(target.relative_to(TREE)))
 
+    go = 'out/host/linux-x86/bin/go'
+    go_needed = False
+
     def mark(line):
+        nonlocal go_needed
         name = os.fsdecode(line.rstrip(b'\n')).strip("'")
+        if name == go or name.startswith(go+'/'):
+            go_needed = True
         if name.startswith('out/') or not name:
             return
         path = TREE/name
@@ -162,6 +168,9 @@ def stage(ninja, combined, *goals):
                     protected.add(rel)
 
     def scan_command(line):
+        nonlocal go_needed
+        if (go+'/').encode() in line:
+            go_needed = True
         for token in TOKEN.findall(line):
             name = token.decode().rstrip('/')
             if name in selected or name in ancestors:
@@ -181,11 +190,21 @@ def stage(ninja, combined, *goals):
     # Keep secondary names in place until the dry-run comparison succeeds.
     # A failed rollback must leave the quarantine intact for manual recovery.
     quarantine = Path(tempfile.mkdtemp(prefix='.graph-hold.', dir=WORK))
+    # The bootstrap packages are separate from the installed soong_build
+    # executable. Require a completed bootstrap and an unchanged six-goal plan.
+    packages = TREE/go
+    held_go = quarantine/'bootstrap-go'
+    discard_go = (not go_needed and plain(packages.parent/'soong_build')
+                  and plain(packages/'soong_build/pkg/soong_build')
+                  and packages.resolve() == packages and not packages.is_mount()
+                  and shutil.rmtree.avoids_symlink_attacks)
     moved = []
     committed = False
     released = 0
     try:
         try:
+            if discard_go:
+                packages.rename(held_go)
             renamed = {}
             for file, secondary, info in plan:
                 # A rename updates ctime of every link to the same inode.
@@ -214,6 +233,8 @@ def stage(ninja, combined, *goals):
             committed = True
         finally:
             if not committed:
+                if held_go.exists():
+                    held_go.rename(packages)
                 for file, hold, _, _ in reversed(moved):
                     if hold.exists():
                         if file.is_symlink() or file.exists() or file.parent.resolve() != file.parent:
@@ -221,6 +242,10 @@ def stage(ninja, combined, *goals):
                         hold.rename(file)
                 log('rolled back', len(moved))
             else:
+                if discard_go:
+                    free = shutil.disk_usage(WORK).free
+                    shutil.rmtree(held_go)
+                    log('bootstrap_packages_bytes=%d' % (shutil.disk_usage(WORK).free-free))
                 for _, hold, secondary, info in moved:
                     if secondary and plain(secondary) and secondary.samefile(hold):
                         secondary.unlink()

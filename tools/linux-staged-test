@@ -26,6 +26,11 @@ def exercise(root, mode, ninja):
     reports = root/'reports'
     reports.mkdir(parents=True)
     (tree/'out').mkdir(parents=True)
+    host = tree/'out/host/linux-x86/bin'
+    packages = host/'go/soong_build/pkg'
+    packages.mkdir(parents=True)
+    (packages/'soong_build').write_text('bootstrap')
+    (host/'soong_build').write_text('tool')
 
     def put(name, group, link=True):
         file = tree/name
@@ -86,13 +91,16 @@ default obj
     assert (tree/linked).is_file() and (tree/'prebuilts/sdk/26/public/keep.jar').is_file()
     if mode=='changed':
         assert 'dry-run command set changed' in result.stdout and 'rolled back' in result.stdout
+    assert (host/'soong_build').read_text()=='tool'
     if mode=='default':
+        assert not (host/'go').exists()
         assert 'after lines=' in result.stdout and 'files=7' in result.stdout
         assert (tree/required).exists()
         for name in (jar, validation, npu, abi, alias, darwin, other):
             assert not (tree/name).exists()
         assert not (root/'sdk-jars'/jar).exists()
     else:
+        assert (packages/'soong_build').read_text()=='bootstrap'
         assert 'released_bytes=0' in result.stdout
         assert (tree/jar).samefile(root/'sdk-jars'/jar)
         assert all((tree/n).exists() for n in (npu, abi, alias, darwin, validation, other))

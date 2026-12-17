@@ -133,15 +133,41 @@ def check_resume(work, record):
     return 0
 
 
+def signal_session(leader, sig):
+    # Ninja creates separate process groups. Limit signals to this stage's
+    # private session and pin each PID before checking membership.
+    live = 0
+    for proc in Path('/proc').glob('[0-9]*'):
+        pid = int(proc.name)
+        try:
+            if os.getsid(pid) != leader or proc.stat().st_uid != os.getuid():
+                continue
+            fd = os.pidfd_open(pid)
+            try:
+                if os.getsid(pid) != leader or (proc/'stat').read_text().rsplit(')', 1)[1].split()[0] in ('Z','X'):
+                    continue
+                signal.pidfd_send_signal(fd, sig)
+                live += 1
+            finally:
+                os.close(fd)
+        except (ProcessLookupError, FileNotFoundError):
+            continue
+    return live
+
+
 def terminate_group(child, sig):
-    # Keep the leader unreaped until escalation so the PGID cannot be reused.
+    # start_new_session makes the child the SID owner. Do not reap the leader
+    # until all its running descendants have exited, including Ninja workers.
     try:
-        os.killpg(child.pid, sig)
+        signal_session(child.pid, sig)
         time.sleep(1)
-        os.killpg(child.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
-    child.wait()
+        for _ in range(50):
+            if not signal_session(child.pid, signal.SIGKILL):
+                return
+            time.sleep(.1)
+        raise RuntimeError('Stage processes still active')
+    finally:
+        child.wait()
 
 
 def main():
