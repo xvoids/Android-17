@@ -232,7 +232,26 @@ def commit(tmp, state, derived, expected, paths, keep, log):
             dest = state/str(index)
             os.rename(name,dest)
             moved.append((name,dest))
-        check(plan(derived,STAGE_GOALS,tmp)==expected,'Removing intermediates changed the Ninja plan')
+        # Some validations use generated inputs outside the normal inputs
+        # walk. Keep the whole set that Ninja would read or regenerate.
+        while True:
+            actual = plan(derived,STAGE_GOALS,tmp)
+            if actual==expected:
+                print('Verified post-retirement plan',expected[3],expected[2],
+                      'retiring',len(moved),'files',flush=True)
+                break
+            restore = (actual[0]|actual[1]) & {name for name,_ in moved}
+            print('Retaining additional dependencies',len(restore),'planned',actual[3],
+                  'extra',len(actual[0]-expected[0]),'missing',len(expected[0]-actual[0]),
+                  'examples',sorted(actual[0]-expected[0])[:2],flush=True)
+            check(restore and len(restore)<len(moved),'Removing intermediates changed the Ninja plan')
+            for name,dest in moved:
+                if name in restore:
+                    check(not os.path.lexists(name),'Unexpected additional dependency')
+                    os.rename(dest,name)
+            moved = [(n,p) for n,p in moved if n not in restore]
+        check(sum(dest.stat().st_blocks*512 for _,dest in moved)>=3*(1<<30),
+              'Insufficient verified stage savings')
         verify(receipt)
         for name in SHARDS:
             original = OUT/(name+'.gz')
@@ -249,6 +268,8 @@ def commit(tmp, state, derived, expected, paths, keep, log):
             for original,backup in reversed(switched):
                 os.replace(backup,original)
             for name,dest in reversed(moved):
+                if not dest.exists() and os.path.lexists(name):
+                    continue
                 check(not os.path.lexists(name),'Unexpected rollback destination')
                 os.rename(dest,name)
     shutil.rmtree(state)
