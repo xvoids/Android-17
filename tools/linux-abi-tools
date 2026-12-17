@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 
 REV = '6d1683899a1fbb8e46424a231412b7cfe0151e28'
 PROJECT = 'prebuilts/clang-tools'
-PIN = '40933b6c8368c62a64733f7bfae4f05bb775f0d7fa0d9d382d63e91ad029eb2c'
+PIN = '69da35b8f39254cd53cc879845caf6f08ac033a1aa81abd1095358f2d66f73cd'
 
 
 def stage(tree, reports):
@@ -44,7 +44,8 @@ def stage(tree, reports):
                         sys.exit('Incorrect ABI download '+rel)
                     os.fchmod(tmp.fileno(),int(mode,8)&0o777)
                     os.link(tmp.name,path)
-            if (not path.is_file() or path.stat().st_size!=int(size) or not os.access(path,os.X_OK)
+            if (not path.is_file() or path.stat().st_size!=int(size)
+                    or not os.access(path, os.X_OK if mode=='100755' else os.R_OK)
                     or subprocess.check_output(['git','hash-object',path],text=True).strip()!=oid):
                 sys.exit('Invalid ABI tool '+rel)
             with path.open('rb') as stream:
@@ -52,7 +53,19 @@ def stage(tree, reports):
     for tool in ('dumper','linker','diff'):
         path = target/'linux-x86/bin'/('header-abi-'+tool)
         subprocess.run([path,'--help'],stdout=subprocess.DEVNULL,check=True)
-    print('Verified ABI tools, libraries and links',REV)
+    # --help succeeds even when the builtin CFI list is missing. Clang may
+    # write an error to stderr but still return 0 from header-abi-dumper.
+    with tempfile.TemporaryDirectory(dir=reports) as probe:
+        source = Path(probe)/'check.cpp'
+        output = Path(probe)/'check.sdump'
+        source.write_text('extern "C" int k518_test(int x) { return x; }\n')
+        result = subprocess.run([target/'linux-x86/bin/header-abi-dumper',
+                                 '-o', output, source, '--', '-target', 'armv7a-linux-androideabi37',
+                                 '-flto', '-fvisibility=hidden', '-fsanitize=cfi'],
+                                stderr=subprocess.PIPE, text=True, check=True)
+        if result.stderr or b'k518_test' not in output.read_bytes():
+            sys.exit('ABI CFI probe failed: '+result.stderr)
+    print('Verified ABI tools, libraries, links and CFI dump',REV)
 
 
 if __name__=='__main__':
