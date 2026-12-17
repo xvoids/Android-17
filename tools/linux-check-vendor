@@ -8,6 +8,11 @@ import xml.etree.ElementTree as ET
 
 run = Path(sys.argv[1]).resolve()/'run'
 image = run/'test-images/vendor1-prefix.img'
+if len(sys.argv)==3:
+    image = Path(sys.argv[2]).absolute()
+    if (image.parent.parent!=run/'test-images' or image.name!='padded' or
+            not image.parent.name.startswith('.vendor.')):
+        sys.exit('Unexpected candidate path')
 root = run/'platform17/out/target/product/generic/vendor'
 if image.resolve()!=image or image.stat().st_size!=458752*512 or root.resolve()!=root:
     sys.exit('Unexpected TEST vendor location or size')

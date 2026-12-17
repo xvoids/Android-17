@@ -60,11 +60,30 @@ cp --sparse=always --reflink=never "$raw" "$tmp/padded"
 cmp "$raw" "$tmp/padded"
 truncate -s "$limit" "$tmp/padded"
 chmod 644 "$tmp/padded"
-# Only publish a complete file. Repeated invocations must reproduce the same bytes.
-if [[ -f $dest ]]; then
-    cmp "$dest" "$tmp/padded" || die "conflicting existing output"
-else
+# Rebuilding the product may update build.prop even after the vendor
+# component was exported at a disk stop. Never replace an unknown file.
+"$tools/linux-check-vendor" "$PWD/.." "$tmp/padded"
+if [[ ! -e $dest ]]; then
     ln -T "$tmp/padded" "$dest"
+elif ! cmp -s "$dest" "$tmp/padded"; then
+    work=$(realpath ..)
+    [[ ! -e $work-kit && ! -L $work-kit ]] || die 'existing kit'
+    awk '$1=="images"{ok=$6==0; stop=stop || ($6==125 && $12=="disk-limit")}
+         END{exit !(ok && stop)}' "$work/reports/budget.tsv" || die 'conflicting existing output'
+    old=$(sha256sum "$dest" | cut -d' ' -f1)
+    verified=
+    previous=components/android17/vendor1-prefix.img
+    for dir in "$work"/.failed-graph.????????/results; do
+        [[ -f $dir/$previous && $(realpath -e "$dir/$previous") == "$dir/$previous" ]] || continue
+        grep -Fxq "$old  ./$previous" "$dir/SHA256SUMS" || continue
+        cmp "$dir/reports/linux/build-script.commit" "$work/reports/build-script.commit"
+        (cd "$dir";sha256sum --quiet -c SHA256SUMS)
+        cmp "$dir/$previous" "$dest"
+        verified=$old
+        break
+    done
+    [[ -n $verified ]] || die 'conflicting existing output'
+    echo "Retained previously exported vendor SHA256 $verified"
+    mv -T "$tmp/padded" "$dest"
 fi
 sha256sum "$dest"
-"$tools/linux-check-vendor" "$PWD/.."
