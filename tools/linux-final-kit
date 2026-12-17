@@ -2,6 +2,7 @@
 # Publish only the validated current image set in a private local directory.
 set -euo pipefail
 umask 077
+repo=$(realpath "$(dirname "$0")/..")
 cd "${1:?WORK}"
 base=$PWD
 out=$base-kit
@@ -34,6 +35,10 @@ for file in "$kit"/images/*;do
     cmp "$source" "$file"
 done
 cp reports/{VINTF.txt,build-script.commit} "$kit/reports/"
+git -C "$repo" rev-parse HEAD >"$kit/reports/packager.commit"
+if [[ -f reports/resumed-with.txt ]]; then
+    cp reports/resumed-with.txt "$kit/reports/"
+fi
 (cd "$kit";sha256sum images/*.img >reports/validated-images.sha256)
 cp "$device"/test-tablet/{mng-commit,tablet-package.json} "$kit/reports/"
 cp "$device/test-mng-trust/SHA256SUMS" "$kit/reports/mng-trust-SHA256SUMS"

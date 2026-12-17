@@ -14,6 +14,31 @@ done
 cmp "$work-results/reports/linux/budget.tsv" "$log/budget.tsv"
 cmp "$work-results/reports/linux/images.log" "$log/images.log"
 cmp "$work-results/reports/linux/k518-stages.tsv" "$tree/out/k518-stages.tsv"
+# A previous packer may have refused to replace an exported standalone
+# vendor image. Reuse both system images only if their receipts still match.
+if awk '$1=="images"{ok=$6=="0"} END{exit !ok}' "$log/budget.tsv"; then
+    awk 'NR>1 {code[$1]=$6; time[$1]=NR}
+        END{exit !(code["q-graph"]=="0" && code["system-host"]=="0" &&
+            code["system-image"]=="0" && code["vendor-prefix"]=="1" && code["save"]=="0" &&
+            time["images"] < time["system-host"] && time["system-host"] < time["system-image"] &&
+            time["system-image"] < time["vendor-prefix"] && time["vendor-prefix"] < time["save"])}' "$log/budget.tsv"
+    [[ ! -e $log/shard-store.active && $(tail -2 "$tree/out/k518-stages.tsv" | cut -f1) == $'platform-ninja\nend-0' ]]
+    for stage in system-host system-image vendor-prefix; do
+        cmp "$log/$stage.log" "$work-results/reports/linux/$stage.log"
+    done
+    grep -Fxq 'vendor1-prefix: conflicting existing output' "$log/vendor-prefix.log"
+    (cd "$work/system-host"; sha256sum --quiet -c SHA256SUMS)
+    packed=$work/run/test-images/system.img
+    [[ $(stat -c %s "$packed") == 973078528 ]]
+    for file in "$tree/out/target/product/generic/system.img" "$packed"; do
+        [[ -s $file && -f $file && $(realpath -e "$file") == "$file" ]]
+        hash=$(awk -v file="$file" '$2==file{digest=$1} END{print digest}' "$log/system-image.log")
+        [[ $hash =~ ^[[:xdigit:]]{64}$ ]]
+        printf '%s  %s\n' "$hash" "$file" | sha256sum -c -
+    done
+    "$work/system-host/bin/fsck.erofs" --extract "$packed"
+    exit 0
+fi
 camera=frameworks/native/data/etc/android.hardware.camera.external.xml
 abi=prebuilts/clang-tools/linux-x86/bin/header-abi-dumper
 if [[ $(tail -2 "$tree/out/k518-stages.tsv" | head -1 | cut -f1) == platform-ninja ]] &&

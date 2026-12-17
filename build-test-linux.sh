@@ -455,6 +455,13 @@ main() {
         git rev-parse HEAD >> "$work/reports/resumed-with.txt"
         run share-exports tools/linux-share-exports "$work"
         if ((disk_stop)); then exit 125; fi
+        if awk '$1=="images"{ok=$6=="0"} END{exit !ok}' "$work/reports/budget.tsv"; then
+            # linux-check-graph-resume verified the completed system package.
+            step vendor-prefix
+            step check-images
+            step final-kit
+            exit 0
+        fi
         if [[ ! -e $work/shard-store.py ]]; then
             run shard-prepare tools/linux-shard-prepare "$work" rebuild
         fi
