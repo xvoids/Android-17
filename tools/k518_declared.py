@@ -42,6 +42,15 @@ def select(work):
                 native.setdefault(prefix,set()).add(re.compile(expr))
 
     def matched(name):
+        # Rust Blueprint entries often name only the crate root. Keep the
+        # sibling and nested modules of declared crates from the same kit.
+        if name.endswith('.rs'):
+            folder = name.rpartition('/')[0]
+            while folder:
+                if folder+'/lib.rs' in paths or folder+'/main.rs' in paths:
+                    return True
+                folder = folder.rpartition('/')[0]
+            return False
         if not name.endswith(('.cpp','.cc','.c','.S','.s','.asm')):
             return False
         parent = name.rpartition('/')[0]

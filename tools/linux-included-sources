@@ -212,6 +212,15 @@ for relative,digest in [
         generator.chmod(0o700)
 pending = set(kotlin_jars())
 pending.update(angle_headers())
+# A compact tree made before crate expansion retained only lib.rs and
+# explicit bridge sources. Recover the system/core Rust modules by revision.
+for name in sizes:
+    if name.startswith('system/core/') and name.endswith('.rs'):
+        path = tree/name
+        if path.resolve()!=path or project(name)!='system/core':
+            sys.exit('Unexpected system/core Rust path '+name)
+        if not path.exists():
+            pending.add(name)
 # System STL supplies extensionless headers such as cstddef and utility.
 for name in sizes:
     if name.startswith(ndk_headers):
