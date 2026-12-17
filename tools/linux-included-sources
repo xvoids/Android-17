@@ -103,6 +103,29 @@ def inputs():
                 yield os.path.relpath(os.path.join(parent,name),tree)
 
 
+def xmp_links():
+    # Two mode-120000 entries in the pinned AOSP XMP tree cross project
+    # boundaries. Keep the general same-project link policy unchanged.
+    base = 'external/XMP-Toolkit-SDK'
+    if projects[base].get('revision')!='45acb237cd13c19708f963247c732250cd43a4a5':
+        sys.exit('Unknown XMP revision')
+    for name,header,oid in [('expat','lib/expat.h','2100fb19e8981b626243b952de160d18b833dc3a'),
+                            ('zlib','zlib.h','c5bebec6157b99eaa6a15eed5df2b26abd11aacd')]:
+        link = tree/base/'third-party'/name
+        target = tree/'external'/name/header
+        rel = '../../'+name
+        if (link.parent.resolve()!=link.parent or target.resolve()!=target or
+                not target.is_file() or not target.stat().st_size or
+                hashlib.sha1(f'blob {len(rel)}\0{rel}'.encode()).hexdigest()!=oid):
+            sys.exit('Unexpected XMP header path '+name)
+        if not os.path.lexists(link):
+            link.parent.mkdir(parents=True,exist_ok=True)
+            link.symlink_to(rel)
+        if not link.is_symlink() or os.readlink(link)!=rel or (link/header).resolve()!=target:
+            sys.exit('Conflicting XMP link '+name)
+        print('Verified XMP link',name,oid)
+
+
 def kotlin_jars():
     # The Kotlin preloader follows folded Class-Path entries in the JAR
     # manifest. These inputs are absent from Ninja's explicit file list.
@@ -156,6 +179,7 @@ if sys.argv[2:]==['--list']:
     for name in sorted(pending):
         print(name)
     sys.exit(0)
+xmp_links()
 receipt = reports/'included-sources.sha256'
 with concurrent.futures.ThreadPoolExecutor(6) as pool, receipt.open('a') as log:
     while pending:
