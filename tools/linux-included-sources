@@ -149,6 +149,24 @@ def verify_ndk_headers():
     print('Verified NDK system STL headers against Git tree')
 
 
+def angle_headers():
+    # These C++11 headers are in distinct glslang and SPIRV-Headers include
+    # roots. The latter is not an ancestor of the spirv-tools sources.
+    for rel,oid in [
+            ('glslang/src/SPIRV/spirv.hpp11','36a82e7a39dd974ce204db363262706b4841f7b3'),
+            ('spirv-headers/src/include/spirv/unified1/spirv.hpp11','50f92203009298765da6d189ea057f064fc90df5')]:
+        name = 'external/angle/third_party/'+rel
+        header = tree/name
+        if name not in sizes or project(name)!='external/angle' or header.resolve()!=header:
+            sys.exit('Unexpected ANGLE header '+name)
+        if not header.exists():
+            yield name
+            continue
+        data = header.read_bytes()
+        if hashlib.sha1(f'blob {len(data)}\0'.encode()+data).hexdigest()!=oid:
+            sys.exit('Incorrect ANGLE header '+name)
+
+
 def kotlin_jars():
     # The Kotlin preloader follows folded Class-Path entries in the JAR
     # manifest. These inputs are absent from Ninja's explicit file list.
@@ -193,6 +211,7 @@ for relative,digest in [
             sys.exit('Shared system/core generator '+relative)
         generator.chmod(0o700)
 pending = set(kotlin_jars())
+pending.update(angle_headers())
 # System STL supplies extensionless headers such as cstddef and utility.
 for name in sizes:
     if name.startswith(ndk_headers):
@@ -240,6 +259,8 @@ with concurrent.futures.ThreadPoolExecutor(6) as pool, receipt.open('a') as log:
             print(record,file=log,flush=True)
         pending = set(discover(n for n in pending if not n.endswith(".jar")))
 verify_ndk_headers()
+if list(angle_headers()):
+    sys.exit('Incomplete ANGLE SPIR-V headers')
 if list(kotlin_jars()):
     sys.exit('Incomplete Kotlin compiler class path')
 if receipt.stat().st_size:
