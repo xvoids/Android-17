@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Run the compact output cache against real Android Ninja and temporary shards."""
+import gzip
+import os
+from pathlib import Path
+import runpy
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+start = time.monotonic_ns()
+tools = Path(__file__).resolve().parents[1]
+ninja = Path(sys.argv[1]).resolve(strict=True)
+live = runpy.run_path(str(tools/'linux-live-outputs'))
+base = 'out/soong/.intermediates/'
+store = 'out/soong/build.aosp_arm.'
+os.umask(0o077)
+with tempfile.TemporaryDirectory() as folder:
+    work = Path(folder)
+    reports = work/'reports'
+    reports.mkdir()
+    tree = work/'run/platform17'
+    (tree/base).mkdir(parents=True)
+    (tree/'out/k518-stages.tsv').write_text('ninja-plan\t0\n')
+    shutil.copyfile(tools/'linux-shard-store', work/'shard-store.py')
+    cmd = 'prebuilts/build-tools/linux-x86/bin/ninja'
+    (tree/cmd).parent.mkdir(parents=True)
+    (tree/cmd).symlink_to(ninja)
+    (tree/'src').write_bytes(os.urandom(320000))
+    first = f'''rule create
+  command = cat $in > $out
+rule use
+  command = sleep 0.25 && test -L $in && cat $in > $out
+rule copy
+  command = cp -d $in $out
+build {base}libx.rlib: create src
+build {base}a.sdump: create src
+build {base}b.sdump: create src
+build {base}a.lsdump: use {base}a.sdump
+build x: use {base}libx.rlib
+build y: use {base}a.lsdump
+build z: copy {base}b.sdump
+''' + ''.join('build '+name+': phony x y z\n' for name in live['GOALS'])
+    for i in range(10):
+        (tree/(store+str(i)+'.ninja.gz')).write_bytes(gzip.compress(first.encode() if not i else b'#\n'))
+    (tree/'build.ninja').write_text('builddir = out\n'+''.join(f'subninja {store}{i}.ninja\n' for i in range(10)))
+    return_to = Path.cwd()
+    os.chdir(tree)
+    try:
+        subprocess.run(['/usr/bin/python3', '-I', '../../shard-store.py', 'open'], check=True)
+        os.mkfifo('out/fifo')
+        handle = os.open('out/fifo', os.O_RDWR)
+        try:
+            subprocess.run(['/usr/bin/python3', '-I', tools/'linux-live-outputs', cmd,
+                            '-d','keepdepfile','--frontend_file','out/fifo','-j','4',
+                            *sorted(live['GOALS']), '-f','build.ninja'],check=True,timeout=20)
+        finally:
+            os.close(handle)
+        assert not Path('out/.k518-scratch').exists() and not (reports/'shard-store.active').exists()
+        assert all(not Path(p).is_symlink() and Path(p).read_bytes()==Path('src').read_bytes() for p in 'xyz')
+        assert not list(Path(base).iterdir())
+        assert (reports/'ram-outputs.tsv').read_text().split()[1:4] == ['3','970752','0']
+    finally:
+        subprocess.run(['/usr/bin/python3', '-I', tools/'k518_ram_outputs.py'],check=True)
+        subprocess.run(['/usr/bin/python3', '-I', '../../shard-store.py', 'close'],check=True)
+        os.chdir(return_to)
+print('PASS verified temporary outputs duration_ms', (time.monotonic_ns()-start)//1000000)

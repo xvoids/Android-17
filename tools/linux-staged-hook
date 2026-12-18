@@ -119,7 +119,7 @@ if data == base:
     source.write_text(patched)
 elif data != patched:
     sys.exit('Unexpected Ninja hook')
-for name in ('linux-live-outputs', 'k518_ninja_plan.py'):
+for name in ('linux-live-outputs', 'k518_ninja_plan.py', 'k518_ram_outputs.py'):
     content = Path(__file__).with_name(name).read_bytes()
     target = Path('..')/name
     if not target.exists():

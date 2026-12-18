@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory(dir=out) as folder:
             body = body.replace(args + retain, args, 1).replace(args, args + dep, 1)
         live = name == 'ninja.go' and hashlib.sha256(body.encode()).hexdigest() == live_pin
         if live:
-            for helper in ('linux-live-outputs', 'k518_ninja_plan.py'):
+            for helper in ('linux-live-outputs', 'k518_ninja_plan.py', 'k518_ram_outputs.py'):
                 copy = top.parent/helper
                 if copy.resolve()!=copy or copy.read_bytes()!=Path(__file__).with_name(helper).read_bytes():
                     raise SystemExit('Changed Ninja helper '+helper)

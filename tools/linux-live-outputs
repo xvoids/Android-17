@@ -13,6 +13,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from k518_ninja_plan import PATHS, _message, plan
+from k518_ram_outputs import Scratch
 
 ROOT = b'out/soong/.intermediates/'
 FILE = re.compile(rb'out/soong/\.intermediates/[A-Za-z0-9_@./+~=-]+')
@@ -74,6 +75,9 @@ class Lifetime:
         self.actions = {}
         self.running = {}
         self.copies = set()
+        self.disk_only = set()
+        self.scratch = Scratch()
+        self.started = False
         self.ready = {}
         self.holds = {}
         self.done = self.count = self.size = self.cost = self.changed = 0
@@ -84,6 +88,8 @@ class Lifetime:
         self.produced.update(outputs)
         inputs = refs(event)
         self.users.update(inputs)
+        if re.search(rb'\b(?:cp|ln|mv|install|rsync)\s', event[6][0]):
+            self.disk_only.update(path for path in inputs if path.endswith((b'.rlib', b'.sdump', b'.lsdump')))
         copy = HOST_COPY.fullmatch(event[6][0]) or ABI_COPY.fullmatch(event[6][0])
         if copy and outputs == (copy[1],) and copy['src'] in event.get(3, ()):
             # This copy is itself a counted reader. Its failure, a changed
@@ -95,6 +101,9 @@ class Lifetime:
         self.actions[outputs[0]] = (outputs, inputs, hashlib.sha256(event[6][0]).digest())
 
     def start(self, event):
+        if not self.started:
+            self.scratch.start()
+            self.started = True
         edge, = event[1]
         outputs = tuple(event[4])
         require(edge not in self.running, 'Duplicate running Ninja edge')
@@ -110,7 +119,10 @@ class Lifetime:
 
     def retire(self, name):
         info = self.ready.pop(name, None)
-        if info:
+        if info and self.scratch.retire(name):
+            self.count += 1
+            self.size += info.st_blocks * 512
+        elif info:
             current = regular(name)
             if (current and os.path.samestat(info, current) and info.st_ctime_ns == current.st_ctime_ns
                     and info.st_mtime_ns == current.st_mtime_ns and info.st_size == current.st_size):
@@ -152,6 +164,8 @@ class Lifetime:
                         self.users[sidecar] += 1
                 info = regular(name)
                 if info:
+                    if name not in self.disk_only:
+                        self.scratch.put(name, info)
                     self.ready[name] = info
         for name in inputs:
             self.consume(name)
@@ -226,6 +240,7 @@ def run(argv, journal, timer):
                     proc.terminate()
                     raise
                 rc = proc.wait()
+        tracker.scratch.finish()
         print('Ninja consumed', tracker.done, 'retired', tracker.count, 'bytes', tracker.size,
               'gc_ms', tracker.cost//1000000, 'changed', tracker.changed, flush=True)
         require(rc or complete, 'Incomplete Ninja frontend stream')
