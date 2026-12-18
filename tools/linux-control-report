@@ -33,11 +33,13 @@ def phases(reports, rows):
             # A subsequent invocation is not an end marker for an interrupted one.
             if not name.startswith('end-') and following not in ('platform-graph', 'ninja-resume'):
                 yield int(start), int(stop), name, None
-    cuts = reports/'compact-outputs.tsv'
-    if cuts.is_file():
+    for label in ('compact-outputs', 'compact-failures'):
+        cuts = reports/(label+'.tsv')
+        if not cuts.is_file():
+            continue
         for line in cuts.read_text().splitlines():
             start, duration, before, after = map(int, line.split())
-            yield start, start+duration, 'compact-outputs', after-before
+            yield start, start+duration, label, after-before
 
 
 def utilization(logs, reports, rows, samples, data, lines):
@@ -92,7 +94,7 @@ def utilization(logs, reports, rows, samples, data, lines):
             print(name, start, end, end-start, sampled, avg, low4, low3,
                   '' if freed is None else freed, sep='\t', file=f)
             if freed is not None:
-                cuts.append((start-origin, end-start, freed))
+                cuts.append((start-origin, end-start, freed, name == 'compact-outputs'))
             old = summary.get(name, (0, 0, 0, 0, 0, 0))
             summary[name] = tuple(x+y for x,y in zip(old, (1, end-start, sampled, cpu, low4, low3)))
     lines += ['', '### Этапы по времени с нагрузкой ниже 3 ядер', '',
@@ -106,12 +108,12 @@ def utilization(logs, reports, rows, samples, data, lines):
         lines.append(f'| {name} | {n} | {seconds(duration)} | {avg} | {seconds(low4)} | {seconds(low3)} |')
     lines += ['', '## Разделение графа Ninja', '']
     if cuts:
-        lines += [f'Завершено разделений {len(cuts)} за {seconds(sum(c[1] for c in cuts))} с. '
+        lines += [f'Успешно {sum(c[3] for c in cuts)} из {len(cuts)} попыток за {seconds(sum(c[1] for c in cuts))} с. '
                   f'Суммарное изменение свободного места {sum(c[2] for c in cuts)} Б. '
                   'Измерены сами разделения без последующего запуска Ninja.',
-                  '', '| От старта, с | Секунды | Освобождено, Б |', '|---:|---:|---:|']
-        for start, duration, freed in cuts:
-            lines.append(f'| {seconds(start)} | {seconds(duration)} | {freed} |')
+                  '', '| От старта, с | Секунды | Изменение места, Б | Результат |', '|---:|---:|---:|---|']
+        for start, duration, freed, success in cuts:
+            lines.append(f'| {seconds(start)} | {seconds(duration)} | {freed} | {"готово" if success else "отказ"} |')
     else:
         lines.append('Завершённые разделения графа не зарегистрированы.')
 

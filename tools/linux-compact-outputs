@@ -310,6 +310,22 @@ def main():
               'Expected a disk stop in the final pass')
     store = ['/usr/bin/python3','-I',str(TOOLS/'linux-shard-store')]
     started = time.time_ns()//1000000
+    try:
+        transition(work, reports, store, log, since)
+    except BaseException:
+        duration = (time.monotonic_ns()-start)//1000000
+        with (reports/'compact-failures.tsv').open('a') as journal:
+            print(started,duration,before,shutil.disk_usage(work).free,sep='\t',file=journal)
+        print('Ninja stage did not commit, duration_ms',duration,flush=True)
+        raise
+    duration = (time.monotonic_ns()-start)//1000000
+    with (reports/'compact-outputs.tsv').open('a') as journal:
+        print(started,duration,before,shutil.disk_usage(work).free,sep='\t',file=journal)
+    print('Ninja stage saved free_delta',shutil.disk_usage(work).free-before,
+          'duration_ms',duration)
+
+
+def transition(work, reports, store, log, since):
     with (reports/'images.log').open('a') as images:
         subprocess.run([*store,'open'],stdout=images,check=True)
     try:
@@ -326,11 +342,6 @@ def main():
     with (reports/'images.log').open('a') as images:
         subprocess.run([*store,'open'],stdout=images,check=True)
         subprocess.run([*store,'close'],stdout=images,check=True)
-    duration = (time.monotonic_ns()-start)//1000000
-    with (reports/'compact-outputs.tsv').open('a') as journal:
-        print(started,duration,before,shutil.disk_usage(work).free,sep='\t',file=journal)
-    print('Ninja stage saved free_delta',shutil.disk_usage(work).free-before,
-          'duration_ms',duration)
 
 
 if __name__=='__main__':

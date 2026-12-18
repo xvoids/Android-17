@@ -26,11 +26,13 @@ for name in ('retire-mobile','resume-inputs'):
         entries.append((end-duration,name+' (старт приблизительно)',duration,'0'))
         finish = max(finish,end)
 parts = reports/'parts.time'
-cuts = reports/'compact-outputs.tsv'
-if cuts.is_file():
+for name, code in (('compact-outputs', '0'), ('compact-failures', '1')):
+    cuts = reports/(name+'.tsv')
+    if not cuts.is_file():
+        continue
     for row in cuts.read_text().splitlines():
         start,duration,before,after = map(int,row.split())
-        entries.append((start,f'Разделение графа Ninja, освобождено {after-before} Б',duration,'0'))
+        entries.append((start,f'Разделение графа Ninja, изменение места {after-before} Б',duration,code))
         finish = max(finish,start+duration)
 if parts.exists():
     intervals = [line.split() for line in parts.read_text().splitlines()]
