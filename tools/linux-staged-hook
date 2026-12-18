@@ -66,6 +66,40 @@ pub extern "C" fn k518_sum(values: &[u32; 32]) -> u32 {
           'SHA256 global.go', expected, 'duration_ms', (time.monotonic_ns()-start)//1000000)
 
 
+def wrap_sandbox(path):
+    """Keep the lifetime monitor next to Soong, outside Ninja's mount namespace."""
+    if path.resolve() != Path.cwd()/path or path.stat().st_nlink != 1:
+        sys.exit('Unsafe Soong sandbox source')
+    original = '113b899d44f2b495821af75b704657114fc2791faf325d3d5bd13eb5e487652b'
+    before = '''	c.Args = append(sandboxArgs, c.Args[1:]...)
+	c.Path = nsjailPath'''
+    after = '''	if c.name == "ninja" && c.Path == "/usr/bin/python3" && len(c.Args) > 4 &&
+		c.Args[1] == "-I" && c.Args[2] == "../linux-live-outputs" &&
+		c.Args[3] == "prebuilts/build-tools/linux-x86/bin/ninja" {
+		// Both Ninja passes use the original mounts, identity and limits.
+		// Only the Soong-side monitor needs to update reports and the RAM store.
+		// nsjail -x takes argv[0] after "--". Preserve Ninja's first -d.
+		sandboxArgs[1] = c.Args[3]
+		prefix := append([]string{}, c.Args[:3]...)
+		prefix = append(prefix, nsjailPath)
+		prefix = append(prefix, sandboxArgs...)
+		c.Args = append(prefix, c.Args[3:]...)
+	} else {
+		c.Args = append(sandboxArgs, c.Args[1:]...)
+		c.Path = nsjailPath
+	}'''
+    data = path.read_text()
+    base = data.replace(after, before, 1)
+    if hashlib.sha256(base.encode()).hexdigest() != original or base.count(before) != 1:
+        sys.exit('Unexpected Soong sandbox source')
+    patched = base.replace(before, after, 1)
+    if data == base:
+        path.write_text(patched)
+    if path.read_bytes() != patched.encode():
+        sys.exit('Unexpected Soong sandbox hook')
+    print('Staged sandbox SHA256', hashlib.sha256(patched.encode()).hexdigest())
+
+
 source = Path('build/soong/ui/build/ninja.go')
 if source.resolve() != Path.cwd()/source:
     sys.exit('Unsafe Soong source')
@@ -115,6 +149,7 @@ patched = base.replace('\t"os"\n','\t"os"\n\t"os/exec"\n').replace(original, hoo
 patched = patched.replace(args + retain + stats, args + dep + stats, 1).replace(dispatch, wrap+dispatch)
 if os.getenv('K518_STAGED') == '1':
     compact_rust()
+wrap_sandbox(source.with_name('sandbox_linux.go'))
 if data == base:
     source.write_text(patched)
 elif data != patched:

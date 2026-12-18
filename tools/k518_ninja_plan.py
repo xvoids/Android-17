@@ -3,6 +3,7 @@ import hashlib
 import io
 import os
 import re
+import select
 import subprocess
 import tempfile
 from pathlib import Path
@@ -91,17 +92,25 @@ def _read(stream, details=None, observe=None):
     return outputs, inputs, hashlib.sha256(b''.join(sorted(hashes))).hexdigest(), total
 
 
+def await_frontend(proc, stream, anchor):
+    # nsjail closes inherited descriptors before Ninja opens its FIFO.
+    # Keep one writer in the parent until Ninja sends data or the launcher exits.
+    poller = select.poll()
+    poller.register(stream, select.POLLIN)
+    while proc.poll() is None and not poller.poll(250):
+        pass
+    anchor.close()
+
+
 def plan(command, goals, tmpdir, details=None, observe=None):
     with tempfile.TemporaryDirectory(dir=tmpdir) as folder:
         fifo = Path(folder)/'frontend'
         os.mkfifo(fifo, 0o600)
-        # Keep the writer open until Ninja exits, even if manifest loading fails
-        # before it opens the FIFO. This gives the reader a reliable EOF.
         with os.fdopen(os.open(fifo, os.O_RDWR), 'wb', buffering=0) as anchor, fifo.open('rb') as stream:
             args = [*command, '-n', '-j1', '-v', '--frontend_file', fifo, *goals]
-            with subprocess.Popen(args, pass_fds=(anchor.fileno(),)) as proc:
-                anchor.close()
+            with subprocess.Popen(args) as proc:
                 try:
+                    await_frontend(proc, stream, anchor)
                     result = _read(stream,details,observe)
                 except BaseException:
                     proc.kill()

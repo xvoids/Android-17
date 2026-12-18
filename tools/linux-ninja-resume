@@ -33,6 +33,10 @@ with tempfile.TemporaryDirectory(dir=out) as folder:
             body = body.replace(args + retain, args, 1).replace(args, args + dep, 1)
         live = name == 'ninja.go' and hashlib.sha256(body.encode()).hexdigest() == live_pin
         if live:
+            sandbox = path.with_name('sandbox_linux.go')
+            digest = 'a516d7bc58a3bed2b08365ce957e97561946308eb03eeb1ce16279cb77c55c19'
+            if sandbox.resolve()!=sandbox or hashlib.sha256(sandbox.read_bytes()).hexdigest()!=digest:
+                raise SystemExit('Unknown Soong Ninja sandbox hook')
             for helper in ('linux-live-outputs', 'k518_ninja_plan.py', 'k518_ram_outputs.py'):
                 copy = top.parent/helper
                 if copy.resolve()!=copy or copy.read_bytes()!=Path(__file__).with_name(helper).read_bytes():

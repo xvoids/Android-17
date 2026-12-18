@@ -13,11 +13,12 @@ import time
 start = time.monotonic_ns()
 tools = Path(__file__).resolve().parents[1]
 ninja = Path(sys.argv[1]).resolve(strict=True)
+nsjail = Path(sys.argv[2]).resolve(strict=True) if len(sys.argv) == 3 else None
 live = runpy.run_path(str(tools/'linux-live-outputs'))
 base = 'out/soong/.intermediates/'
 store = 'out/soong/build.aosp_arm.'
 os.umask(0o077)
-with tempfile.TemporaryDirectory() as folder:
+with tempfile.TemporaryDirectory(dir=Path.cwd() if nsjail else None) as folder:
     work = Path(folder)
     reports = work/'reports'
     reports.mkdir()
@@ -28,9 +29,21 @@ with tempfile.TemporaryDirectory() as folder:
     cmd = 'prebuilts/build-tools/linux-x86/bin/ninja'
     (tree/cmd).parent.mkdir(parents=True)
     (tree/cmd).symlink_to(ninja)
+    command = [cmd]
+    guard = ''
+    if nsjail:
+        jail = 'prebuilts/build-tools/linux-x86/bin/nsjail'
+        (tree/jail).symlink_to(nsjail)
+        command = [jail, '-x', cmd, '-H', 'android-build', '--cwd', str(tree),
+                   '-t', '0', '-e', '--proc_rw', '-u', 'nobody', '-g', 'nogroup',
+                   '--rlimit_as', 'soft', '--rlimit_core', 'soft', '--rlimit_cpu', 'soft',
+                   '--rlimit_fsize', 'soft', '--rlimit_nofile', 'soft', '--nice_level', '5',
+                   '-R', '/', '-B', '/tmp', '-R', str(tree), '-B', str(tree/'out'),
+                   '--disable_clone_newcgroup', '-q', '--', cmd]
+        guard = 'test ! -w src && test -w out && '
     (tree/'src').write_bytes(os.urandom(320000))
     first = f'''rule create
-  command = cat $in > $out
+  command = {guard}cat $in > $out
 rule use
   command = sleep 0.25 && test -L $in && cat $in > $out
 rule copy
@@ -39,10 +52,10 @@ build {base}libx.rlib: create src
 build {base}a.sdump: create src
 build {base}b.sdump: create src
 build {base}a.lsdump: use {base}a.sdump
-build x: use {base}libx.rlib
-build y: use {base}a.lsdump
-build z: copy {base}b.sdump
-''' + ''.join('build '+name+': phony x y z\n' for name in live['GOALS'])
+build out/x: use {base}libx.rlib
+build out/y: use {base}a.lsdump
+build out/z: copy {base}b.sdump
+''' + ''.join('build '+name+': phony out/x out/y out/z\n' for name in live['GOALS'])
     for i in range(10):
         (tree/(store+str(i)+'.ninja.gz')).write_bytes(gzip.compress(first.encode() if not i else b'#\n'))
     (tree/'build.ninja').write_text('builddir = out\n'+''.join(f'subninja {store}{i}.ninja\n' for i in range(10)))
@@ -53,13 +66,14 @@ build z: copy {base}b.sdump
         os.mkfifo('out/fifo')
         handle = os.open('out/fifo', os.O_RDWR)
         try:
-            subprocess.run(['/usr/bin/python3', '-I', tools/'linux-live-outputs', cmd,
+            subprocess.run(['/usr/bin/python3', '-I', tools/'linux-live-outputs', *command,
                             '-d','keepdepfile','--frontend_file','out/fifo','-j','4',
                             *sorted(live['GOALS']), '-f','build.ninja'],check=True,timeout=20)
         finally:
             os.close(handle)
         assert not Path('out/.k518-scratch').exists() and not (reports/'shard-store.active').exists()
-        assert all(not Path(p).is_symlink() and Path(p).read_bytes()==Path('src').read_bytes() for p in 'xyz')
+        assert all(not p.is_symlink() and p.read_bytes()==Path('src').read_bytes()
+                   for p in map(Path, ('out/x', 'out/y', 'out/z')))
         assert not list(Path(base).iterdir())
         assert (reports/'ram-outputs.tsv').read_text().split()[1:4] == ['3','970752','0']
     finally:

@@ -12,7 +12,7 @@ import tempfile
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from k518_ninja_plan import PATHS, _message, plan
+from k518_ninja_plan import PATHS, _message, await_frontend, plan
 from k518_ram_outputs import Scratch
 
 ROOT = b'out/soong/.intermediates/'
@@ -232,9 +232,9 @@ def run(argv, journal, timer):
         args = argv.copy()
         args[pos+1] = str(fifo)
         with dest.open('wb') as sink, os.fdopen(os.open(fifo, os.O_RDWR), 'wb', buffering=0) as anchor, fifo.open('rb') as src:
-            with subprocess.Popen(args, pass_fds=(anchor.fileno(),)) as proc:
-                anchor.close()
+            with subprocess.Popen(args) as proc:
                 try:
+                    await_frontend(proc, src, anchor)
                     complete = tracker.forward(src, sink)
                 except BaseException:
                     proc.terminate()
@@ -252,9 +252,13 @@ if __name__ == '__main__':
     cwd = Path.cwd()
     reports = cwd.parent.parent/'reports'
     phase = Path('out/k518-stages.tsv')
+    ninja = 'prebuilts/build-tools/linux-x86/bin/ninja'
+    nsjail = 'prebuilts/build-tools/linux-x86/bin/nsjail'
+    jailed = (sys.argv[1:4] == [nsjail, '-x', ninja] and '--' in sys.argv[4:] and
+              sys.argv[sys.argv.index('--')+1:][:1] == [ninja])
     require(cwd == cwd.parent.parent/'run/platform17' and reports.resolve() == reports and
             phase.resolve() == cwd/phase and phase.read_text().splitlines()[-1].startswith('ninja-plan\t') and
-            GOALS.issubset(sys.argv) and sys.argv[1] == 'prebuilts/build-tools/linux-x86/bin/ninja',
+            GOALS.issubset(sys.argv) and (sys.argv[1] == ninja or jailed),
             'Expected a single TEST platform build')
     dest = reports/'live-outputs.tsv'
     if dest.exists():
