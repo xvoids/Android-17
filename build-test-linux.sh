@@ -633,6 +633,9 @@ main() {
             # Close the cache in the parent shell before generating the graph.
             platform_inputs
             step images
+            if [[ -f $work/shard-store.py ]]; then
+                run retire-platform tools/linux-retire-platform "$work"
+            fi
         fi
         step package "$status"
         echo "TEST kit checked: $work-kit"
