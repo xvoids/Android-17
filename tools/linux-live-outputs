@@ -17,8 +17,17 @@ from k518_ninja_plan import PATHS, _message, plan
 ROOT = b'out/soong/.intermediates/'
 FILE = re.compile(rb'out/soong/\.intermediates/[A-Za-z0-9_@./+~=-]+')
 GOALS = {'apexd_host', 'checkvintf', 'deapexer', 'simg2img', 'vendorimage', 'systemimage'}
-SUFFIX = (b'.o', b'.a', b'.jar', b'.srcjar', b'.rlib', b'.apk', b'.sdump', b'.flata',
-          b'.flat', b'.dex', b'.apex', b'.capex', b'.zip', b'.srcszip')
+SUFFIX = (b'.o', b'.a', b'.jar', b'.srcjar', b'.rlib', b'.apk', b'.sdump', b'.lsdump',
+          b'.flata', b'.flat', b'.dex', b'.apex', b'.capex', b'.zip', b'.srcszip',
+          b'.srcszipprecompiled', b'/proguard_dictionary', b'/proguard_configuration')
+# Exact host installation rule and Soong CopyFileRule after ABI validation.
+# Never infer the lifetime of arbitrary executables or runtime DSOs by name.
+HOST_COPY = re.compile(rb'/bin/bash -c "rm -f (out/host/linux-x86/bin/([A-Za-z0-9_+-]+))'
+                       rb' && cp -f -d (?P<src>out/soong/\.intermediates/\S+/linux_glibc_x86_64/\2) \1"')
+ABI_COPY = re.compile(rb'prebuilts/build-tools/path/linux-x86/rm -f '
+                      rb'((out/soong/\.intermediates/\S+/)([A-Za-z0-9_.+-]+\.so)) && '
+                      rb'prebuilts/build-tools/path/linux-x86/cp -d +'
+                      rb'(?P<src>\2before_final_validations/\3) \1')
 # Reading an archive, table of contents or response list may also read its
 # inputs. Keep these references until every indirect reader has finished.
 INDIRECT = (b'.a', b'.rlib', b'.toc', b'.rsp', b'.list', b'.inputs_list', b'.textproto')
@@ -29,10 +38,12 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def candidate(path):
+def candidate(path, copies=()):
     if not path.startswith(ROOT) or not FILE.fullmatch(path) or b'..' in path.split(b'/'):
         return False
-    return (path.endswith(SUFFIX) or b'/unstripped/' in path and
+    return (path.endswith(SUFFIX) or path in copies or
+            b'/merged_aconfig_files/' in path and path.endswith(b'/aconfig_merged.pb') or
+            b'/unstripped/' in path and
             (path.endswith(b'.so') or b'.' not in os.path.basename(path)))
 
 
@@ -62,6 +73,7 @@ class Lifetime:
         self.users = Counter()
         self.actions = {}
         self.running = {}
+        self.copies = set()
         self.ready = {}
         self.holds = {}
         self.done = self.count = self.size = self.cost = self.changed = 0
@@ -72,8 +84,13 @@ class Lifetime:
         self.produced.update(outputs)
         inputs = refs(event)
         self.users.update(inputs)
+        copy = HOST_COPY.fullmatch(event[6][0]) or ABI_COPY.fullmatch(event[6][0])
+        if copy and outputs == (copy[1],) and copy['src'] in event.get(3, ()):
+            # This copy is itself a counted reader. Its failure, a changed
+            # command or a pending .toc consumer keeps the source alive.
+            self.copies.add(copy['src'])
         # A symlink can be dereferenced outside the declared graph.
-        if re.search(rb'\bln\s+-[a-zA-Z]*s', event[6][0]):
+        if re.search(rb'\bln\s+(?:-\S+\s+)*(?:-[a-zA-Z]*s|--symbolic\b)', event[6][0]):
             self.users.update(inputs)
         self.actions[outputs[0]] = (outputs, inputs, hashlib.sha256(event[6][0]).digest())
 
@@ -124,7 +141,7 @@ class Lifetime:
             if name.endswith(INDIRECT) and self.users[name]:
                 self.holds[name] = inputs
                 self.users.update(inputs)
-            if candidate(name) and self.users[name]:
+            if candidate(name, self.copies) and self.users[name]:
                 # Keep the Clang sidecar until the object has been linked.
                 if name.endswith(b'.o'):
                     sidecar = name+b'.d'
