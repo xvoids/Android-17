@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 umask 077
+tools=$(realpath "$(dirname "$0")")
 cd "${1:?expected work}"
 root=$PWD
 rev=9b6c8c6a2f582a9d7817fd8275c8014959c60cc4
@@ -12,7 +13,7 @@ if [[ ! -d $repo/.git ]];then
     git init -q "$repo"
 fi
 if ! git -C "$repo" cat-file -e "$rev^{commit}" 2>/dev/null;then
-    git -C "$repo" fetch --no-tags --depth=1 https://github.com/msft-mirror-aosp/platform.prebuilts.build-tools.git "$rev"
+    "$tools/linux-fetch-revision" "$repo" https://github.com/msft-mirror-aosp/platform.prebuilts.build-tools.git "$rev"
 fi
 git -C "$repo" checkout -q --detach "$rev"
 [[ $(git -C "$repo" rev-parse HEAD) == "$rev" ]]

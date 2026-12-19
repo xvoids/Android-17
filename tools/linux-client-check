@@ -2,6 +2,7 @@
 # Authenticate the signed reference before attempting any installer rebuild.
 set -euo pipefail
 umask 077
+fetch_revision=$(realpath "$(dirname "$0")/linux-fetch-revision")
 SECONDS=0
 last=0
 elapsed() {
@@ -56,7 +57,7 @@ grep -Eq '^Pkg.Revision *= *30\.0\.16248370' "$ndk/source.properties"
 "$jdk/bin/javac" -version | grep '^javac 17\.'
 if [[ ! -d client/.git ]]; then
     git init -q client
-    git -C client fetch --no-tags --depth=1 https://github.com/xvoids/Tablet_client.git "$revision" "$base" "$overlay"
+    "$fetch_revision" client https://github.com/xvoids/Tablet_client.git "$revision" "$base" "$overlay"
     git -C client checkout -q --detach "$revision"
 fi
 [[ $(git -C client rev-parse HEAD) == "$revision" ]]

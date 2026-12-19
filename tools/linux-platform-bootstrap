@@ -20,11 +20,12 @@ for name in ['build/soong','build/blueprint','build/make','build/release','exter
             else 'msft-mirror-aosp/'+row['name'].replace('/','.'))
     print(name,row['revision'],repo,sep='\t')
 PY
+export K518_FETCH="$tools/linux-fetch-revision"
 xargs -P4 -n3 bash -ec '
     if [[ ! -d $1/.git ]]; then
         dir=$(mktemp -d "$top/.checkout.XXXXXXXX")
         git init -q "$dir"
-        git -C "$dir" fetch --no-tags -q --depth=1 "https://github.com/$3.git" "$2"
+        "$K518_FETCH" "$dir" "https://github.com/$3.git" "$2"
         git -C "$dir" checkout -q --detach "$2"
         mkdir -p "$(dirname "$1")"
         mv -T "$dir" "$1"

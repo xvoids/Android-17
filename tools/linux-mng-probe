@@ -2,6 +2,7 @@
 # Component builds against the applied TEST OTA5 probe, never installed as system files.
 set -euo pipefail
 umask 077
+tools=$(realpath "$(dirname "$0")")
 started_ms=$(date +%s%3N)
 source "$(dirname "$0")/linux-timing.sh"
 work=$(realpath -e "$1")
@@ -22,7 +23,7 @@ next_stage uart-cutover
 next_stage boringssl-headers
 sha=0cd1f6a94b670e6b61af95a06e71e690ae8e3262
 git init -q boring
-git -C boring fetch --no-tags --depth=1 https://github.com/msft-mirror-aosp/platform.external.boringssl.git "$sha"
+"$tools/linux-fetch-revision" boring https://github.com/msft-mirror-aosp/platform.external.boringssl.git "$sha"
 test "$(git -C boring rev-parse FETCH_HEAD)" = "$sha"
 git -C boring checkout -q FETCH_HEAD -- src/include
 next_stage manager-object

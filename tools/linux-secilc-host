@@ -12,7 +12,7 @@ cd -- "$1"
 tmp=$(mktemp -d "$PWD/.build.XXXXXXXX")
 trap 'rm -rf -- "$tmp"' EXIT
 git init -q "$tmp/selinux"
-git -C "$tmp/selinux" fetch -q --depth=1 --no-tags https://github.com/msft-mirror-aosp/platform.external.selinux.git "$rev"
+"$tools/linux-fetch-revision" "$tmp/selinux" https://github.com/msft-mirror-aosp/platform.external.selinux.git "$rev"
 git -C "$tmp/selinux" checkout -q --detach "$rev"
 [[ $(git -C "$tmp/selinux" rev-parse HEAD) == "$rev" ]]
 out=$PWD

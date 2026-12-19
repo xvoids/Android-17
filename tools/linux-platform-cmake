@@ -2,6 +2,7 @@
 # The reduced manifest lacks the Linux host tools referenced by binder_sdk_test.
 set -euo pipefail
 umask 077
+tools=$(realpath "$(dirname "$0")")
 cd "${1:?expected work}"
 echo '9a6418a8ce9312da1c8c48496e782f50cfcf89d30876e6d4fdd2b17bd6ba5672  run/base/default.xml' | sha256sum -c -
 declare -a scratch=()
@@ -12,7 +13,7 @@ fetch_project() {
     if [[ ! -e $target ]]; then
         tmp=$(mktemp -d "$PWD/.cmake.XXXXXXXX")
         git init -q "$tmp"
-        git -C "$tmp" fetch --no-tags -q --depth=1 "https://github.com/$repo.git" "$rev"
+        "$tools/linux-fetch-revision" "$tmp" "https://github.com/$repo.git" "$rev"
         git -C "$tmp" checkout -q --detach "$rev"
         mkdir -p "$(dirname "$target")"
         mv -T "$tmp" "$target"

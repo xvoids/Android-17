@@ -140,7 +140,7 @@ unwind=689a2af196d2de66803f91dd224e423252d7f171
 if [[ ! -e unwind ]]; then
     staged=$(mktemp -d "$out/tmp/unwind.XXXXXXXX")
     git init -q "$staged"
-    git -C "$staged" fetch --no-tags --depth=1 https://github.com/msft-mirror-aosp/platform.external.libunwind.git "$unwind"
+    "$tools/linux-fetch-revision" "$staged" https://github.com/msft-mirror-aosp/platform.external.libunwind.git "$unwind"
     git -C "$staged" checkout -q --detach "$unwind"
     mv "$staged" unwind
 fi

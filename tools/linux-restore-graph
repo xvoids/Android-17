@@ -73,7 +73,7 @@ for group,rev in graph['ABI'].items():
     prefix = 'prebuilts/abi-dumps/'+group+'/'
     with tempfile.TemporaryDirectory(dir=work) as tmp:
         subprocess.run(['git','init','-q',tmp],check=True)
-        subprocess.run(['git','-C',tmp,'fetch','--depth=1','--no-tags','-q',
+        subprocess.run([Path(__file__).resolve().with_name('linux-fetch-revision'),tmp,
                         'https://github.com/msft-mirror-aosp/platform.prebuilts.abi-dumps.'+group+'.git',rev],check=True)
         # Read only requested blobs without checking out another full tree.
         with subprocess.Popen(['git','-C',tmp,'cat-file','--batch'],stdin=subprocess.PIPE,stdout=subprocess.PIPE) as git:

@@ -2,13 +2,14 @@
 # Restore the pinned Soong SELinux plugin, preserving TEST's patched policy files.
 set -euo pipefail
 umask 077
+tools=$(realpath "$(dirname "$0")")
 cd "${1:?expected work}"
 rev=895c7f4dcaa61fbe3155c0c273db63cbda9cd1ac
 grep -F 'path="system/sepolicy" revision="'$rev'"' run/base/macbuild-reduced.xml
 repo=$PWD/run/platform-sepolicy
 if [[ ! -d $repo/.git ]];then git init -q "$repo";fi
 if ! git -C "$repo" cat-file -e "$rev^{commit}" 2>/dev/null;then
-    git -C "$repo" fetch --no-tags --depth=1 https://github.com/msft-mirror-aosp/platform.system.sepolicy.git "$rev"
+    "$tools/linux-fetch-revision" "$repo" https://github.com/msft-mirror-aosp/platform.system.sepolicy.git "$rev"
 fi
 git -C "$repo" checkout -q --detach "$rev"
 [[ $(git -C "$repo" rev-parse HEAD) == "$rev" ]]
