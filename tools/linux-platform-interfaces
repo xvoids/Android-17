@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Restore AIDL and HIDL definitions from complete projects, keeping TEST edits.
+set -euo pipefail
+umask 077
+tools=$(realpath "$(dirname "$0")")
+cd "${1:?expected work}"
+export root=$PWD
+manifest=$root/run/base/macbuild-reduced.xml
+echo "ceb2fba375f4e6d4a55dd2c608584374077238cc84ded75ae600ee727c7bd2a1  $manifest" | sha256sum -c -
+mkdir -p run/interfaces
+python3 - "$manifest" <<'PY' >reports/interfaces.tsv
+from xml.etree import ElementTree as ET
+import sys
+entries = {e.get('path',e.get('name')):e for e in ET.parse(sys.argv[1]).iter('project')}
+for name in ['hardware/interfaces','system/tools/aidl','system/tools/hidl','system/media',
+             'frameworks/hardware/interfaces','system/hardware/interfaces','system/libhidl','frameworks/av','kernel/configs','system/tools/xsdc']:
+    project = entries[name]
+    print(name,project.get('revision'),'msft-mirror-aosp/'+project.get('name').replace('/','.'),sep='\t')
+PY
+export K518_FETCH="$tools/linux-fetch-revision"
+xargs -P4 -n3 bash -ec '
+    dir=$root/run/interfaces/${1//\//_}
+    dest=$root/run/platform17/$1
+    if [[ ! -d $dir/.git ]];then git init -q "$dir";fi
+    if ! git -C "$dir" cat-file -e "$2^{commit}" 2>/dev/null;then
+        "$K518_FETCH" "$dir" "https://github.com/$3.git" "$2"
+    fi
+    git -C "$dir" checkout -q --detach "$2"
+    [[ $(git -C "$dir" rev-parse HEAD) == "$2" ]]
+    git -C "$dir" diff --quiet HEAD
+    mkdir -p "$dest"
+    for input in "$dir"/*;do cp -aln "$input" "$dest/"; done
+    echo "$1 $2"
+' _ <reports/interfaces.tsv
+read -r probe <reports/overlay-dir
+for name in drm/mediadrm/plugins/clearkey/aidl/Android.bp media/libaudiohal/impl/Android.bp;do
+    cmp "$probe/tree/frameworks/av/$name" "run/platform17/frameworks/av/$name"
+done

@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Independent host link test. Never install these objects in the Soong tree."""
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import hashlib
+import os
+import subprocess
+import sys
+import tempfile
+import time
+
+work = Path(sys.argv[1]).resolve()
+os.chdir(work/'run/platform17')
+subprocess.run(['sha256sum','-c','--quiet',work/'reports/icu-sources.sha256'],check=True)
+icu = Path('external/icu')
+src = icu/'icu4c/source'
+root = Path('out/soong/.intermediates')
+sql = root/'external/sqlite'
+cxx = root/'prebuilts/clang/host/linux-x86/libc++/linux_glibc_x86_64_shared/libc++.so'
+clang = Path('prebuilts/clang/host/linux-x86/clang-r584948b')
+gcc = 'prebuilts/gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8'
+command = [clang/'bin/clang++','-target','x86_64-linux-gnu','--gcc-toolchain='+gcc,'--sysroot='+gcc+'/sysroot','-m64']
+compile_args = ['-std=c++20','-fPIC','-fvisibility=hidden','-D_REENTRANT','-DUCONFIG_USE_ML_PHRASE_BREAKING=1',
+                '-nostdinc++','-isystem',clang/'include/c++/v1','-I',src/'common','-I',src/'i18n',
+                '-I',icu/'libandroidicuinit/include','-I',icu/'android_icu4c/include']
+link = ['-B'+gcc+'/lib/gcc/x86_64-linux/4.8.3','-shared','-fuse-ld=lld','-nostdlib++','-Wl,--no-undefined','-Wl,--no-undefined-version',
+        '-L'+gcc+'/lib/gcc/x86_64-linux/4.8.3','-L'+gcc+'/x86_64-linux/lib64']
+start = time.monotonic_ns()
+with tempfile.TemporaryDirectory(dir=work,prefix='.icu-link.') as folder:
+    tmp = Path(folder)
+    def compile_source(path):
+        dest = tmp/(path.parent.name+'-'+path.stem+'.o')
+        args = {'common':['-DU_COMMON_IMPLEMENTATION'],'i18n':['-DU_I18N_IMPLEMENTATION']}.get(path.parent.name,[])
+        subprocess.run(command+compile_args+args+['-c',path,'-o',dest],check=True)
+        return dest
+
+    def shared(name,objs):
+        output = tmp/name
+        subprocess.run(command+link+['-Wl,-soname,'+name,'-o',output]+objs+[cxx,'-ldl','-lpthread','-lm','-lrt'],check=True)
+        print(name,output.stat().st_size,hashlib.sha256(output.read_bytes()).hexdigest(),
+              'elapsed_ms',(time.monotonic_ns()-start)//1000000,flush=True)
+        return output
+
+    with ThreadPoolExecutor(4) as pool:
+        common = list((src/'common').glob('*.cpp'))+list((icu/'libandroidicuinit').glob('*.cpp'))+[src/'stubdata/stubdata.cpp']
+        i18n = list((src/'i18n').glob('*.cpp'))
+        if len(common)!=205 or len(i18n)!=254:
+            sys.exit('Incomplete ICU sources')
+        uc = shared('libicuuc-host.so',list(pool.map(compile_source,sorted(common))))
+        intl = shared('libicui18n-host.so',list(pool.map(compile_source,sorted(i18n)))+[uc])
+    sqlite = sql/'dist/libsqlite/linux_glibc_x86_64_static/obj/external/sqlite/dist/sqlite-autoconf-3500600/sqlite3.o'
+    android = sql/'android/libsqlite3_android/linux_glibc_x86_64_static/thin-link/libsqlite3_android.a'
+    result = shared('libsqlite.so',[sqlite,'-Wl,--whole-archive',android,'-Wl,--no-whole-archive',intl,uc])
+    needed = subprocess.check_output(['readelf','-d',result],text=True)
+    if not all('['+x.name+']' in needed for x in (intl,uc)):
+        sys.exit('Missing host ICU dependencies')
+print('Host SQLite link verified independently. Full Soong graph regeneration required.')

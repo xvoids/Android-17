@@ -1,0 +1,206 @@
+#!/usr/bin/env bash
+# Save only control results to a new private sibling before scratch cleanup.
+set -euo pipefail
+umask 077
+work=$(realpath -e "${1:?expected work}")
+output=$(realpath -m "${2:?expected new results directory}")
+[[ $output != "$work" && $output != "$work"/* && ! -e $output && ! -L $output ]]
+tree=$work/run
+# Only compact checkpoints may share immutable products. The kit, final
+# results, refresh-results and all logs and manifests stay independent.
+checkpoint=0
+if [[ $output == "$work-results" && ! -e $work-kit && ! -L $work-kit &&
+      ( ${K518_STAGED:-} == 1 || -d $work-components ) ]]; then
+    checkpoint=1
+fi
+save_verified() {
+    # The caller has already verified this manifest. Only link products
+    # installed once or replaced by rename, never an arbitrary directory.
+    if (( ! checkpoint )); then
+        local root=$1 destination=$2
+        shift 3
+        if (( $# )); then
+            cp -a -- "${@/#/$root/}" "$destination/"
+        else
+            cp -a -- "$root/." "$destination/"
+        fi
+        return
+    fi
+    python3 - "$@" <<'PY'
+import errno
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import sys
+
+source, dest, receipt, *names = sys.argv[1:]
+root, target = Path(source), Path(dest)
+if root.resolve(strict=True) != root or target.resolve(strict=True) != target:
+    sys.exit('Unexpected checkpoint path')
+allowed = {
+    'boot-subset': r'(boot|recovery|resource)\.img',
+    'q-versioner': r'versioner|usr/lib/x86_64-linux-gnu/libclang-cpp\.so\.19\.1',
+    'tree': r'lib/[^/]+\.so|etc/[^/]+\.txt|apex_manifest\.pb',
+}.get(root.name, r'com\.android\.vndk\.v29\.apex')
+verified = set()
+for line in (root/receipt).read_text().splitlines():
+    sha, _, name = line.partition('  ')
+    if re.fullmatch('[0-9a-f]{64}', sha) and re.fullmatch(allowed, name):
+        verified.add(name)
+linked = 0
+
+def save(src, dst):
+    global linked
+    info = src.lstat()
+    if stat.S_ISDIR(info.st_mode):
+        dst.mkdir()
+        for child in src.iterdir():
+            save(child, dst/child.name)
+        return
+    if not stat.S_ISREG(info.st_mode) or os.path.lexists(dst):
+        sys.exit('Unsafe checkpoint file: ' + str(src))
+    if str(src.relative_to(root)) in verified:
+        try:
+            os.link(src, dst, follow_symlinks=False)
+        except OSError as exc:
+            if exc.errno not in (errno.EXDEV, errno.EMLINK, errno.EPERM, errno.EOPNOTSUPP):
+                raise
+        else:
+            if not os.path.samestat(info, dst.lstat()):
+                sys.exit('Changed checkpoint file: ' + str(src))
+            linked += info.st_blocks * 512
+            return
+    with src.open('rb') as source, dst.open('xb') as copy:
+        shutil.copyfileobj(source, copy)
+    shutil.copystat(src, dst)
+
+for name in names or os.listdir(root):
+    save(root/name, target/name)
+if linked:
+    print('checkpoint', target.name, 'linked_allocated_bytes', linked)
+PY
+    (cd "$2" && sha256sum --quiet -c "$3")
+}
+"$(dirname "$0")/linux-download-report" "$work"
+client=$(sed -n 's/^K518_SOURCE_TABLET_CLIENT_DIR=//p' "$work/reports/client.log" | tail -1)
+[[ $client == "$tree"/client-build.* && -s $client/tabletSetup ]]
+(cd "$client" && sha256sum -c tabletSetup.sha256)
+(cd "$tree/boot-subset" && sha256sum -c SHA256SUMS)
+mkdir "$output"
+mkdir "$output"/{reports,components,components/board}
+mkdir "$output/boot-subset"
+save_verified "$tree/boot-subset" "$output/boot-subset" SHA256SUMS
+cp -a "$work/reports" "$output/reports/linux"
+cp -a "$tree/reports" "$output/reports/inputs"
+cp "$work/platform.sha256" "$tree/linux.sha256" "$tree/client.tsv" "$output/reports/"
+cp "$tree/out/.config" "$output/reports/kernel.config"
+cp "$tree/out/Module.symvers" "$output/reports/"
+"$(dirname "$0")/linux-radio-symvers" "$tree" "$output/reports/radio.symvers"
+cp "$tree/out/arch/arm/boot/zImage" "$output/components/"
+cp -a "$tree/radio" "$output/components/"
+for build in "$tree"/tmp/boot.*; do
+    if [[ -d $build/images || ! -s $build/ramdisk.gz ]]; then continue; fi
+    "$(dirname "$0")/linux-check-ramdisk" "$output/boot-subset/boot.img" "$tree/base" "$build" "$tree/radio"
+    cp "$build/"{init,display.jar,ramdisk.gz,second/second.bin} "$output/components/board/"
+    cp -a "$build/modules/"*.ko "$output/components/board/"
+    break
+done
+test -s "$output/components/board/goodix.ko"
+cp "$client/"{tabletSetup,tabletSetup.sha256,tablet-package.json,qw1-setup-verifier.jar} "$output/components/"
+for original in "$client"/payload/metadata-*/linux.elf; do
+    name=$(basename "$(dirname "$original")")
+    cp "$original" "$output/components/$name.raw.elf"
+done
+cp "$tree/q-targets/k518-runtime-arm/"*.a "$output/components/"
+cp "$tree/q-targets/prebuilts/clang/host/linux-x86/clang-r353983c1/lib64/clang/9.0.3/lib/linux/"*.a "$output/components/"
+if [[ -f $work/reports/mng-objects ]]; then
+    read -r mng < "$work/reports/mng-objects"
+    [[ $mng == "$work"/overlay.*/objects.* ]]
+    cp "$mng/"{qw1-uart-guardian,qw1-uart-cutover,ota.o,classes/classes.dex} "$output/components/"
+fi
+if [[ -x $tree/soong-linux/soong_build ]]; then
+    cp "$tree/soong-linux/soong_build" "$output/components/"
+fi
+for tool in aidl-cpp hidl-gen sbox; do
+    binary=$tree/q-generators/bin-$tool/$tool
+    if [[ -x $binary ]]; then cp "$binary" "$output/components/"; fi
+done
+if [[ -f $tree/q-versioner/versioner.sha256 ]]; then
+    (cd "$tree/q-versioner" && sha256sum -c versioner.sha256)
+    mkdir "$output/components/versioner"
+    save_verified "$tree/q-versioner" "$output/components/versioner" versioner.sha256 versioner versioner.sha256 usr
+fi
+if [[ -f $tree/q-shared/objects/SHA256SUMS ]]; then
+    (cd "$tree/q-shared/objects" && sha256sum --quiet -c SHA256SUMS)
+    mkdir "$output/components/q-shared"
+    (cd "$tree/q-shared/objects"
+     cp SHA256SUMS elf.log "$output/components/q-shared/"
+     cut -c67- SHA256SUMS | while read -r path; do cp --parents "$path" "$output/components/q-shared/"; done)
+    (cd "$output/components/q-shared" && sha256sum --quiet -c SHA256SUMS)
+    if [[ -d $tree/q-shared/payload ]]; then
+        (cd "$tree/q-shared" && sha256sum -c payload.sha256)
+        cp -a "$tree/q-shared/"{payload,payload.sha256} "$output/components/q-shared/"
+    fi
+fi
+if [[ -s $tree/apex-tools/apex_manifest.pb ]]; then
+    cp "$tree/apex-tools/"{apex_manifest.pb,manifest.json,com.android.vndk-file_contexts} "$output/components/"
+fi
+if [[ -f $work/reports/q-payload-dir ]]; then
+    read -r payload < "$work/reports/q-payload-dir"
+    [[ $payload == "$tree"/q-payload.* && ${payload%/*} == "$tree" ]]
+    (cd "$payload/tree" && sha256sum --quiet -c SHA256SUMS)
+    mkdir "$output/components/vndk29-payload"
+    save_verified "$payload/tree" "$output/components/vndk29-payload" SHA256SUMS
+    if [[ -s $payload/apex.sha256 ]]; then
+        (cd "$payload" && sha256sum -c apex.sha256)
+        save_verified "$payload" "$output/components" apex.sha256 com.android.vndk.v29.apex apex.sha256
+    fi
+fi
+if [[ -f $work/reports/native-dir ]]; then
+    read -r graph < "$work/reports/native-dir"
+    [[ $graph =~ ^native-graph\.[[:alnum:]]{8}$ ]]
+    native=$tree/soong-linux/$graph
+    obj=$native/.intermediates/bionic/libc/async_safe/libasync_safe/android_arm_armv7-a-neon_vendor_static/obj/bionic/libc/async_safe/async_safe_log.o
+    if [[ -s $obj ]]; then
+        cp "$obj" "$output/components/"
+        readelf -hA "$obj" > "$output/reports/arm-object.txt"
+        grep -q 'Tag_CPU_arch: v7' "$output/reports/arm-object.txt"
+    fi
+    if [[ -f $native/.ninja_log ]]; then cp "$native/.ninja_log" "$output/reports/ninja.tsv"; fi
+    (cd "$native" && sha256sum graph.ninja targets.txt > "$output/reports/graph.sha256")
+fi
+platform=$tree/platform17/out
+if [[ -x $platform/soong_ui ]]; then
+    mkdir "$output/components/android17" "$output/reports/platform17"
+    if [[ -s $tree/test-images/vendor1-prefix.img ]] &&
+       awk '$1=="vendor-prefix"{ok=$6==0} END{exit !ok}' "$work/reports/budget.tsv"; then
+        cp --sparse=always "$tree/test-images/vendor1-prefix.img" "$output/components/android17/"
+        cmp "$tree/test-images/vendor1-prefix.img" "$output/components/android17/vendor1-prefix.img"
+    fi
+    for name in soong_ui .path_interposer mk2rbc rbcrun release-config host/linux-x86/bin/soong_build; do
+        if [[ -x $platform/$name ]]; then cp "$platform/$name" "$output/components/android17/"; fi
+    done
+    for name in error.log .module_paths/Android.bp.list .module_paths/Android.mk.list soong/soong.aosp_arm.variables; do
+        if [[ -f $platform/$name ]]; then cp "$platform/$name" "$output/reports/platform17/"; fi
+    done
+fi
+cp "$work/mobile/archives.sha256" "$work/host-deb/debian.sha256" "$output/reports/"
+if [[ -f $work/reports/VINTF.txt ]]; then
+    cp "$work/reports/VINTF.txt" "$output/reports/"
+else
+    echo 'NOT RUN. No validated system and vendor pair.' > "$output/reports/VINTF.txt"
+fi
+if [[ -s $work-kit/SHA256SUMS && ! -L $work-kit ]] &&
+    awk '$1=="final-kit"{ok=$6==0}END{exit !ok}' "$work/reports/budget.tsv"; then
+    (cd "$work-kit" && sha256sum --quiet -c SHA256SUMS)
+    cp "$work-kit/SHA256SUMS" "$output/reports/kit.sha256"
+    echo 'Комплект TEST сохранён рядом в каталоге -kit. Испытания на устройстве не проводились.' >"$output/README.txt"
+else
+    echo 'Частичные результаты TEST. Не устанавливать и не публиковать.' > "$output/README.txt"
+fi
+"$(dirname "$0")/linux-issues" "$output/reports"
+cd "$output"
+find . -type f ! -path ./SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS
+sha256sum --quiet -c SHA256SUMS

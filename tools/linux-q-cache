@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Use a verified private cache for the 247 Q targets outside the local runtime build."""
+import csv
+import hashlib
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+MANIFEST = 'c04bd5982af96475b5579189a3d362da6e43fadf5ddcd9531831f1725186605f'
+
+
+def require(ok, message):
+    if not ok:
+        sys.exit('VNDK 29 cache: ' + message)
+
+
+def digest(path):
+    require(path.resolve() == path and path.is_file(), f'unsafe input {path}')
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def check_arm(path):
+    require(path.resolve() == path and path.is_file(), f'unsafe library {path}')
+    with path.open('rb') as stream:
+        header = stream.read(52)
+    require(header[:7] == b'\x7fELF\x01\x01\x01' and header[16:20] == b'\x03\0\x28\0'
+            and header[36:40] == b'\0\x02\0\x05', f'expected ARM32 EABI5 DSO {path.name}')
+    info = subprocess.check_output(['readelf', '-WdA', path], text=True,
+                                   env=dict(os.environ, LC_ALL='C'))
+    require('Tag_CPU_arch: v7' in info and f'Library soname: [{path.name}]' in info,
+            f'wrong ARM attributes or SONAME {path.name}')
+
+
+def targets(work, graph):
+    source = work/'run/base/MacBuild/experimental/vndk29/q-vndk29-build-targets.tsv'
+    require(digest(source) == MANIFEST, 'unexpected Q target manifest')
+    paths = [Path(row[1]) for row in csv.reader(source.read_text().splitlines(), delimiter='\t')
+             if len(row) >= 3 and row[2] == 'soong']
+    require(len(paths) == len({p.name for p in paths}) == 248, 'expected 248 unique targets')
+    for path in paths:
+        require(path.parts[0] == '.intermediates' and '..' not in path.parts
+                and path.parent.name == 'android_arm_armv7-a-neon_vendor_shared'
+                and path.suffix == '.so', f'unsafe graph output {path}')
+    outputs = {p.name: graph/p for p in paths}
+    # This file was already linked by q-libs and used by q-shared-link.
+    # Keep it from the current build, including its local build ID.
+    check_arm(outputs.pop('libc++.so'))
+    return outputs
+
+
+def install(lib, outputs, graph):
+    require(lib.resolve() == lib and lib.is_dir(), 'unsafe library directory')
+    require({p.name for p in lib.iterdir()} == set(outputs), 'unexpected cached library set')
+    for dest in outputs.values():
+        require(dest.resolve() == dest and not os.path.lexists(dest), f'output conflict {dest}')
+
+    # Copy into a private staging directory. Never link the fetched input to a
+    # compiler output. Only expose files once the entire set has passed checks.
+    published = []
+    with tempfile.TemporaryDirectory(dir=graph) as folder:
+        for name in sorted(outputs):
+            source = lib/name
+            checksum = digest(source)
+            copy = Path(folder)/name
+            shutil.copyfile(source, copy)
+            require(digest(copy) == checksum, f'copy mismatch {name}')
+            check_arm(copy)
+            copy.chmod(0o700)  # Match stripped Q shared objects in the private tree.
+        try:
+            for name, dest in outputs.items():
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                require(dest.parent.resolve() == dest.parent, f'unsafe target {dest}')
+                copy = Path(folder)/name
+                os.link(copy, dest)
+                published.append((copy, dest))
+        except BaseException:
+            for copy, dest in reversed(published):
+                if os.path.samestat(copy.lstat(), dest.lstat()):
+                    dest.unlink()
+            raise
+
+
+def main():
+    start = time.monotonic_ns()
+    os.umask(0o077)
+    require(len(sys.argv) == 2, 'expected WORK')
+    work = Path(sys.argv[1])
+    cache = Path(os.environ.get('K518_Q_CACHE', ''))
+    require(work.is_absolute() and work.resolve() == work and work.is_dir()
+            and work in cache.parents and cache.resolve() == cache and cache.is_dir(),
+            'expected an absolute cache directory inside WORK')
+    reports = work/'reports'
+    require(reports.resolve() == reports, 'unsafe report directory')
+    with (reports/'budget.tsv').open() as stream:
+        stages = {row['stage']: row['exit'] for row in csv.DictReader(stream, delimiter='\t')}
+    for step in ('q-graph-native', 'q-graph-dry', 'q-libs', 'q-shared-link'):
+        require(stages.get(step) == '0', 'missing successful ' + step)
+    name = (reports/'native-dir').read_text().strip()
+    require(re.fullmatch(r'native-graph\.[A-Za-z0-9]{8}', name), 'unexpected native graph')
+    graph = work/'run/soong-linux'/name
+    require(graph.resolve() == graph and graph.is_dir(), 'unsafe native graph')
+    # Keep the compiler checks, live ARMv7 probe and local runtime dependencies.
+    compiler = Path(__file__).resolve().with_name('linux-q-compile')
+    subprocess.run([compiler, work, '--runtime-inputs'], check=True)
+    outputs = targets(work, graph)
+    install(cache/'components/vndk29-payload/lib', outputs, graph)
+    print('VNDK29 cache-hit restored', len(outputs), 'local libc++.so + 3 compiler-rt',
+          'duration_ms', (time.monotonic_ns()-start)//1000000, flush=True)
+
+
+if __name__ == '__main__':
+    main()

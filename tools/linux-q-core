@@ -1,0 +1,313 @@
+#!/usr/bin/env python3
+"""Build a Q hiddenapi signature library from public SDK and CorePlatformApi.
+
+The SDK subset supplies unmodified public members. Compile the additional Q
+signatures as headers with Q Turbine and give concrete methods SDK stub bodies.
+This is a DEX signature provider, not a framework runtime implementation.
+"""
+from collections import defaultdict
+import hashlib
+from pathlib import Path
+import re
+import struct
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+PUBLIC = "17ec5ec253c45463160c5a37e9bae5f41b35184010cbdd9240749c7d30e1afd7"
+INPUTS = {
+    "core.txt": (
+        "aosp-mirror-neo/platform_libcore/ed55099f4dc0a7bf3aba3d1f6451bae5ba2c010b/"
+        "mmodules/core_platform_api/api/platform/current-api.txt",
+        "12a1bfb70c1d17fa7f5fc823d6e6e589cbc309379061d6d197519b1a143ebe1f"),
+    "turbine.jar": (
+        "msft-mirror-aosp/platform.prebuilts.build-tools/241060b322d60c3deb447e3fe63be9d479237381/"
+        "common/framework/turbine.jar",
+        "0f64fda69eaac12ba0560be33345c8e7dcbcf07f3857e847e8badf63a5d7ca5b"),
+}
+
+
+def check(condition, message):
+    if not condition:
+        raise SystemExit(message)
+
+
+def descriptor(name):
+    if name.endswith("[]"):
+        return "[" + descriptor(name[:-2])
+    name = re.sub("<.*>", "", name)
+    primitives = dict(zip("void boolean byte char short int long float double".split(), "VZBCSIJFD"))
+    if name in primitives:
+        return primitives[name]
+    if name == "T":
+        name = "Object"
+    if "." not in name:
+        name = "java.lang." + name
+    parts = name.split(".")
+    first = next(i for i, part in enumerate(parts) if part[0].isupper())
+    return "L" + "/".join(parts[:first] + ["$".join(parts[first:])]) + ";"
+
+
+def headers(root):
+    # Parse this exact v2 signature file. Record JVM descriptors independently
+    # of Turbine so that implicit constructors cannot expand the API.
+    types, members, wanted = {}, defaultdict(list), []
+    for line in (root / "core.txt").read_text().splitlines():
+        s = line.strip().split("; //")[0].rstrip(";")
+        s = re.sub(r"@(NonNull|Nullable) ", "", s)
+        if not s or s == "}" or s.startswith("//"):
+            continue
+        if s.startswith("package "):
+            pkg = s.split()[1]
+        elif line.startswith("  ") and not line.startswith("    "):
+            kind, cls = re.search(r"(class|interface|enum) ([^ <]+)", s).groups()
+            key = pkg.replace(".", "/") + "/" + cls.replace(".", "$")
+            if " implements " in s:
+                a, b = s[:-2].split(" implements ")
+                s = a + " implements " + re.sub(r" (?=[a-z])", ", ", b) + " {"
+            types[key] = s.replace(" " + cls, " " + cls.split(".")[-1], 1)
+        else:
+            mode, text = s.split(" ", 1)
+            if mode in ("method", "ctor"):
+                head, rest = text.split("(", 1)
+                args, end = rest.split(")", 1)
+                args = args.split(", ") if args else []
+                params = ", ".join(t + " p" + str(i) for i, t in enumerate(args))
+                if mode == "ctor":
+                    head = head.replace(cls, cls.split(".")[-1])
+                    name, ret = "<init>", "V"
+                else:
+                    name, ret = head.split()[-1], descriptor(head.split()[-2])
+                desc = "(" + "".join(map(descriptor, args)) + ")" + ret
+                text = head + "(" + params + ")" + end
+                # Thread's nested public type comes from the bootclasspath.
+                text = text.replace("Thread.UncaughtExceptionHandler", "Thread$UncaughtExceptionHandler")
+                text += ";" if "abstract " in head or "native " in head or kind == "interface" else " {}"
+            else:
+                check(mode in ("field", "enum_constant"), line)
+                typ, name = text.split(" = ")[0].split()[-2:]
+                desc = descriptor(typ)
+                text = name + "," if mode == "enum_constant" else text + ";"
+            wanted.append(key + " " + name + " " + desc)
+            members[key].append(text)
+    check(len(types) == 189 and len(set(wanted)) == 755, "Unexpected CorePlatformApi")
+    (root / "wanted").write_text("\n".join(wanted) + "\n")
+
+    def render(key):
+        children = [render(n) for n in types if n.rpartition("$")[0] == key]
+        return "\n".join([types[key], *members[key], *children, "}"])
+
+    with zipfile.ZipFile(root / "headers.jar", "w") as src:
+        for key in types:
+            if "$" not in key:
+                src.writestr(key + ".java", "package " + key.rpartition("/")[0].replace("/", ".")
+                             + ";\n" + render(key))
+    return set(types)
+
+
+ASM = r"""
+import java.nio.file.*;
+import java.util.*;
+import java.util.zip.*;
+import jdk.internal.org.objectweb.asm.*;
+import jdk.internal.org.objectweb.asm.tree.*;
+
+class Core implements Opcodes {
+    static Map<String,ClassNode> classes = new TreeMap<>();
+    static ClassNode read(byte[] b) {
+        ClassNode n = new ClassNode();
+        new ClassReader(b).accept(n,0);
+        return n;
+    }
+    static String id(String owner, String name, String desc) {
+        return owner+" "+name+" "+desc;
+    }
+    public static void main(String[] args) throws Exception {
+        if (args.length == 2) {
+            try (var in = new ZipInputStream(Files.newInputStream(Path.of(args[0])))) {
+                while (in.getNextEntry()!=null) {
+                    var n = read(in.readAllBytes());
+                    System.out.println(n.name);
+                    for (var m : n.methods) System.out.println(id(n.name,m.name,m.desc));
+                    for (var f : n.fields) System.out.println(id(n.name,f.name,f.desc));
+                }
+            }
+            return;
+        }
+        Set<String> wanted = new TreeSet<>(Files.readAllLines(Path.of("wanted")));
+        try (ZipFile sdk = new ZipFile(args[0])) {
+            for (String name : Files.readAllLines(Path.of("public"))) {
+                try (var stream = sdk.getInputStream(sdk.getEntry(name+".class"))) {
+                    classes.put(name,read(stream.readAllBytes()));
+                }
+            }
+        }
+        try (var in = new ZipInputStream(Files.newInputStream(Path.of("delta.jar")))) {
+            while (in.getNextEntry()!=null) {
+                ClassNode delta = read(in.readAllBytes());
+                ClassNode dest = classes.getOrDefault(delta.name,delta);
+                var fields = new ArrayList<>(delta.fields);
+                var methods = new ArrayList<>(delta.methods);
+                if (dest == delta) {
+                    dest.fields.clear();
+                    dest.methods.clear();
+                    classes.put(dest.name,dest);
+                }
+                for (FieldNode f : fields) {
+                    if (wanted.remove(id(dest.name,f.name,f.desc)) && dest.fields.stream()
+                        .noneMatch(x -> x.name.equals(f.name) && x.desc.equals(f.desc))) dest.fields.add(f);
+                }
+                for (MethodNode m : methods) {
+                    if (!wanted.remove(id(dest.name,m.name,m.desc))) continue;
+                    if (dest.methods.stream().anyMatch(x -> x.name.equals(m.name) && x.desc.equals(m.desc))) continue;
+                    if ((m.access & (ACC_ABSTRACT|ACC_NATIVE))==0) {
+                        m.visitCode();
+                        m.visitTypeInsn(NEW,"java/lang/RuntimeException");
+                        m.visitInsn(DUP);
+                        m.visitLdcInsn("Stub!");
+                        m.visitMethodInsn(INVOKESPECIAL,"java/lang/RuntimeException","<init>","(Ljava/lang/String;)V",false);
+                        m.visitInsn(ATHROW);
+                        m.visitMaxs(0,0);
+                        m.visitEnd();
+                    }
+                    dest.methods.add(m);
+                }
+            }
+        }
+        if (!wanted.isEmpty()) throw new IllegalStateException("Absent signatures "+wanted);
+        try (var out = new ZipOutputStream(Files.newOutputStream(Path.of("core.jar")))) {
+            for (var n : classes.values()) {
+                var writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+                n.accept(writer);
+                var entry = new ZipEntry(n.name+".class");
+                entry.setTimeLocal(java.time.LocalDateTime.of(2009,1,1,0,0));
+                out.putNextEntry(entry);
+                out.write(writer.toByteArray());
+                out.closeEntry();
+            }
+        }
+    }
+}
+"""
+
+
+def build(public, target, root):
+    check(hashlib.sha256(public.read_bytes()).hexdigest() == PUBLIC, "Unexpected Q public SDK")
+    for filename, (url, digest) in INPUTS.items():
+        path = root / filename
+        if not path.exists():
+            subprocess.run(["curl", "-fsSL", "--retry", "2", "--max-time", "180",
+                            "https://raw.githubusercontent.com/" + url, "-o", path], check=True)
+        check(hashlib.sha256(path.read_bytes()).hexdigest() == digest, filename)
+    with zipfile.ZipFile(public) as sdk:
+        base = {n[:-6] for n in sdk.namelist() if n.endswith(".class")
+                and n.startswith(("java/", "javax/", "dalvik/", "android/icu/", "android/system/", "org/"))
+                and not n.startswith(("javax/microedition/", "org/apache/"))}
+    check(len(base) == 1592, "Unexpected public core packages")
+    (root / "public").write_text("\n".join(sorted(base)) + "\n")
+    expected = base | headers(root)
+    subprocess.run(["java", "-Xmx512m", "-jar", "turbine.jar", "--source_jars", "headers.jar",
+                    "--bootclasspath", public, "--output", "delta.jar"], cwd=root, check=True)
+    (root / "Core.java").write_text(ASM)
+    opts = ["--add-exports=java.base/jdk.internal.org.objectweb.asm" + suffix + "=ALL-UNNAMED"
+            for suffix in ("", ".tree")]
+    subprocess.run(["java", "-Xmx512m", *opts, "Core.java", public], cwd=root, check=True)
+    with zipfile.ZipFile(root / "core.jar") as output:
+        check(set(output.namelist()) == {k + ".class" for k in expected}, "Core class set")
+    with target.open("xb") as f:
+        f.write((root / "core.jar").read_bytes())
+    print("Q public core classes", len(base), "merged classes", len(expected), "platform members", 755)
+
+
+def dex_surface(data):
+    """Read defined classes and encoded members, not just DEX string references."""
+    def uint(offset):
+        return struct.unpack_from("<I", data, offset)[0]
+
+    def leb(offset):
+        result = 0
+        for shift in range(0, 35, 7):
+            byte = data[offset]
+            offset += 1
+            result |= (byte & 127) << shift
+            if byte < 128:
+                return result, offset
+        raise ValueError("Invalid ULEB128")
+
+    def table(offset, stride):
+        size, start = struct.unpack_from("<II", data, offset)
+        return range(start, start + size * stride, stride)
+
+    strings = []
+    for pos in table(56, 4):
+        _, begin = leb(uint(pos))
+        strings.append(data[begin:data.index(b"\0", begin)].decode("utf8", "replace"))
+    types = [strings[uint(p)] for p in table(64, 4)]
+    protos = []
+    for pos in table(72, 12):
+        args = uint(pos + 8)
+        indexes = struct.unpack_from("<%dH" % uint(args), data, args + 4) if args else ()
+        protos.append("(" + "".join(types[i] for i in indexes) + ")" + types[uint(pos + 4)])
+    fields, methods = uint(84), uint(92)
+    for pos in table(96, 32):
+        owner = types[uint(pos)][1:-1]
+        yield owner
+        off = uint(pos + 24)
+        if not off:
+            continue
+        counts = []
+        for _ in range(4):
+            count, off = leb(off)
+            counts.append(count)
+        for group, count in enumerate(counts):
+            index = 0
+            is_method = group >= 2
+            for _ in range(count):
+                delta, off = leb(off)
+                index += delta
+                _, off = leb(off)
+                if is_method:
+                    _, off = leb(off)
+                start = methods if is_method else fields
+                cls, typ, name = struct.unpack_from("<HHI", data, start + 8 * index)
+                check(types[cls] == "L" + owner + ";", "Invalid member owner")
+                desc = protos[typ] if is_method else types[typ]
+                yield owner + " " + strings[name] + " " + desc
+
+
+def fingerprint(lines):
+    return hashlib.sha256("".join(line + "\n" for line in sorted(lines)).encode()).hexdigest()
+
+
+# Sorted owner/name/descriptor inventory for the pinned SDK subset and 755
+# signature declarations. Hash the API surface, independent of ZIP/JDK metadata.
+SURFACE = "920ff079db707eb9ee306a74f243396cbbd9743ab988e1ea11e2ba6e7c397a79"
+
+
+def verify(jar, dex, root):
+    (root / "Core.java").write_text(ASM)
+    opts = ["--add-exports=java.base/jdk.internal.org.objectweb.asm" + suffix + "=ALL-UNNAMED"
+            for suffix in ("", ".tree")]
+    output = subprocess.check_output(["java", "-Xmx512m", *opts, "Core.java", jar, "--list"],
+                                     cwd=root, text=True)
+    jvm = sorted(output.splitlines())
+    check(fingerprint(jvm) == SURFACE, "Q JVM core signature mismatch")
+    with zipfile.ZipFile(dex) as archive:
+        check([n for n in archive.namelist() if n.endswith(".dex")] == ["classes.dex"],
+              "Expected a single Q core DEX")
+        data = archive.read("classes.dex")
+    check(data.startswith(b"dex\n") and sorted(dex_surface(data)) == jvm,
+          "Q DEX definitions differ from JVM signatures")
+    print("Verified 1747 core classes and 23333 fields/methods in Q JVM and DEX", SURFACE)
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(prefix="q-core-") as work:
+        root = Path(work)
+        if len(sys.argv) == 4 and sys.argv[1] == "--verify":
+            verify(Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve(), root)
+        elif len(sys.argv) == 3:
+            build(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).absolute(), root)
+        else:
+            sys.exit("Usage: linux-q-core PUBLIC_JAR OUTPUT_JAR | --verify CORE_JAR CORE_DEX_JAR")

@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""Check lifetime, indirect readers and diagnostics with the Android Ninja executable."""
+import os
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+start = time.monotonic()
+tools = Path(__file__).resolve().parents[1]
+ninja = Path(sys.argv[1]).resolve(strict=True)
+module = runpy.run_path(str(tools/'linux-live-outputs'))
+goals = sorted(module['GOALS'])
+root = 'out/soong/.intermediates/'
+
+
+def test(work, fail):
+    tree = work/'run/platform17'
+    (tree/root).mkdir(parents=True)
+    (work/'reports').mkdir()
+    (tree/'out/k518-stages.tsv').write_text('ninja-plan\t0\n')
+    tool = 'prebuilts/build-tools/linux-x86/bin/ninja'
+    (tree/tool).parent.mkdir(parents=True)
+    (tree/tool).symlink_to(ninja)
+    for command in ('cp', 'rm'):
+        binary = tree/'prebuilts/build-tools/path/linux-x86'/command
+        binary.parent.mkdir(parents=True, exist_ok=True)
+        binary.symlink_to('/usr/bin/'+command)
+    host = root+'tool/linux_glibc_x86_64/'
+    pending = root+'lib/before_final_validations/libx.so'
+    flags = root+'pkg/merged_aconfig_files/system/aconfig_merged.pb'
+    (tree/'src').write_text('abc')
+    (tree/'build.ninja').write_text(f'''builddir = out
+rule compile
+  command = cp $in $out && echo "$out: $in" > $out.d
+  depfile = $out.d
+  deps = gcc
+rule archive
+  command = ar crT $out $in
+rule read
+  command = sleep .1 && ar p $in > $out
+rule copy
+  command = cp $in $out
+rule jar
+  command = cp $in $out && ln $out survivor
+rule validate
+  command = {'false' if fail else 'cp $in $out'}
+rule install
+  command = /bin/bash -c "rm -f $out && cp -f -d $in $out"
+rule checked
+  command = prebuilts/build-tools/path/linux-x86/rm -f $out && prebuilts/build-tools/path/linux-x86/cp -d  $in $out
+rule symlink
+  command = ln -f -s $in $out
+rule late
+  command = sleep .2 && cp $$(dirname $in)/libx.so $out
+build {root}a.o: compile src
+build {root}thin-link/lib.a: archive {root}a.o
+build {root}new.jar: copy src
+build {root}keep.jar: jar src
+build obj1: read {root}thin-link/lib.a
+build obj2: read {root}thin-link/lib.a
+build {root}a.sdump: copy src
+build {root}a.lsdump: copy {root}a.sdump
+build {root}b.lsdump: copy {root}a.sdump
+build diff1: validate {root}a.lsdump | {root}new.jar
+build diff2: copy {root}b.lsdump
+build {pending}: copy src
+build {pending}.toc: copy {pending}
+build {root}lib/libx.so: checked {pending} | diff1 diff2
+build tocuser: late {pending}.toc
+build {host}tool: copy src
+build {host}linked: copy src
+build {host}other: copy src
+build kept: copy {host}other
+build link: symlink {host}linked
+build out/host/linux-x86/bin/tool: install {host}tool
+build out/host/linux-x86/bin/linked: install {host}linked
+build {flags}: copy src
+build {root}pkg/merged_aconfig_files/vendor/aconfig_merged.pb: copy src
+build {root}pkg/proguard_dictionary: copy src
+build map: copy {root}pkg/proguard_dictionary
+build flags1: copy {flags}
+build flags2: copy {flags}
+build valid: validate {root}new.jar | diff1
+build installed: phony out/host/linux-x86/bin/tool out/host/linux-x86/bin/linked
+build data: phony flags1 flags2 map {root}pkg/merged_aconfig_files/vendor/aconfig_merged.pb
+build all: phony obj1 obj2 {root}keep.jar {root}lib/libx.so tocuser kept link installed data |@ valid
+''' + ''.join('build '+g+': phony all\n' for g in goals))
+    fifo = tree/'out/.ninja_fifo'
+    os.mkfifo(fifo)
+    data = bytearray()
+
+    def drain():
+        with fifo.open('rb') as src:
+            data.extend(src.read())
+
+    thread = threading.Thread(target=drain, daemon=True)
+    thread.start()
+    proc = subprocess.run(['/usr/bin/python3', '-I', tools/'linux-live-outputs', tool, '-d', 'keepdepfile',
+                           '-d', 'stats', '--frontend_file', 'out/.ninja_fifo', '-o', 'usesphonyoutputs=yes',
+                           '-w', 'dupbuild=err', '-w', 'missingdepfile=err', '-j', '4',
+                           '-w', 'missingoutfile=err', *goals, '-f', 'build.ninja'],
+                          cwd=tree, timeout=30)
+    thread.join(timeout=1)
+    assert proc.returncode == int(fail) and not thread.is_alive() and data
+    assert (tree/root/'keep.jar').samefile(tree/'survivor')
+    assert (tree/root/'new.jar').exists() == fail
+    if fail:
+        assert (tree/root/'a.lsdump').read_text() == 'abc'
+    else:
+        for name in ('obj1', 'obj2', 'valid', 'flags1', 'flags2', 'map', 'tocuser', 'diff1', 'diff2',
+                     'out/host/linux-x86/bin/tool', 'out/host/linux-x86/bin/linked', 'link', host+'other',
+                     root+'lib/libx.so', root+'pkg/merged_aconfig_files/vendor/aconfig_merged.pb'):
+            assert (tree/name).read_text() == 'abc'
+        for name in ('a.o', 'a.o.d', 'thin-link/lib.a', 'a.sdump', 'a.lsdump', 'b.lsdump',
+                     'pkg/proguard_dictionary'):
+            assert not (tree/root/name).exists(), name
+        for name in (flags, pending, host+'tool'):
+            assert not (tree/name).exists(), name
+        assert (work/'reports/live-outputs.tsv').read_text().splitlines()[-1].endswith('\t0')
+    print('PASS', 'failure' if fail else 'build', 'frontend bytes', len(data))
+
+
+with tempfile.TemporaryDirectory() as folder:
+    for case in (False, True):
+        test(Path(folder)/str(case), case)
+print('PASS live Ninja duration_ms', int(1000*(time.monotonic()-start)))

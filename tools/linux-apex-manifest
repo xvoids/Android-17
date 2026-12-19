@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Use the platform's own converter and schema, independent of the target ELF build.
+set -euo pipefail
+umask 077
+cd "${1:?expected work}"
+root=$PWD
+platform=$root/snapshot/system/apex
+meta=$root/run/base/MacBuild/experimental/vndk29/q-vndk29-payload-metadata.json
+mkdir -p run/apex-tools/bin
+cd run/apex-tools
+sha256sum -c - <<HASH
+e70ee85fc606fae6f0784156fe6ad867672ccebf756e460a2a1f6517e075964f  $meta
+7654d946b0de668dbdf03fe4fa36cfed3bb357f080aa17b37c5d08a76da512f9  $platform/apexer/apex_manifest.py
+ef106a22a4e39c465d9ee4868b8ae31cf7687a346aa2a29d3764cf867892f4ad  $platform/apexer/conv_apex_manifest.py
+36b43d714e654f8cbad50bb0c65645054ba8d88385e793c58411a4ec2800e64e  $platform/proto/apex_manifest.proto
+HASH
+if [[ ! -s protoc.zip ]]; then
+    gh api -H 'Accept: application/octet-stream' repos/protocolbuffers/protobuf/releases/assets/347851875 >protoc.part
+    mv protoc.part protoc.zip
+fi
+echo '24e58fb231d50306ee28491f33a170301e99540f7e29ca461e0e80fd1239f8d1  protoc.zip' | sha256sum -c -
+unzip -qo protoc.zip bin/protoc
+if [[ ! -s protobuf.whl ]]; then
+    curl -fsSL --retry 3 https://files.pythonhosted.org/packages/57/bf/2086963c69bdac3d7cff1cc7ff79b8ce5ea0bec6797a017e1be338a46248/protobuf-6.33.5-py3-none-any.whl -o protobuf.part
+    mv protobuf.part protobuf.whl
+fi
+echo '69915a973dd0f60f31a08b8318b73eab2bd6a392c79184b3612226b0a3f8ec02  protobuf.whl' | sha256sum -c -
+unzip -qo protobuf.whl 'google/*'
+bin/protoc -I "$platform/proto" --python_out=. "$platform/proto/apex_manifest.proto"
+cp "$platform/apexer/"{apex_manifest,conv_apex_manifest}.py .
+cat >bin/conv_apex_manifest <<'WRAPPER'
+#!/usr/bin/env bash
+set -eu
+exec python3 -S "$(dirname "$0")/../conv_apex_manifest.py" "$@"
+WRAPPER
+chmod +x bin/conv_apex_manifest
+jq -e '.manifest | select(.name=="com.android.vndk.v29" and .version==1)' "$meta" >manifest.json
+bin/conv_apex_manifest proto manifest.json -o apex_manifest.pb
+python3 -S - <<'PY'
+import json
+from pathlib import Path
+from apex_manifest import ValidateApexManifest
+from apex_manifest_pb2 import ApexManifest
+from google.protobuf.json_format import ParseDict
+message = ApexManifest.FromString(Path('apex_manifest.pb').read_bytes())
+ValidateApexManifest(message)
+if message != ParseDict(json.loads(Path('manifest.json').read_text()),ApexManifest()):
+    raise SystemExit('Manifest mismatch')
+print(message)
+PY
+sha256sum apex_manifest.pb
+name=com.android.vndk-file_contexts
+if [[ ! -s $name ]]; then
+    curl -fsSL --retry 3 "https://raw.githubusercontent.com/msft-mirror-aosp/platform.system.sepolicy/895c7f4dcaa61fbe3155c0c273db63cbda9cd1ac/apex/$name" -o "$name.part"
+    mv "$name.part" "$name"
+fi
+echo "ae9950234ab6ee83cc62bb0210214cba6698b4797aade2a7cf042a8f38379f40  $name" | sha256sum -c -

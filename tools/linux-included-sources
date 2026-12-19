@@ -1,0 +1,334 @@
+#!/usr/bin/env python3
+"""Find implementation files consumed by #include but not declared to Ninja."""
+import concurrent.futures
+import gzip
+import zipfile
+import hashlib
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+
+work = Path(sys.argv[1]).resolve()
+tree = work/'run/platform17'
+reports = work/'reports'
+if tree.resolve()!=tree or reports.resolve()!=reports:
+    sys.exit('Unsafe platform directory')
+manifest = work/'run/base/default.xml'
+if hashlib.sha256(manifest.read_bytes()).hexdigest()!='9a6418a8ce9312da1c8c48496e782f50cfcf89d30876e6d4fdd2b17bd6ba5672':
+    sys.exit('Unknown Android manifest')
+projects = {p.get('path',p.get('name')): p for p in ET.parse(manifest).iter('project')}
+suffix = ('.cc','.c','.cpp','.cxx','.S','.s','.inl','.inc','.def','.ipp')
+includes = re.compile(rb'^[ \t]*(?:#[ \t]*|\.)include[ \t]*"([a-zA-Z0-9._+/-]+)"',re.M)
+ndk_headers = 'prebuilts/ndk/current/sources/cxx-stl/system/include/'
+sizes = {}
+with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
+    for row in stream:
+        category,size,name = row.rstrip('\n').split('\t')
+        if category!='symlink' and '.git' not in name.split('/') and (
+                name.startswith(ndk_headers) or not name.startswith(('out/','prebuilts/'))):
+            sizes[name] = int(size)
+
+
+absent = {p.rpartition('/')[2] for p in sizes if not p.endswith(('.h','.hpp','.hh','.hxx'))}
+
+def project(name):
+    while '/' in name:
+        name = name.rpartition('/')[0]
+        if name in projects:
+            return name
+
+
+def discover(files):
+    for name in files:
+        path = tree/name
+        if not path.is_file() or path.is_symlink():
+            continue
+        data = path.read_bytes()
+        if b'include' not in data:
+            continue
+        for match in includes.finditer(data):
+            rel = match[1].decode()
+            if rel.rpartition('/')[2] not in absent:
+                continue
+            if rel.startswith('/') or '.git' in rel.split('/'):
+                continue
+            base = project(name)
+            if not base:
+                continue
+            parent = name.rpartition('/')[0]
+            # First search relative to the source file, then the owning
+            # module and project roots (gtest-all.cc includes src/*.cc).
+            while parent.startswith(base+'/') or parent==base:
+                full = os.path.normpath(parent+'/'+rel)
+                if full in sizes and project(full)==base:
+                    dest = tree/full
+                    if not dest.exists() and dest.resolve()==dest:
+                        yield full
+                    break
+                parent = parent.rpartition('/')[0]
+
+
+def fetch(name):
+    base = project(name)
+    p = projects[base]
+    rev = p.get('revision')
+    if not re.fullmatch('[a-f0-9]{40}',rev or ''):
+        sys.exit('Unpinned input '+name)
+    repo = p.get('name')
+    for mirror in ('msft-mirror-aosp/'+repo.replace('/','.'),
+                   'aosp-mirror-neo/'+repo.replace('/','_')):
+        url = f'https://raw.githubusercontent.com/{mirror}/{rev}/{name[len(base)+1:]}'
+        response = subprocess.run(['curl','-fsL','--retry','2','--max-time','90',url],capture_output=True)
+        if response.returncode or len(response.stdout)!=sizes[name]:
+            continue
+        path = tree/name
+        path.parent.mkdir(parents=True,exist_ok=True)
+        if path.resolve()!=path:
+            sys.exit('Changed destination '+name)
+        with tempfile.NamedTemporaryFile(dir=path.parent) as tmp:
+            tmp.write(response.stdout)
+            tmp.flush()
+            os.link(tmp.name,path)
+        return hashlib.sha256(response.stdout).hexdigest()+'  '+name
+    sys.exit('Missing included implementation '+name)
+
+
+def inputs():
+    for parent,dirs,files in os.walk(tree):
+        dirs[:] = [n for n in dirs if n not in ('.git','.repo') and not (parent==str(tree) and n=='out')]
+        for name in files:
+            if name.endswith(suffix+('.h','.hpp','.hh','.hxx','.tcc','.in')):
+                yield os.path.relpath(os.path.join(parent,name),tree)
+
+
+def puffin_link():
+    # The sparse graph may have materialized puffin/src/puffin.proto
+    # under a directory that is actually a Git symlink to ../src.
+    root = tree/'external/puffin'
+    link = root/'puffin/src'
+    src = root/'src'
+    def blob(data):
+        return hashlib.sha1(f'blob {len(data)}\0'.encode()+data).hexdigest()
+    if (projects['external/puffin'].get('revision')!='27743a0e25abcf17482e2b510163788b8352c274' or
+            link.parent.resolve()!=link.parent or src.resolve()!=src or
+            blob((src/'bit_reader.h').read_bytes())!='da2502802929e33ceb8effc86881dd187d6e6d9a' or
+            blob((src/'puffin.proto').read_bytes())!='c4c4bcf6f0e611d8aeec9f57d03274c3fdd7ef4a'):
+        sys.exit('Unexpected Puffin checkout')
+    if not link.is_symlink():
+        if link.exists():
+            proto = link/'puffin.proto'
+            if (not link.is_dir() or list(link.iterdir())!=[proto] or proto.is_symlink() or
+                    proto.read_bytes()!=(src/proto.name).read_bytes()):
+                sys.exit('Conflicting Puffin sources')
+            with tempfile.TemporaryDirectory(dir=root) as tmp:
+                prior = Path(tmp)/'previous'
+                link.rename(prior)
+                try:
+                    link.symlink_to('../src')
+                except OSError:
+                    prior.rename(link)
+                    raise
+        else:
+            link.parent.mkdir(exist_ok=True)
+            link.symlink_to('../src')
+    if (blob(os.readlink(link).encode())!='5cd551cf2693e4b4f65d7954ec621454c2b20326' or
+            link.resolve()!=src or not (link/'bit_reader.h').samefile(src/'bit_reader.h')):
+        sys.exit('Invalid Puffin include link')
+    print('Verified Puffin source alias')
+
+
+def xmp_links():
+    # Two mode-120000 entries in the pinned AOSP XMP tree cross project
+    # boundaries. Keep the general same-project link policy unchanged.
+    base = 'external/XMP-Toolkit-SDK'
+    if projects[base].get('revision')!='45acb237cd13c19708f963247c732250cd43a4a5':
+        sys.exit('Unknown XMP revision')
+    for name,header,oid in [('expat','lib/expat.h','2100fb19e8981b626243b952de160d18b833dc3a'),
+                            ('zlib','zlib.h','c5bebec6157b99eaa6a15eed5df2b26abd11aacd')]:
+        link = tree/base/'third-party'/name
+        root = tree/'external'/name
+        # Expat's own lib entry is also a pinned symlink (lib -> expat/lib).
+        target = root/('expat/lib/expat.h' if name=='expat' else header)
+        if name=='expat':
+            alias = root/'lib'
+            if not alias.is_symlink() or os.readlink(alias)!='expat/lib':
+                sys.exit('Unexpected Expat lib alias')
+        rel = '../../'+name
+        if (link.parent.resolve()!=link.parent or target.resolve()!=target or
+                not target.is_file() or not target.stat().st_size or
+                hashlib.sha1(f'blob {len(rel)}\0{rel}'.encode()).hexdigest()!=oid):
+            sys.exit('Unexpected XMP header path '+name)
+        if not os.path.lexists(link):
+            link.parent.mkdir(parents=True,exist_ok=True)
+            link.symlink_to(rel)
+        if not link.is_symlink() or os.readlink(link)!=rel or (link/header).resolve()!=target:
+            sys.exit('Conflicting XMP link '+name)
+        print('Verified XMP link',name,oid)
+
+
+def verify_ndk_headers():
+    # Compare the complete, flat header directory with the Git tree in
+    # platform/prebuilts/ndk@07e4c9cedacc5d60276ab061f52684f57d7dc87e.
+    data = bytearray()
+    for header in sorted((tree/ndk_headers).iterdir()):
+        if header.resolve()!=header or not header.is_file() or header.stat().st_mode & 0o111:
+            sys.exit('Unexpected NDK system header '+str(header))
+        body = header.read_bytes()
+        blob = hashlib.sha1(f'blob {len(body)}\0'.encode()+body).digest()
+        data.extend(f'100644 {header.name}\0'.encode()+blob)
+    if hashlib.sha1(f'tree {len(data)}\0'.encode()+data).hexdigest()!='d971fd842f48346fe931c02b455a02c79be32093':
+        sys.exit('Wrong NDK system STL headers')
+    print('Verified NDK system STL headers against Git tree')
+
+
+def pinned_headers():
+    # These C++11 headers are in distinct glslang and SPIRV-Headers include
+    # roots. The latter is not an ancestor of the spirv-tools sources.
+    # mksh selects both limits files through LIMITS_GEN, not literal includes.
+    for name,oid in [
+            ('external/mksh/src/rlimits.gen','cf684b45e2f0856395007340bd77c3045267d711'),
+            ('external/mksh/src/ulimits.gen','374df60023a2dca89e3ebde9294da22396a5a451'),
+            ('external/mksh/src/sh_flags.gen','538baf1f76b303495b85eb38cd2925aeb6da0831'),
+            ('external/angle/third_party/glslang/src/SPIRV/spirv.hpp11','36a82e7a39dd974ce204db363262706b4841f7b3'),
+            ('external/angle/third_party/spirv-headers/src/include/spirv/unified1/spirv.hpp11','50f92203009298765da6d189ea057f064fc90df5')]:
+        header = tree/name
+        if name not in sizes or project(name) not in ('external/angle','external/mksh') or header.resolve()!=header:
+            sys.exit('Unexpected source header '+name)
+        if not header.exists():
+            yield name
+            continue
+        data = header.read_bytes()
+        if hashlib.sha1(f'blob {len(data)}\0'.encode()+data).hexdigest()!=oid:
+            sys.exit('Incorrect source header '+name)
+
+
+def kotlin_jars():
+    # The Kotlin preloader follows folded Class-Path entries in the JAR
+    # manifest. These inputs are absent from Ninja's explicit file list.
+    lib = tree/'external/kotlinc/lib'
+    if lib.resolve()!=lib:
+        sys.exit('Unsafe Kotlin library path')
+    with zipfile.ZipFile(lib/'kotlin-compiler.jar') as jar:
+        text = jar.read('META-INF/MANIFEST.MF').decode().replace('\r\n','\n').replace('\n ','')
+    names = re.search(r'^Class-Path: (.+)$',text,re.M)[1].split()
+    if 'kotlinx-coroutines-core-jvm.jar' not in names:
+        sys.exit('Unexpected Kotlin class path')
+    for jar in names:
+        if not re.fullmatch(r'[A-Za-z0-9._+-]+\.jar', jar):
+            sys.exit('Unexpected Kotlin library')
+        file = lib/jar
+        name = str(file.relative_to(tree))
+        if file.resolve()!=file or name not in sizes:
+            sys.exit('Unknown Kotlin input '+name)
+        if not file.exists():
+            yield name
+        elif file.stat().st_size!=sizes[name] or not zipfile.is_zipfile(file):
+            sys.exit('Invalid Kotlin input '+name)
+
+
+if sys.argv[2:]!=['--resume']:
+    base = 'external/icu/android_icu4j/'
+    for folder,count in [('src/main/java/android/icu/',601), ('libcore_bridge/src/java/',45)]:
+        group = [n for n in sizes if n.startswith(base+folder) and n.endswith('.java')]
+        if len(group)!=count or not all((tree/n).is_file() and (tree/n).stat().st_size==sizes[n] for n in group):
+            sys.exit('Incomplete ICU4J source group '+folder)
+    print('Verified ICU4J and libcore bridge sources',646,flush=True)
+# Raw GitHub downloads omit mode 100755 from these system/core genrules.
+for relative,digest in [
+        ('init/host_builtin_map.py','9a1c03509bb8d3a83b8d3da527c0e9b0f8499be60ee74bedeb12070dbb3dc975'),
+        ('toolbox/generate-input.h-labels.py','b219401003bb3418a3842deafc26fcb5353827cbf6565ffac2c75ec6a69ba90a')]:
+    generator = tree/'system/core'/relative
+    if (generator.resolve()!=generator or
+            hashlib.sha256(generator.read_bytes()).hexdigest()!=digest):
+        sys.exit('Unknown system/core generator '+relative)
+    if not os.access(generator,os.X_OK):
+        if generator.stat().st_nlink!=1:
+            sys.exit('Shared system/core generator '+relative)
+        generator.chmod(0o700)
+pending = set(kotlin_jars())
+pending.update(pinned_headers())
+# A compact tree made before crate expansion retained only lib.rs and
+# explicit bridge sources. Recover the system/core Rust modules by revision.
+for name in sizes:
+    if name.startswith('system/core/') and name.endswith('.rs'):
+        path = tree/name
+        if path.resolve()!=path or project(name)!='system/core':
+            sys.exit('Unexpected system/core Rust path '+name)
+        if not path.exists():
+            pending.add(name)
+# System STL supplies extensionless headers such as cstddef and utility.
+for name in sizes:
+    if name.startswith(ndk_headers):
+        header = tree/name
+        if header.resolve()!=header or header.parent!=tree/ndk_headers:
+            sys.exit('Unsafe NDK header '+name)
+        if not header.exists():
+            pending.add(name)
+# mclinker resolves some templates from the module's public include root,
+# outside the including source directory.
+templates = [n for n in sizes if n.endswith('.tcc') and
+             n.startswith('frameworks/compile/mclinker/include/mcld/')]
+if len(templates)!=6:
+    sys.exit('Unexpected mclinker template inventory')
+# strace compiles fragments via -Ilinux/arm followed by -Ilinux. Preserve
+# both locations so the compiler chooses the ARM variant when it exists.
+fragments = [n for n in sizes if re.fullmatch(r'external/strace/linux/(?:arm/)?[^/]+\.c',n)]
+if len(fragments)!=14:
+    sys.exit('Unexpected strace ARM fragment inventory')
+for name in templates+fragments:
+    path = tree/name
+    if path.resolve()!=path or (path.exists() and path.stat().st_size!=sizes[name]):
+        sys.exit('Invalid included source '+name)
+    if not path.exists():
+        pending.add(name)
+# TableGen follows its own 'include "..."' rules. Ninja lists just the
+# top-level descriptions, so restore the full non-test LLVM/Clang group.
+tablegen = [n for n in sizes if n.endswith('.td') and n.startswith(
+            ('external/llvm/include/','external/llvm/lib/','external/clang/include/'))]
+if len(tablegen)!=282:
+    sys.exit('Unexpected TableGen inventory')
+for name in tablegen:
+    path = tree/name
+    if path.resolve()!=path or (path.exists() and path.stat().st_size!=sizes[name]):
+        sys.exit('Invalid TableGen input '+name)
+    if not path.exists():
+        pending.add(name)
+
+# ART imports the implementation through the dlmalloc header module.
+dlmalloc = 'external/dlmalloc/dlmalloc.c'
+if sizes.get(dlmalloc)!=222902 or project(dlmalloc)!='external/dlmalloc':
+    sys.exit('Unexpected ART allocator inventory')
+if not (tree/dlmalloc).exists():
+    pending.add(dlmalloc)
+elif (tree/dlmalloc).resolve()!=tree/dlmalloc or (tree/dlmalloc).stat().st_size!=sizes[dlmalloc]:
+    sys.exit('Invalid ART allocator')
+if sys.argv[2:]!=['--resume']:
+    pending.update(discover(inputs()))
+else:
+    # ARM assembly includes other .asm.S files and vpx_config.asm.
+    pending.update(discover(n for n in sizes if n.endswith(('.asm.S','.asm.s'))))
+print('Missing implementation includes',len(pending),'bytes',sum(sizes[n] for n in pending),flush=True)
+if sys.argv[2:]==['--list']:
+    for name in sorted(pending):
+        print(name)
+    sys.exit(0)
+puffin_link()
+xmp_links()
+receipt = reports/'included-sources.sha256'
+with concurrent.futures.ThreadPoolExecutor(6) as pool, receipt.open('a') as log:
+    while pending:
+        for record in pool.map(fetch,sorted(pending)):
+            print(record,file=log,flush=True)
+        pending = set(discover(n for n in pending if not n.endswith(".jar")))
+verify_ndk_headers()
+if list(pinned_headers()):
+    sys.exit('Incomplete ANGLE or mksh headers')
+if list(kotlin_jars()):
+    sys.exit('Incomplete Kotlin compiler class path')
+if receipt.stat().st_size:
+    subprocess.run(['sha256sum','-c','--quiet',receipt],cwd=tree,check=True)
+print('Verified included sources',len(receipt.read_text().splitlines()))

@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Exercise invalid fixtures and the source-built TEST vendor in an isolated directory.
+set -euo pipefail
+[[ $# == 1 ]] || exit 2
+pack=$(realpath "$(dirname "$0")/../linux-vendor-prefix")
+cd -- "$1"
+base=$PWD
+deb=$base/run/apex-host/deb
+work=$(mktemp -d "$PWD/.vendor-test.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+cd "$work"
+product=run/platform17/out/target/product/generic
+src=$product/vendor.img
+dest=run/test-images/vendor1-prefix.img
+mkdir -p run/apex-host/bin run/base/loader "$product" data
+ln -s "$deb" run/apex-host/deb
+ln -s "$base/run/apex-host/bin/debugfs" run/apex-host/bin/debugfs
+echo '{"images/vendor1-prefix.img", 5554176, 458752},' >run/base/loader/k518-restore.c
+echo 'miniature vendor' >data/probe
+make_fs() {
+    truncate -s 0 "$src"
+    truncate -s 8M "$src"
+    MKE2FS_CONFIG=$deb/etc/mke2fs.conf LD_LIBRARY_PATH=$deb/usr/lib/x86_64-linux-gnu \
+        "$deb/usr/sbin/mke2fs" -q -F -b 4096 -t "$1" -O ^has_journal -d data "$src"
+}
+reject() {
+    if "$pack" "$work" >log 2>&1 || ! grep -Fq "$1" log; then
+        cat log >&2
+        exit 1
+    fi
+}
+truncate -s 234881025 "$src"
+reject 'exceeds 224 MiB'
+make_fs ext2
+reject 'must be ext4'
+[[ ! -e $dest ]]
+make_fs ext4
+reject 'Wrong vendor policy mapping'
+[[ ! -e $dest ]]
+# A miniature generic filesystem cannot stand in for the K518 HALs or policy.
+cp --sparse=always "$base/$src" "$src"
+cp -a "$base/$product/vendor" "$product/"
+"$pack" "$work"
+[[ $(stat -c %s "$dest") == 234881024 ]]
+if [[ $(od -An -tx1 -N4 "$src" | tr -d '[:space:]') != 3aff26ed ]]; then
+    size=$(stat -c %s "$src")
+    cmp -i "$size:0" -n "$((234881024-size))" "$dest" /dev/zero
+fi
+run/apex-host/bin/debugfs -R 'cat /etc/selinux/vendor_sepolicy.cil' "$dest" >cil
+grep -Fxq '(type sysfs_mmc)' cil
+sha256sum "$dest" >original
+"$pack" "$work"
+sha256sum --quiet -c original
+# Alter only the isolated output. Unknown prior exports must not be replaced.
+printf 'changed' >"$dest"
+reject 'conflicting existing output'
+[[ $(cat "$dest") == changed ]]
+echo "PASS TEST CID, length, repeatability, conflict, oversize, ext2 and missing mapping"

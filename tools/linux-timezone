@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Generate the TEST tzdata APEX inputs in a private copy, leaving snapshot links intact.
+set -euo pipefail
+umask 077
+work=$(realpath -e "${1:?expected WORK}")
+tree=$work/run/platform17
+report=$work/reports/timezone.sha256
+tz=$tree/system/timezone
+[[ $(realpath -e "$tz") == "$tz" && ! -L $report ]]
+cd "$tz"
+files=(apex/manifest.json output_data/{iana/tzdata,android/tzlookup.xml,version/tz_version,versioned/{8,9}/version/tz_version,icu_overlay/{metaZones,timezoneTypes,windowsZones,zoneinfo64}.res})
+verify() {
+    [[ $(wc -l <"$report") == ${#files[@]} ]]
+    diff -u <(printf '%s\n' "${files[@]}") <(cut -c67- "$report")
+    sha256sum --quiet -c "$report"
+    grep -Fq '"version": 370400000' apex/manifest.json
+    grep -Fq 'ianaversion="2026f"' output_data/android/tzlookup.xml
+    [[ $(head -c11 output_data/iana/tzdata) == tzdata2026f ]]
+}
+if [[ ${2:-} == --check-apex ]]; then
+    verify
+    actual=${3:?activated APEX root}/com.android.tzdata/etc/tz
+    cmp output_data/iana/tzdata "$actual/tzdata"
+    cmp output_data/version/tz_version "$actual/tz_version"
+    for n in 8 9 10; do
+        dest=$actual/versioned/$n
+        version=output_data/versioned/$n/version/tz_version
+        if [[ $n == 10 ]]; then version=output_data/version/tz_version; fi
+        grep -Fq '|2026f|' "$version"
+        cmp "$version" "$dest/tz_version"
+        cmp output_data/iana/tzdata "$dest/tzdata"
+        cmp output_data/android/tzlookup.xml "$dest/tzlookup.xml"
+        for f in output_data/icu_overlay/*.res; do cmp "$f" "$dest/icu/${f##*/}"; done
+    done
+    echo 'Verified activated com.android.tzdata 2026f and ICU resources for versions 8, 9 and 10'
+    exit 0
+fi
+[[ $# == 1 ]]
+if [[ -e $report ]]; then
+    verify
+    echo 'Verified existing TEST timezone inputs 2026f'
+    exit 0
+fi
+read -r overlay < "$work/reports/overlay-dir"
+[[ ${overlay%/*} == "$work" && ${overlay##*/} =~ ^overlay\.[[:alnum:]]{8}$ ]]
+port=$overlay/stage/port
+(cd "$port/system/timezone";sha256sum -c - <<'HASHES'
+fd7831fd0751dea04f1a050d29344ff3fa171bdc98fd8156f45766818cc62fef  build
+d5160a7f4a37523a9655326515e2f2871041b1c03fd7d2775299ce278c68eaf5  sources.sha256
+4212f7c9c4188c6112c74e020b739bf590e6fcd9542564c523f40657fb130ed5  lookup.patch
+HASHES
+)
+grep -Eq '^#define +U_ICU_VERSION +"78\.3"' "$tree/external/icu/icu4c/source/common/unicode/uvernum.h"
+tmp=$(mktemp -d "$work/.tz.XXXXXXXX")
+trap 'rm -rf -- "$tmp"' EXIT
+cd "$tmp"
+archive=icu4c-78.3-Ubuntu22.04-x64.tgz
+curl -fsSL --retry 3 "https://github.com/unicode-org/icu/releases/download/release-78.3/$archive" -o "$archive" ||
+    gh api -H 'Accept: application/octet-stream' repos/unicode-org/icu/releases/assets/375896802 >"$archive"
+echo "9c8abe58a20cf82ea22341d8125272094f7fca2414173cbc2d8742feb84566a2  $archive" | sha256sum -c -
+stat -c '%s %n' "$archive" >"$work/reports/icu-host.bytes"
+tar -xzf "$archive"
+genrb=$(find "$tmp" -type f -name genrb)
+[[ -x $genrb ]]
+export LD_LIBRARY_PATH="${genrb%/bin/genrb}/lib"
+version=$("$genrb" --version 2>&1 || :)
+[[ $version == *"ICU version 78.3"* ]]
+mkdir system
+cp -a "$tz" system/timezone
+TMPDIR=$tmp JAVA="$work/host-deb/jdk/bin/java" K518_GENRB=$genrb GIT_CEILING_DIRECTORIES=$tmp \
+    "$port/system/timezone/build" "$tmp"
+cd system/timezone
+sha256sum "${files[@]}" >"$tmp/hashes"
+for name in "${files[@]}"; do
+    [[ $(realpath -e "$tz/$name") == "$tz/$name" && -f $name && ! -L $name ]]
+    mv -T "$name" "$tz/$name"
+done
+cd "$tz"
+mv -T "$tmp/hashes" "$report"
+verify
+echo 'Generated TEST timezone inputs 2026f with ICU 78.3'

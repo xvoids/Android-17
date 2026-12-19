@@ -4,7 +4,17 @@
 
 [Обновления MNG на TEST, выпуск пакета и результаты переходов 1 → 5](docs/k518-mng-ota.md)
 
-## Получить установочные образы
+## Собрать TEST MNG OTA 5 из исходников
+
+На Debian 13 amd64 с доступом к четырём репозиториям выполните из чистого клона одну команду. Выберите новый путь вне клона.
+
+```bash
+./build-test-linux.sh /workspace/test-k518-fresh
+```
+
+Сценарий оставляет рядом с рабочим каталогом закрытый комплект с суффиксом `-kit` и отчёты в `-results`. Перед запуском прочитайте [требования Linux и ограничения диска](docs/linux-compact.md). См. также [проверки функций](docs/linux-features.md) и [путь сборки на macOS](docs/test-v5.md).
+
+## Получить установочные образы выпуска №16
 
 Для сборки на macOS Apple Silicon нужны Git, gh с авторизацией, Python 3, zstd и Xcode Command Line Tools. Комплектная утилита rkdeveloptool для записи собрана для macOS 27.2 arm64. На Linux нужны также Perl shasum или пакет libdigest-sha-perl.
 

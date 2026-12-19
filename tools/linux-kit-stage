@@ -1,0 +1,254 @@
+#!/usr/bin/env python3
+"""Materialize the explicit TEST inputs without expanding the whole APFS drive.
+
+This is a graph input snapshot, not a complete checkout. Read-only APFS,
+normalized destination names, in-volume symlinks in the graph dereferenced.
+"""
+import os
+import gzip
+import hashlib
+import json
+from pathlib import Path
+import posixpath
+import stat
+import sys
+import time
+from functools import lru_cache
+import pyfsapfs
+from k518_dmg import Partition, exact_child
+
+start = time.monotonic()
+work = Path(sys.argv[1]).resolve()
+reports = work/'reports'
+if sys.argv[2:] not in ([], ['--gcc'], ['--definitions'], ['--headers'], ['--declared'], ['--resources'], ['--npu'], ['--restore-graph']):
+    sys.exit('Unknown extraction mode')
+gcc = sys.argv[2:] == ['--gcc']
+definitions = sys.argv[2:] == ['--definitions']
+resource_only = sys.argv[2:] in (['--resources'],['--npu'])
+group = { '--resources':'resource', '--npu':'npu' }.get(sys.argv[2] if resource_only else '', 'declared')
+restoring = sys.argv[2:]==['--restore-graph']
+if restoring:
+    group = 'rebuild'
+declared = restoring or resource_only or sys.argv[2:] == ['--declared']
+headers = declared or sys.argv[2:] == ['--headers']
+if declared:
+    from k518_declared import staged_selection
+    selected = restore_selection if restoring else staged_selection(work, group)
+    paths = set(selected)
+    print('Declared paths',len(paths),'bytes',sum(selected.values()),flush=True)
+elif headers:
+    from k518_definitions import digest
+    paths = set()
+    with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
+        for row in stream:
+            kind,size,name = row.rstrip('\n').split('\t')
+            if kind!='symlink' and (kind=='headers' or name.startswith('external/cronet/') or
+                    (name.startswith('prebuilts/vndk/') and '/arm/' in name)):
+                paths.add(name)
+    if digest(paths)!='cf5400ab5c3be9202630c8a1ab80024512737dd0929b6bcbc3c3496164fd910b':
+        sys.exit('Incorrect header inventory')
+elif definitions:
+    from k518_definitions import checked_selection
+    paths = checked_selection(reports/'inventory.tsv.gz')
+else:
+    overlay = Path((reports/'overlay-dir').read_text().strip())/'tree'
+    if not overlay.resolve().is_relative_to(work):
+        sys.exit('Unexpected overlay directory')
+    graph = work/'run/base/MacBuild/experimental/graph'
+    with gzip.open(graph/'input-paths.txt.gz','rt') as f:
+        paths = set(f.read().splitlines())
+    paths.update((graph/'sdk-inputs.txt').read_text().splitlines())
+    if len(paths) != 190038:
+        sys.exit('Unexpected graph')
+    for line in (reports/'linux-host-files.tsv').read_text().splitlines():
+        paths.add(line.split('\t')[0])
+if gcc:
+    paths = {line.split('\t')[0] for line in (reports/'gcc-files.tsv').read_text().splitlines()}
+    if not paths or any(not name.startswith('prebuilts/gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8/') for name in paths):
+        sys.exit('Bad GCC inventory')
+tree = {}
+for path in sorted(paths):
+    if any(n in ('','.','..') for n in path.split('/')):
+        sys.exit('Bad graph path')
+    node = tree
+    for part in path.split('/'):
+        node = node.setdefault(part, {})
+partition = verified_reader() if headers else Partition(work/'parts')
+container = pyfsapfs.open_file_object(partition)
+volume, = container.volumes
+root = volume.get_file_entry_by_path('/platform')
+index = reports/('gcc-extents.jsonl' if gcc else 'extents-v2.jsonl')
+dest = work/'snapshot'
+if headers:
+    dest = work/'header-inputs'
+    index = reports/'header-extents.jsonl'
+    if declared:
+        dest = work/'run/platform17' if restoring else work/f'{group}-inputs'
+        index = reports/f'{group}-extents.jsonl'
+if definitions:
+    dest = work/'definitions'
+    index = reports/'definition-extents.jsonl'
+
+
+def walk(folder, base, subset, actual):
+    for name, children in subset.items():
+        path = base + name
+        entry = exact_child(folder, name)
+        key = actual + '/' + (entry.name if entry else name)
+        for _ in range(40):
+            if entry is None or not stat.S_ISLNK(entry.file_mode):
+                break
+            key = posixpath.normpath(posixpath.join(posixpath.dirname(key),entry.symbolic_link_target))
+            if not key.startswith('/platform/'):
+                sys.exit('External link: '+path)
+            entry = volume.get_file_entry_by_path(key)
+        else:
+            sys.exit('Link cycle: '+path)
+        if children:
+            if not entry or not stat.S_ISDIR(entry.file_mode):
+                sys.exit('Missing directory '+path)
+            yield from walk(entry,path+'/',children,key)
+        if path not in paths:
+            continue
+        if not entry:
+            if definitions or headers:
+                sys.exit('Missing definition '+path)
+            source = overlay/path
+            if not source.is_file() or source.is_symlink():
+                sys.exit('Missing input '+path)
+            yield [-1,path,source.stat().st_size,0o644,[]]
+        elif stat.S_ISDIR(entry.file_mode):
+            yield [-2,path,0,0o755,[]]
+        elif stat.S_ISREG(entry.file_mode):
+            runs = [entry.get_extent(i) for i in range(entry.number_of_extents)]
+            # Use the library path for sparse, compressed or irregular entries.
+            if (any(flags or off < 0 or off+n>partition.size for off,n,flags in runs)
+                    or sum(r[1] for r in runs)<entry.size
+                    or entry.has_extended_attribute_by_name('com.apple.decmpfs')):
+                yield [-3,path,entry.size,entry.file_mode,key]
+            else:
+                yield [runs[0][0] if runs else 0,path,entry.size,entry.file_mode,runs]
+        else:
+            sys.exit('Unexpected type '+path)
+
+
+if not index.exists():
+    with index.with_suffix('.partial').open('w') as f:
+        for i,rec in enumerate(walk(root,'',tree,'/platform'),1):
+            print(json.dumps(rec,separators=(',',':')),file=f)
+            if i%25000==0:
+                print('indexed',i,round(time.monotonic()-start,3),flush=True)
+    index.with_suffix('.partial').replace(index)
+with index.open() as f:
+    records = sorted(json.loads(line) for line in f)
+if len(records)!=len(paths) or {r[1] for r in records}!=paths:
+    sys.exit('Index mismatch')
+if declared and any(r[2] != selected[r[1]] or not stat.S_ISREG(r[3]) for r in records):
+    sys.exit('Index size or type differs from selection')
+print('index_seconds',round(time.monotonic()-start,3),len(records),flush=True)
+if dest.is_symlink():
+    sys.exit('Snapshot must be a private directory')
+dest.mkdir(exist_ok=True)
+written = 0
+journal = reports/('gcc.sha256' if gcc else 'snapshot.sha256')
+if definitions:
+    journal = reports/'definitions.sha256'
+if headers:
+    partition.limit = 9
+    journal = reports/(f'{group}-inputs.sha256' if declared else 'header-inputs.sha256')
+known = {}
+if journal.exists():
+    for line in journal.read_text().splitlines():
+        digest, name = line.split('  ',1)
+        if name not in paths or name in known:
+            sys.exit('Unexpected snapshot receipt '+name)
+        known[name] = digest
+# Only migrate the known empty directories from the initial short-name
+# lookup bug. Do not overwrite any previously materialized regular files.
+old = reports/'extents.jsonl'
+migrate = set()
+if not gcc and not definitions and not headers and old.is_file():
+    with old.open() as stream:
+        previous = {row[1]:row for row in map(json.loads,stream)}
+    for row in records:
+        name = row[1]
+        if previous.get(name) == row:
+            continue
+        if (previous.get(name, [None])[0] != -2
+                or not name.startswith('prebuilts/go/linux-x86/src/os/testdata/')
+                or len(Path(name).name)!=1 or not stat.S_ISREG(row[3])):
+            sys.exit('Changed source index '+name)
+        migrate.add(name)
+    print('corrected_directory_entries',len(migrate),flush=True)
+    del previous
+
+
+@lru_cache(maxsize=None)
+def safe_parent(parent):
+    return parent.resolve().is_relative_to(dest)
+
+
+with journal.open('a') as sums:
+    for i,(first,path,size,mode,runs) in enumerate(records,1):
+        output = dest/path
+        if output.is_symlink() or not safe_parent(output.parent):
+            sys.exit('Bad output '+path)
+        if first == -2:
+            output.mkdir(exist_ok=True,parents=True)
+            continue
+        if path in migrate and output.is_dir():
+            output.rmdir()  # only succeeds for an empty directory
+        if path in known:
+            if output.stat().st_size != size:
+                sys.exit('Mismatched output '+path)
+            with output.open('rb') as f:
+                digest = hashlib.file_digest(f,'sha256')
+            if known[path] != digest.hexdigest():
+                sys.exit('Snapshot hash mismatch '+path)
+        else:
+            output.parent.mkdir(exist_ok=True,parents=True)
+            digest = hashlib.sha256()
+            temporary = work/('.extract-gcc' if gcc else '.extract-single')
+            if definitions:
+                temporary = work/'.extract-definitions'
+            if headers:
+                temporary = work/(f'.extract-{group}' if declared else '.extract-headers')
+            if temporary.is_symlink():
+                sys.exit('Invalid temporary path')
+            with temporary.open('wb') as f:
+                def emit(data):
+                    digest.update(data)
+                    f.write(data)
+                if first==-1:
+                    emit((overlay/path).read_bytes())
+                elif first==-3:
+                    emit(volume.get_file_entry_by_path(runs).read(size))
+                else:
+                    for offset,length,_ in runs:
+                        partition.seek(offset)
+                        left = min(size-f.tell(),length)
+                        while left:
+                            data = partition.read(min(1<<20,left))
+                            if not data:
+                                sys.exit('Short read '+path)
+                            emit(data)
+                            left -= len(data)
+                if f.tell()!=size:
+                    sys.exit('Short extraction '+path)
+            temporary.chmod(0o755 if mode & 0o111 else 0o644)
+            if restoring:
+                # The recovery list consists exclusively of missing files.
+                try:
+                    os.link(temporary,output)
+                except FileExistsError:
+                    if hashlib.sha256(output.read_bytes()).digest()!=digest.digest():
+                        sys.exit('Changed restored file '+path)
+                temporary.unlink()
+            else:
+                temporary.replace(output)
+            print(digest.hexdigest(),path,sep='  ',file=sums)
+        written += size
+        if i%10000==0:
+            sums.flush()
+            print('extracted',i,written,round(time.monotonic()-start,3),flush=True)
+print('extracted_bytes',written,'total_seconds',round(time.monotonic()-start,3))

@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Release temporary Kbuild and Q inputs only after an explicit verified export."""
+import csv
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+root = Path(sys.argv[1]).resolve()
+saved = root.with_name(root.name+'-results')
+if not saved.is_dir() or saved.resolve()!=saved:
+    sys.exit('Expected private sibling export')
+with (root/'reports/budget.tsv').open() as stream:
+    stages = {row['stage']: row for row in csv.DictReader(stream,delimiter='\t')}
+for key in ('boot','q-compile','q-pack','apex-contents','policy','save'):
+    if key not in stages or stages[key]['exit']!='0':
+        sys.exit('Missing successful stage '+key)
+    if key!='save' and int(stages[key]['end_ms'])>int(stages['save']['start_ms']):
+        sys.exit('Export current results first')
+subprocess.run(['sha256sum','-c','--quiet','SHA256SUMS'],cwd=saved,check=True)
+payload = Path((root/'reports/q-payload-dir').read_text().strip())
+if payload.parent!=root/'run' or payload.resolve()!=payload:
+    sys.exit('Invalid payload path')
+for left,right in [(root/'run/boot-subset'/p,saved/'boot-subset'/p) for p in
+                   ('boot.img','resource.img','recovery.img')]+[
+        (payload/'com.android.vndk.v29.apex',saved/'components/com.android.vndk.v29.apex'),
+        (root/'run/reports/TEST-inputs.txt',saved/'reports/inputs/TEST-inputs.txt')]:
+    subprocess.run(['cmp',left,right],check=True)
+targets = [root/'run/kernel',root/'run/soong-linux/cache']
+go = root/'run/soong-linux/go'
+if go.exists() or go.is_symlink():
+    targets.append(go)
+targets.extend(root/'run/q-targets'/name for name in
+               ['art','bionic','external','frameworks','hardware','system','tools'])
+if any(p.resolve()!=p or not p.is_dir() or p.is_symlink() or p.is_mount() for p in targets):
+    sys.exit('Unexpected temporary tree')
+before = shutil.disk_usage(root).free
+for directory in targets:
+    shutil.rmtree(directory)
+print('retired temporary build inputs, free_delta',shutil.disk_usage(root).free-before)

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Verify recovered sources against the SHA-256 log before running Soong.
+set -euo pipefail
+work=$(realpath -e "${1:?expected work}")
+cd "$work/run/platform17"
+manifest="$work/reports/expanded.sha256"
+test -f "$manifest"
+if [[ -s $manifest ]]; then
+    sha256sum --strict --quiet -c "$manifest"
+fi

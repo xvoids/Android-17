@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Check large-disk staging on a small in-memory APFS fixture."""
+import gzip
+import json
+from pathlib import Path
+import runpy
+import stat
+import subprocess
+import sys
+import tempfile
+from types import SimpleNamespace
+from unittest.mock import patch
+
+tools = Path(__file__).resolve().parent
+
+
+def directory(name, *children):
+    return SimpleNamespace(name=name, file_mode=stat.S_IFDIR, sub_file_entries=children)
+
+
+def regular(name, data):
+    return SimpleNamespace(name=name, file_mode=stat.S_IFREG, size=len(data),
+                           read=lambda n: data[:n])
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    tree = root/'run/platform17'
+    reports = root/'reports'
+    reports.mkdir()
+    (tree/'build/soong').mkdir(parents=True)
+    (tree/'build/soong/soong_ui.bash').touch()
+    (reports/'budget.json').write_text(json.dumps({'budget_bytes':1<<30,'free_bytes':0}))
+    projects = ['lz4','erofs-utils','e2fsprogs']
+    folders = []
+    with gzip.open(reports/'inventory.tsv.gz','wt') as log:
+        for name in projects:
+            folders.append(directory(name, directory('.git',regular('config',b'archive')),
+                                     regular('Android.bp',b'input'), regular('.gitignore',b'keep')))
+            for file in ['.git/config','Android.bp','.gitignore']:
+                print('other',7,'external/'+name+'/'+file,sep='\t',file=log)
+    local = tree/'external/lz4'
+    (local/'.git').mkdir(parents=True)
+    (local/'.git/config').write_bytes(b'local')
+    (local/'Android.bp').write_bytes(b'TEST')
+    volume = SimpleNamespace(get_file_entry_by_path=lambda p: directory('platform',directory('external',*folders)))
+    imports = {'pyfsapfs':SimpleNamespace(open_file_object=lambda p:SimpleNamespace(volumes=[volume])),
+               'k518_dmg':SimpleNamespace(Partition=lambda p:p)}
+    def coverage():
+        subprocess.run([tools/'linux-platform-coverage',root],check=True)
+        return json.loads((reports/'platform-coverage.json').read_text())
+    assert coverage()['absent_entries']==5
+    with patch.dict(sys.modules,imports),patch.object(sys,'argv',['linux-platform-expand',tmp]):
+        runpy.run_path(str(tools/'linux-platform-expand'))
+    subprocess.run([tools/'linux-verify-expanded',root],check=True)
+    assert (local/'.git/config').read_bytes()==b'local'
+    assert (local/'Android.bp').read_bytes()==b'TEST'
+    for name in projects[1:]:
+        assert not (tree/'external'/name/'.git').exists()
+    after = coverage()
+    assert after['absent_entries']==0 and after['excluded_git_entries']==3
+    print('Expansion fixture passed')

@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Build the Android 17 CIL compiler with its matching libsepol from the AOSP manifest.
+set -euo pipefail
+umask 077
+[[ $# == 1 && $1 == /* && $1 != / ]] || { echo "Usage: $0 EMPTY-DIRECTORY" >&2; exit 2; }
+tools=$(realpath "$(dirname "$0")")
+rev=a8c5e74f85f869bf236a01ba24181b78f5e39a52
+grep -Fq "path=\"external/selinux\" revision=\"$rev\"" "$tools/../default.xml"
+mkdir -p -- "$1"
+cd -- "$1"
+[[ -z $(ls -A) ]]
+tmp=$(mktemp -d "$PWD/.build.XXXXXXXX")
+trap 'rm -rf -- "$tmp"' EXIT
+git init -q "$tmp/selinux"
+"$tools/linux-fetch-revision" "$tmp/selinux" https://github.com/msft-mirror-aosp/platform.external.selinux.git "$rev"
+git -C "$tmp/selinux" checkout -q --detach "$rev"
+[[ $(git -C "$tmp/selinux" rev-parse HEAD) == "$rev" ]]
+out=$PWD
+while read -r sha path; do
+    curl -fsSL --retry 3 "https://deb.debian.org/debian/$path" -o "$tmp/tool.deb"
+    echo "$sha  $tmp/tool.deb" | sha256sum --quiet -c -
+    dpkg-deb -x "$tmp/tool.deb" "$tmp"
+done < <(awk '$2 ~ /^pool\/main\/(m\/m4\/m4|f\/flex\/flex)_/ {print $1,$2}' "$tools/linux-debian-host")
+cd "$tmp/selinux/libsepol"
+export M4="$tmp/usr/bin/m4"
+"$tmp/usr/bin/flex" -o cil/src/cil_lexer.c cil/src/cil_lexer.l
+# Use Android.bp's host source list, including the Android-specific policy capabilities.
+sed -nE 's,^ *"((cil/)?src/[a-z0-9_]+\.c)"\,$,\1,p' Android.bp >"$tmp/sources"
+printf '%s\n' cil/src/cil_lexer.c ../secilc/secilc.c >>"$tmp/sources"
+xargs -n1 -P4 cc -c -O1 -DANDROID -D_GNU_SOURCE -DHAVE_REALLOCARRAY -Iinclude -Icil/include -Isrc -Icil/src <"$tmp/sources"
+cc -o "$tmp/secilc" ./*.o
+cat >"$tmp/test.cil" <<'CIL'
+(class file (read))
+(classorder (file))
+(sid kernel)
+(sidorder (kernel))
+(sensitivity s0)
+(sensitivityorder (s0))
+(user u)
+(role r)
+(type t)
+(userrole u r)
+(roletype r t)
+(userlevel u (s0))
+(userrange u ((s0) (s0)))
+(sidcontext kernel (u r t ((s0) (s0))))
+(allow t t (file (read)))
+(policycap functionfs_seclabel)
+CIL
+"$tmp/secilc" -m -M true -G -c 30 "$tmp/test.cil" -o "$tmp/test.policy" -f "$tmp/test.fc"
+[[ -s $tmp/test.policy ]]
+mv "$tmp/secilc" "$out/secilc"
+echo "Android 17 secilc from external/selinux@$rev"

@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""Publish ten gzip-verified TEST Ninja shards in private Linux shared memory."""
+import fcntl
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import stat
+import sys
+import tempfile
+import time
+
+START = time.monotonic_ns()
+TREE = Path.cwd()
+WORK = TREE.parent.parent
+REPORTS = WORK/'reports'
+ACTIVE = REPORTS/'shard-store.active'
+OUT = TREE/'out/soong'
+SHM = Path('/dev/shm')
+NAMES = tuple(f'build.aosp_arm.{i}.ninja' for i in range(10))
+GIB = 1 << 30
+cancelled = False
+
+
+def elapsed():
+    return (time.monotonic_ns()-START)//1000000
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def directory(path):
+    require(path.is_dir() and path.resolve(strict=True) == path, 'Unsafe directory '+str(path))
+
+
+def ident(path):
+    s = path.lstat()
+    return [s.st_dev, s.st_ino, s.st_ctime_ns]
+
+
+def present(path):
+    return os.path.lexists(path)
+
+
+def record(log, **row):
+    print(json.dumps(row, sort_keys=True), file=log, flush=True)
+
+
+def capacity(needed):
+    require(not cancelled, 'Interrupted')
+    fs = os.statvfs(SHM)
+    available = fs.f_bavail * fs.f_frsize
+    require(available >= needed + GIB//4, 'Insufficient /dev/shm headroom')
+    # Tmpfs pages are charged to the cgroup. Only discount reclaimable
+    # inactive file cache, never tmpfs or anonymous process memory.
+    mem = dict(line.split(':',1) for line in Path('/proc/meminfo').read_text().splitlines())
+    free = int(mem['MemAvailable'].split()[0])*1024
+    group = Path('/sys/fs/cgroup')
+    if (group/'memory.max').exists():
+        limit = (group/'memory.max').read_text().strip()
+        if limit != 'max':
+            used = int((group/'memory.current').read_text())
+            counts = dict(row.split() for row in (group/'memory.stat').read_text().splitlines())
+            free = min(free, int(limit)-used+int(counts.get('inactive_file', 0)))
+    require(free >= needed + 4*GIB, 'Insufficient RAM for Ninja shards')
+    return available, free
+
+
+def compressed(name):
+    path = OUT/(name+'.gz')
+    info = path.lstat()
+    require(stat.S_ISREG(info.st_mode) and info.st_size > 18, 'Bad compressed input '+name)
+    return os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), 'rb')
+
+
+def cleanup(folder, files, links):
+    directory(folder)
+    unexpected = []
+    for name in NAMES:
+        link = OUT/name
+        target = folder/name
+        if name in links and present(link):
+            if link.is_symlink() and ident(link) == links[name] and os.readlink(link) == str(target):
+                link.unlink()
+            else:
+                unexpected.append(str(link))
+        if name in files and present(target):
+            if not target.is_symlink() and ident(target) == files[name]:
+                target.unlink()
+            else:
+                unexpected.append(str(target))
+    folder.rmdir()
+    require(not unexpected, 'Preserved changed paths: '+str(unexpected))
+
+
+def publish():
+    require(not present(ACTIVE), 'Shard session already active')
+    sizes = {}
+    for name in NAMES:
+        require(not present(OUT/name), 'Existing Ninja shard '+name)
+        with compressed(name) as src:
+            src.seek(-4, 2)
+            sizes[name] = int.from_bytes(src.read(4), 'little')
+            require(sizes[name] > 0, 'Empty shard '+name)
+    total = sum(sizes.values())
+    available, free = capacity(total)
+    folder = Path(tempfile.mkdtemp(prefix='k518-', dir=SHM))
+    logpath = REPORTS/('shard-store-'+folder.name+'.jsonl')
+    files, links = {}, {}
+    try:
+        with logpath.open('x') as log:
+            record(log, event='start', folder=folder.name, identity=ident(folder)[:2],
+                   tree=str(TREE), shm_free=available, memory_available=free)
+            remaining = total
+            for name in NAMES:
+                capacity(remaining)
+                target = folder/name
+                tick = time.monotonic_ns()
+                sha = hashlib.sha256()
+                count = 0
+                with compressed(name) as src:
+                    stored = os.fstat(src.fileno()).st_size
+                    with target.open('xb', buffering=0) as dst:
+                        try:
+                            with gzip.GzipFile(fileobj=src, mode='rb') as stream:
+                                while chunk := stream.read(1024*1024):
+                                    count += len(chunk)
+                                    require(count <= sizes[name], 'Unexpected shard size '+name)
+                                    if count % (64 << 20) == 0:
+                                        capacity(remaining)
+                                    sha.update(chunk)
+                                    require(dst.write(chunk) == len(chunk), 'Short tmpfs write')
+                                    remaining -= len(chunk)
+                            require(count == sizes[name], 'Truncated shard '+name)
+                        finally:
+                            info = os.fstat(dst.fileno())
+                            files[name] = [info.st_dev, info.st_ino, info.st_ctime_ns]
+                record(log, event='shard', name=name, bytes=count, compressed_bytes=stored,
+                       sha256=sha.hexdigest(), identity=files[name],
+                       duration_ms=(time.monotonic_ns()-tick)//1000000)
+            capacity(0)
+            for name in NAMES:
+                link = OUT/name
+                link.symlink_to(folder/name)
+                links[name] = ident(link)
+            require(not cancelled, 'Interrupted')
+            record(log, event='open', links=links, bytes=total, duration_ms=elapsed())
+        os.link(logpath, ACTIVE, follow_symlinks=False)
+    except BaseException:
+        cleanup(folder, files, links)
+        print('shard-store rollback duration_ms', elapsed(), file=sys.stderr)
+        raise
+    print('shard-store open', logpath.name, 'bytes', total, 'duration_ms', elapsed())
+
+
+def close():
+    info = ACTIVE.lstat()
+    require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid(), 'Unsafe active ledger')
+    with os.fdopen(os.open(ACTIVE, os.O_RDWR | os.O_APPEND | os.O_NOFOLLOW), 'a+') as log:
+        log.seek(0)
+        rows = [json.loads(row) for row in log]
+        first, last = rows[0], rows[-1]
+        name = first['folder']
+        require(re.fullmatch(r'k518-[a-z0-9_]{8}', name) and first['tree'] == str(TREE),
+                'Unexpected shard session')
+        archive = REPORTS/('shard-store-'+name+'.jsonl')
+        require(not archive.is_symlink() and archive.samefile(ACTIVE), 'Unexpected ledger')
+        folder = SHM/name
+        directory(folder)
+        s = folder.stat()
+        require(s.st_uid == os.getuid() and stat.S_IMODE(s.st_mode) == 0o700 and
+                ident(folder)[:2] == first['identity'], 'Unexpected shared-memory directory')
+        files = {r['name']: r['identity'] for r in rows if r['event']=='shard'}
+        require(last['event']=='open' and set(files)==set(last['links'])==set(NAMES),
+                'Incomplete ledger')
+        try:
+            cleanup(folder, files, last['links'])
+        finally:
+            if not present(folder):
+                record(log, event='close', duration_ms=elapsed())
+                ACTIVE.unlink()
+    print('shard-store close', name, 'duration_ms', elapsed())
+
+
+def cancel(sig, frame):
+    global cancelled
+    cancelled = True
+
+
+if __name__ == '__main__':
+    os.umask(0o077)
+    require(sys.argv[1:] in (['open'], ['close']), 'Usage: linux-shard-store open|close')
+    require(TREE == WORK/'run/platform17', 'Expected WORK/run/platform17')
+    directory(REPORTS)
+    lock = os.open(REPORTS, os.O_DIRECTORY | os.O_NOFOLLOW)
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    if sys.argv[1] == 'close' and not present(ACTIVE):
+        print('shard-store inactive duration_ms', elapsed())
+        sys.exit(0)
+    directory(OUT)
+    directory(SHM)
+    require(any(line.split()[1:3] == ['/dev/shm', 'tmpfs']
+                for line in Path('/proc/mounts').read_text().splitlines()), 'Expected tmpfs')
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, cancel)
+    if sys.argv[1] == 'open':
+        publish()
+    else:
+        close()

@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# Build the independent TEST boot subset after tools/test-linux.
+set -euo pipefail
+started_ms=$(date +%s%3N)
+source "$(dirname "$0")/linux-timing.sh"
+checker=$(realpath "$(dirname "$0")/linux-check-boot")
+restore=$(dirname "$checker")/linux-kernel-cache
+umask 077
+[[ $(uname -sm) == 'Linux x86_64' && $# == 1 ]] || exit 2
+cd "$1"
+root=$PWD
+timing_init "$root/reports" boot-prerequisites
+[[ $root != *[[:space:]]* && ! -e boot-subset ]]
+port=$root/base
+[[ $(git -C "$port" rev-parse HEAD) == 9a183fe8ba211df9de10805f9fe3976a53efc299 ]]
+(cd kernel && sha256sum -c ../reports/core.sha256)
+(cd inputs/profile && sha256sum -c SHA256SUMS)
+grep -q K518_MISC_BCB_SECTORS kernel/include/linux/k518_test_data.h
+exec > >(tee -a reports/boot.log) 2> >(tee -a reports/boot.stderr >&2)
+export ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- KBUILD_BUILD_VERSION=17
+export KBUILD_BUILD_USER=root KBUILD_BUILD_HOST=lima-k518-android17
+export KBUILD_BUILD_TIMESTAMP='Tue Dec 1 02:58:31 MSK 2026' SOURCE_DATE_EPOCH=1796043004 TZ=UTC
+jobs=${JOBS:-4}
+[[ $jobs =~ ^[1-9][0-9]*$ ]]
+arm-linux-gnueabihf-gcc --version
+mkdir -p out tmp
+if [[ ! -f out/.config ]]; then cp base/kernel/config out/.config; fi
+kbuild() { make -C "$root/kernel" O="$root/out" -j"$jobs" "$@"; }
+next_stage kernel-config
+kbuild olddefconfig
+if [[ -v K518_KERNEL_CACHE ]]; then
+    next_stage kernel-restore
+    # Derive the release from the current source, not a string from the cache.
+    kbuild include/config/kernel.release
+    "$restore" "$root" kernel
+else
+    next_stage kernel-build
+    kbuild zImage modules
+fi
+[[ $(cat out/include/config/kernel.release) == 5.10.275-k518-ro ]]
+# A disconnect can leave a completed .o without the __crc_* postprocessing.
+grep -qx 'CONFIG_MODVERSIONS=y' out/.config
+awk '$1=="0x00000000" {print "Missing symbol CRC:", $2 > "/dev/stderr"; bad++}
+     END {if(!NR || bad) exit 1; print NR, "versioned symbols"}' out/Module.symvers
+sha256sum out/.config out/arch/arm/boot/zImage
+echo "kernel_seconds=$SECONDS"
+next_stage wifi
+radio_commit=f1dd7c3a5b87478ab23c3dbb1f8f0d6b82f3f71c
+radio="$root/radio-src"
+if [[ ! -e $radio ]]; then
+    git init -q "$radio"
+    "$(dirname "$checker")/linux-fetch-revision" "$radio" https://github.com/lwfinger/rtw88.git "$radio_commit"
+    git -C "$radio" checkout --detach -q FETCH_HEAD
+fi
+test "$(git -C "$radio" rev-parse HEAD)" = "$radio_commit"
+if ! git -C "$radio" apply --reverse --check "$port/radio/kernel-5.10.patch" 2>/dev/null; then
+    git -C "$radio" apply "$port/radio/kernel-5.10.patch"
+fi
+objects='obj-m := rtw_core.o rtw_8723d.o rtw_8723x.o rtw_sdio.o rtw_8723ds.o'
+grep -qxF "$objects" "$radio/Makefile" || echo "$objects" >> "$radio/Makefile"
+if [[ -v K518_KERNEL_CACHE ]]; then
+    "$restore" "$root" radio
+else
+    kbuild M="$radio" KCFLAGS="-ffile-prefix-map=$radio=rtw88" modules
+fi
+dest="$root/radio"
+mkdir -p "$dest/rtw88"
+for module in rtw_core rtw_8723d rtw_8723x rtw_sdio rtw_8723ds; do
+    install -m 644 "$radio/$module.ko" "$dest/$module.ko"
+done
+install -m 644 "$radio/firmware/rtw8723d_fw.bin" "$dest/rtw88/"
+(cd "$dest" && echo '9c64e079815a333a3f7b731be7cc0be65206ebc883891659dc8ff5ed36a5e2f5  rtw88/rtw8723d_fw.bin' | sha256sum -c -)
+sed 's/arm-none-eabi-objcopy/arm-linux-gnueabihf-objcopy/' "$port/MacBuild/check-radio-abi" > "$port/MacBuild/check-linux-radio"
+bash "$port/MacBuild/check-linux-radio" "$root"
+next_stage resource
+stage=$(mktemp -d "$root/tmp/boot.XXXXXXXX")
+mkdir "$stage/second" "$stage/images" "$stage/modules"
+bash "$port/MacBuild/build-test-resource" "$stage/images/resource.img"
+next_stage second
+bash "$port/MacBuild/build-test-second" "$stage/second"
+next_stage recovery
+cp inputs/profile/recovery.img "$stage/images/"
+cd "$stage"
+next_stage init
+arm-linux-gnueabihf-gcc -Os -static -s -mcpu=cortex-a17 "$port/board/early-init/init.c" -o init
+next_stage board-drivers
+cp "$root/kernel/sound/soc/codecs/"es8323.{c,h} "$root/kernel/drivers/input/touchscreen/goodix.c" "$port/board/early-init/k518_analog.c" modules/
+(cd modules && patch -p1 < "$port/board/early-init/es8323.patch")
+echo 'obj-m := goodix.o es8323.o k518_analog.o' > modules/Makefile
+if [[ -v K518_KERNEL_CACHE ]]; then
+    "$restore" "$root" board "$stage/modules"
+else
+    kbuild M="$stage/modules" KCFLAGS="-ffile-prefix-map=$stage/modules=k518-board-modules" modules
+fi
+for ko in modules/*.ko "$dest"/*.ko; do
+    [[ $(modinfo -F vermagic "$ko") == '5.10.275-k518-ro '* ]]
+done
+for ko in modules/*.ko; do
+    modprobe --dump-modversions "$ko" | awk '
+        NR==FNR {crc[$2]=$1;next}
+        !($2 in crc) || $1!=crc[$2] {print "Module ABI mismatch:", $2 > "/dev/stderr"; bad=1}
+        END {if(FILENAME!="-" || !FNR || bad)exit 1; print FNR, "board symbol versions verified"}' "$root/out/Module.symvers" -
+done
+next_stage display-tools
+api=1c91b02611ddcf9aba606e01e28b0cdab9c57af1
+gh api -H 'Accept: application/vnd.github.raw+json' "repos/msft-mirror-aosp/platform.prebuilts.sdk/git/blobs/$api" >android.jar
+[[ $(git hash-object android.jar) == "$api" ]]
+curl -fsSL https://dl.google.com/android/repository/build-tools_r35_linux.zip -o tools.zip
+echo '2cfaa0bbb2336e9ec18ed3ecea84fa2e2af607bc  tools.zip' | sha1sum -c -
+unzip -p tools.zip '*/lib/d8.jar' > d8.jar
+echo '305622ad00535684534eb8f742cbf5e628a9abc09d8ea4d39d1babb95bf0cee5  d8.jar' | sha256sum -c -
+next_stage display-jar
+javac -source 8 -target 8 -cp android.jar -d . "$port/board/early-init/display/K518Display.java"
+java -cp d8.jar com.android.tools.r8.D8 --min-api 33 --lib android.jar --output display.jar K518Display.class
+echo 'c7f0b5af36211884522a4e6eb74a5f398fd7980a8e9e1005f952437e38945551  display.jar' | sha256sum -c -
+# Keep the original entry checks and mappings, replacing only Apple's JSON reader.
+next_stage ramdisk
+python3 - "$port" <<'PY'
+import json, pathlib, sys
+p = pathlib.Path(sys.argv[1])
+rows = json.loads((p/'board/ramdisk/layout.json').read_text())
+assert isinstance(rows, list) and 0 < len(rows) <= 10000
+with open('entries','w') as f:
+    for row in rows:
+        fields = [row[k] for k in ('name','mode','ino','uid','gid','links','mtime')]
+        fields += row['dev'] + row['rdev']
+        if len(fields)!=11 or any(not str(x) or any(c.isspace() for c in str(x)) for x in fields):
+            raise ValueError('bad layout')
+        print(*fields,file=f)
+# Keep GCC -Werror and make the unconditional return unambiguous.
+pack = p/'MacBuild/pack-test-ramdisk.c'
+pathlib.Path('pack-linux.c').write_text(pack.read_text().replace(
+    'if (fd >= 0) close(fd); return NULL;', 'if (fd >= 0) { close(fd); } return NULL;'))
+s = (p/'MacBuild/pack-test-ramdisk').read_text().replace(
+    '$port/MacBuild/pack-test-ramdisk.c', '$built/pack-linux.c')
+s = s[:s.index('/usr/bin/plutil')] + """: > "$work/manifest"
+while read -r name mode ino uid gid links mtime major minor rmajor rminor; do
+""" + s[s.index('    [[ ( $name'):]
+s = s[:s.index('    for key in')] + '    for value in "$ino" "$uid" "$gid" "$links" "$mtime" "$major" "$minor" "$rmajor" "$rminor"; do\n' + s[s.index('        [[ $value'):]
+(p/'MacBuild/pack-linux-ramdisk').write_text(s.replace('\ndone\n"$work/pack"', '\ndone < "$built/entries"\n"$work/pack"'))
+PY
+bash "$port/MacBuild/pack-linux-ramdisk" "$stage" "$dest" "$stage/ramdisk.gz"
+next_stage boot-pack
+sed -e 's@<CommonCrypto/CommonDigest.h>@<openssl/sha.h>@' -e 's/CC_SHA1_CTX/SHA_CTX/g;s/CC_SHA1_/SHA1_/g;s/CC_LONG/unsigned int/g' "$port/MacBuild/pack-test-boot.c" > pack.c
+cc -std=c11 -O2 -Wall -Wextra -Werror -Wno-deprecated-declarations pack.c -lcrypto -o pack
+./pack "$port/boot/header.bin" "$root/out/arch/arm/boot/zImage" ramdisk.gz second/second.bin images/boot.img
+next_stage boot-verify
+cd images
+"$checker" "$root" "$stage" "$PWD"
+"$(dirname "$checker")/linux-check-ramdisk" boot.img "$port" "$stage" "$dest"
+[[ $(stat -c %s boot.img) == 33554432 && $(stat -c %s recovery.img) == 33554432 && $(stat -c %s resource.img) == 16777216 ]]
+sha256sum *.img > SHA256SUMS
+sha256sum -c SHA256SUMS
+cd ..
+mv images "$root/boot-subset"
+echo 'Boot subset only. No system/vendor, VINTF or device validation.'

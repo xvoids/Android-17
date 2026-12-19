@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+"""Measure the gap between the verified APFS inventory and the Linux Soong input tree."""
+import gzip
+import json
+from pathlib import Path
+import sys
+from collections import Counter
+
+root = Path(sys.argv[1]).resolve()
+tree = root/'run/platform17'
+reports = root/'reports'
+excluded_git = 0
+counts = Counter()
+sizes = Counter()
+block = Counter()
+with gzip.open(reports/'inventory.tsv.gz','rt') as stream, gzip.open(reports/'platform-absent.tsv.gz','wt',compresslevel=1) as out:
+    for row in stream:
+        category,length,name = row.rstrip('\n').split('\t')
+        path = Path(name)
+        if path.is_absolute() or '..' in path.parts:
+            sys.exit('Bad inventory path')
+        if '.git' in path.parts:
+            excluded_git += 1
+            continue
+        if path.name in ('Android.bp','Android.mk'):
+            category = path.name
+        dest=tree/path
+        if dest.exists() or dest.is_symlink():
+            continue
+        print(category,length,name,sep='\t',file=out)
+        counts[category]+=1
+        sizes[category]+=int(length)
+        block[category]+=(int(length)+4095)//4096*4096
+report = {'excluded_git_entries':excluded_git,'absent_entries':sum(counts.values()),'logical_bytes':sum(sizes.values()),
+          'block_estimate_bytes':sum(block.values()),'counts':counts,'bytes':sizes,
+          'note':'Absent from the staged tree does not imply required by every target.'}
+(reports/'platform-coverage.json').write_text(json.dumps(report,indent=2)+'\n')
+print(json.dumps(report))

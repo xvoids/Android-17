@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""Inspect the TEST vendor filesystem independently of the system pass."""
+import hashlib
+from pathlib import Path
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+
+from k518_vendor_policy import CIL, expected
+
+hal = {
+    'etc/vintf/manifest/android.hardware.drm-service.clearkey.xml':
+        ('aidl','android.hardware.drm','2','IDrmFactory/clearkey'),
+    'etc/vintf/manifest/k518-thermal.xml':
+        ('hidl','android.hardware.thermal',None,'@1.0::IThermal/default'),
+}
+paths = [
+    'bin/hw/'+name for name in ('android.hardware.drm-service.clearkey',
+    'k518-thermal-service','android.hardware.media.omx@1.0-service',
+    'android.hardware.audio.service','android.hardware.wifi-service',
+    'android.hardware.graphics.composer@2.1-service')
+] + ['lib/'+name+'.so' for name in ('egl/libGLES_mali','hw/gralloc.rk30board',
+     'hw/audio.primary.rk30board','libmpp','libvpu','librk_vpuapi',
+     'libomxvpu_enc','libomxvpu_dec','android.hardware.drm-V2-ndk')]
+paths += ['etc/selinux/vendor_sepolicy.cil','etc/selinux/vendor_file_contexts',
+          'etc/vintf/manifest.xml',*hal]
+if sys.argv[1:] == ['--list']:
+    print(*paths, sep='\n')
+    sys.exit(0)
+
+run = Path(sys.argv[1]).resolve()/'run'
+image = run/'test-images/vendor1-prefix.img'
+if len(sys.argv)==3:
+    image = Path(sys.argv[2]).absolute()
+    if (image.parent.parent!=run/'test-images' or image.name!='padded' or
+            not image.parent.name.startswith('.vendor.')):
+        sys.exit('Unexpected candidate path')
+root = run/'platform17/out/target/product/generic/vendor'
+if image.resolve()!=image or image.stat().st_size!=458752*512 or root.resolve()!=root:
+    sys.exit('Unexpected TEST vendor location or size')
+for name in paths:
+    source = root/name
+    data = subprocess.check_output([run/'apex-host/bin/debugfs','-R','cat /'+name,image])
+    original = source.read_bytes()
+    compare = expected(original) if '/'+name == CIL else original
+    if not data or source.resolve()!=source or compare!=data:
+        sys.exit('Missing or changed vendor entry '+name)
+    if name.startswith(('bin/','lib/')):
+        if data[:6]!=b'\x7fELF\x01\x01' or data[18:20]!=b'\x28\x00':
+            sys.exit('Expected little-endian ARM32 ELF '+name)
+    if name.endswith('.xml'):
+        doc = ET.fromstring(data)
+        if doc.tag!='manifest' or doc.get('type')!='device':
+            sys.exit('Invalid device manifest '+name)
+        if name in hal and hal[name] not in {
+            (h.get('format'),h.findtext('name'),h.findtext('version'),h.findtext('fqname'))
+            for h in doc.findall('hal')
+        }:
+            sys.exit('Incorrect TEST HAL declaration '+name)
+    print(hashlib.sha256(data).hexdigest(),name)
+print('Verified TEST vendor entries',len(paths))

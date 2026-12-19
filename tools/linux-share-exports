@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Only archived attempts, never the active reports or the final export.
+set -euo pipefail
+work=${1:?expected work}
+[[ $(realpath -e "$work") == "$work" ]]
+shopt -s nullglob
+copies=("$work"/.failed-graph.????????/results "$work-interim" "$work-components")
+(( ${#copies[@]} > 1 )) || exit 0
+verify() {
+    local copy
+    for copy in "${copies[@]}"; do
+        [[ $(realpath -e "$copy") == "$copy" && -f $copy/SHA256SUMS && ! -L $copy/SHA256SUMS ]]
+        cmp "$copy/reports/linux/build-script.commit" "$work/reports/build-script.commit"
+        (cd "$copy"; sha256sum --quiet -c SHA256SUMS)
+    done
+}
+verify
+before=$(df -B1 --output=avail "$work" | tail -1)
+# An interrupted export may have no manifest. Only merge identical bytes
+# with the verified archives, retaining all unmatched files in quarantine.
+partials=("$work"/.partial-export.????????/results)
+for copy in "${partials[@]}"; do
+    [[ $(realpath -e "$copy") == "$copy" && ! -e $copy/SHA256SUMS ]]
+    cmp "$copy/reports/linux/build-script.commit" "$work/reports/build-script.commit"
+done
+hardlink --prioritize-trees --mount --respect-name --ignore-time --minimum-size 4096 "${copies[@]}" "${partials[@]}"
+verify
+echo "archived exports ${#copies[@]} free_delta $(( $(df -B1 --output=avail "$work" | tail -1) - before ))"

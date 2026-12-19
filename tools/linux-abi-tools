@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Stage and verify the host tools used by the Android 17 ABI checks."""
+from pathlib import Path
+import hashlib
+import os
+import subprocess
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+
+REV = '6d1683899a1fbb8e46424a231412b7cfe0151e28'
+PROJECT = 'prebuilts/clang-tools'
+PIN = '69da35b8f39254cd53cc879845caf6f08ac033a1aa81abd1095358f2d66f73cd'
+
+
+def stage(tree, reports):
+    table = Path(__file__).with_name('linux-abi-inputs.tsv').read_bytes()
+    if hashlib.sha256(table).hexdigest()!=PIN:
+        sys.exit('Changed ABI input table')
+    target = tree/PROJECT
+    with (reports/'abi-tools.sha256').open('w') as receipt:
+        for line in table.decode().splitlines():
+            oid,mode,size,rel = line.split('\t')
+            path = target/rel
+            if path.parent.resolve()!=path.parent:
+                sys.exit('Unsafe ABI parent '+rel)
+            path.parent.mkdir(parents=True,exist_ok=True)
+            if mode=='120000':
+                link = {'linux-x86/lib':'lib64','linux-x86/clang-headers':'lib/clang/21/include'}[rel]
+                if hashlib.sha1(f'blob {len(link)}\0{link}'.encode()).hexdigest()!=oid:
+                    sys.exit('Invalid ABI link pin')
+                if not os.path.lexists(path):
+                    path.symlink_to(link)
+                if not path.is_symlink() or os.readlink(path)!=link:
+                    sys.exit('Unexpected ABI link '+rel)
+                continue
+            if path.is_symlink():
+                sys.exit('Unsafe ABI destination '+rel)
+            if not path.exists():
+                url = f'https://raw.githubusercontent.com/msft-mirror-aosp/platform.prebuilts.clang-tools/{REV}/{rel}'
+                with tempfile.NamedTemporaryFile(dir=path.parent) as tmp:
+                    subprocess.run(['curl','-fsSL','--retry','3','--max-time','300','-o',tmp.name,url],check=True)
+                    if subprocess.check_output(['git','hash-object',tmp.name],text=True).strip()!=oid:
+                        sys.exit('Incorrect ABI download '+rel)
+                    os.fchmod(tmp.fileno(),int(mode,8)&0o777)
+                    os.link(tmp.name,path)
+            if (not path.is_file() or path.stat().st_size!=int(size)
+                    or not os.access(path, os.X_OK if mode=='100755' else os.R_OK)
+                    or subprocess.check_output(['git','hash-object',path],text=True).strip()!=oid):
+                sys.exit('Invalid ABI tool '+rel)
+            with path.open('rb') as stream:
+                print(hashlib.file_digest(stream,'sha256').hexdigest(),path.relative_to(tree),sep='  ',file=receipt)
+    for tool in ('dumper','linker','diff'):
+        path = target/'linux-x86/bin'/('header-abi-'+tool)
+        subprocess.run([path,'--help'],stdout=subprocess.DEVNULL,check=True)
+    # --help succeeds even when the builtin CFI list is missing. Clang may
+    # write an error to stderr but still return 0 from header-abi-dumper.
+    with tempfile.TemporaryDirectory(dir=reports) as probe:
+        source = Path(probe)/'check.cpp'
+        output = Path(probe)/'check.sdump'
+        source.write_text('extern "C" int k518_test(int x) { return x; }\n')
+        result = subprocess.run([target/'linux-x86/bin/header-abi-dumper',
+                                 '-o', output, source, '--', '-target', 'armv7a-linux-androideabi37',
+                                 '-flto', '-fvisibility=hidden', '-fsanitize=cfi'],
+                                stderr=subprocess.PIPE, text=True, check=True)
+        if result.stderr or b'k518_test' not in output.read_bytes():
+            sys.exit('ABI CFI probe failed: '+result.stderr)
+    print('Verified ABI tools, libraries, links and CFI dump',REV)
+
+
+if __name__=='__main__':
+    os.umask(0o077)
+    work = Path(sys.argv[1]).resolve()
+    entries = ET.parse(work/'run/base/default.xml').iter('project')
+    if not any(p.get('path')==PROJECT and p.get('revision')==REV for p in entries):
+        sys.exit('Unexpected clang-tools project')
+    stage(work/'run/platform17',work/'reports')

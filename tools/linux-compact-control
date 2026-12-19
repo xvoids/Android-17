@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""Profile a single clean compact build with less than 50 decimal GB free."""
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+REPO = Path(__file__).resolve().parents[1]
+GROUP = Path('/sys/fs/cgroup')
+TARGET = 49_900_000_000
+
+
+def mount_id(parent):
+    rows = Path('/proc/self/mountinfo').read_bytes().splitlines()
+    row = max((r for r in rows if parent.is_relative_to(os.fsdecode(r.split()[4]))),
+              key=lambda r: len(r.split()[4]))
+    boot = Path('/proc/sys/kernel/random/boot_id').read_bytes()
+    return hashlib.sha256(row + boot).hexdigest()
+
+
+def cpu_us():
+    return int(dict(line.split() for line in (GROUP/'cpu.stat').read_text().splitlines())['usage_usec'])
+
+
+class NinjaLog:
+    """Copy complete lines before WORK cleanup, closing the source between samples."""
+    def __init__(self):
+        self.inode = None
+        self.offset = self.generation = 0
+
+    def copy(self, path, sink, stamp, label):
+        try:
+            stream = path.open('rb')
+        except FileNotFoundError:
+            return
+        with stream:
+            st = os.fstat(stream.fileno())
+            if st.st_ino != self.inode or st.st_size < self.offset:
+                self.inode = st.st_ino
+                self.offset = 0
+                self.generation += 1
+            if st.st_size == self.offset:
+                return
+            stream.seek(self.offset)
+            prefix = f'{stamp}\t{label}\t{self.generation}\t'.encode()
+            for row in stream:
+                if not row.endswith(b'\n'):
+                    break
+                self.offset += len(row)
+                if not row.startswith(b'#'):
+                    sink.write(prefix + row)
+
+
+def read_optional(path):
+    try:
+        return path.read_text().strip()
+    except FileNotFoundError:
+        return ''
+
+
+def profile(work, logs, hold, data, samples, sink, keep_base=False):
+    parent = work.parent
+    out = work/'run/platform17/out'
+    platform, q = NinjaLog(), NinjaLog()
+    start = time.monotonic_ns()
+    data.update(start_ms=time.time_ns()//10**6, cpu_start_us=cpu_us())
+    last = -5000
+    graph = ''
+    collector = None
+    env = dict(os.environ, JOBS='4', K518_Q_JOBS='4', K518_BUDGET_GIB='45')
+    with (logs/'console.log').open('xb') as console:
+        build = subprocess.Popen(['./build-test-linux.sh', str(work)], cwd=REPO,
+                                 env=env, stdout=console, stderr=subprocess.STDOUT)
+        data['build_pid'] = build.pid
+        while True:
+            status = build.poll()
+            elapsed = (time.monotonic_ns()-start)//10**6
+            stamp = time.time_ns()//10**6
+            try:
+                free = shutil.disk_usage(parent).free
+                memory = int((GROUP/'memory.current').read_text())
+                data.update(min_free=min(data['min_free'], free), max_free=max(data['max_free'], free),
+                            peak_cgroup=max(data['peak_cgroup'], memory), elapsed_ms=elapsed,
+                            free_now=free, cpu_us=cpu_us(), time_ms=stamp)
+                st = os.fstat(hold.fileno())
+                if (st.st_dev != data['device'] or st.st_blocks*512 < data['reserved']
+                        or free >= 50_000_000_000):
+                    data['valid'] = False
+                if elapsed-last >= 5000 or status is not None:
+                    if parent.stat().st_dev != data['device'] or mount_id(parent) != data['mount_id']:
+                        data['valid'] = False
+                    print(stamp, elapsed, free, memory, data['cpu_us'], st.st_blocks*512,
+                          int(data['valid']), sep='\t', file=samples, flush=True)
+                    pending = logs/'monitor.tmp'
+                    pending.write_text(json.dumps(data, indent=2)+'\n')
+                    pending.replace(logs/'monitor.json')
+                    if keep_base and collector is None and status is None:
+                        with (logs/'base.log').open('xb') as base:
+                            collector = subprocess.Popen([REPO/'tools/linux-base-cache','watch',work],
+                                                         stdout=base,stderr=subprocess.STDOUT)
+                    last = elapsed
+                if not graph:
+                    graph = read_optional(work/'reports/native-dir')
+                if re.fullmatch(r'native-graph\.[A-Za-z0-9]{8}', graph):
+                    q.copy(work/'run/soong-linux'/graph/'.ninja_log', sink, stamp, 'Q')
+                events = read_optional(out/'k518-stages.tsv').splitlines()
+                label = events[-1].replace('\t', '@') if events else 'bootstrap'
+                platform.copy(out/'.ninja_log', sink, stamp, label)
+            except (OSError, ValueError, KeyError) as error:
+                data.update(valid=False, observer_error=str(error))
+            if status is not None:
+                data['exit'] = status
+                return collector
+            try:
+                build.wait(timeout=0.5)
+            except subprocess.TimeoutExpired:
+                pass
+
+
+def background(logs):
+    """Keep the one measured run independent of the launching terminal."""
+    with (logs/'controller.log').open('xb') as output, open(os.devnull, 'rb') as null:
+        pid = os.fork()
+        if pid:
+            # Only acknowledge startup once the worker has spawned the build,
+            # verified its reservation and published the first atomic sample.
+            while not (logs/'monitor.json').exists():
+                if os.waitpid(pid, os.WNOHANG)[0]:
+                    sys.exit(f'Controller failed to start, see {output.name}')
+                time.sleep(0.1)
+            print(f'Controller started, pid={pid}, status={logs}/monitor.json')
+            sys.exit(0)
+        os.setsid()
+        os.dup2(null.fileno(), 0)
+        os.dup2(output.fileno(), 1)
+        os.dup2(output.fileno(), 2)
+
+
+def main():
+    os.umask(0o077)
+    detached = '--background' in sys.argv[1:-1]
+    keep_base = '--keep-base' in sys.argv[1:-1]
+    if len(sys.argv) != 2 + int(detached) + int(keep_base):
+        sys.exit('Usage: tools/linux-compact-control [--background] [--keep-base] NEW_ABSOLUTE_WORK')
+    work = Path(sys.argv[-1])
+    if (not work.is_absolute() or work.resolve() != work or work.is_relative_to(REPO)
+            or not work.parent.is_dir() or re.search(r'\s', str(work))):
+        sys.exit('Choose a new absolute path outside checkout')
+    for suffix in ('', '-kit', '-results', '-components', '-interim', '-control'):
+        if os.path.lexists(str(work)+suffix):
+            sys.exit('Existing build path: '+str(work)+suffix)
+    if subprocess.check_output(['git', 'status', '--porcelain'], cwd=REPO):
+        sys.exit('Clean checkout required')
+    commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=REPO, text=True).strip()
+    parent = work.parent
+    size = max(0, (shutil.disk_usage(parent).free-TARGET+4095)//4096*4096)
+    if size > 16*(1 << 30):
+        sys.exit('Excess space exceeds the 16 GiB test reservation limit')
+    with tempfile.TemporaryFile(dir=parent) as hold:
+        if size:
+            os.posix_fallocate(hold.fileno(), 0, size)
+        free = shutil.disk_usage(parent).free
+        if free >= 50_000_000_000 or os.fstat(hold.fileno()).st_blocks*512 < size:
+            sys.exit('Could not establish physical reservation')
+        logs = Path(str(work)+'-control')
+        logs.mkdir()
+        if detached:
+            background(logs)
+        data = dict(controller_pid=os.getpid(), commit=commit, device=parent.stat().st_dev,
+                    mount_id=mount_id(parent), reserved=size, free_start=free, min_free=free,
+                    max_free=free, peak_cgroup=0, valid=True, jobs=4,
+                    cpu_max=(GROUP/'cpu.max').read_text().strip(),
+                    memory_max=(GROUP/'memory.max').read_text().strip())
+        print(json.dumps(data), flush=True)
+        with (logs/'samples.tsv').open('x') as samples, gzip.open(logs/'ninja.tsv.gz','xb',1) as sink:
+            print('epoch_ms\telapsed_ms\tfree_bytes\tcgroup_bytes\tcpu_us\treserved_bytes\tvalid', file=samples)
+            sink.write(b'observed_ms\tphase\tgeneration\tstart_ms\tend_ms\tmtime\toutput\thash\n')
+            collector = profile(work, logs, hold, data, samples, sink, keep_base)
+        pending = logs/'monitor.tmp'
+        pending.write_text(json.dumps(data, indent=2)+'\n')
+        pending.replace(logs/'monitor.json')
+        print(json.dumps(data))
+    # Post-processing is outside the measured build and its disk reservation.
+    # A report failure must not mask the build status or the disk guard.
+    try:
+        subprocess.run([REPO/'tools/linux-control-report', work], check=True)
+    except (OSError, subprocess.CalledProcessError) as error:
+        print(f'Control report failed: {error}', file=sys.stderr)
+    if collector and collector.wait() and data['exit']==0:
+        sys.exit('Base export failed, see '+str(logs/'base.log'))
+    return data['exit'] or (0 if data['valid'] else 1)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

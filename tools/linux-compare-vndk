@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Compare two already saved TEST exports. Never use them as compilation inputs."""
+from collections import Counter
+from pathlib import Path
+import hashlib
+import struct
+import sys
+
+
+def sections(data):
+    if data[:6] != b'\x7fELF\x01\x01' or struct.unpack_from('<H', data, 18)[0] != 40:
+        sys.exit('Expected little-endian 32-bit ARM ELF')
+    offset, = struct.unpack_from('<I', data, 32)
+    size, count, strings = struct.unpack_from('<HHH', data, 46)
+    if size != 40 or not 0 < strings < count:
+        sys.exit('Invalid section table')
+    table = [struct.unpack_from('<10I', data, offset+i*size) for i in range(count)]
+
+    def content(row):
+        start, length = row[4:6]
+        if row[1] == 8:  # SHT_NOBITS
+            return length
+        if start+length > len(data):
+            sys.exit('Invalid section extent')
+        return data[start:start+length]
+
+    names = content(table[strings])
+    result = {}
+    for row in table[1:]:
+        name = names[row[0]:names.index(b'\0', row[0])].decode('ascii')
+        if name in result:
+            sys.exit('Duplicate section '+name)
+        result[name] = content(row)
+    if not result.get('.text'):
+        sys.exit('Missing executable code')
+    return result
+
+
+def load(export):
+    root = Path(export)/'components/vndk29-payload'
+    files = {}
+    for line in (root/'SHA256SUMS').read_text().splitlines():
+        digest, name = line.split('  ', 1)
+        if not name.startswith('lib/'):
+            continue
+        path = root/name
+        if path.resolve().parent != (root/'lib').resolve() or path.is_symlink():
+            sys.exit('Unexpected library path')
+        data = path.read_bytes()
+        if hashlib.sha256(data).hexdigest() != digest:
+            sys.exit('Checksum mismatch '+name)
+        files[name] = data
+    if len(files) != 251:
+        sys.exit('Expected 251 libraries')
+    return files
+
+
+if len(sys.argv) != 3:
+    sys.exit('Usage: linux-compare-vndk EXPORT_A EXPORT_B')
+a, b = map(load, sys.argv[1:])
+if a.keys() != b.keys():
+    sys.exit('Library lists differ')
+counts = Counter()
+for name, data in sorted(a.items()):
+    left, right = sections(data), sections(b[name])
+    diff = sorted(k for k in left.keys() | right.keys() if left.get(k) != right.get(k))
+    label = ','.join(diff) or ('identical' if data == b[name] else 'outside section contents')
+    print(name, label, sep='\t')
+    counts[label] += 1
+print(dict(counts), file=sys.stderr)
+sys.exit(int(any('.text' in k.split(',') for k in counts)))

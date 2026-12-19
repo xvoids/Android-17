@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Measure known distinct downloaded files. Exclude unpacked trees and git transfers."""
+from pathlib import Path
+import sys
+root = Path(sys.argv[1]).resolve()
+files = {}
+# A verified compact export retains sizes after retire-q-tree.
+previous = root.with_name(root.name+'-components')/'reports/linux/downloads.tsv'
+if previous.is_file() and previous.resolve()==previous:
+    for row in previous.read_text().splitlines():
+        key,size = row.split('\t')
+        if key.partition('/')[0] in ('kernel','go','clang'):
+            files[key] = int(size)
+for group, pattern in [('platform','parts/platform*.dmg*'),('kernel','run/parts/linux-source.tar.zst.part*'),
+                       ('debian','host-deb/downloads/*.deb'),('system-host','system-host/downloads/*.deb'),('go','run/soong-linux/go.tgz'),
+                       ('clang','clang-r584948b/**/*'),('client','run/client-reference/*'),
+                       ('apex','run/apex-host/downloads/*'),('apex','run/apex-tools/protoc.zip'),
+                       ('apex','run/apex-tools/protobuf.whl'),('apex','run/apex-host/bin/mke2fs'),
+                       ('apex','run/apex-host/bin/e2fsdroid'),('apex','run/apex-host/lib64/libc_musl.so')]:
+    for path in root.glob(pattern):
+        if path.is_file() and not path.is_symlink() and not path.name.endswith(('.part','.lock')):
+            files[group+'/'+str(path.relative_to(root))] = path.stat().st_size
+for group, path in [('mobile','mobile/archives.bytes'),('llvm','run/q-versioner/packages.bytes'),
+                    ('component-cache','reports/component-cache.bytes'),
+                    ('icu-host','reports/icu-host.bytes')]:
+    receipt = root/path
+    if receipt.exists():
+        for row in receipt.read_text().splitlines():
+            size,name = row.split(' ',1)
+            files[group+'/'+name] = int(size)
+if (root/"reports/segments.tsv").exists():
+    for row in (root/"reports/segments.tsv").read_text().splitlines():
+        name, _, size, _, _ = row.split("\t")
+        if name.endswith((".dmg",".dmgpart")):
+            files["platform/parts/"+name] = int(size)
+# Direct GitHub downloads are separate transfers from the compressed kit.
+for group in ('literal','extra-api','abi-tools','icu-sources','included-sources','bindgen-clang'):
+    receipt = root/'reports'/(group+'.sha256')
+    if not receipt.exists():
+        continue
+    for line in receipt.read_text().splitlines():
+        _,name = line.split('  ',1)
+        path = root/'run/platform17'/name
+        if not path.is_relative_to(root/'run/platform17') or '..' in path.parts or path.is_symlink():
+            sys.exit('Invalid receipt path '+name)
+        files['raw/'+name] = path.stat().st_size
+java = root/'reports/q-java-sources.tsv'
+if java.is_file():
+    for line in java.read_text().splitlines():
+        name, _, size, _ = line.split('\t')
+        files['q-java/'+name] = int(size)
+report = root/'reports/downloads.tsv'
+with report.open('w') as stream:
+    for name in sorted(files):
+        print(name,files[name],sep='\t',file=stream)
+print('Known distinct input files in bytes, excluding Git, retries and unrecorded downloads',sum(files.values()))
+
+# Distinguish unique files from bytes fetched again during staged restoration.
+manifest = root/'platform.sha256'
+segments = root/'reports/segments.tsv'
+if (root/"reports/base-cache.json").exists() and not segments.exists():
+    distinct = sum(files.values())
+    result = (f"known_distinct_bytes\t{distinct}\nrepeated_dmg_bytes\t0\n"
+              f"known_total_bytes\t{distinct}\n")
+    (root/"reports/download-totals.tsv").write_text(result)
+    print(result,end="")
+if manifest.exists() and segments.exists():
+    import collections
+    pins = {name:sha for sha,name in map(str.split,manifest.read_text().splitlines())}
+    fetched = collections.Counter()
+    for line in segments.read_text().splitlines():
+        name,status,size,_,sha = line.split('\t')
+        if status=='downloaded' and name in pins:
+            if pins[name]!=sha:
+                sys.exit('Unexpected downloaded digest '+name)
+            fetched[name]+=int(size)
+    restored = root/'reports/restored.tsv'
+    if restored.exists():
+        for line in restored.read_text().splitlines():
+            name,size,_,sha = line.split('\t')
+            if pins.get(name)!=sha:
+                sys.exit('Unexpected restored digest '+name)
+            fetched[name]+=int(size)
+    repeated = sum(max(0,size-files['platform/parts/'+name]) for name,size in fetched.items())
+    distinct = sum(files.values())
+    result = (f'known_distinct_bytes\t{distinct}\nrepeated_dmg_bytes\t{repeated}\n'
+              f'known_total_bytes\t{distinct+repeated}\n')
+    (root/'reports/download-totals.tsv').write_text(result)
+    print(result,end='')

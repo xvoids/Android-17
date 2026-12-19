@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Measure the raw TEST graph inside the verified source kit before overlays."""
+from collections import Counter
+import gzip
+from pathlib import Path
+import stat
+import posixpath
+import sys
+import time
+import pyfsapfs
+from k518_dmg import Partition, exact_child
+
+start = time.monotonic()
+work = Path(sys.argv[1])
+graph = work / 'run/base/MacBuild/experimental/graph'
+with gzip.open(graph/'input-paths.txt.gz','rt') as f:
+    paths = set(f.read().splitlines())
+paths.update((graph/'sdk-inputs.txt').read_text().splitlines())
+if len(paths) != 190038:
+    sys.exit('Unexpected graph')
+tree = {}
+for path in sorted(paths):
+    node = tree
+    for part in path.split('/'):
+        node = node.setdefault(part, {})
+partition = Partition(work/'parts')
+container = pyfsapfs.open_file_object(partition)
+volume, = container.volumes
+root = volume.get_file_entry_by_path('/platform')
+counts = Counter()
+sizes = Counter()
+
+
+def walk(folder, base, subset, actual):
+    for name, children in subset.items():
+        path = base + name
+        entry = exact_child(folder, name)
+        key = actual + '/' + (entry.name if entry else name)
+        for _ in range(40):
+            if entry is None or not stat.S_ISLNK(entry.file_mode):
+                break
+            key = posixpath.normpath(posixpath.join(posixpath.dirname(key), entry.symbolic_link_target))
+            if not key.startswith('/platform/'):
+                sys.exit('Link leaves platform: ' + path)
+            entry = volume.get_file_entry_by_path(key)
+        else:
+            sys.exit('Link cycle: ' + path)
+        mode = entry.file_mode if entry is not None else 0
+        if children:
+            walk(entry if stat.S_ISDIR(mode) else None, path+'/', children, key)
+        if path not in paths:
+            continue
+        category = ('regular' if stat.S_ISREG(mode) else 'link' if stat.S_ISLNK(mode)
+                    else 'directory' if stat.S_ISDIR(mode) else 'missing')
+        size = entry.size if category == 'regular' else 0
+        counts[category] += 1
+        sizes[path.split('/')[0]] += size
+        print(category, size, path, sep='\t', file=log)
+        done = counts.total()
+        if done % 10000 == 0 or done == 1000:
+            log.flush()
+            print(done, counts, sizes.total(), round(time.monotonic()-start,3), flush=True)
+
+
+with (work/'reports/graph-resolved.tsv').open('w') as log:
+    walk(root, '', tree, '/platform')
+print('files',counts,'logical_bytes',sizes.total(),'seconds',round(time.monotonic()-start,3))
+print('by_top_directory',sizes)
+if counts.total() != len(paths):
+    sys.exit('Incomplete measurement')

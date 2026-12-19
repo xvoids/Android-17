@@ -1,0 +1,7 @@
+; K518 CID only, from Android-17@6b232365b189bba4bfa7fce6a0df09fdd0d92f03
+; MacBuild/experimental/k518-emmc-cid.cil, vendor mapping 202604.
+(type sysfs_mmc)
+(roletype object_r sysfs_mmc)
+(typeattributeset fs_type (sysfs_mmc))
+(typeattributeset sysfs_type (sysfs_mmc))
+(genfscon sysfs /devices/platform/ff0f0000.dwmmc/mmc_host/mmc1/mmc1:0001/cid (u object_r sysfs_mmc ((s0) (s0))))

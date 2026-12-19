@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Build the Q host generators from authenticated input repositories.
+set -euo pipefail
+umask 077
+started_ms=$(date +%s%3N)
+source "$(dirname "$0")/linux-timing.sh"
+work=$(realpath -e "$1")
+source "$work/mobile/env"
+source "$work/host-deb/env"
+root=$work/run
+timing_init "$root/reports" q-host-prepare
+q=$root/base/MacBuild/experimental/vndk29
+out=$root/q-generators
+mkdir -p "$out"
+cd "$out"
+export K518_CLANG="$work/clang-r584948b/bin/clang-22"
+export K518_CLANG_RES="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21"
+export GOMAXPROCS=2 GOTOOLCHAIN=local GOTELEMETRY=off
+[[ $(git -C "$root/q-host/build/soong" rev-parse HEAD) == 2f1a080157c2bb0fa945ed947bdec127bb02bdf5 ]]
+go=$root/soong-linux/go/bin/go
+[[ -x $go ]] || go=${K518_HOST_GO:-/usr/bin/go}
+"$go" version
+for tool in hidl aidl; do
+    src=$root/q-host/system/tools/$tool
+    if [[ $tool == hidl ]]; then rev=b741cac04c46e697f8f38d8e0562a2ef9472fa6f; else rev=39054a60696b2994efe5788eef5f208736994de0; fi
+    [[ $(git -C "$src" rev-parse HEAD) == "$rev" ]]
+    mkdir -p "$tool"
+    git -C "$src" archive "$rev" | tar -xf - -C "$tool"
+done
+cp "$q/"{q-hidl-clang22.patch,q-hidl-wifi-nan.patch} .
+for tool in hidl-gen aidl-cpp sbox; do
+    sed -e '/^sed .*CommonCrypto/c cp "$src/hashing/Hash.cpp" hidl-tools/Hash.cpp' \
+        -e 's@clang++@"$K518_CLANG" --driver-mode=g++ -resource-dir "$K518_CLANG_RES"@g;s/-std=c++17 -O1/-std=c++17 -O1 -include cstdint -include limits -include cstring -include algorithm -include optional/g' \
+        -e 's/-Wl,-dead_strip .\/\*.o/.\/*.o -lcrypto/' \
+        -e 's/^lipo -verify_arch arm64 \(.*\)$/LC_ALL=C file -Lb \1 | grep -q "ELF 64-bit .*x86-64"/' \
+        "$q/build-q-$tool.sh" >"build-$tool"
+done
+for tool in hidl-gen aidl-cpp sbox; do
+    next_stage "q-$tool"
+    dir="$out/bin-$tool"
+    if [[ ! -x $dir/$tool ]]; then
+        target=$(mktemp -d "$out/build.XXXXXX")
+        if [[ $tool == sbox ]]; then
+            GOFLAGS=-buildvcs=false bash "$out/build-$tool" "$root/q-host/build/soong" "$go" "$target/result"
+        else
+            bash "$out/build-$tool" "$out/${tool%%-*}" "$root/q-targets/system/core" "$(command -v bison)" "$target/result"
+        fi
+        mv "$target/result" "$dir"
+        rmdir "$target"
+    fi
+    LC_ALL=C file -Lb "$dir/$tool" | grep -q "ELF 64-bit .*x86-64"
+    sha256sum "$dir/$tool"
+done

@@ -1,0 +1,193 @@
+#!/usr/bin/env bash
+# Compile isolated ARM C/C++ targets. No APEX packaging or release.
+# K518_Q_GRAPH_MIB caps this graph including its host tools and Ninja files.
+# After a space stop, raise it within the overall run budget and rerun qcompile.
+# Ninja retains completed steps in the same graph directory.
+set -euo pipefail
+umask 077
+[[ $# == 1 || ($# == 2 && ${2:-} == --runtime-inputs) ]] || { echo "Usage: $0 WORK [--runtime-inputs]" >&2; exit 2; }
+cd "$1"
+work=$PWD
+source "$work/mobile/env"
+export M4="$work/snapshot/prebuilts/build-tools/linux-x86/bin/m4"
+[[ -x $M4 ]]
+(cd "$work/snapshot" && grep -F "  prebuilts/build-tools/linux-x86/bin/m4" ../reports/snapshot.sha256 | sha256sum -c -)
+read -r graph < reports/native-dir
+[[ $graph =~ ^native-graph\.[[:alnum:]]{8}$ ]]
+root=$work/run
+q=$root/base/MacBuild/experimental/vndk29
+out=$root/soong-linux/$graph
+[[ -s $out/graph.ninja && -s $out/dry.log ]]
+grep -Eq '^\[([1-9][0-9]*)/\1\] ' "$out/dry.log"
+view=$(find "$out" -maxdepth 1 -type d -name 'dry-source.????????' -printf '%T@ %p\n' | sort -nr | sed -n '1s/^[^ ]* //p')
+[[ -d $view && $view -ot $out/dry.log && -x $view/prebuilts/clang-tools/linux-x86/bin/versioner ]]
+echo "Compiling from $view"
+helper=$out/q-helpers
+mkdir -p "$helper/tmp"
+export TMPDIR="$helper/tmp" TMP="$helper/tmp" TEMP="$helper/tmp"
+export ANDROID_BUILD_TOP=$root/q-targets K518_Q_VERSIONER=$root/q-versioner/versioner
+(cd "$root/q-versioner" && sha256sum -c versioner.sha256)
+for tool in hidl-gen aidl-cpp sbox; do
+    cmp "$out/host/linux-x86/bin/$tool" "$root/q-generators/bin-$tool/$tool"
+done
+llvm="$work/clang-r584948b"
+cc="$view/prebuilts/clang/host/linux-x86/clang-r353983c1/bin/clang"
+lld="$llvm/bin/ld.lld"
+clang_version=$("$cc" --version | sed -nE '1s/.*version ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p')
+lld_version=$("$lld" --version | sed -nE '1s/.*LLD ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p')
+echo "Clang $clang_version LLD $lld_version"
+[[ -n $clang_version && $clang_version == "$lld_version" ]]
+# Follow build-q-source-vndk-probe.sh for compiler-rt and inline atomics.
+export K518_Q_LIBGCC_ARCHIVE="$root/q-targets/k518-runtime-arm/libclang_rt.builtins-arm-android.a"
+export K518_Q_LIBATOMIC_ARCHIVE="$helper/empty.a"
+[[ -s $K518_Q_LIBGCC_ARCHIVE ]]
+if [[ ! -e $K518_Q_LIBATOMIC_ARCHIVE ]]; then "$llvm/bin/llvm-ar" qc "$K518_Q_LIBATOMIC_ARCHIVE"; fi
+members=$("$llvm/bin/llvm-ar" t "$K518_Q_LIBATOMIC_ARCHIVE")
+[[ -z $members ]]
+for script in gen-q-llndk-stubs.sh render-q-clang-version.sh; do
+    install -m 700 "$q/$script" "$helper/$script"
+done
+export K518_Q_JOBS=${K518_Q_JOBS:-2}
+[[ $K518_Q_JOBS =~ ^[1-9][0-9]*$ ]]
+echo "Q parallel jobs $K518_Q_JOBS"
+export NINJA=$helper/ninja-jobs
+printf '%s\n' '#!/bin/bash' 'exec ninja -j"$K518_Q_JOBS" "$@"' >"$NINJA"
+chmod 700 "$NINJA"
+target=$out/compile.ninja
+if [[ ! -s $target ]]; then
+    bash "$q/rewrite-vndk29-ninja.sh" "$out/graph.ninja" "$q/q-vndk29-ninja-warning-overrides.tsv" "$lld" \
+      "$view/build/soong/scripts/toc.sh" "$view/build/soong/scripts/strip.sh" \
+      "$view/external/minijail/gen_constants.sh" "$view/external/minijail/gen_syscalls.sh" "$target" \
+      "$helper/gen-q-llndk-stubs.sh" "$helper/render-q-clang-version.sh"
+fi
+# Q's prebuilt Linux glibc 2.17 tree is absent. Use Debian for Linux
+# host tools only, retaining the graph's ARM sysroot, target ABI and flags.
+resource=prebuilts/clang/host/linux-x86/clang-r584948b/lib/clang/22
+(cd "$work/snapshot" && grep -F "  $resource/include/" ../reports/snapshot.sha256 | sha256sum --quiet -c -)
+if ! grep -q '^g.config.LinuxClangCflags = .*--sysroot / ' "$target"; then
+    sed -i -e '/^g.config.LinuxClang.*flags = /s|--gcc-toolchain=${g.config.LinuxGccRoot} --sysroot ${g.config.LinuxGccRoot}/sysroot|--gcc-toolchain=/usr --sysroot /|' \
+        -e "/^g.config.CommonClangGlobalCflags = /s|$| -resource-dir=$work/snapshot/$resource|" "$target"
+fi
+grep -q '^g.config.LinuxClangCflags = .*--sysroot / ' "$target"
+grep -q '^g.config.CommonClangGlobalCflags = .* -resource-dir=' "$target"
+# glibc >= 2.33 deprecates mallinfo. Adjust only LLVM's Linux host rule
+# without disabling -Werror or changing Bionic's target sources.
+if ! grep -Fq ": g.cc.cc $helper/Process.cpp " "$target"; then
+    support=$view/external/llvm/lib/Support
+    mkdir -p "$helper/Unix"
+    cp "$support/Process.cpp" "$helper/"
+    cp "$support/Unix/Unix.h" "$helper/Unix/"
+    sed 's/struct mallinfo mi;/struct mallinfo2 mi;/;s/::mallinfo();/::mallinfo2();/' \
+        "$support/Unix/Process.inc" >"$helper/Unix/Process.inc"
+    sed -i '/libLLVMSupport\/linux_glibc_x86_64_static\/obj\/external\/llvm\/lib\/Support\/Process\.o /{n;s@ g.cc.cc external/llvm/lib/Support/Process.cpp @ g.cc.cc '"$helper"'/Process.cpp @;}' "$target"
+fi
+grep -Fq ": g.cc.cc $helper/Process.cpp " "$target"
+# Host strip and toc use native Linux binutils. Keep ARM's Q prefix.
+for tool in objcopy readelf strip nm; do
+    [[ -x /usr/bin/x86_64-linux-gnu-$tool ]]
+done
+if ! grep -Fq '    crossCompile = /usr/bin/x86_64-linux-gnu-' "$target"; then
+    sed -i 's|^    crossCompile = ${g.config.LinuxGccRoot}/bin/${g.config.LinuxGccTriple}-$|    crossCompile = /usr/bin/x86_64-linux-gnu-|' "$target"
+fi
+grep -Fq '    crossCompile = /usr/bin/x86_64-linux-gnu-' "$target"
+# Match Debian's ld script for host ncurses. Keep ARM links unchanged.
+for name in ncurses tinfo; do test -f "/usr/lib/x86_64-linux-gnu/lib$name.so.6"; done
+# Translate flex's explicit fall-through comment to an actual C attribute.
+cat >"$helper/flex" <<'FLEX'
+#!/usr/bin/env bash
+set -eu
+prebuilts/build-tools/linux-x86/bin/flex "$@"
+if [[ $1 == -o*/rsg-generator/linux_glibc_x86_64/gen/lex/frameworks/rs/spec.c ]]; then
+    sed -i 's|/\*FALLTHROUGH\*/|__attribute__((fallthrough));|' "${1#-o}"
+fi
+FLEX
+chmod 700 "$helper/flex"
+if ! grep -Fxq "g.cc.lexCmd = $helper/flex" "$target"; then
+    sed -i -e "s|^g.cc.lexCmd = .*|g.cc.lexCmd = $helper/flex|" \
+        -e '/^    ldFlags = .* -lncurses /{ /-target x86_64-linux-gnu/s/ -lncurses / -l:libncurses.so.6 -l:libtinfo.so.6 /; }' "$target"
+fi
+# Use C++ construction instead of raw memcpy for non-trivial std::pair
+# in Q's host TableGen. Preserve the target headers and vector layout.
+header=llvm/ADT/SmallVector.h
+original=$view/external/llvm/include/$header
+echo "1cfc68a85e8137396198d520b0f430a62115cb17a641ff08a9afcbc5a9f7842a  $original" | sha256sum -c -
+mkdir -p "$helper/include/llvm/ADT"
+if [[ ! -s $helper/include/$header ]]; then
+    sed -e '293s/memcpy(Dest, I, (E - I) \* sizeof(T));/std::uninitialized_copy(I, E, Dest);/' \
+        -e '305s/memcpy(this->end(), \&Elt, sizeof(T));/::new (static_cast<void *>(this->end())) T(Elt);/' \
+        "$original" >"$helper/include/$header"
+fi
+dense=llvm/ADT/DenseMap.h
+echo "ea8ddc5114d23cdf6b51550d2bfde334eccffc51a0461e3614a4772d3db4ee98  $view/external/llvm/include/$dense" | sha256sum -c -
+if [[ ! -s $helper/include/$dense ]]; then
+    sed 's/unsigned NumEntries = getNumEntries();/[[maybe_unused]] unsigned NumEntries = getNumEntries();/' "$view/external/llvm/include/$dense" >"$helper/include/$dense"
+fi
+if ! grep -Fq "m.clang-tblgen_linux_glibc_x86_64.cflags = -include $helper/include/$header -include $helper/include/$dense " "$target"; then
+    sed -i "s|^m.clang-tblgen_linux_glibc_x86_64.cflags = |&-include $helper/include/$header -include $helper/include/$dense |" "$target"
+fi
+python3 - "$out" "$q" "$view" "$target" "${2:-all}" <<'PY'
+import hashlib, os, signal, subprocess, sys
+out, q, src, graph, mode = sys.argv[1:]
+limit = int(os.environ.get("K518_Q_GRAPH_MIB", "1120"))
+if limit <= 0:
+    sys.exit("K518_Q_GRAPH_MIB must be a positive integer")
+print("Q graph budget",limit,"MiB",flush=True)
+def size():
+    # Ninja removes dependency files concurrently. Never use a partial total.
+    for attempt in range(5):
+        scan = subprocess.run(['du','-sk','--',out],capture_output=True,
+                              env=dict(os.environ,LC_ALL='C'),text=True)
+        if scan.returncode == 0:
+            return int(scan.stdout.split()[0])
+        lines = scan.stderr.splitlines()
+        if (attempt == 4 or not lines or not os.path.isdir(out) or
+                not all(line.startswith("du: cannot access '"+out+'/') and
+                        line.endswith("': No such file or directory") for line in lines)):
+            sys.exit(scan.stderr or 'Cannot measure the Q graph')
+        print('Retrying graph measurement after concurrent removal',attempt+1,flush=True)
+def check():
+    if size() >= limit * 1024:
+        sys.exit("ARM probe hit K518_Q_GRAPH_MIB. Retain the graph and rerun with space for more outputs.")
+check()
+probe=out+'/.intermediates/bionic/libc/async_safe/libasync_safe/android_arm_armv7-a-neon_vendor_static/obj/bionic/libc/async_safe/async_safe_log.o'
+subprocess.run(['ninja','-j'+os.environ['K518_Q_JOBS'],'-f',graph,probe],cwd=src,check=True)
+with open(probe,'rb') as f:
+    header=f.read(20)
+if header[:6]!=b'\x7fELF\x01\x01' or header[16:20]!=b'\x01\0\x28\0':
+    sys.exit('Expected ARM ELF relocatable object')
+attributes=subprocess.check_output(['readelf','-A',probe],text=True)
+if 'Tag_CPU_arch: v7' not in attributes:
+    sys.exit('Expected ARMv7 architecture attribute')
+with open(probe,'rb') as f:
+    print('ARMv7 vendor object validated:',probe,flush=True)
+    print(hashlib.sha256(f.read()).hexdigest(),probe,flush=True)
+print(attributes,flush=True)
+check()
+if mode == '--runtime-inputs':
+    base=out+'/.intermediates/'
+    suffix='android_arm_armv7-a-neon_vendor_shared/'
+    targets=[base+'bionic/libc/crtbegin_so/android_arm_armv7-a-neon_vendor/crtbegin_so.o']
+    for path,name in [('bionic/libc/libc.llndk','libc'),('bionic/libdl/libdl.llndk','libdl'),
+                      ('system/core/liblog/liblog.llndk','liblog'),('external/libcxx/libc++','libc++')]:
+        targets.append(base+path+'/'+suffix+name+'.so')
+    child = subprocess.Popen(['ninja','-j'+os.environ['K518_Q_JOBS'],'-f',graph,*targets],cwd=src)
+else:
+    child = subprocess.Popen(['bash',q+'/build-vndk29-targets.sh',q+'/q-vndk29-build-targets.tsv',src,out,graph])
+try:
+    while True:
+        try:
+            result=child.wait(timeout=2)
+            check()
+            sys.exit(result)
+        except subprocess.TimeoutExpired:
+            check()
+finally:
+    if child.poll() is None:
+        child.send_signal(signal.SIGINT)
+        child.wait()
+PY
+if [[ $# == 2 ]]; then
+    echo 'Five runtime link inputs built'
+else
+    echo 'ARM Soong targets built. Verify shared compiler runtimes and APEX separately.'
+fi

@@ -1,0 +1,553 @@
+#!/usr/bin/env python3
+"""Release selected TEST inputs only after an unchanged dry run in the final tree."""
+from collections import Counter
+from functools import lru_cache
+import gzip
+import hashlib
+import os
+from pathlib import Path
+import re
+import signal
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+
+TREE = Path.cwd()
+WORK = TREE.parent.parent
+REPORTS = WORK / 'reports'
+NPU = 'packages/modules/NpuManager/tests/cts/DelegateApp/assets/'
+ABI = {'vndk': '323441eaf866f31548025ea544432e9285e441fc',
+       'platform': 'ef217c4b8e3b217fb32938a4ddb016afc2c53dc0'}
+DARWIN = re.compile(r'^prebuilts/(?:clang/host|build-tools|jdk/jdk\d+|sdk/tools|misc)/darwin(?:-x86(?:_64)?|-arm64)?/')
+SDK = re.compile(r'^prebuilts/sdk/(?:[0-9]+(?:\.[0-9]+)?|extensions)/.+\.jar$')
+# Limit retirement to the TEST product. Do not generalize this list to all
+# headers or all paths containing "test" (host tools also build test helpers).
+EXTRA = ('external/cronet/', 'external/deqp/', 'external/deqp-deps/',
+         'external/robolectric/', 'external/swiftshader/', 'test/mlts/',
+         'packages/modules/NeuralNetworks/runtime/test/',
+         'packages/modules/NeuralNetworks/tools/test_generator/',
+         'frameworks/base/docs/', 'docs/', 'external/mesa3d/docs/',
+         'development/tools/motion/mechanics/MechanicsDocumentationSamples/',
+         'prebuilts/android-emulator/trusty-x86_64/',
+         'external/vixl/test/', 'external/angle/src/tests/',
+         'external/wycheproof/keystore-cts/', 'external/skia/resources/',
+         'packages/services/Car/cpp/computepipe/example/',
+         'packages/modules/Virtualization/guest/kernel/',
+         'packages/services/display_safety/service/harry-prebuilt/data/',
+         'platform_testing/libraries/androidbuildinternal/',
+         'prebuilts/build-tools/linux-arm64/', 'prebuilts/build-tools/linux-x86/asan/',
+         'prebuilts/go/linux-x86/pkg/linux_amd64_race/',
+         'prebuilts/cmdline-tools/tools/lib/', 'prebuilts/misc/common/robolectric-native-prebuilt/')
+# Retain the device, both GNU and musl Linux host ABIs, rust-src and the
+# host compiler's own libraries, regardless of any implicit sysroot lookup.
+RUST = 'prebuilts/rust-toolchain/linux-x86/1.93.1/lib/rustlib/'
+FOREIGN = tuple(RUST + triple + '/' for triple in (
+    'x86_64-linux-android', 'i686-linux-android', 'aarch64-linux-android',
+    'riscv64-linux-android', 'x86_64-pc-windows-gnu', 'x86_64-unknown-uefi',
+    'i686-unknown-uefi', 'aarch64-unknown-uefi', 'aarch64-unknown-none',
+    'armv7a-none-eabi', 'riscv32i-unknown-none-elf', 'riscv32imc-unknown-none-elf'))
+MAVEN = ('prebuilts/tools/common/m2/repository/', 'prebuilts/gradle-plugin/',
+         'prebuilts/misc/common/frameworks/', 'prebuilts/sdk/current/androidx/m2repository/')
+VNDK = re.compile(r'prebuilts/vndk/v3[1-4]/(?:arm(?:64)?|x86(?:_64)?)/arch-[^/]+/shared/.+[.]so$')
+FIXTURE = re.compile(r'/(?:tests?|unittests?|javatests|androidTest|testdata|cts|samples?|'
+                     r'examples?|test_data|robotests|robolectric)/', re.I)
+DATA = ('.java', '.kt', '.jpeg', '.jpg', '.png', '.gif', '.mp4', '.mp3', '.mpg',
+        '.wav', '.webm', '.webp', '.jar', '.zip', '.apk', '.idsig', '.dex',
+        '.art', '.oat', '.vdex', '.tflite', '.csv', '.ttf', '.json', '.prototxt')
+FIXTURE_ROOTS = ('packages/', 'frameworks/', 'external/', 'libcore/', 'system/',
+                 'cts/', 'platform_testing/', 'tools/', 'test/')
+PREFIXES = ('prebuilts/', *FIXTURE_ROOTS, *EXTRA)
+GOALS = {'systemimage', 'vendorimage', 'simg2img', 'checkvintf', 'apexd_host', 'deapexer'}
+RAW = 'out/soong/raw-aosp_arm/'
+METADATA = ('out/.kati_stamp-aosp_arm', 'out/soong/Android-aosp_arm.mk',
+            'out/soong/late-aosp_arm.mk', 'out/soong/installs-aosp_arm.mk',
+            'out/soong/module_bp_cc_deps.json', 'out/soong/module_bp_java_deps.json',
+            'out/soong/build.aosp_arm.ninja.globs')
+TOKEN = re.compile(rb'(?:prebuilts|packages|frameworks|external|test|cts|libcore|tools|platform_testing|'
+                   rb'system|docs|development/tools/motion|out/soong/raw-aosp_arm)/[A-Za-z0-9_./@+~-]+')
+INCLUDE = re.compile(rb'-(?:I|isystem|iquote|idirafter|include|imacros|isysroot|F|iframework)'
+                     rb'[= \t]*[\x22\x27]?([A-Za-z0-9_./@+-]+)')
+# Like -I., these are search roots shared by unrelated Android projects.
+# A root explicitly passed to a tool or declared to Ninja still protects
+# its whole subtree. Only the search flag has the narrower treatment.
+SHARED = {'external', 'external/angle', 'external/vixl', 'frameworks/base',
+          'libcore', 'system', 'system/chre'}
+NATIVE = ('.h', '.hpp', '.hh', '.hxx', '.c', '.cc', '.cpp', '.cxx', '.S',
+          '.s', '.inl', '.inc', '.def', '.ipp', '.tcc', '.in', '.m', '.mm')
+REFERENCE = re.compile(rb'(?:include(?:_next)?|import|embed)[\t (]*[<"]([A-Za-z0-9_.+/~-]+)[>"]')
+FLAGS = ['-d', 'keepdepfile', '-o', 'usesphonyoutputs=yes', '-w', 'dupbuild=err',
+         '-w', 'missingdepfile=err', '-w', 'missingoutfile=err']
+
+
+def log(*args):
+    print('staged-graph', *args, flush=True)
+
+
+def plain(p):
+    return not p.is_symlink() and p.is_file() and p.resolve() == p
+
+
+@lru_cache(maxsize=None)
+def directory(path):
+    # The graph handoff runs exclusively under the work lock. Revalidate
+    # parents at each transaction boundary, not for every sibling.
+    if path in ('/', '//'):
+        return True
+    if not path:
+        return False
+    try:
+        return directory(os.path.dirname(path)) and stat.S_ISDIR(os.lstat(path).st_mode)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+
+
+def regular(path):
+    if not directory(os.path.dirname(path)):
+        return None
+    try:
+        info = os.lstat(path)
+    except FileNotFoundError:
+        return None
+    return info if stat.S_ISREG(info.st_mode) else None
+
+
+def parents(name):
+    while '/' in name:
+        name = name.rpartition('/')[0]
+        yield name
+
+
+def receipt(group):
+    file = REPORTS / (group+'.sha256')
+    if not file.exists() and not file.is_symlink():
+        return
+    if not plain(file):
+        raise ValueError('unsafe receipt '+group)
+    with file.open() as stream:
+        for line in stream:
+            sha, name = line.rstrip('\n').split('  ', 1)
+            if name.startswith(PREFIXES):
+                yield name, sha
+
+
+def candidates():
+    keep = {n for group in ('literal', 'extra-api', 'included-sources') for n, _ in receipt(group)}
+    selected = {}
+    for group in ('sdk-jars', 'declared-inputs', 'soong-inputs', 'header-inputs', 'snapshot', 'wear'):
+        for name, sha in receipt(group):
+            if name in keep or not (
+                name.startswith((NPU, *EXTRA)) or SDK.fullmatch(name) or DARWIN.match(name)
+                or name.startswith(FOREIGN) or VNDK.fullmatch(name)
+                or (name.startswith(MAVEN) and name.endswith(('.jar', '.aar')))
+                or (group == 'declared-inputs' and name.startswith(FIXTURE_ROOTS)
+                    and name.endswith(DATA) and FIXTURE.search('/'+name))
+            ):
+                continue
+            if (not re.fullmatch(r'[A-Za-z0-9_./@+-]+', name) or
+                    any(x in ('', '.', '..', '.git') for x in name.split('/'))):
+                continue
+            if not re.fullmatch('[a-f0-9]{64}', sha):
+                raise ValueError('bad receipt '+group)
+            # Wear writes into the platform directly. Other groups can have
+            # a second hard link in their extraction tree.
+            secondary = None if group == 'wear' else os.path.join(WORK, group, name)
+            selected.setdefault(name, (sha, secondary))
+    cmake = REPORTS/'platform-cmake.tsv'
+    if plain(cmake):
+        revisions = dict(row.split('\t')[:2] for row in cmake.read_text().splitlines())
+        for name, sha in receipt('abi-dumps'):
+            if (name in keep or not re.fullmatch(r'prebuilts/abi-dumps/(vndk|platform)/[A-Za-z0-9_./@+-]+\.lsdump', name)
+                    or any(x in ('', '.', '..', '.git') for x in name.split('/'))):
+                continue
+            repo = name.split('/')[2]
+            if revisions.get('prebuilts/abi-dumps/'+repo) == ABI[repo]:
+                selected[name] = (sha, None)
+    return selected
+
+
+def kati_metadata(combined, goals):
+    # linux-ninja-resume skips both generators. It reads last_kati_suffix,
+    # env-aosp_arm.sh and these three manifests to recreate the dispatcher.
+    # Preserve all of them and require the complete TEST handoff.
+    if Path(combined).absolute() != TREE/'out/combined-aosp_arm.ninja' or set(goals) != GOALS:
+        return {}
+    suffix = TREE/'out/last_kati_suffix'
+    if not plain(suffix) or suffix.read_bytes() != b'-aosp_arm':
+        return {}
+    manifests = ('out/build-aosp_arm.ninja', 'out/build-aosp_arm-package.ninja',
+                 'out/soong/build.aosp_arm.ninja')
+    dispatcher = Path(combined).read_text().splitlines()
+    if (not plain(TREE/'out/env-aosp_arm.sh') or
+            any(not plain(TREE/name) or 'subninja '+name not in dispatcher for name in manifests)):
+        return {}
+    generated = {name: (None, None) for name in METADATA}
+    root = TREE/RAW
+    if root.is_dir() and root.resolve() == root:
+        for path in root.glob('??/*'):
+            if re.fullmatch('[0-9a-f]{40}', path.name) and path.parent.name == path.name[:2]:
+                generated[str(path.relative_to(TREE))] = (None, None)
+    return generated
+
+
+def unchanged(file, info):
+    current = regular(file)
+    return (current and os.path.samestat(current, info) and current.st_mtime_ns == info.st_mtime_ns
+            and current.st_ctime_ns == info.st_ctime_ns and current.st_size == info.st_size)
+
+
+def inspect_file(name, sha, secondary, hashes):
+    file = os.path.join(TREE, name)
+    info = regular(file)
+    if not info:
+        return None
+    if info.st_nlink == 1 or (secondary is None and name.startswith('prebuilts/abi-dumps/')):
+        # ABI aliases live in the platform itself, with no extraction copy.
+        secondary = None
+    else:
+        other = secondary and regular(secondary)
+        if not other or not os.path.samestat(other, info):
+            return None
+    if sha is not None:
+        key = info.st_dev, info.st_ino, info.st_ctime_ns
+        if key not in hashes:
+            with open(file, 'rb') as stream:
+                hashes[key] = hashlib.file_digest(stream, 'sha256').hexdigest()
+        if hashes[key] != sha or not unchanged(file, info):
+            raise ValueError('changed candidate '+name)
+    elif name.startswith(RAW) and info.st_nlink == 1:
+        # Validate the generator's own content address before moving a raw input.
+        with open(file, 'rb') as stream:
+            if hashlib.file_digest(stream, 'sha1').hexdigest() != os.path.basename(file) or not unchanged(file, info):
+                raise ValueError('raw input hash mismatch '+name)
+    elif name not in METADATA or info.st_nlink != 1:
+        raise ValueError('unverified candidate '+name)
+    return name, file, secondary, info
+
+
+def probe(args, inputs=None):
+    digest = hashlib.sha256()
+    count = 0
+    with subprocess.Popen(args, stdout=subprocess.PIPE, env=dict(os.environ, NINJA_STATUS='')) as proc:
+        for line in proc.stdout:
+            digest.update(line)
+            count += 1
+            if inputs is not None:
+                inputs(line)
+        if proc.wait():
+            raise ValueError('Ninja probe failed')
+    return count, digest.hexdigest()
+
+
+def shared_headers(roots, selected, protected, ancestors):
+    # Broad include paths are shared by many unrelated projects. There
+    # are no C depfiles in a clean build. A reference from a live source
+    # retains the entire group, including siblings read through macros.
+    groups = {g for g in EXTRA if any(g.startswith(r+'/') for r in roots)}
+    if 'external/cronet/' in groups:
+        groups.remove('external/cronet/')
+        groups.update(('external/cronet/stable/', 'external/cronet/tot/',
+                       'external/cronet/android/', 'external/cronet/test_runner/'))
+    groups = tuple(sorted(groups))
+    if not groups:
+        return
+    active = set()
+    deferred = {g: [] for g in groups}
+    targets = {}
+    for name in selected:
+        if not name.startswith(groups):
+            continue
+        group = next(g for g in groups if name.startswith(g))
+        targets[name] = group
+        for root in roots:
+            if name.startswith(root+'/'):
+                targets[name[len(root)+1:]] = group
+    for name in protected:
+        for group in groups:
+            if name == group[:-1] or (name.startswith(group)
+                                       and (name.endswith(NATIVE) or name in ancestors)):
+                active.add(group)
+    checked = 0
+
+    def check(name):
+        nonlocal checked
+        if os.path.islink(name):
+            return
+        with open(name, 'rb') as stream:
+            data = stream.read()
+        checked += 1
+        for include in REFERENCE.findall(data):
+            rel = os.fsdecode(include)
+            group = targets.get(rel)
+            if not group and '..' in rel:
+                group = (targets.get(os.path.normpath(rel)) or
+                         targets.get(os.path.normpath(os.path.join(os.path.dirname(name), rel))))
+            if group:
+                active.add(group)
+
+    def failed(error):
+        raise error
+
+    for parent, dirs, files in os.walk('.', onerror=failed):
+        base = parent[2:]
+        dirs[:] = [d for d in dirs if d not in ('.git', '.repo') and (base or d != 'out')]
+        group = next((g for g in groups if (base+'/').startswith(g)), None)
+        for file in files:
+            if not file.endswith(NATIVE):
+                continue
+            name = os.path.join(base, file)
+            if group:
+                deferred[group].append(name)
+            else:
+                check(name)
+    # References between groups are transitive. Do not read large data
+    # sets in groups that have no incoming references.
+    while active.intersection(deferred):
+        for group in active.intersection(deferred):
+            for name in deferred.pop(group):
+                check(name)
+    protected.update(group[:-1] for group in active)
+    log('shared_header_scan', checked, 'protected_groups', sorted(active))
+
+
+def stage(ninja, combined, *goals, measure=False):
+    if (TREE != WORK/'run/platform17' or REPORTS.resolve() != REPORTS or
+            not plain(Path(combined).absolute()) or not Path(combined).resolve().is_relative_to(TREE/'out')):
+        raise ValueError('unexpected platform or graph')
+    if any(arg.startswith('-') or '=' in arg for arg in goals):
+        raise ValueError('expected Ninja targets only')
+    command = [ninja, *FLAGS, '-f', combined]
+    dry = command+['-n', '-j1', '-v', *goals]
+    # GOCACHE belongs to the bootstrap Go compiler. Soong and Kati
+    # have exited, and this is not the Go toolchain or an object tree.
+    cache = TREE/'out/go-cache'
+    if not measure and cache.exists() and plain(TREE/'out/soong_ui') and plain(cache/'README'):
+        if cache.resolve() != cache or cache.is_mount() or not shutil.rmtree.avoids_symlink_attacks:
+            raise ValueError('unsafe bootstrap cache')
+        if (cache/'README').read_text().startswith('This directory holds cached build artifacts from the Go build system.'):
+            before_cache = shutil.disk_usage(WORK).free
+            shutil.rmtree(cache)
+            cache.mkdir(mode=0o700)
+            log('bootstrap_cache_bytes=%d' % (shutil.disk_usage(WORK).free-before_cache))
+    directory.cache_clear()
+    started = time.monotonic_ns()
+    selected = candidates()
+    protected = set()
+    # Only retire inputs that linux-restore-graph can reconstruct from
+    # the APFS inventory. Protect known aliases, even outside the group.
+    inventory = REPORTS/'inventory.tsv.gz'
+    if plain(inventory):
+        recoverable = set()
+        with gzip.open(inventory, 'rt') as stream:
+            for line in stream:
+                kind, _, name = line.rstrip('\n').split('\t')
+                if kind == 'symlink':
+                    path = os.path.join(TREE, name)
+                    if os.path.islink(path):
+                        target = os.path.realpath(path)
+                        if target.startswith(str(TREE)+'/'):
+                            protected.add(target[len(str(TREE))+1:])
+                elif name in selected:
+                    recoverable.add(name)
+        for name in selected.keys()-recoverable:
+            if not name.startswith('prebuilts/abi-dumps/'):
+                protected.add(name)
+    metadata = kati_metadata(combined, goals)
+    selected.update(metadata)
+    ancestors = {p for name in selected for p in parents(name)}
+    # A VNDK dump can be a symlink into the sibling platform project.
+    abi = TREE/'prebuilts/abi-dumps'
+    if abi.resolve() == abi and abi.is_dir():
+        for folder, dirs, files in os.walk(abi, followlinks=False):
+            for name in dirs + files:
+                link = Path(folder)/name
+                if link.is_symlink():
+                    target = link.resolve()
+                    if target.is_relative_to(TREE):
+                        protected.add(str(target.relative_to(TREE)))
+
+    @lru_cache(maxsize=None)
+    def protect(name):
+        # Android adds -I. to a number of C commands. It does not make
+        # every test dataset, SDK JAR and Kati makefile a header.
+        if name == '.':
+            return
+        if name in selected or name in ancestors:
+            protected.add(name)
+        # The first compile has no depfile yet. A local include may read
+        # siblings of a source even when only that source is a Ninja input.
+        if name.startswith(EXTRA) and name.endswith(('.c', '.cc', '.cpp', '.h', '.hpp', '.inc')):
+            protected.add(name.rpartition('/')[0])
+
+    @lru_cache(maxsize=None)
+    def resolve(path):
+        if path in ('/', '//'):
+            return '/'
+        parent, child = os.path.split(path)
+        path = os.path.join(resolve(parent), child)
+        return os.path.realpath(path) if os.path.islink(path) else path
+
+    shared = set()
+    def mark(line, include=False):
+        name = os.fsdecode(line.rstrip(b'\n')).strip("'")
+        if not name:
+            return
+        if name.startswith('out/') and not include:
+            protect(name)
+            return
+        path = os.path.join(TREE, name)
+        target = resolve(path) if os.path.normpath(path) == path else os.path.realpath(path)
+        for p in (path, target):
+            if p.startswith(str(TREE)+'/'):
+                rel = p[len(str(TREE))+1:].rstrip('/')
+                if include and rel in SHARED:
+                    shared.add(rel)
+                else:
+                    protect(rel)
+
+    directories = set()
+    filenames = {os.fsencode(os.path.basename(name)): name for name in METADATA if name in metadata}
+
+    def scan_command(line):
+        # Include directories can be aliases outside the selected tree,
+        # e.g. -Ithird_party/foo or -isystem "vendor/include".
+        def scan_include(match):
+            include = match[1]
+            if include not in directories:
+                directories.add(include)
+                mark(include, include=True)
+            return b' '
+        for token in TOKEN.findall(INCLUDE.sub(scan_include, line)):
+            protect(os.fsdecode(token).rstrip('/'))
+        for basename, name in filenames.items():
+            if basename in line:
+                protected.add(name)
+
+    log('candidates=%d duration_ms=%d' % (len(selected), (time.monotonic_ns()-started)//1000000))
+    probe(command+['-t', 'inputs', '-d', '-i', *goals], mark)
+    if measure:
+        log('input roots', sorted(n for n in protected & ancestors if n.count('/') < 2)[:50])
+        log('rust inputs', sorted(n for n in protected if n.startswith('prebuilts/rust-toolchain/'))[:5])
+    before = probe(dry, scan_command)
+    log('before lines=%d sha256=%s' % before)
+    resolve.cache_clear()
+    protect.cache_clear()
+    shared_headers(shared, selected, protected, ancestors)
+    plan = []
+    aliases = Counter()
+    hashes = {}
+    for name, (sha, secondary) in selected.items():
+        if name in protected or any(p in protected for p in parents(name)):
+            continue
+        item = inspect_file(name, sha, secondary, hashes)
+        if item:
+            plan.append(item)
+            _, _, secondary, info = item
+            aliases[info.st_dev, info.st_ino] += 2 if secondary else 1
+    # Shared header trees may have several platform names and one
+    # extraction link per name. Keep an inode if even one name is not
+    # accounted for, or is in a protected directory.
+    plan = [row for row in plan if aliases[row[3].st_dev, row[3].st_ino] == row[3].st_nlink]
+    if measure:
+        sizes = Counter()
+        seen = set()
+        for name, _, _, info in plan:
+            key = (info.st_dev, info.st_ino)
+            if key not in seen:
+                seen.add(key)
+                sizes['/'.join(name.split('/')[:2])] += info.st_blocks * 512
+        log('planned', len(plan), 'bytes', sum(sizes.values()), sizes.most_common(25))
+        log('protected roots', sorted(n for n in protected & ancestors if n.count('/') < 2)[:50])
+        log('rust protected', sorted(n for n in protected & ancestors if n.startswith('prebuilts/rust-toolchain/'))[:8])
+        log('include roots', sorted(os.fsdecode(d) for d in directories
+            if d.count(b'/') < 2 and os.fsdecode(d) in ancestors)[:50])
+        return
+
+    # Keep secondary names in place until the dry-run comparison succeeds.
+    # A failed rollback must leave the quarantine intact for manual recovery.
+    quarantine = Path(tempfile.mkdtemp(prefix='.graph-hold.', dir=WORK))
+    # bin/go holds real Ninja outputs. Removing it can dirty every tool
+    # depending on those packages in the next invocation.
+    moved = []
+    committed = False
+    released = generated = metadata_bytes = 0
+    try:
+        try:
+            renamed = {}
+            directory.cache_clear()
+            for name, file, secondary, info in plan:
+                # A rename updates ctime of every link to the same inode.
+                key = info.st_dev, info.st_ino
+                info = renamed.get(key, info)
+                if not unchanged(file, info):
+                    raise ValueError('candidate changed before quarantine')
+                hold = os.path.join(quarantine, str(len(moved)))
+                moved.append((name, file, hold, secondary, info))
+                os.rename(file, hold)
+                if info.st_nlink > (2 if secondary else 1):
+                    current = os.lstat(hold)
+                    if (not os.path.samestat(info, current) or current.st_size != info.st_size
+                            or current.st_mtime_ns != info.st_mtime_ns or current.st_nlink != info.st_nlink):
+                        raise ValueError('alias changed during quarantine')
+                    renamed[key] = current
+            after = probe(dry)
+            log('after lines=%d sha256=%s' % after)
+            if after != before:
+                raise ValueError('dry-run command set changed')
+            directory.cache_clear()
+            for _, _, hold, secondary, info in moved:
+                current = regular(hold)
+                other = secondary and regular(secondary)
+                if (not current or not os.path.samestat(current, info) or
+                        current.st_size != info.st_size or current.st_mtime_ns != info.st_mtime_ns or
+                        current.st_nlink != info.st_nlink or
+                        (secondary and (not other or not os.path.samestat(other, current)))):
+                    raise ValueError('quarantine changed')
+            committed = True
+        finally:
+            if not committed:
+                directory.cache_clear()
+                for _, file, hold, _, _ in reversed(moved):
+                    if os.path.lexists(hold):
+                        if os.path.lexists(file) or not directory(os.path.dirname(file)):
+                            raise RuntimeError('cannot restore '+file)
+                        os.rename(hold, file)
+                log('rolled back', len(moved))
+            else:
+                directory.cache_clear()
+                for name, _, hold, secondary, info in moved:
+                    if name in metadata:
+                        generated += 1
+                        metadata_bytes += info.st_blocks * 512
+                    if secondary:
+                        other = regular(secondary)
+                        if not other or not os.path.samestat(other, info):
+                            raise RuntimeError('changed secondary '+secondary)
+                        os.unlink(secondary)
+                    if os.lstat(hold).st_nlink == 1:
+                        released += info.st_blocks * 512
+                    os.unlink(hold)
+    finally:
+        quarantine.rmdir()
+    # linux-restore-graph reconciles only recoverable source paths.
+    log('metadata_files=%d released_bytes=%d' % (generated, metadata_bytes))
+    log('files=%d released_bytes=%d' % (len(moved)-generated, released-metadata_bytes))
+
+
+def interrupt(signum, frame):
+    raise KeyboardInterrupt
+
+
+if __name__ == '__main__':
+    started = time.monotonic_ns()
+    free = shutil.disk_usage(WORK).free
+    signal.signal(signal.SIGTERM, interrupt)
+    try:
+        stage(*sys.argv[1:])
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        log('skipped released_bytes=0', error)
+    finally:
+        log('df_delta_bytes=%d duration_ms=%d' % (shutil.disk_usage(WORK).free-free,
+                                                (time.monotonic_ns()-started)//1000000))

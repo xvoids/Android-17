@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# CPython 3.12 x86-64 wheel from PyPI, no root or FUSE needed.
+set -euo pipefail
+python3 -c 'import sys; sys.exit(sys.version_info[:2] != (3,12))' || { echo "Use CPython 3.12" >&2; exit 1; }
+python3 -m pip install --no-cache-dir --disable-pip-version-check --no-deps --only-binary=:all: \
+    --target "$1" --upgrade --require-hashes -r /dev/stdin <<'REQ'
+libfsapfs-python==20261030 --hash=sha256:b60c02f2953d11d959edafcd55269e0eb857df685a4aaf8fc84f793b00133864
+REQ

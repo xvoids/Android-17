@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+# The reduced manifest lacks the Linux host tools referenced by binder_sdk_test.
+set -euo pipefail
+umask 077
+tools=$(realpath "$(dirname "$0")")
+cd "${1:?expected work}"
+echo '9a6418a8ce9312da1c8c48496e782f50cfcf89d30876e6d4fdd2b17bd6ba5672  run/base/default.xml' | sha256sum -c -
+declare -a scratch=()
+fetch_project() {
+    local path=$1 rev=$2 repo=$3 tmp
+    target=${4:-$PWD/run/platform17/$path}
+    grep -Fq "path=\"$path\" revision=\"$rev\"" run/base/default.xml
+    if [[ ! -e $target ]]; then
+        tmp=$(mktemp -d "$PWD/.cmake.XXXXXXXX")
+        git init -q "$tmp"
+        "$tools/linux-fetch-revision" "$tmp" "https://github.com/$repo.git" "$rev"
+        git -C "$tmp" checkout -q --detach "$rev"
+        mkdir -p "$(dirname "$target")"
+        mv -T "$tmp" "$target"
+        if [[ $target == "$PWD/run/platform17/"* ]]; then
+            scratch+=("$target/.git")
+        else
+            scratch+=("$target")
+        fi
+    fi
+    [[ $(realpath -e "$target") == "$target" && $(git -C "$target" rev-parse HEAD) == "$rev" ]]
+    git -C "$target" diff --quiet HEAD
+    printf '%s\t%s\t%s\n' "$path" "$rev" "$repo" >>reports/platform-cmake.tsv
+}
+
+: >reports/platform-cmake.tsv
+fetch_project prebuilts/cmake/linux-x86 d3078fda401bc334507d7831e30fca9273630e8c aosp-mirror-neo/platform_prebuilts_cmake_linux-x86
+for tool in cmake ctest; do
+    grep -Fq "name: \"$tool\"," "$target/Android.bp"
+    "$target/bin/$tool" --version
+done
+grep -Fq 'name: "cmake_root",' "$target/Android.bp"
+# Linux sets HOST_CROSS_OS=windows by default even for an ARM device build.
+fetch_project prebuilts/gcc/linux-x86/host/x86_64-w64-mingw32-4.8 a6c64a6502e0a89ee8ad3e3f8be97223a69e5bd7 msft-mirror-aosp/platform.prebuilts.gcc.linux-x86.host.x86_64-w64-mingw32-4.8
+grep -Fq 'name: "libwinpthread",' "$target/Android.bp"
+for arch in lib32 lib; do
+    test -s "$target/x86_64-w64-mingw32/$arch/libwinpthread.a"
+done
+fetch_project external/sandboxed-api e0a83b9164067857cc294fa91c4e5b3e8b8e343f aosp-mirror-neo/platform_external_sandboxed-api
+grep -Fq 'name: "sandboxed_api_sandbox2",' "$target/Android.bp"
+fetch_project external/virtio-media b6071a2fbc949f954cef5f679615cb9ea972fd79 aosp-mirror-neo/platform_external_virtio-media
+grep -Fq 'name: "libvirtio_media",' "$target/device/Android.bp"
+fetch_project external/libwebsockets 428f94dc05f8405684ae647db5bf3db06ec722c5 msft-mirror-aosp/platform.external.libwebsockets
+grep -Fq 'name: "libwebsockets",' "$target/Android.bp"
+fetch_project external/google-breakpad f906bd1cc04bdfbe4bd821de3f9251401c9b094a msft-mirror-aosp/platform.external.google-breakpad
+grep -Fq 'name: "breakpad_client",' "$target/Android.bp"
+fetch_project external/shflags 6c115774a7a909719174fbebf6c404e56eb109da msft-mirror-aosp/platform.external.shflags
+grep -Fq 'name: "shflags",' "$target/Android.bp"
+# Keep the original VTS golden data and Soong zip generator.
+fetch_project prebuilts/abi-dumps/vndk 323441eaf866f31548025ea544432e9285e441fc msft-mirror-aosp/platform.prebuilts.abi-dumps.vndk
+grep -Fq 'name: "vndk_abi_dump_zip",' "$target/Android.bp"
+for api in {30..34}; do
+    test -n "$(find "$target/$api" -type f -name '*.lsdump' -print -quit)"
+done
+# The 34/ tree also references LLNDK dumps in its sibling project.
+vndk=$target
+fetch_project prebuilts/abi-dumps/platform ef217c4b8e3b217fb32938a4ddb016afc2c53dc0 msft-mirror-aosp/platform.prebuilts.abi-dumps.platform
+test -z "$(find "$vndk" -xtype l -print -quit)"
+# Trusty dirgroup checks whole directories, including ones omitted by compiler lists.
+fetch_project external/libcxx 88894a62bb97313ed9bf79a546f1486de4b2e723 msft-mirror-aosp/platform.external.libcxx "$PWD/run/libcxx-trusty"
+dest=$PWD/run/platform17/external/libcxx
+[[ $(realpath -e "$dest") == "$dest" ]]
+cmp "$dest/Android.bp" "$target/Android.bp"
+for folder in include lib src; do
+    [[ ! -L $dest/$folder ]]
+    cp -aln "$target/$folder" "$dest/"
+    diff -qr --no-dereference "$target/$folder" "$dest/$folder"
+done
+# The SDV host variant needs whole Boost include directories.
+fetch_project external/sdv/vsomeip 906331c2086438e2eadfc2a311fafca2367dedc9 aosp-mirror-neo/platform_external_sdv_vsomeip "$PWD/run/vsomeip-host"
+dest=$PWD/run/platform17/external/sdv/vsomeip/third_party/boost
+[[ $(realpath -e "$dest") == "$dest" ]]
+cmp "$dest/Android.bp" "$target/third_party/boost/Android.bp"
+for headers in "$target"/third_party/boost/*/include "$target"/third_party/boost/numeric/conversion/include; do
+    group=${headers#"$target/third_party/boost/"}
+    group=${group%/include}
+    [[ $(realpath -m "$dest/$group") == "$dest/$group" ]]
+    [[ ! -L $dest/$group && ! -L $dest/$group/include ]]
+    mkdir -p "$dest/$group"
+    cp -aln "$headers" "$dest/$group/"
+    diff -qr --no-dereference "$headers" "$dest/$group/include"
+done
+# The Rust crates contain relative LICENSE links and source trees needed by rustc.
+fetch_project external/rust/android-crates-io 284ecddbe53c78d8f648ba0efd7ee8841edc93d3 aosp-mirror-neo/platform_external_rust_android-crates-io "$PWD/run/rust-crates"
+dest=$PWD/run/platform17/external/rust/android-crates-io
+[[ $(realpath -e "$dest") == "$dest" ]]
+python3 - "$target" "$dest" <<'PY'
+from pathlib import Path
+import os
+import subprocess
+import sys
+src,dst = map(Path,sys.argv[1:])
+added = 0
+for raw in subprocess.check_output(['git','ls-files','-z'],cwd=src).split(b'\0'):
+    if not raw:
+        continue
+    name = os.fsdecode(raw)
+    origin,out = src/name,dst/name
+    if out.parent.resolve()!=out.parent or not out.is_relative_to(dst):
+        sys.exit('Unsafe destination '+name)
+    if out.exists() or out.is_symlink():
+        continue
+    out.parent.mkdir(exist_ok=True,parents=True)
+    if origin.is_symlink():
+        link = os.readlink(origin)
+        if os.path.isabs(link) or not (out.parent/link).resolve().is_relative_to(dst):
+            sys.exit('Unexpected Rust link '+name)
+        out.symlink_to(link)
+    else:
+        os.link(origin,out)
+    added += 1
+print('Rust crate inputs added',added)
+PY
+for file in crates/managed/LICENSE extra_versions/crates/{getrandom,indexmap}/LICENSE; do
+    test -s "$dest/$file"
+    cmp "$target/$file" "$dest/$file"
+done
+if [[ ${K518_STAGED:-} == 1 ]]; then
+    # Preserve the pinned worktrees. Drop packs only for checkouts this call
+    # created, and staging clones whose required files were linked above.
+    (cd run/platform17
+     find prebuilts/abi-dumps/{platform,vndk} -name '*.lsdump' -type f -print0 |
+         LC_ALL=C sort -z | xargs -0 -r sha256sum) > reports/abi-dumps.sha256
+    test -s reports/abi-dumps.sha256
+    before=$(df -B1 --output=avail . | tail -1)
+    (cd run/platform17
+     hardlink --mount --ignore-time --respect-xattrs --include '\.lsdump$' prebuilts/abi-dumps/{platform,vndk}
+     sha256sum --quiet -c "$OLDPWD/reports/abi-dumps.sha256")
+    echo "shared ABI bytes $(( $(df -B1 --output=avail . | tail -1) - before ))"
+    before=$(df -B1 --output=avail . | tail -1)
+    for path in "${scratch[@]}"; do
+        [[ $(realpath -e "$path") == "$path" && -d $path ]]
+        rm -rf --one-file-system -- "$path"
+    done
+    echo "retired cmake checkout caches free_delta $(( $(df -B1 --output=avail . | tail -1) - before ))"
+fi

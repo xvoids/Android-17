@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+# Read local TEST images only. No mounts, device access or repairs.
+set -euo pipefail
+umask 077
+[[ $# == 1 && -d $1 ]] || { echo "Usage: $0 WORK" >&2; exit 2; }
+tools=$(realpath "$(dirname "$0")")
+cd -- "$1"
+base=$PWD
+[[ $base =~ ^[A-Za-z0-9_./+-]+$ && $base != / ]]
+mkdir -p reports
+report=$base/reports/VINTF.txt
+[[ ! -L $report ]]
+phase=inputs
+verdict='NOT RUN'
+start=$(date +%s%3N)
+work=
+finish() {
+    local rc=$?
+    trap - EXIT
+    printf 'VINTF=%s stage=%s exit=%d duration_ms=%s\n' "$verdict" "$phase" "$rc" "$(($(date +%s%3N)-start))"
+    if [[ -n $work && $work == "$base"/.check-images.* ]]; then
+        rm -rf -- "$work"
+    fi
+    exit "$rc"
+}
+exec >"$report" 2>&1
+trap finish EXIT
+trap 'echo "Failed stage=$phase line=$LINENO" >&2' ERR
+export LC_ALL=C
+system=$base/run/test-images/system.img
+vendor=$base/run/test-images/vendor1-prefix.img
+boot=$base/run/boot-subset
+kernel=$base/run/out/.config
+aosp=$base/run/platform17
+host=$aosp/out/host/linux-x86/bin
+fsckerofs=$base/system-host/bin/fsck.erofs
+apex=$base/run/apex-host/bin
+for img in "$system" "$vendor" "$boot"/{boot,resource,recovery}.img; do
+    [[ -s $img && -f $img && ! -L $img ]] || { echo "Missing or invalid image: $img"; exit 1; }
+done
+read -r probe <reports/overlay-dir
+read -r mng <reports/mng-objects
+read -r payload <reports/q-payload-dir
+[[ $probe == "$base"/overlay.* && $mng == "$probe"/objects.* && $payload == "$base"/run/q-payload.* ]]
+root=$probe/stage/port
+phase=geometry
+sha256sum -c - <<CHECK
+208e81bfcb634b515503b09182ae5b3007c28462d210e2d084710787ea3634f9  $root/MacBuild/check-images
+CHECK
+"$tools/linux-check-layout" "$base"
+[[ -s $kernel && $(cat run/out/include/config/kernel.release) == 5.10.275-k518-ro ]]
+(cd "$payload"; sha256sum -c apex.sha256)
+work=$(mktemp -d "$base/.check-images.XXXXXXXX")
+export TMPDIR=$work
+mkdir "$work"/{system,vendor,apex,empty}
+touch "$work/CaseProbe"
+[[ ! -e $work/caseprobe ]]
+sha256sum "$system" "$vendor" "$kernel" "$boot"/{resource,boot,recovery}.img > "$work/checked.sha256"
+cat "$work/checked.sha256"
+phase=filesystems
+"$apex/e2fsck" -fn "$vendor"
+"$apex/debugfs" -R stats "$vendor" > "$work/ext4.stats"
+grep -Eq '^Filesystem features:.*[[:blank:]]extent([[:blank:]]|$)' "$work/ext4.stats"
+"$fsckerofs" --extract="$work/system" --no-preserve-owner --preserve-perms "$system"
+# Preserve ext4 metadata in the tar stream. As on macOS, omit local chown.
+"$base/system-host/bin/ext4tar" "$vendor" | tar -xf - -C "$work/vendor" --no-same-owner --preserve-permissions
+platform=$work/system/system
+product=$platform/product
+[[ -d $product ]] || product=$work/empty
+[[ -d $platform/etc/vintf && -f $work/vendor/etc/vintf/manifest.xml ]]
+phase=board
+(cd "$aosp"; sha256sum -c "$base/reports/test-board.sha256")
+first_api=$("$tools/linux-test-board" "$base" --check-vendor "$work/vendor/build.prop")
+[[ $first_api == 25 ]]
+echo "TEST vendor RK3288 K518 Mali first_api_level=$first_api"
+phase=apex-activation
+for tool in checkvintf apexd_host deapexer; do
+    [[ -x $host/$tool ]] || { echo "Missing Soong tool: $tool"; exit 1; }
+done
+mkdir -p "$work/tools/bin"
+ln -s "$host/deapexer" "$work/tools/bin/deapexer"
+ln -s "$fsckerofs" "$work/tools/bin/fsck.erofs"
+# Keep the debugfs wrapper at its original path so it can resolve its libraries.
+printf '#!/usr/bin/env bash\nexec %q "$@"\n' "$apex/debugfs" >"$work/tools/bin/debugfs"
+chmod 700 "$work/tools/bin/debugfs"
+"$host/apexd_host" --tool_path "$work/tools" --apex_path "$work/apex" \
+    --system_path "$platform" --system_ext_path "$platform/system_ext" \
+    --product_path "$product" --vendor_path "$work/vendor"
+grep -c '<apex-info ' "$work/apex/apex-info-list.xml"
+phase=netbpfload
+grep -aFq '5.10.275-k518-ro' "$work/apex/com.android.tethering/bin/netbpfload"
+phase=timezone
+"$tools/linux-timezone" "$base" --check-apex "$work/apex"
+phase=checkvintf
+verdict=FAILED
+"$host/checkvintf" --check-compat \
+    --dirmap "/system:$platform" --dirmap "/system_ext:$platform/system_ext" \
+    --dirmap "/product:$product" --dirmap "/apex:$work/apex" \
+    --dirmap "/odm:$work/empty" --dirmap "/vendor_dlkm:$work/empty" \
+    --dirmap "/vendor:$work/vendor" --property "ro.product.first_api_level=$first_api" \
+    --kernel "5.10.275:$kernel" | tee "$work/verdict"
+grep -Fxq COMPATIBLE "$work/verdict"
+verdict=COMPATIBLE
+phase=TEST-content
+# Preserve the pinned profile's mandatory checks, including the R6 group.
+# Substitute GNU stat and the Linux source-built Fetch.dex only.
+K518_VERIFY_TEST_R6=1
+K518_EXPECTED_VNDK29_APEX=$payload/com.android.vndk.v29.apex
+export K518_SOURCE_TABLET_CLIENT_DIR=$work/client
+sdk=$work/client/sdk
+mkdir -p "$sdk/sdk/build-tools/35.0.1"
+echo 35.0.1 > "$sdk/build-tools-version"
+aapt=$base/mobile/sdk/build-tools/35.0.1/aapt
+if [[ ! -x $aapt ]]; then aapt=$base/mobile/verify/aapt; fi
+# The pinned Google r35 package identifies itself as 35.0.0, despite its staging path.
+sha256sum -c - <<CHECK
+393c4c87f675f9555c50921fb53be1f3893cacd29f2270c4863e2e3f99583c39  $aapt
+71c9f5d2e9d6e3e1875340c20a2f6b750c2c7f54f730f5fb7f1fd1d0877c8d6f  ${aapt%/*}/lib64/libc++.so
+CHECK
+ln -s "$aapt" "$sdk/sdk/build-tools/35.0.1/aapt"
+export PATH="$base/host-deb/usr/bin:$PATH"
+sed -n '133,198{ s/stat -f %Lp/stat -c %a/g; s|"$root/system/ota.dex"|"$mng/classes/classes.dex"|g; p; }' \
+    "$root/MacBuild/check-images" >"$work/check-content"
+source "$work/check-content"
+phase=selinux
+"$tools/linux-kit-policy" --extracted "$platform" "$work/vendor" "$host/secilc"
+phase=final-hashes
+sha256sum -c "$work/checked.sha256"
+(cd "$boot"; sha256sum -c SHA256SUMS)
+echo 'Image checks passed. No device tests, OTA installation, or runtime SELinux access checks.'
+cp "$work/checked.sha256" "$base/reports/validated-images.sha256"
+phase=complete

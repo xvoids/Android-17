@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Check K518 boot components on disk. Never open devices or write partitions."""
+from pathlib import Path
+import gzip
+import hashlib
+import re
+import struct
+import sys
+
+def require(ok, detail):
+    if not ok:
+        sys.exit("FAILED " + detail)
+
+if len(sys.argv) != 4:
+    sys.exit("Usage: linux-check-boot WORKSPACE STAGE IMAGES")
+root, stage, images = map(Path, sys.argv[1:])
+loader = (root/"base/loader/k518-restore.c").read_text()
+geometry = (root/"base/board/early-init/geometry.h").read_text()
+header = (root/"kernel/include/linux/k518_test_data.h").read_text()
+require("#define K518_DATA_START 2646016ULL" in header and
+        "#define K518_DATA_SECTORS 2293760ULL" in header, "kernel data bounds")
+require('{"userdata", 6041600, 24494080}' in geometry, "userdata bounds")
+ranges = {"boot": (122880, 188416), "resource": (40960, 73728),
+          "system": (745472, 2646016), "vendor1-prefix": (5562368, 6021120),
+          "recovery": (188416, 253952)}
+for name, (start, end) in ranges.items():
+    if name == "recovery":
+        require('{"recovery", 188416, 65536}' in geometry, "recovery")
+    else:
+        matches = re.findall(r'\{"images/' + re.escape(name) + r'\.img", (\d+), (\d+)\}', loader)
+        require(matches == [(str(start-8192), str(end-start))], name + " Loader map")
+    for low, high in [(2646016,4939776),(6041600,30535680)]:
+        require(end <= low or start >= high, name + " overlaps protected data")
+    image = images / (name+".img")
+    if name in ("system", "vendor1-prefix") and not image.exists():
+        print(name, "map only")
+        continue
+    require(image.stat().st_size == (end-start)*512, name + " length")
+    print(name, image.stat().st_size, "bytes")
+recovery = (images/"recovery.img").read_bytes()
+require(recovery.startswith(b"ANDROID!") and
+        recovery == (root/"inputs/profile/recovery.img").read_bytes(), "recovery bytes")
+resource = (images/"resource.img").read_bytes()
+require(hashlib.sha256(resource).hexdigest() ==
+        "31364022c5c00f7930cdb01c10bdb19e6256b621ec46dff9fa5f6685da7d39e0", "resource")
+boot = (images/"boot.img").read_bytes()
+page = 16384
+require(boot[:8] == b"ANDROID!" and struct.unpack_from("<I",boot,36)[0] == page, "boot header")
+offset = page
+digest = hashlib.sha1()
+for i, path in enumerate([root/"out/arch/arm/boot/zImage", stage/"ramdisk.gz", stage/"second/second.bin"]):
+    size = boot[8+i*8:12+i*8]
+    part = boot[offset:offset+int.from_bytes(size,"little")]
+    require(part and part == path.read_bytes(), str(path))
+    digest.update(part)
+    digest.update(size)
+    if i == 1:
+        archive = gzip.decompress(part)
+        require(archive.startswith(b"070701") and b"TRAILER!!!\0" in archive, "newc ramdisk")
+    offset += (len(part)+page-1)//page*page
+digest.update(boot[32:576])
+require(digest.digest() == boot[576:596] and not any(boot[offset:]), "boot digest/padding")
+print("Boot header, kernel, ramdisk, second and protected ranges verified")

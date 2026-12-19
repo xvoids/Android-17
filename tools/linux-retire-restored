@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""Discard only re-fetched kit segments after checked export and successful extraction."""
+import csv
+import hashlib
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from k518_dmg import PIN,stamp
+
+root = Path(sys.argv[1]).resolve()
+saved = root.with_name(root.name+'-results')
+parts = root/'parts'
+if saved.resolve()!=saved or parts.resolve()!=parts:
+    sys.exit('Unsafe directory')
+with (root/'reports/budget.tsv').open() as stream:
+    stages = {row['stage']: row for row in csv.DictReader(stream,delimiter='\t')}
+for key in ('retire-kit','gki','soong-inputs','link-inputs','modules','save'):
+    if key not in stages or stages[key]['exit']!='0':
+        sys.exit('Missing successful stage '+key)
+    if key!='save' and int(stages[key]['end_ms'])>int(stages['save']['start_ms']):
+        sys.exit('Export current results first')
+subprocess.run(['sha256sum','-c','--quiet','SHA256SUMS'],cwd=saved,check=True)
+for group in ('gki','soong-inputs','soong-links'):
+    sums = saved/'reports/linux'/(group+'.sha256')
+    subprocess.run(['cmp',sums,root/'reports'/sums.name],check=True)
+    subprocess.run(['sha256sum','-c','--quiet',sums],cwd=root/'run/platform17',check=True)
+manifest = (root/'platform.sha256').read_bytes()
+if hashlib.sha256(manifest).hexdigest()!=PIN:
+    sys.exit('Bad kit')
+pins = {name:sha for sha,name in map(str.split,manifest.decode().splitlines())}
+restored = {r[0]:r[-1] for r in csv.reader((saved/'reports/linux/restored.tsv').read_text().splitlines(),delimiter='\t')}
+files = {}
+for path in parts.iterdir():
+    if not path.is_file() or path.is_symlink() or path.stat().st_nlink!=1 or path.name not in pins:
+        sys.exit('Unexpected segment '+path.name)
+    files[path] = stamp(path)
+    with path.open('rb') as f:
+        if restored.get(path.name)!=pins[path.name] or hashlib.file_digest(f,'sha256').hexdigest()!=pins[path.name]:
+            sys.exit('Unverified segment '+path.name)
+before = shutil.disk_usage(parts).free
+for path,state in files.items():
+    if stamp(path)!=state:
+        sys.exit('Segment changed')
+    path.unlink()
+print('retired restored segments',len(files),'free_delta',shutil.disk_usage(parts).free-before)

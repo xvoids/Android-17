@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""Retrieve remaining API signatures from the exact projects in the TEST manifest."""
+import concurrent.futures
+import gzip
+import hashlib
+from pathlib import Path
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+
+root = Path(sys.argv[1]).resolve()
+tree = root/'run/platform17'
+reports = root/'reports'
+manifest = (root/'run/base/macbuild-reduced.xml').read_bytes()
+if hashlib.sha256(manifest).hexdigest() != 'ceb2fba375f4e6d4a55dd2c608584374077238cc84ded75ae600ee727c7bd2a1':
+    sys.exit('Unknown platform')
+projects = {p.get('path',p.get('name')):p for p in ET.fromstring(manifest).iter('project')}
+paths = {}
+with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
+    for row in stream:
+        kind,length,path = row.rstrip('\n').split('\t')
+        if (path.startswith('prebuilts/sdk/') or not path.endswith(('-current.txt','-removed.txt'))
+                or path.rpartition('/')[0].endswith('/api') or kind=='symlink'):
+            continue
+        paths[path] = int(length)
+
+
+def restore(name):
+    target = tree/name
+    if not target.is_relative_to(tree) or target.resolve()!=target:
+        sys.exit('Unexpected path '+name)
+    if not target.exists():
+        base = next(str(p) for p in Path(name).parents if str(p) in projects)
+        project = projects[base]
+        rev = project.get('revision')
+        repo = project.get('name')
+        for mirror in ('msft-mirror-aosp/'+repo.replace('/','.'),
+                       'aosp-mirror-neo/'+repo.replace('/','_')):
+            url = 'https://raw.githubusercontent.com/'+mirror+'/'+rev+'/'+name[len(base)+1:]
+            proc = subprocess.run(['curl','-fsL','--retry','2','--max-time','60',url],stdout=subprocess.PIPE)
+            if proc.returncode==0 and len(proc.stdout)==paths[name]:
+                target.parent.mkdir(exist_ok=True,parents=True)
+                with target.open('xb') as f:
+                    f.write(proc.stdout)
+                break
+        else:
+            sys.exit('Missing pinned API input '+name)
+    if not target.is_file() or target.stat().st_size!=paths[name]:
+        sys.exit('Bad API signature '+name)
+    return hashlib.sha256(target.read_bytes()).hexdigest()+'  '+name
+
+
+with concurrent.futures.ThreadPoolExecutor(6) as pool:
+    sums = list(pool.map(restore,sorted(paths)))
+(reports/'extra-api.sha256').write_text('\n'.join(sums)+'\n')
+print('Non-SDK API signatures',len(sums))

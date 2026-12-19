@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+"""Build a local optimization report from a finished linux-compact-control run."""
+import csv
+from dataclasses import dataclass
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import sys
+
+
+def seconds(ms):
+    return f'{ms/1000:.3f}'
+
+
+def intervals(rows):
+    cursor = total = 0
+    for start, end in sorted(rows):
+        total += max(0, end-max(start, cursor))
+        cursor = max(cursor, end)
+    return total
+
+
+def phases(reports, rows):
+    for r in rows:
+        yield int(r['start_ms']), int(r['end_ms']), r['stage'], None
+    markers = reports/'k518-stages.tsv'
+    if markers.is_file():
+        events = [line.split() for line in markers.read_text().splitlines()]
+        for (name, start), (following, stop) in zip(events, events[1:]):
+            # A subsequent invocation is not an end marker for an interrupted one.
+            if not name.startswith('end-') and following not in ('platform-graph', 'ninja-resume'):
+                yield int(start), int(stop), name, None
+    for label in ('compact-outputs', 'compact-failures'):
+        cuts = reports/(label+'.tsv')
+        if not cuts.is_file():
+            continue
+        for line in cuts.read_text().splitlines():
+            start, duration, before, after = map(int, line.split())
+            yield start, start+duration, label, after-before
+
+
+def utilization(logs, reports, rows, samples, data, lines):
+    origin = data.get('start_ms', min((int(r['start_ms']) for r in rows), default=0))
+    windows, periods = [], []
+    for a, b in zip(samples, samples[1:]):
+        start, end = int(a['elapsed_ms']), int(b['elapsed_ms'])
+        dt = end-start
+        if dt <= 0:
+            continue
+        usage = int(b['cpu_us'])-int(a['cpu_us'])
+        cores = usage/(1000*dt)
+        stamp = int(a.get('epoch_ms', origin+start))
+        windows.append((stamp, stamp+dt, cores))
+        if cores < 4:
+            if periods and periods[-1][1] == start:
+                periods[-1][1] = end
+                periods[-1][2] += usage
+            else:
+                periods.append([start, end, usage])
+    lines += ['', '## Загрузка четырёх ядер', '',
+              f'Ниже 4 ядер {seconds(sum(b-a for a,b,_ in periods))} с, '
+              f'ниже 3 ядер {seconds(sum(b-a for a,b,c in windows if c < 3))} с, '
+              f'ниже 0,25 ядра {seconds(sum(b-a for a,b,c in windows if c < .25))} с.',
+              'Измерена средняя нагрузка всей cgroup между соседними замерами. '
+              'На границах этапов время CPU распределено пропорционально перекрытию. '
+              'Снижение нагрузки само по себе не указывает на причину задержки.',
+              '', 'Самые длинные непрерывные периоды ниже 4 ядер', '',
+              '| От старта, с | До, с | Длительность, с | Ядер в среднем |',
+              '|---:|---:|---:|---:|']
+    with (logs/'cpu-periods.tsv').open('w') as f:
+        print('start_elapsed_ms\tend_elapsed_ms\tduration_ms\tcpu_us', file=f)
+        for a, b, usage in periods:
+            print(a, b, b-a, usage, sep='\t', file=f)
+    for a, b, usage in sorted(periods, key=lambda r: r[1]-r[0], reverse=True)[:10]:
+        lines.append(f'| {seconds(a)} | {seconds(b)} | {seconds(b-a)} | {usage/(b-a)/1000:.3f} |')
+    summary, cuts = {}, []
+    with (logs/'phases.tsv').open('w') as f:
+        print('phase\tstart_ms\tend_ms\tduration_ms\tsampled_ms\tmean_cores\tbelow_4_ms\tbelow_3_ms\tfreed_bytes', file=f)
+        for start, end, name, freed in sorted(phases(reports, rows)):
+            sampled = cpu = low4 = low3 = 0
+            for a, b, cores in windows:
+                dt = min(b, end)-max(a, start)
+                if dt > 0:
+                    sampled += dt
+                    cpu += cores*dt
+                    if cores < 4:
+                        low4 += dt
+                    if cores < 3:
+                        low3 += dt
+            avg = f'{cpu/sampled:.3f}' if sampled else ''
+            print(name, start, end, end-start, sampled, avg, low4, low3,
+                  '' if freed is None else freed, sep='\t', file=f)
+            if freed is not None:
+                cuts.append((start-origin, end-start, freed, name == 'compact-outputs'))
+            old = summary.get(name, (0, 0, 0, 0, 0, 0))
+            summary[name] = tuple(x+y for x,y in zip(old, (1, end-start, sampled, cpu, low4, low3)))
+    lines += ['', '### Этапы по времени с нагрузкой ниже 3 ядер', '',
+              'Показаны первые 15 этапов. Повторные вызовы одного этапа объединены. '
+              'Вложенные этапы входят во время родительских. Все интервалы записаны в phases.tsv.',
+              '', '| Этап | Вызовов | Секунды | Ядер в среднем | Ниже 4, с | Ниже 3, с |',
+              '|---|---:|---:|---:|---:|---:|']
+    for name, values in sorted(summary.items(), key=lambda r: r[1][-1], reverse=True)[:15]:
+        n, duration, sampled, cpu, low4, low3 = values
+        avg = f'{cpu/sampled:.3f}' if sampled else '—'
+        lines.append(f'| {name} | {n} | {seconds(duration)} | {avg} | {seconds(low4)} | {seconds(low3)} |')
+    lines += ['', '## Разделение графа Ninja', '']
+    if cuts:
+        lines += [f'Успешно {sum(c[3] for c in cuts)} из {len(cuts)} попыток за {seconds(sum(c[1] for c in cuts))} с. '
+                  f'Суммарное изменение свободного места {sum(c[2] for c in cuts)} Б. '
+                  'Измерены сами разделения без последующего запуска Ninja.',
+                  '', '| От старта, с | Секунды | Изменение места, Б | Результат |', '|---:|---:|---:|---|']
+        for start, duration, freed, success in cuts:
+            lines.append(f'| {seconds(start)} | {seconds(duration)} | {freed} | {"готово" if success else "отказ"} |')
+    else:
+        lines.append('Завершённые разделения графа не зарегистрированы.')
+
+
+@dataclass
+class Action:
+    phase: bytes
+    start: int
+    end: int
+    digest: bytes
+    output: bytes
+    outputs: int = 0
+    repeats: int = 0
+    same: int = 0
+    objects: int = 0
+    example: bytes = b''
+
+    @property
+    def duration(self):
+        return self.end-self.start
+
+
+def short_path(path):
+    return os.fsdecode(path)[-110:].replace('|', '/').replace('`', '')
+
+
+def ninja(logs, lines):
+    seen, groups, previous = {}, {}, {}
+    actions = []
+    repeated = count = 0
+    with gzip.open(logs/'ninja.tsv.gz', 'rb') as stream:
+        next(stream)
+        for row in stream:
+            observed, phase, generation, raw = row.rstrip(b'\n').split(b'\t', 3)
+            start, end, mtime, output, digest = raw.split(b'\t')
+            start, end = int(start), int(end)
+            if end < start or not observed.isdigit() or not generation.isdigit():
+                raise ValueError('Invalid Ninja record')
+            # Recompaction can copy past action records under a new phase marker.
+            scope = b'Q' if phase == b'Q' else b'A'
+            identity = hashlib.sha256(scope + raw).digest()
+            if seen.setdefault(identity, generation) != generation:
+                repeated += 1
+                continue
+            count += 1
+            key = phase, start, end, digest
+            path = hashlib.sha256(scope + output).digest()
+            prior = previous.get(path)
+            action = groups.get(key)
+            # Identical millisecond intervals can recur in another invocation.
+            if action is None or action is prior:
+                action = groups[key] = Action(*key, output)
+                actions.append(action)
+            action.outputs += 1
+            if prior is not None:
+                action.repeats += 1
+                action.same += prior.digest == digest
+                obj = output.endswith((b'.o', b'.obj'))
+                if not action.example or (obj and not action.objects):
+                    action.example = output
+                action.objects += obj
+            previous[path] = action
+    del seen, groups, previous
+    actions.sort(key=lambda a: a.duration, reverse=True)
+    lines.extend(['', '## Самые долгие действия Ninja', '',
+                  f'Записей выходных файлов {count}, групп действий {len(actions)}. '
+                  f'Исключено записей старых поколений журнала {repeated}.',
+                  'Выходы с одной меткой этапа, интервалом и хешем команды объединены. '
+                  'Метка отражает момент чтения журнала и у границы этапов может запаздывать. '
+                  'Неуспешные действия без записи Ninja учитываются только во времени этапа.',
+                  '', '| Этап при чтении | Секунды | Выходов | Первый выход |',
+                  '|---|---:|---:|---|'])
+    with gzip.open(logs/'actions.tsv.gz', 'wt', compresslevel=3, errors='surrogateescape') as f:
+        print('phase\tstart_ms\tend_ms\tduration_ms\thash\toutputs\tfirst_output'
+              '\trepeated_outputs\tsame_hash_outputs\trepeated_objects\trepeated_example', file=f)
+        for index, a in enumerate(actions):
+            label = os.fsdecode(a.phase)
+            print(label, a.start, a.end, a.duration, os.fsdecode(a.digest), a.outputs,
+                  os.fsdecode(a.output), a.repeats, a.same, a.objects, os.fsdecode(a.example),
+                  sep='\t', file=f)
+            if index < 20:
+                lines.append(f'| {label} | {seconds(a.duration)} | {a.outputs} | `{short_path(a.output)}` |')
+    retries = [a for a in actions if a.repeats]
+    objects = [a for a in retries if a.objects]
+    lines += ['', '## Повторные действия Ninja', '',
+              f'Заново записано выходов {sum(a.repeats for a in retries)} в {len(retries)} действиях. '
+              f'Совпал хеш команды для {sum(a.same for a in retries)} выходов. '
+              f'Повторных действий с объектными файлами .o или .obj {len(objects)}. '
+              f'Сумма их длительностей {seconds(sum(a.duration for a in objects))} с.',
+              'Путь сравнивается с предыдущей записью отдельно для Q и Android 17. '
+              'Совпадение команды не гарантирует неизменность входов. '
+              'Длительности параллельных действий могут перекрываться.',
+              '', '| Этап при чтении | Секунды | Повторных выходов | Из них .o или .obj | Пример |',
+              '|---|---:|---:|---:|---|']
+    for a in retries[:20]:
+        lines.append(f'| {os.fsdecode(a.phase)} | {seconds(a.duration)} | {a.repeats} | '
+                     f'{a.objects} | `{short_path(a.example)}` |')
+
+
+def main():
+    os.umask(0o077)
+    if len(sys.argv) != 2:
+        sys.exit('Usage: tools/linux-control-report WORK')
+    work = Path(sys.argv[1]).absolute()
+    logs = Path(str(work)+'-control')
+    if logs.resolve() != logs or logs.stat().st_uid != os.getuid() or logs.stat().st_mode & 0o077:
+        sys.exit('Private control directory required')
+    d = json.loads((logs/'monitor.json').read_text())
+    if 'exit' not in d:
+        sys.exit('Wait for the controller to finish')
+    reports = work/'reports' if work.exists() else Path(str(work)+'-results')/'reports/linux'
+    rows = []
+    if (reports/'budget.tsv').is_file():
+        with (reports/'budget.tsv').open() as f:
+            rows = list(csv.DictReader(f, delimiter='\t'))
+    with (logs/'samples.tsv').open() as f:
+        samples = list(csv.DictReader(f, delimiter='\t'))
+    valid = (d['valid'] and d['max_free'] < 50_000_000_000 and bool(samples)
+             and all(r['valid'] == '1' and int(r['reserved_bytes']) >= d['reserved']
+                     and int(r['free_bytes']) < 50_000_000_000 for r in samples))
+    total = d['elapsed_ms']
+    cpu = (d['cpu_us']-d['cpu_start_us'])/1e6
+    covered = intervals((int(r['start_ms']), int(r['end_ms'])) for r in rows)
+    free = min([d['min_free']] + [int(r['min_free_bytes']) for r in rows])
+    peak = max([d['peak_cgroup']] + [int(r['peak_cgroup_bytes']) for r in rows])
+    cleanup = None
+    with (logs/'console.log').open('rb') as f:
+        for line in f:
+            found = re.match(rb'^cleanup .* duration_ms ([0-9]+)$', line.rstrip())
+            if found:
+                cleanup = int(found[1])
+    lines = ['# Хронометраж K518 TEST', '',
+             f"Ревизия `{d['commit']}`. Код сборки {d['exit']}. "
+             f"Контроль диска {'пройден' if valid else 'не пройден'}.",
+             f"Полный цикл {seconds(total)} с от запуска скрипта. Заданий {d['jobs']}.",
+             f"Свободно в начале {d['free_start']} Б, максимум {d['max_free']} Б, минимум {free} Б. "
+             f"Пиковый прирост {d['free_start']-free} Б. Временный резерв {d['reserved']} Б.",
+             f"Пик памяти cgroup с кешем {peak} Б. Процессорное время cgroup {cpu:.3f} с.",
+             f"Покрытие budget.tsv без пересечений {seconds(covered)} с. "
+             f"За его пределами {seconds(total-covered)} с, включая служебные операции.",
+             f"Очистка {seconds(cleanup)} с." if cleanup is not None else 'Нет отметки завершения очистки.']
+    download = reports/'download-totals.tsv'
+    if download.is_file():
+        amounts = dict(line.split() for line in download.read_text().splitlines())
+        lines += ['', f"Учтено загрузок {amounts['known_total_bytes']} Б, "
+                  f"из них повторные части архива {amounts['repeated_dmg_bytes']} Б. "
+                  "Git, незавершённые попытки и загрузки без квитанций не учтены."]
+    utilization(logs, reports, rows, samples, d, lines)
+    timing = reports/'timing.md'
+    if timing.is_file():
+        lines += ['', timing.read_text().replace('# K518 TEST · Linux','## Этапы сборки',1)]
+    else:
+        lines += ['', '| Этап | Секунды | Код |', '|---|---:|---:|']
+        for r in rows:
+            lines.append(f"| {r['stage']} | {seconds(int(r['duration_ms']))} | {r['exit']} |")
+    ninja(logs, lines)
+    report = logs/'profile.md'
+    report.write_text('\n'.join(lines)+'\n', errors='replace')
+    print(report)
+
+
+if __name__ == '__main__':
+    main()
