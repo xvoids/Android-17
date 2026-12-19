@@ -20,12 +20,18 @@ if [[ $# == 1 ]]; then
     fi
 fi
 [[ $# == 2 && $(uname -sm) == 'Linux x86_64' ]] || {
-    echo 'Usage: build-test-linux.sh WORK [compact] or WORK {prepare|host|inputs|icu-sources|check-icu|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|gki|soong-inputs|link-inputs|header-inputs|header-merge|npu-inputs|npu-merge|resource-inputs|resource-merge|declared-inputs|declared-merge|wear-inputs|sdk-api|sdk-jars|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|api|extra-api|local-signing|cmake|sources|coverage|glob-report|include-report|expand|expand-images|system-host|system-image|vendor-prefix|check-images|final-kit|package|continue-images|recover-images|images|platform|report|refresh-results|save|retire-kit|retire-q-objects|retire-build|retire-mobile|retire-restored|resume-inputs|compact|resume|all}' >&2
+    echo 'Usage: build-test-linux.sh WORK [compact|cached] or WORK {prepare|host|inputs|icu-sources|check-icu|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|gki|soong-inputs|link-inputs|header-inputs|header-merge|npu-inputs|npu-merge|resource-inputs|resource-merge|declared-inputs|declared-merge|wear-inputs|sdk-api|sdk-jars|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|api|extra-api|local-signing|cmake|sources|coverage|glob-report|include-report|expand|expand-images|system-host|system-image|vendor-prefix|check-images|final-kit|package|continue-images|recover-images|images|platform|report|refresh-results|save|retire-kit|retire-q-objects|retire-build|retire-mobile|retire-restored|resume-inputs|compact|resume|all}' >&2
     exit 2
 }
 # Hold unlinked RAM descriptors in this same process only through the input passes.
-if [[ ( $2 == compact || $2 == resume-kit ) && -z ${K518_SEGMENT_FDS:-} ]]; then
+unset K518_KERNEL_CACHE K518_Q_CACHE
+if [[ ( $2 == compact || $2 == cached || $2 == resume-kit ) && -z ${K518_SEGMENT_FDS:-} ]]; then
     exec python3 -B "$(dirname "$0")/tools/k518_segment_cache.py" "$@"
+fi
+use_component_cache=0
+if [[ $2 == cached ]]; then
+    use_component_cache=1
+    set -- "$1" compact
 fi
 case $2 in
     compact|all|prepare)
@@ -138,6 +144,8 @@ step() (
             if [[ -f $work/host-deb/env ]]; then source "$work/host-deb/env"; fi
             if [[ $1 == inputs ]]; then
                 run inputs tools/test-linux "$tree"
+            elif ((use_component_cache)); then
+                run boot tools/linux-component-cache build "$work" kernel
             else
                 run boot tools/test-linux-boot "$tree"
             fi ;;
@@ -225,6 +233,8 @@ step() (
             flock -n 7
             if [[ $1 == qlibs ]]; then
                 run q-libs tools/linux-q-compile "$work" --runtime-inputs
+            elif ((use_component_cache)); then
+                run q-compile tools/linux-component-cache build "$work" vndk29
             else
                 run q-compile tools/linux-q-compile "$work"
             fi ;;

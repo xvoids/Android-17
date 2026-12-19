@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""Install selected TEST outputs from the caller's SHA-verified private cache."""
+import os
+from pathlib import Path
+import re
+import struct
+import subprocess
+import sys
+import time
+
+RADIO = ('rtw_core', 'rtw_8723d', 'rtw_8723x', 'rtw_sdio', 'rtw_8723ds')
+BOARD = ('es8323', 'goodix', 'k518_analog')
+
+
+def require(ok, message):
+    if not ok:
+        sys.exit('Kernel cache: ' + message)
+
+
+def read(path):
+    require(path.resolve() == path and path.is_file() and 0 < path.stat().st_size <= 32 << 20,
+            f'unsafe or invalid input {path}')
+    return path.read_bytes()
+
+
+def module(path):
+    data = read(path)
+    require(data[:7] == b'\x7fELF\x01\x01\x01' and data[16:20] == b'\x01\0\x28\0'
+            and b'\0name=' + path.stem.encode() + b'\0' in data
+            and b'vermagic=5.10.275-k518-ro ' in data, f'wrong ARM module {path.name}')
+    return data
+
+
+def radio_table(cache, dest):
+    # Keep Kbuild's independently saved table. Check it against actual exports
+    # before the normal check-radio-abi verifies imported CRCs and the reference.
+    exports = set()
+    for name in RADIO:
+        path = cache/'components/radio'/(name + '.ko')
+        output = subprocess.check_output(['readelf', '-sW', path], text=True,
+                                         env=dict(os.environ, LC_ALL='C'))
+        for line in output.splitlines():
+            fields = line.split()
+            if len(fields) == 8 and fields[6] == 'ABS' and fields[7].startswith('__crc_'):
+                exports.add(('0x' + fields[1], fields[7][6:], name))
+    require(len(exports) == 87, 'unexpected radio exports')
+    records = []
+    for row in read(cache/'reports/radio.symvers').decode('ascii').splitlines():
+        crc, symbol, name, kind, namespace = row.split('\t')
+        key = crc, symbol, name
+        require(key in exports and kind == 'EXPORT_SYMBOL' and not namespace,
+                'radio Kbuild CRC mismatch')
+        exports.remove(key)
+        records.append(f'{crc}\t{symbol}\t{dest/name}\t{kind}\t\n')
+    require(not exports, 'incomplete radio symbol table')
+    return ''.join(records).encode()
+
+
+def main():
+    start = time.monotonic_ns()
+    os.umask(0o077)
+    require(len(sys.argv) in (3, 4), 'expected WORK/run and group')
+    run, group = Path(sys.argv[1]), sys.argv[2]
+    cache = Path(os.environ.get('K518_KERNEL_CACHE', ''))
+    require(run.is_absolute() and run.resolve() == run and run.name == 'run' and run.is_dir()
+            and run.parent in cache.parents and not cache.is_relative_to(run)
+            and cache.resolve() == cache and cache.is_dir(), 'expected a cache inside WORK')
+    if group == 'kernel' and len(sys.argv) == 3:
+        out = run/'out'
+        require(read(out/'.config') == read(cache/'reports/kernel.config'), 'configuration mismatch')
+        require(read(out/'include/config/kernel.release') == b'5.10.275-k518-ro\n', 'release mismatch')
+        kernel = read(cache/'components/zImage')
+        require(len(kernel) >= 48 and struct.unpack_from('<III', kernel, 36) ==
+                (0x016f2818, 0, len(kernel)), 'invalid ARM zImage')
+        files = {out/'arch/arm/boot/zImage': kernel, out/'Module.symvers': read(cache/'reports/Module.symvers')}
+    elif group == 'radio' and len(sys.argv) == 3:
+        dest = run/'radio-src'
+        require(dest.is_dir() and dest.resolve() == dest, 'missing radio sources')
+        files = {dest/(n+'.ko'): module(cache/'components/radio'/(n+'.ko')) for n in RADIO}
+        files[dest/'Module.symvers'] = radio_table(cache, dest)
+    elif group == 'board' and len(sys.argv) == 4:
+        dest = Path(sys.argv[3])
+        require(dest.name == 'modules' and dest.parent.parent == run/'tmp'
+                and re.fullmatch(r'boot\.[a-zA-Z0-9]{8}', dest.parent.name) and dest.is_dir(),
+                'invalid board directory')
+        files = {dest/(n+'.ko'): module(cache/'components/board'/(n+'.ko')) for n in BOARD}
+    else:
+        sys.exit('Unexpected kernel cache operation')
+    for path in files:
+        require(path.resolve() == path and not os.path.lexists(path), f'output conflict {path}')
+    for path, data in files.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open('xb') as f:
+            f.write(data)
+        require(read(path) == data, f'copy mismatch {path}')
+    print('Kernel cache restored', group, 'files', len(files),
+          'duration_ms', (time.monotonic_ns()-start)//1000000, flush=True)
+
+
+if __name__ == '__main__':
+    main()

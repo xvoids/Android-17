@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+"""Private K518 build components. Cold builds never call this tool."""
+import argparse
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import subprocess
+import tempfile
+import time
+import zipfile
+
+TOOLS = Path(__file__).resolve().parent
+ROOT = TOOLS.parent
+PIN = TOOLS/'test-inputs/linux-component-cache.json'
+REPO = 'xvoids/Android-17_Priv'
+API = 'repos/'+REPO
+PARTS = ('kernel', 'vndk29')
+SOONG = 'bd9435ba2e570fc7c2ef6e57503abe4577a5a3ca88c62e5db287772860bfe5ae'
+# The first cold producer predates the export of the radio CRC table.
+# Permit that exact producer only with the audited, unchanged input recipes.
+FIRST = '166aaef5059bde61cc72fd2b6cf6b902f24bdd63'
+FIRST_KEYS = {'kernel': 'c666e64683758955344c5fcdbd01036ab776f89c12f893bb03903c7170b43144',
+              'vndk29': 'f51e9720f8410b018063f9e32d3b1814e616804a145e6268e40787cf92c0d6d5'}
+LIMIT = 64 << 20
+
+
+def require(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def regular(path):
+    require(path.is_file() and path.resolve() == path, 'Unsafe file '+str(path))
+    return path
+
+
+def file_hash(path):
+    with regular(path).open('rb') as f:
+        return hashlib.file_digest(f, 'sha256').hexdigest()
+
+
+def key(work, part, export=False):
+    """Same recipe and pinned inputs on the build and export sides, independent of WORK."""
+    reports = work/'reports'
+    inputs = reports/'inputs' if export else work/'run/reports'
+    archive = reports if export else work/'run'
+    deb = reports if export else work/'host-deb'
+    lines = regular(inputs/'TEST-inputs.txt').read_text().splitlines()
+    port, = [s for s in lines if s.startswith('port=')]
+    files = [deb/'debian.sha256', inputs/'TEST-inputs.sha256']
+    recipe = ['test-linux', 'linux-debian-host', 'linux-fetch-revision']
+    values = [part, port]
+    if part == 'kernel':
+        files.extend([archive/'linux.sha256', inputs/'core.sha256'])
+        recipe += ['test-linux-boot', 'linux-kernel-cache', 'linux-radio-symvers']
+    else:
+        mobile = reports if export else work/'mobile'
+        graph = reports/'linux' if export else reports
+        files += [mobile/'archives.sha256', (reports if export else work)/'platform.sha256']
+        files.extend(graph/name for name in ('snapshot.sha256','gcc.sha256','soong-links.sha256',
+                                             'soong-inputs.sha256','definitions.sha256','sdk-api.sha256',
+                                             'platform-api.sha256','gki.sha256','sdk-jars.sha256'))
+        recipe += ['linux-native-host','linux-client-host','linux-clang-probe','linux-vndk-inputs',
+                   'test-inputs/inventory','linux-kit-stage','linux-q-cache','linux-q-core',
+                   'linux-q-compile','linux-q-generators','linux-q-sdk','linux-q-sdk.go',
+                   'linux-q-shared','linux-q-soong','linux-q-versioner','linux-q-payload']
+        parts = sorted(s for s in lines if re.fullmatch(r'[0-9a-f]{64}  vndk\.tar\.[a-z]{2}', s))
+        projects = sorted(set(s for s in regular(inputs/'vndk.log').read_text().splitlines()
+                              if s.startswith('VNDK GitHub ')))
+        require(len(parts) == 7 and projects, 'Missing VNDK input receipts')
+        values.extend(parts + projects)
+    values += [(f.name, file_hash(f)) for f in files]
+    values += [(name, file_hash(TOOLS/name)) for name in recipe]
+    return digest(json.dumps(values, separators=(',', ':')).encode())
+
+
+def members(root, part, export):
+    if part == 'kernel':
+        names = ['components/zImage','reports/kernel.config','reports/Module.symvers','reports/radio.symvers']
+        names += ['components/board/'+m+'.ko' for m in ('es8323','goodix','k518_analog')]
+        names += ['components/radio/'+m+'.ko' for m in
+                  ('rtw_core','rtw_8723d','rtw_8723x','rtw_sdio','rtw_8723ds')]
+        return sorted(names)
+    if export:
+        paths = regular(root/'reports/linux/soong-libraries.txt').read_bytes()
+    else:
+        manifest = root/'run/base/MacBuild/experimental/vndk29/q-vndk29-build-targets.tsv'
+        rows = [s.split('\t') for s in regular(manifest).read_text().splitlines()]
+        paths = ''.join(row[1]+'\n' for row in rows if row[2] == 'soong').encode()
+    require(digest(paths) == SOONG, 'Unexpected Q target list')
+    names = {Path(p).name for p in paths.decode().splitlines()}
+    require(len(names) == 248 and 'libc++.so' in names, 'Unexpected Q targets')
+    return sorted('components/vndk29-payload/lib/'+n for n in names - {'libc++.so'})
+
+
+def pack(results, part, target, symbols=None):
+    with zipfile.ZipFile(target, 'x') as out:
+        for name in members(results, part, True):
+            path = results/name
+            if name == 'reports/radio.symvers' and symbols:
+                path = symbols
+            data = regular(path).read_bytes()
+            require(0 < len(data) < LIMIT, 'Unexpected file size')
+            if name.endswith(('.ko','.so')):
+                require(data[:6] == b'\x7fELF\x01\x01' and data[18:20] == b'\x28\0', 'Expected ARM ELF')
+            out.writestr(zipfile.ZipInfo(name), data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=3)
+    return dict(key=key(results, part, True), sha256=file_hash(target), size=target.stat().st_size)
+
+
+def unpack(blob, pin, names, dest):
+    require(len(blob) == pin['size'] <= LIMIT and digest(blob) == pin['sha256'], 'Bad archive SHA-256 or size')
+    with zipfile.ZipFile(io.BytesIO(blob)) as archive:
+        require(archive.namelist() == names and sum(m.file_size for m in archive.infolist()) < LIMIT,
+                'Unexpected component archive contents')
+        # Never restore paths, owners, permissions or symlinks from ZIP metadata.
+        for name in names:
+            path = dest/name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            data = archive.read(name)
+            with path.open('xb') as f:
+                f.write(data)
+            require(data and file_hash(path) == digest(data), 'Failed component write')
+
+
+def api(name):
+    return json.loads(subprocess.check_output(['gh', 'api', API+name]))
+
+
+def release(tag):
+    require(re.fullmatch('k518-linux-cache-[0-9a-f]{20}', tag), 'Wrong release tag')
+    meta = api('/releases/tags/'+tag)
+    require(meta['tag_name'] == tag and meta['prerelease'] and not meta['draft'], 'Not a cache prerelease')
+    return meta
+
+
+def download(meta, part, pin):
+    asset, = [a for a in meta['assets'] if a['name'] == part+'.zip']
+    require(asset['state'] == 'uploaded' and 0 < asset['size'] == pin['size'] <= LIMIT and
+            asset['digest'] == 'sha256:'+pin['sha256'], 'Unexpected asset metadata')
+    return subprocess.check_output(['gh','api',API+'/releases/assets/'+str(int(asset['id'])),
+                                    '-H','Accept: application/octet-stream'])
+
+
+def build(work, part):
+    start = time.monotonic_ns()
+    name = 'K518_KERNEL_CACHE' if part == 'kernel' else 'K518_Q_CACHE'
+    cmd = [TOOLS/'test-linux-boot', work/'run'] if part == 'kernel' else [TOOLS/'linux-q-compile', work]
+    env = dict(os.environ)
+    env.pop(name, None)
+    with tempfile.TemporaryDirectory(dir=work, prefix='.component-') as tmp:
+        try:
+            index = json.loads(regular(PIN).read_text())
+            pin = index['parts'][part]
+            require(key(work, part) == pin['key'], 'Inputs or recipe changed')
+            blob = download(release(index['tag']), part, pin)
+            unpack(blob, pin, members(work, part, False), Path(tmp))
+        except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError, zipfile.BadZipFile) as exc:
+            print('Component cache miss', part, str(exc), 'compiling from sources', flush=True)
+        else:
+            env[name] = tmp
+            if part == 'vndk29':
+                cmd = [TOOLS/'linux-q-cache', work]
+            print('Component cache hit', part, index['tag'], pin['sha256'], 'bytes', len(blob), flush=True)
+            with (work/'reports/component-cache.bytes').open('a') as receipt:
+                print(len(blob), part+'.zip', file=receipt)
+            del blob
+        print('Component lookup', part, 'duration_ms', (time.monotonic_ns()-start)//10**6, flush=True)
+        # A failed ABI or content check must propagate. No fallback after installation.
+        return subprocess.run(cmd, env=env).returncode
+
+
+def publish(work):
+    logs = Path(str(work)+'-control')
+    results = Path(str(work)+'-results')
+    kit = Path(str(work)+'-kit')
+    d = json.loads(regular(logs/'monitor.json').read_text())
+    require(not work.exists() and d.get('exit') == 0 and d['valid'] and d['max_free'] < 50_000_000_000,
+            'A completed clean controller run is required')
+    check = runpy.run_path(str(TOOLS/'linux-clean-work'))['export']
+    check(results)
+    check(kit)
+    report = results/'reports/linux'
+    commit = (report/'build-script.commit').read_text().strip()
+    require(d['commit'] == commit == (kit/'reports/packager.commit').read_text().strip()
+            and not (report/'resumed-with.txt').exists(), 'Not a single clean build')
+    require('COMPATIBLE' in (report/'VINTF.txt').read_text().splitlines() and
+            (report/'VINTF.txt').read_bytes() == (kit/'reports/VINTF.txt').read_bytes(), 'Invalid VINTF')
+    require(not (report/'component-cache.bytes').exists() and
+            not any('Component cache hit' in (report/(stage+'.log')).read_text()
+                    for stage in ('boot','q-compile')), 'Cannot publish a cache from another cache')
+    head = subprocess.check_output(['git','rev-parse','HEAD'], cwd=ROOT, text=True).strip()
+    require(not subprocess.check_output(['git','status','--porcelain'], cwd=ROOT), 'Dirty checkout')
+    require(commit in (head, FIRST), 'Use the checkout that produced the kit')
+    extra = None
+    if commit == FIRST:
+        require(all(key(results, p, True) == FIRST_KEYS[p] for p in PARTS),
+                'Changed inputs for original cold export')
+        extra = logs/'radio.symvers'
+        require(file_hash(extra) == 'd58f86bf3d5f1c3507fa99a7aaf770d48875de15d5b7ef5dae10ca5c980f9fb4',
+                'Missing original radio export table')
+    private = api('')
+    require(private['private'] and private['full_name'] == REPO, 'Only the private input repository is permitted')
+    target = api('/commits/main')['sha']
+    with tempfile.TemporaryDirectory(dir=logs) as tmp:
+        folder = Path(tmp)
+        parts = {p: pack(results, p, folder/(p+'.zip'), extra) for p in PARTS}
+        tag = 'k518-linux-cache-'+digest(json.dumps(parts,sort_keys=True).encode())[:20]
+        notes = ('K518 TEST ARMv7. Кеш сборки Linux для разработки. Исходная ревизия Android-17 '
+                 +commit+'. Только ядро, модули, таблицы ABI и библиотеки VNDK 29. Без пакетов OTA.')
+        if not subprocess.check_output(['gh','api',API+'/git/matching-refs/tags/'+tag,'--jq',
+                                        '.[] | select(.ref=="refs/tags/'+tag+'") | .ref']).strip():
+            subprocess.run(['gh','release','create',tag,'-R',REPO,'--prerelease','--latest=false',
+                            '--target',target,'--title','K518 TEST Linux build components','--notes',notes,
+                            *(folder/(p+'.zip') for p in PARTS)], check=True)
+        meta = release(tag)
+        for part in PARTS:
+            data = download(meta, part, parts[part])
+            require(data == (folder/(part+'.zip')).read_bytes(), 'Download mismatch '+part)
+            unpack(data, parts[part], members(results, part, True), folder/part)
+        value = dict(tag=tag, producer=commit, parts=parts)
+        with tempfile.TemporaryDirectory(dir=PIN.parent) as stage:
+            pending = Path(stage)/PIN.name
+            pending.write_text(json.dumps(value, indent=2)+'\n')
+            pending.replace(PIN)
+        print('Verified both downloads', meta['html_url'], 'pin', PIN)
+
+
+if __name__ == '__main__':
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('action', choices=['build','publish'])
+    parser.add_argument('work', type=Path)
+    parser.add_argument('part', nargs='?', choices=PARTS)
+    args = parser.parse_args()
+    require(args.work.is_absolute() and args.work.resolve() == args.work, 'Use an absolute physical path')
+    if args.action == 'publish' and args.part is None:
+        publish(args.work)
+    elif args.action == 'build' and args.part:
+        sys.exit(build(args.work, args.part))
+    else:
+        parser.error('Specify a component for build only')

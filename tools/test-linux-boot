@@ -4,6 +4,7 @@ set -euo pipefail
 started_ms=$(date +%s%3N)
 source "$(dirname "$0")/linux-timing.sh"
 checker=$(realpath "$(dirname "$0")/linux-check-boot")
+restore=$(dirname "$checker")/linux-kernel-cache
 umask 077
 [[ $(uname -sm) == 'Linux x86_64' && $# == 1 ]] || exit 2
 cd "$1"
@@ -27,8 +28,15 @@ if [[ ! -f out/.config ]]; then cp base/kernel/config out/.config; fi
 kbuild() { make -C "$root/kernel" O="$root/out" -j"$jobs" "$@"; }
 next_stage kernel-config
 kbuild olddefconfig
-next_stage kernel-build
-kbuild zImage modules
+if [[ -v K518_KERNEL_CACHE ]]; then
+    next_stage kernel-restore
+    # Derive the release from the current source, not a string from the cache.
+    kbuild include/config/kernel.release
+    "$restore" "$root" kernel
+else
+    next_stage kernel-build
+    kbuild zImage modules
+fi
 [[ $(cat out/include/config/kernel.release) == 5.10.275-k518-ro ]]
 # A disconnect can leave a completed .o without the __crc_* postprocessing.
 grep -qx 'CONFIG_MODVERSIONS=y' out/.config
@@ -41,7 +49,7 @@ radio_commit=f1dd7c3a5b87478ab23c3dbb1f8f0d6b82f3f71c
 radio="$root/radio-src"
 if [[ ! -e $radio ]]; then
     git init -q "$radio"
-    git -C "$radio" fetch --no-tags --depth=1 https://github.com/lwfinger/rtw88.git "$radio_commit"
+    "$(dirname "$checker")/linux-fetch-revision" "$radio" https://github.com/lwfinger/rtw88.git "$radio_commit"
     git -C "$radio" checkout --detach -q FETCH_HEAD
 fi
 test "$(git -C "$radio" rev-parse HEAD)" = "$radio_commit"
@@ -50,7 +58,11 @@ if ! git -C "$radio" apply --reverse --check "$port/radio/kernel-5.10.patch" 2>/
 fi
 objects='obj-m := rtw_core.o rtw_8723d.o rtw_8723x.o rtw_sdio.o rtw_8723ds.o'
 grep -qxF "$objects" "$radio/Makefile" || echo "$objects" >> "$radio/Makefile"
-kbuild M="$radio" KCFLAGS="-ffile-prefix-map=$radio=rtw88" modules
+if [[ -v K518_KERNEL_CACHE ]]; then
+    "$restore" "$root" radio
+else
+    kbuild M="$radio" KCFLAGS="-ffile-prefix-map=$radio=rtw88" modules
+fi
 dest="$root/radio"
 mkdir -p "$dest/rtw88"
 for module in rtw_core rtw_8723d rtw_8723x rtw_sdio rtw_8723ds; do
@@ -75,7 +87,11 @@ next_stage board-drivers
 cp "$root/kernel/sound/soc/codecs/"es8323.{c,h} "$root/kernel/drivers/input/touchscreen/goodix.c" "$port/board/early-init/k518_analog.c" modules/
 (cd modules && patch -p1 < "$port/board/early-init/es8323.patch")
 echo 'obj-m := goodix.o es8323.o k518_analog.o' > modules/Makefile
-kbuild M="$stage/modules" KCFLAGS="-ffile-prefix-map=$stage/modules=k518-board-modules" modules
+if [[ -v K518_KERNEL_CACHE ]]; then
+    "$restore" "$root" board "$stage/modules"
+else
+    kbuild M="$stage/modules" KCFLAGS="-ffile-prefix-map=$stage/modules=k518-board-modules" modules
+fi
 for ko in modules/*.ko "$dest"/*.ko; do
     [[ $(modinfo -F vermagic "$ko") == '5.10.275-k518-ro '* ]]
 done

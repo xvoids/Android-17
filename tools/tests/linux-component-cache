@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Check a private Linux component export offline, without publishing anything."""
+import io
+import os
+from pathlib import Path
+import runpy
+import sys
+import tempfile
+import time
+import zipfile
+
+os.umask(0o077)
+start = time.monotonic_ns()
+if len(sys.argv) not in (2,3):
+    sys.exit('Usage: tests/linux-component-cache WORK-results [NORMALIZED_RADIO_SYMVERS]')
+src = Path(sys.argv[1]).resolve(strict=True)
+symbols = Path(sys.argv[2]).resolve(strict=True) if len(sys.argv) == 3 else None
+cache = runpy.run_path(str(Path(__file__).resolve().parents[1]/'linux-component-cache'))
+
+
+def reject(data, pin, names, dest):
+    try:
+        cache['unpack'](data, pin, names, dest)
+    except ValueError:
+        assert not dest.exists()
+        return
+    raise AssertionError('Accepted malformed cache')
+
+
+with tempfile.TemporaryDirectory() as folder:
+    tmp = Path(folder)
+    for part in cache['PARTS']:
+        file = tmp/(part+'.zip')
+        pin = cache['pack'](src, part, file, symbols)
+        names = cache['members'](src, part, True)
+        assert len(names) == (12 if part == 'kernel' else 247)
+        assert not any(n.endswith(('.log','.key','.pem','.img','.pk8','.p12')) for n in names)
+        blob = file.read_bytes()
+        dest = tmp/part
+        cache['unpack'](blob, pin, names, dest)
+        for name in names:
+            ref = symbols if name == 'reports/radio.symvers' and symbols else src/name
+            assert cache['file_hash'](ref) == cache['file_hash'](dest/name)
+        reject(blob[:-1]+bytes([blob[-1]^1]), pin, names, tmp/'bad')
+        reject(blob, pin, names[:-1], tmp/'bad')
+        data = io.BytesIO()
+        with zipfile.ZipFile(data,'w') as archive:
+            archive.writestr('../outside',b'invalid')
+        raw = data.getvalue()
+        reject(raw, dict(sha256=cache['digest'](raw),size=len(raw)), names, tmp/'bad')
+        assert not (tmp/'outside').exists()
+        print('PASS', part, len(names), 'files', pin['size'], 'bytes')
+print('Component tests duration_ms', (time.monotonic_ns()-start)//10**6)

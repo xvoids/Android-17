@@ -21,6 +21,7 @@ for group, pattern in [('platform','parts/platform*.dmg*'),('kernel','run/parts/
         if path.is_file() and not path.is_symlink() and not path.name.endswith(('.part','.lock')):
             files[group+'/'+str(path.relative_to(root))] = path.stat().st_size
 for group, path in [('mobile','mobile/archives.bytes'),('llvm','run/q-versioner/packages.bytes'),
+                    ('component-cache','reports/component-cache.bytes'),
                     ('icu-host','reports/icu-host.bytes')]:
     receipt = root/path
     if receipt.exists():

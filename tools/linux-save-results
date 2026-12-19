@@ -97,6 +97,7 @@ cp -a "$tree/reports" "$output/reports/inputs"
 cp "$work/platform.sha256" "$tree/linux.sha256" "$tree/client.tsv" "$output/reports/"
 cp "$tree/out/.config" "$output/reports/kernel.config"
 cp "$tree/out/Module.symvers" "$output/reports/"
+"$(dirname "$0")/linux-radio-symvers" "$tree" "$output/reports/radio.symvers"
 cp "$tree/out/arch/arm/boot/zImage" "$output/components/"
 cp -a "$tree/radio" "$output/components/"
 for build in "$tree"/tmp/boot.*; do

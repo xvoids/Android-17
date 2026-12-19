@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+"""Keep the independent Kbuild CRC table, removing only the local path prefix."""
+from pathlib import Path
+import re
+import sys
+
+radio = Path(sys.argv[1]).resolve(strict=True)/'radio-src'
+source = radio/'Module.symvers'
+if source.resolve() != source or not source.is_file():
+    sys.exit('Expected a regular radio symbol table')
+lines = source.read_text().splitlines()
+if len(lines) != 87:
+    sys.exit('Unexpected radio export count')
+records = []
+for line in lines:
+    crc, symbol, path, kind, namespace = line.split('\t')
+    name = Path(path).name
+    if not (re.fullmatch(r'0x[0-9a-f]{8}', crc) and re.fullmatch(r'[A-Za-z0-9_]+', symbol)
+            and path == str(radio/name) and name in ('rtw_core','rtw_8723d','rtw_8723x','rtw_sdio')
+            and kind == 'EXPORT_SYMBOL' and not namespace):
+        sys.exit('Unexpected radio export')
+    records.append('\t'.join((crc, symbol, name, kind, namespace))+'\n')
+with Path(sys.argv[2]).open('x') as out:
+    out.writelines(records)
