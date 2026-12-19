@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Profile a single clean compact build with less than 50 decimal GB free."""
+"""Profile a clean compact build or a separately timed continuation after interruption."""
+import argparse
+import fcntl
 import gzip
 import hashlib
 import json
@@ -15,6 +17,7 @@ import time
 REPO = Path(__file__).resolve().parents[1]
 GROUP = Path('/sys/fs/cgroup')
 TARGET = 49_900_000_000
+LIMIT = 50_000_000_000
 
 
 def mount_id(parent):
@@ -65,17 +68,27 @@ def read_optional(path):
         return ''
 
 
-def profile(work, logs, hold, data, samples, sink, keep_base=False):
+def profile(work, logs, hold, data, samples, sink, keep_base=False, prior=None):
     parent = work.parent
     out = work/'run/platform17/out'
     platform, q = NinjaLog(), NinjaLog()
-    start = time.monotonic_ns()
-    data.update(start_ms=time.time_ns()//10**6, cpu_start_us=cpu_us())
     last = -5000
     graph = ''
     collector = None
     env = dict(os.environ, JOBS='4', K518_Q_JOBS='4', K518_BUDGET_GIB='45')
+    if prior:
+        # Seed the comparison before launch. Ninja may compact its log and
+        # replay the old rows after restart. They are not new build actions.
+        platform.copy(out/'.ninja_log', sink, prior['time_ms'], 'prior-A')
+        graph = read_optional(work/'reports/native-dir')
+        if re.fullmatch(r'native-graph\.[A-Za-z0-9]{8}', graph):
+            q.copy(work/'run/soong-linux'/graph/'.ninja_log', sink, prior['time_ms'], 'prior-Q')
     with (logs/'console.log').open('xb') as console:
+        start = time.monotonic_ns()
+        data.update(start_ms=time.time_ns()//10**6, cpu_start_us=cpu_us())
+        if prior:
+            data['gap_ms'] = data['start_ms'] - prior['time_ms']
+            data['gap_total_ms'] = prior.get('gap_total_ms', 0) + data['gap_ms']
         build = subprocess.Popen(['./build-test-linux.sh', str(work)], cwd=REPO,
                                  env=env, stdout=console, stderr=subprocess.STDOUT)
         data['build_pid'] = build.pid
@@ -89,9 +102,12 @@ def profile(work, logs, hold, data, samples, sink, keep_base=False):
                 data.update(min_free=min(data['min_free'], free), max_free=max(data['max_free'], free),
                             peak_cgroup=max(data['peak_cgroup'], memory), elapsed_ms=elapsed,
                             free_now=free, cpu_us=cpu_us(), time_ms=stamp)
+                if prior:
+                    data.update(total_elapsed_ms=stamp-data['initial_start_ms'],
+                                measured_ms=prior.get('measured_ms', prior['elapsed_ms'])+elapsed)
                 st = os.fstat(hold.fileno())
                 if (st.st_dev != data['device'] or st.st_blocks*512 < data['reserved']
-                        or free >= 50_000_000_000):
+                        or free >= LIMIT):
                     data['valid'] = False
                 if elapsed-last >= 5000 or status is not None:
                     if parent.stat().st_dev != data['device'] or mount_id(parent) != data['mount_id']:
@@ -143,46 +159,135 @@ def background(logs):
         os.dup2(output.fileno(), 2)
 
 
+def private(path):
+    if (path.resolve()!=path or not path.is_dir() or path.stat().st_uid!=os.getuid()
+            or path.stat().st_mode & 0o077):
+        sys.exit('Expected private build directory: '+str(path))
+
+
+def interrupted(work, logs):
+    """Validate a stopped measurement before moving any previous files."""
+    for path in (work, work/'reports', Path(str(work)+'-components')):
+        private(path)
+    if not any(path.is_file() and path.resolve()==path for path in
+               (work/'run/platform17/out/.k518-scratch', work/'reports/shard-store.active')):
+        sys.exit('No interrupted Ninja checkpoint')
+    lock = work/'.linux-build.lock'
+    if lock.resolve()!=lock or not lock.is_file():
+        sys.exit('Missing build lock')
+    with lock.open('rb') as guard:
+        try:
+            fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            sys.exit('Build still running')
+    index = 1
+    while os.path.lexists(logs/f'previous-{index}'):
+        private(logs/f'previous-{index}')
+        index += 1
+    old = logs/f'previous-{index}'
+    files = [logs/name for name in ('monitor.json', 'monitor.tmp', 'samples.tsv', 'console.log',
+             'controller.log', 'ninja.tsv.gz', 'base.log') if os.path.lexists(logs/name)]
+    if (not all(logs/name in files for name in ('monitor.json', 'samples.tsv', 'console.log', 'ninja.tsv.gz'))
+            or any(p.resolve()!=p or not p.is_file() or p.stat().st_uid!=os.getuid()
+                   or p.stat().st_nlink!=1 for p in files)):
+        sys.exit('Missing or unsafe measurement files')
+    prior = json.loads((logs/'monitor.json').read_text())
+    for field in ('controller_pid','build_pid'):
+        pid = prior[field]
+        if not isinstance(pid,int) or pid <= 0 or Path(f'/proc/{pid}').exists():
+            sys.exit('Previous controller or build may still be running')
+    first = prior if index==1 else json.loads((logs/'previous-1/monitor.json').read_text())
+    budget = json.loads((work/'reports/budget.json').read_text())
+    if ('exit' in prior or not prior['valid'] or not first['valid'] or prior['max_free']>=LIMIT
+            or prior.get('previous') != (f'previous-{index-1}' if index>1 else None)
+            or not first['start_ms'] <= prior['start_ms'] <= prior['time_ms'] <= time.time_ns()//10**6
+            or first['commit'] != read_optional(work/'reports/build-script.commit')
+            or prior['reserved'] != first['reserved'] or not 0 <= first['reserved'] <= 16*(1 << 30)
+            or budget['budget_bytes'] != 45*(1 << 30) or budget['device'] != work.stat().st_dev):
+        sys.exit('Expected a valid interrupted controller on the original build directory')
+    initial = {'initial_'+k:first[k] for k in ('commit','start_ms','time_ms','elapsed_ms','reserved')}
+    return prior, old, files, initial
+
+
 def main():
     os.umask(0o077)
-    detached = '--background' in sys.argv[1:-1]
-    keep_base = '--keep-base' in sys.argv[1:-1]
-    if len(sys.argv) != 2 + int(detached) + int(keep_base):
-        sys.exit('Usage: tools/linux-compact-control [--background] [--keep-base] NEW_ABSOLUTE_WORK')
-    work = Path(sys.argv[-1])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--background', action='store_true')
+    parser.add_argument('--keep-base', action='store_true')
+    parser.add_argument('--continue', dest='resume', action='store_true',
+                        help='resume an interrupted Ninja build and retain the prior control logs')
+    parser.add_argument('work', type=Path, metavar='ABSOLUTE_WORK')
+    args = parser.parse_args()
+    work = args.work
     if (not work.is_absolute() or work.resolve() != work or work.is_relative_to(REPO)
             or not work.parent.is_dir() or re.search(r'\s', str(work))):
         sys.exit('Choose a new absolute path outside checkout')
-    for suffix in ('', '-kit', '-results', '-components', '-interim', '-control'):
+    for suffix in (('-kit', '-results') if args.resume else
+                   ('', '-kit', '-results', '-components', '-interim', '-control')):
         if os.path.lexists(str(work)+suffix):
             sys.exit('Existing build path: '+str(work)+suffix)
     if subprocess.check_output(['git', 'status', '--porcelain'], cwd=REPO):
         sys.exit('Clean checkout required')
     commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=REPO, text=True).strip()
+    logs = Path(str(work)+'-control')
+    if not args.resume:
+        logs.mkdir()
+    private(logs)
+    fd = os.open(logs, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            sys.exit('Controller still running')
+        return launch(work, logs, commit, args)
+    finally:
+        os.close(fd)
+
+
+def launch(work, logs, commit, args):
     parent = work.parent
     size = max(0, (shutil.disk_usage(parent).free-TARGET+4095)//4096*4096)
+    prior = None
+    if args.resume:
+        prior, old, files, initial = interrupted(work, logs)
+        size = max(size, prior['reserved'])
+        if shutil.disk_usage(parent).free-size <= 4*(1 << 30):
+            sys.exit('Insufficient space to reinstate the original reservation and Ninja reserve')
     if size > 16*(1 << 30):
         sys.exit('Excess space exceeds the 16 GiB test reservation limit')
     with tempfile.TemporaryFile(dir=parent) as hold:
         if size:
             os.posix_fallocate(hold.fileno(), 0, size)
         free = shutil.disk_usage(parent).free
-        if free >= 50_000_000_000 or os.fstat(hold.fileno()).st_blocks*512 < size:
+        if free >= LIMIT or os.fstat(hold.fileno()).st_blocks*512 < size:
             sys.exit('Could not establish physical reservation')
-        logs = Path(str(work)+'-control')
-        logs.mkdir()
-        if detached:
+        if prior:
+            old.mkdir()
+            moved = []
+            try:
+                for path in files:
+                    path.rename(old/path.name)
+                    moved.append(path)
+            except OSError:
+                for path in reversed(moved):
+                    (old/path.name).rename(path)
+                old.rmdir()
+                raise
+        if args.background:
             background(logs)
         data = dict(controller_pid=os.getpid(), commit=commit, device=parent.stat().st_dev,
                     mount_id=mount_id(parent), reserved=size, free_start=free, min_free=free,
                     max_free=free, peak_cgroup=0, valid=True, jobs=4,
+                    continued=bool(prior), continuous=not prior,
                     cpu_max=(GROUP/'cpu.max').read_text().strip(),
                     memory_max=(GROUP/'memory.max').read_text().strip())
+        if prior:
+            data.update(initial, previous=old.name)
         print(json.dumps(data), flush=True)
         with (logs/'samples.tsv').open('x') as samples, gzip.open(logs/'ninja.tsv.gz','xb',1) as sink:
             print('epoch_ms\telapsed_ms\tfree_bytes\tcgroup_bytes\tcpu_us\treserved_bytes\tvalid', file=samples)
             sink.write(b'observed_ms\tphase\tgeneration\tstart_ms\tend_ms\tmtime\toutput\thash\n')
-            collector = profile(work, logs, hold, data, samples, sink, keep_base)
+            collector = profile(work, logs, hold, data, samples, sink, args.keep_base, prior)
         pending = logs/'monitor.tmp'
         pending.write_text(json.dumps(data, indent=2)+'\n')
         pending.replace(logs/'monitor.json')

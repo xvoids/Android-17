@@ -182,7 +182,10 @@ def watch(work, background):
         time.sleep(2)
     t = time.monotonic_ns()
     with os.fdopen(os.memfd_create('K518-prepack'),'w+b') as ram:
-        meta = capture(work,ram,d['commit'])
+        meta = capture(work,ram,d.get('initial_commit',d['commit']))
+        if d.get('continued'):
+            meta['resumed_with'] = regular(work/'reports/resumed-with.txt').read_text().splitlines()
+            require(meta['resumed_with'][-1]==d['commit'],'Unexpected packaging revision')
         emit('Captured private base in RAM',t,'bytes',ram.tell(),'files',len(meta['files']))
         while 'exit' not in (current:=state(logs)):
             time.sleep(2)
@@ -239,6 +242,9 @@ def for_release(work, results, producer):
         require(recipe=='272dd289f374ba15795fd049b193a1c13a3143ab9a3f17f9239876c0abde48cd',
                 'Changed platform inputs since the first clean build')
     meta = unpack(archive,producer,recipe)
+    resumed = report/'resumed-with.txt'
+    require(meta.get('resumed_with',[])==(regular(resumed).read_text().splitlines() if resumed.exists() else []),
+            'Mismatched continuation history')
     with regular(report/'budget.tsv').open() as f:
         stages = {r['stage']:r['exit'] for r in csv.DictReader(f,delimiter='\t')}
     checks = ('boot client mng q-graph-native q-libs q-shared-link q-compile q-payload q-pack '

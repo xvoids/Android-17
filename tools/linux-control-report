@@ -80,6 +80,8 @@ def utilization(logs, reports, rows, samples, data, lines):
     with (logs/'phases.tsv').open('w') as f:
         print('phase\tstart_ms\tend_ms\tduration_ms\tsampled_ms\tmean_cores\tbelow_4_ms\tbelow_3_ms\tfreed_bytes', file=f)
         for start, end, name, freed in sorted(phases(reports, rows)):
+            if data.get('continued') and start < origin:
+                continue
             sampled = cpu = low4 = low3 = 0
             for a, b, cores in windows:
                 dt = min(b, end)-max(a, start)
@@ -153,14 +155,18 @@ def ninja(logs, lines):
             if end < start or not observed.isdigit() or not generation.isdigit():
                 raise ValueError('Invalid Ninja record')
             # Recompaction can copy past action records under a new phase marker.
-            scope = b'Q' if phase == b'Q' else b'A'
+            scope = b'Q' if phase in (b'Q', b'prior-Q') else b'A'
             identity = hashlib.sha256(scope + raw).digest()
             if seen.setdefault(identity, generation) != generation:
                 repeated += 1
                 continue
+            path = hashlib.sha256(scope + output).digest()
+            if phase in (b'prior-A', b'prior-Q'):
+                # Retain hashes for repeat detection without charging prior actions.
+                previous[path] = Action(phase, start, end, digest, output)
+                continue
             count += 1
             key = phase, start, end, digest
-            path = hashlib.sha256(scope + output).digest()
             prior = previous.get(path)
             action = groups.get(key)
             # Identical millisecond intervals can recur in another invocation.
@@ -229,6 +235,8 @@ def main():
     if (reports/'budget.tsv').is_file():
         with (reports/'budget.tsv').open() as f:
             rows = list(csv.DictReader(f, delimiter='\t'))
+    if d.get('continued'):
+        rows = [r for r in rows if int(r['start_ms']) >= d['start_ms']]
     with (logs/'samples.tsv').open() as f:
         samples = list(csv.DictReader(f, delimiter='\t'))
     valid = (d['valid'] and d['max_free'] < 50_000_000_000 and bool(samples)
@@ -245,10 +253,21 @@ def main():
             found = re.match(rb'^cleanup .* duration_ms ([0-9]+)$', line.rstrip())
             if found:
                 cleanup = int(found[1])
-    lines = ['# Хронометраж K518 TEST', '',
-             f"Ревизия `{d['commit']}`. Код сборки {d['exit']}. "
+    lines = ['# Хронометраж K518 TEST', '']
+    if d.get('continued'):
+        lines += ['## Возобновление после перезапуска среды', '',
+                  'Непрерывная сборка с нуля не подтверждена. Контроль диска и нагрузки ниже относится '
+                  'только к последнему запуску. Прежние замеры сохранены в каталогах `previous-N`.',
+                  f"Первая ревизия `{d['initial_commit']}`. До последнего замера первого запуска "
+                  f"прошло {seconds(d['initial_elapsed_ms'])} с.",
+                  f"От первого старта прошло {seconds(d['total_elapsed_ms'])} с. "
+                  f"Сумма наблюдаемых интервалов {seconds(d['measured_ms'])} с. "
+                  f"Между замерами разных запусков {seconds(d['gap_total_ms'])} с, "
+                  f"последний промежуток {seconds(d['gap_ms'])} с.", '']
+    label = 'Последний запуск' if d.get('continued') else 'Полный цикл'
+    lines += [f"Ревизия `{d['commit']}`. Код сборки {d['exit']}. "
              f"Контроль диска {'пройден' if valid else 'не пройден'}.",
-             f"Полный цикл {seconds(total)} с от запуска скрипта. Заданий {d['jobs']}.",
+             f"{label} {seconds(total)} с от запуска скрипта. Заданий {d['jobs']}.",
              f"Свободно в начале {d['free_start']} Б, максимум {d['max_free']} Б, минимум {free} Б. "
              f"Пиковый прирост {d['free_start']-free} Б. Временный резерв {d['reserved']} Б.",
              f"Пик памяти cgroup с кешем {peak} Б. Процессорное время cgroup {cpu:.3f} с.",
@@ -264,6 +283,9 @@ def main():
     utilization(logs, reports, rows, samples, d, lines)
     timing = reports/'timing.md'
     if timing.is_file():
+        if d.get('continued'):
+            lines += ['', 'Далее приведён общий журнал всех зарегистрированных этапов с первого запуска. '
+                      'Внешнее прерывание могло произойти до записи конца этапа.']
         lines += ['', timing.read_text().replace('# K518 TEST · Linux','## Этапы сборки',1)]
     else:
         lines += ['', '| Этап | Секунды | Код |', '|---|---:|---:|']

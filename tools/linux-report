@@ -42,12 +42,21 @@ if parts.exists():
         entries.append((start,'Загрузка 40 частей до проверки kit',end-start,'—'))
 transitions = reports/'k518-stages.tsv'
 if transitions.is_file():
+    interrupted = {}
+    for path in reports.glob('interrupted-ninja*.json'):
+        info = json.loads(path.read_text())
+        interrupted[info['start_ms']] = info['observed_ms']
     events = [line.split('\t') for line in transitions.read_text().splitlines()]
     for (name,start),(next_name,end) in zip(events,events[1:]):
         if not name.startswith('end-'):
             if next_name in ('platform-graph','ninja-resume'):
                 # The next invocation is not an end timestamp for an interrupted phase.
-                entries.append((int(start),'↳ '+name,None,'прервано'))
+                last = interrupted.get(int(start))
+                if last and int(start)<=last<=int(end):
+                    entries.append((int(start),'↳ '+name+' до последнего выхода',last-int(start),'прервано'))
+                    entries.append((last,'↳ до начала возобновления Ninja',int(end)-last,'—'))
+                else:
+                    entries.append((int(start),'↳ '+name,None,'прервано'))
                 continue
             rc = next_name[4:] if next_name.startswith('end-') else '0'
             if next_name.startswith('end-'):

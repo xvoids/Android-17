@@ -190,8 +190,27 @@ def publish(work):
     check(kit)
     report = results/'reports/linux'
     commit = (report/'build-script.commit').read_text().strip()
-    require(d['commit'] == commit == (kit/'reports/packager.commit').read_text().strip()
-            and not (report/'resumed-with.txt').exists(), 'Not a single clean build')
+    require(d['commit'] == (kit/'reports/packager.commit').read_text().strip(),
+            'Controller and packager revisions differ')
+    history = []
+    if d.get('continued'):
+        require(not d['continuous'] and d['initial_commit']==commit, 'Inconsistent interrupted producer')
+        history = regular(report/'resumed-with.txt').read_text().splitlines()
+        require(history==regular(kit/'reports/resumed-with.txt').read_text().splitlines()
+                and history[-1]==d['commit'], 'Unverified continuation')
+        segment = d
+        for revision in reversed(history):
+            name = segment['previous']
+            require(re.fullmatch(r'previous-[1-9][0-9]*',name) and segment['commit']==revision,
+                    'Incomplete controller history')
+            old = json.loads(regular(logs/name/'monitor.json').read_text())
+            require('exit' not in old and old['valid'] and old['max_free']<50_000_000_000 and
+                    old['start_ms']<old['time_ms']<=segment['start_ms'], 'Invalid prior control sample')
+            segment = old
+        require(segment['commit']==commit and segment['start_ms']==d['initial_start_ms']
+                and not segment.get('continued'), 'Missing initial cold run')
+    else:
+        require(d['commit']==commit and not (report/'resumed-with.txt').exists(),'Untracked continuation')
     require('COMPATIBLE' in (report/'VINTF.txt').read_text().splitlines() and
             (report/'VINTF.txt').read_bytes() == (kit/'reports/VINTF.txt').read_bytes(), 'Invalid VINTF')
     require(not (report/'component-cache.bytes').exists() and
@@ -200,6 +219,8 @@ def publish(work):
     head = subprocess.check_output(['git','rev-parse','HEAD'], cwd=ROOT, text=True).strip()
     require(not subprocess.check_output(['git','status','--porcelain'], cwd=ROOT), 'Dirty checkout')
     require(commit in (head, FIRST), 'Use the checkout that produced the kit')
+    if history:
+        require(head==history[-1], 'Use the verified packaging checkout')
     extra = None
     if commit == FIRST:
         require(all(key(results, p, True) == FIRST_KEYS[p] for p in PARTS),
@@ -220,6 +241,8 @@ def publish(work):
         notes = ('K518 TEST ARMv7. Кеш сборки Linux для разработки. Исходная ревизия Android-17 '
                  +commit+'. Ядро, модули, таблицы ABI, VNDK 29 и проверенная база Android '
                  'для переупаковки. Без пакетов OTA. Архивы не предназначены для прошивки.')
+        if history:
+            notes += ' Сборка из исходников возобновлена после остановки среды. Ревизии '+', '.join(history)+'.'
         if not subprocess.check_output(['gh','api',API+'/git/matching-refs/tags/'+tag,'--jq',
                                         '.[] | select(.ref=="refs/tags/'+tag+'") | .ref']).strip():
             subprocess.run(['gh','release','create',tag,'-R',REPO,'--prerelease','--latest=false',
@@ -234,6 +257,8 @@ def publish(work):
             unpack(data, parts[part], members(results, part, True), folder/part)
         base['download'](meta,base_pin,folder/archive.name)
         value = dict(tag=tag, producer=commit, parts=parts)
+        if history:
+            value['resumed_with'] = history
         with tempfile.TemporaryDirectory(dir=PIN.parent) as stage:
             pending = Path(stage)/PIN.name
             pending.write_text(json.dumps(value, indent=2)+'\n')

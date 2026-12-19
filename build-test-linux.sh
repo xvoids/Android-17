@@ -8,7 +8,8 @@ if [[ $# == 1 ]]; then
        awk 'END{exit !($1=="kit" && $6!=0)}' "$1/reports/budget.tsv"; then
         set -- "$1" resume-kit
     elif [[ -d $1-components && ! -e $1-results && ! -L $1 ]] &&
-         { [[ -f $1/reports/shard-store.active ]] ||
+         { [[ -f $1/reports/shard-store.active || -f $1/run/platform17/out/.k518-scratch ||
+              -f $1/reports/interrupted-ninja.json ]] ||
            awk 'END{exit !($1=="save" && $6==125)}' "$1/reports/budget.tsv"; }; then
         set -- "$1" resume-graph
     elif [[ -d $1-components && -d $1-results && ! -L $1 ]]; then
@@ -494,7 +495,9 @@ main() {
         echo "Repacked and verified TEST kit $work-kit total_ms=$(($(date +%s%3N)-invoked_ms))"
         return
     fi
-    if [[ $1 == resume-graph && ! -e $work-results && ! -L $work-results && -f $work/reports/shard-store.active ]]; then
+    if [[ $1 == resume-graph && ! -e $work-results && ! -L $work-results &&
+          ( -f $work/reports/shard-store.active || -f $tree/platform17/out/.k518-scratch ||
+            -f $work/reports/interrupted-ninja.json ) ]]; then
         local strict
         strict=$(awk '$1=="q-graph"{rc=$6} END{print rc}' "$work/reports/budget.tsv")
         [[ $strict == 0 && ! -e $work-kit ]]
@@ -504,11 +507,17 @@ main() {
         cmp "$work/shard-store.py" tools/linux-shard-store
         cmp "$work/staged-graph.py" tools/linux-staged-graph
         (cd "$tree/platform17"; sha256sum --quiet -c "$work/reports/included-sources.sha256")
-        run recover-shards tools/linux-recover-shards "$work" --recover
+        if [[ -f $work/reports/shard-store.active ]]; then
+            run recover-shards tools/linux-recover-shards "$work" --recover
+        else
+            run recover-shards tools/linux-recover-shards "$work" --verify-local
+            run recover-scratch tools/linux-recover-scratch "$work"
+        fi
         trap finish_build EXIT
         git rev-parse HEAD >> "$work/reports/resumed-with.txt"
         run bindgen-clang tools/linux-bindgen-clang "$work"
         run images tools/linux-platform-images "$work" --resume-ninja
+        run retire-platform tools/linux-retire-platform "$work"
         step package "$strict"
         exit 0
     fi
@@ -581,6 +590,9 @@ main() {
             step sources
             step coverage
             step images
+        fi
+        if [[ -f $work/shard-store.py ]]; then
+            run retire-platform tools/linux-retire-platform "$work"
         fi
         step package "$strict"
         exit 0
