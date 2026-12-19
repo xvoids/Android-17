@@ -210,28 +210,35 @@ def publish(work):
     private = api('')
     require(private['private'] and private['full_name'] == REPO, 'Only the private input repository is permitted')
     target = api('/commits/main')['sha']
+    base = runpy.run_path(str(TOOLS/'linux-base-cache'))
+    archive, base_pin = base['for_release'](work, results, commit)
     with tempfile.TemporaryDirectory(dir=logs) as tmp:
         folder = Path(tmp)
         parts = {p: pack(results, p, folder/(p+'.zip'), extra) for p in PARTS}
+        parts[base['PART']] = base_pin
         tag = 'k518-linux-cache-'+digest(json.dumps(parts,sort_keys=True).encode())[:20]
         notes = ('K518 TEST ARMv7. Кеш сборки Linux для разработки. Исходная ревизия Android-17 '
-                 +commit+'. Только ядро, модули, таблицы ABI и библиотеки VNDK 29. Без пакетов OTA.')
+                 +commit+'. Ядро, модули, таблицы ABI, VNDK 29 и проверенная база Android '
+                 'для переупаковки. Без пакетов OTA. Архивы не предназначены для прошивки.')
         if not subprocess.check_output(['gh','api',API+'/git/matching-refs/tags/'+tag,'--jq',
                                         '.[] | select(.ref=="refs/tags/'+tag+'") | .ref']).strip():
             subprocess.run(['gh','release','create',tag,'-R',REPO,'--prerelease','--latest=false',
                             '--target',target,'--title','K518 TEST Linux build components','--notes',notes,
-                            *(folder/(p+'.zip') for p in PARTS)], check=True)
+                            *(folder/(p+'.zip') for p in PARTS),archive], check=True)
         meta = release(tag)
+        require(sorted(a['name'] for a in meta['assets'])==sorted(p+'.zip' for p in parts),
+                'Unexpected release contents')
         for part in PARTS:
             data = download(meta, part, parts[part])
             require(data == (folder/(part+'.zip')).read_bytes(), 'Download mismatch '+part)
             unpack(data, parts[part], members(results, part, True), folder/part)
+        base['download'](meta,base_pin,folder/archive.name)
         value = dict(tag=tag, producer=commit, parts=parts)
         with tempfile.TemporaryDirectory(dir=PIN.parent) as stage:
             pending = Path(stage)/PIN.name
             pending.write_text(json.dumps(value, indent=2)+'\n')
             pending.replace(PIN)
-        print('Verified both downloads', meta['html_url'], 'pin', PIN)
+        print('Verified all three downloads', meta['html_url'], 'pin', PIN)
 
 
 if __name__ == '__main__':

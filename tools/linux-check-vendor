@@ -8,16 +8,6 @@ import xml.etree.ElementTree as ET
 
 from k518_vendor_policy import CIL, expected
 
-run = Path(sys.argv[1]).resolve()/'run'
-image = run/'test-images/vendor1-prefix.img'
-if len(sys.argv)==3:
-    image = Path(sys.argv[2]).absolute()
-    if (image.parent.parent!=run/'test-images' or image.name!='padded' or
-            not image.parent.name.startswith('.vendor.')):
-        sys.exit('Unexpected candidate path')
-root = run/'platform17/out/target/product/generic/vendor'
-if image.resolve()!=image or image.stat().st_size!=458752*512 or root.resolve()!=root:
-    sys.exit('Unexpected TEST vendor location or size')
 hal = {
     'etc/vintf/manifest/android.hardware.drm-service.clearkey.xml':
         ('aidl','android.hardware.drm','2','IDrmFactory/clearkey'),
@@ -34,6 +24,20 @@ paths = [
      'libomxvpu_enc','libomxvpu_dec','android.hardware.drm-V2-ndk')]
 paths += ['etc/selinux/vendor_sepolicy.cil','etc/selinux/vendor_file_contexts',
           'etc/vintf/manifest.xml',*hal]
+if sys.argv[1:] == ['--list']:
+    print(*paths, sep='\n')
+    sys.exit(0)
+
+run = Path(sys.argv[1]).resolve()/'run'
+image = run/'test-images/vendor1-prefix.img'
+if len(sys.argv)==3:
+    image = Path(sys.argv[2]).absolute()
+    if (image.parent.parent!=run/'test-images' or image.name!='padded' or
+            not image.parent.name.startswith('.vendor.')):
+        sys.exit('Unexpected candidate path')
+root = run/'platform17/out/target/product/generic/vendor'
+if image.resolve()!=image or image.stat().st_size!=458752*512 or root.resolve()!=root:
+    sys.exit('Unexpected TEST vendor location or size')
 for name in paths:
     source = root/name
     data = subprocess.check_output([run/'apex-host/bin/debugfs','-R','cat /'+name,image])

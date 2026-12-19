@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Exercise the RAM handoff, archive boundaries and corruption checks without GitHub."""
+import json
+import os
+from pathlib import Path
+import runpy
+import subprocess
+import tempfile
+import time
+import zipfile
+
+os.umask(0o077)
+tool = Path(__file__).resolve().parents[1]/'linux-base-cache'
+b = runpy.run_path(str(tool))
+start = time.monotonic_ns()
+
+
+def write(path, data):
+    path.parent.mkdir(parents=True,exist_ok=True)
+    path.write_text(data)
+
+
+def refuse(fn, *args):
+    try:
+        fn(*args)
+    except ValueError:
+        return
+    raise AssertionError('Unexpected acceptance')
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    work,logs = root/'cold',root/'cold-control'
+    status = dict(start_ms=1,valid=True,commit='a'*40,max_free=49_000_000_000)
+    write(logs/'monitor.json',json.dumps(status))
+    log = work/'reports'
+    write(log/'budget.tsv','stage\texit\nimages\t0\nretire-platform\t0\n')
+    write(log/'extract-overlay.log',''.join('b'*64+' file'+str(n)+'\n' for n in range(30)))
+    payload = work/'run/q-payload.1234abcd'
+    write(log/'q-payload-dir',str(payload))
+    for name in ('run/out/.config','run/platform.sha256','run/reports/TEST-inputs.sha256',
+                 'run/reports/TEST-inputs.txt'):
+        write(work/name,'source')
+    for s in b['BOARD']:
+        write(work/b['PLATFORM']/b['DEVICE']/s,s)
+    for s in b['members']():
+        assert not s.endswith(('.log','.key','.pem','.pk8','.p12','userdata.img','boot.img','recovery.img'))
+        target = work/s
+        if s.startswith(b['PAYLOAD']):
+            target = payload/s[len(b['PAYLOAD']):]
+        if s=='run/avbtool.py':
+            target = work/'snapshot/external/avb/avbtool.py'
+        write(target,b['APEX'] if s.endswith('.apex') else s)
+    recipe = b['key'](work)
+    with subprocess.Popen([tool,'watch',work],stdout=subprocess.PIPE,text=True) as worker:
+        assert 'Watching' in worker.stdout.readline()
+        assert 'Captured' in worker.stdout.readline()
+        assert not list(logs.glob('*.zip'))
+        work.rename(root/'finished')
+        write(logs/'result',json.dumps(dict(status,exit=0)))
+        (logs/'result').replace(logs/'monitor.json')
+        assert worker.wait(timeout=10)==0
+    z = logs/'android-base.zip'
+    dest = root/'restored'
+    meta = b['unpack'](z,status['commit'],recipe,dest)
+    assert sorted(meta['files'])==b['members']()
+    for path in b['members']():
+        assert b['file_hash'](dest/path)==meta['files'][path][0]
+    refuse(b['unpack'],z,status['commit'],'changed')
+    refuse(b['unpack'],z,'other',recipe)
+    with zipfile.ZipFile(z,'a') as archive:
+        archive.writestr('../outside','bad')
+    refuse(b['unpack'],z,status['commit'],recipe,root/'bad')
+    assert not (root/'outside').exists() and not (root/'bad').exists()
+    print('PASS private RAM capture, verified restore, stale source and extra member rejection',
+          len(meta['files']),'files','duration_ms',(time.monotonic_ns()-start)//10**6)

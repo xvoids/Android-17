@@ -65,7 +65,7 @@ def read_optional(path):
         return ''
 
 
-def profile(work, logs, hold, data, samples, sink):
+def profile(work, logs, hold, data, samples, sink, keep_base=False):
     parent = work.parent
     out = work/'run/platform17/out'
     platform, q = NinjaLog(), NinjaLog()
@@ -73,6 +73,7 @@ def profile(work, logs, hold, data, samples, sink):
     data.update(start_ms=time.time_ns()//10**6, cpu_start_us=cpu_us())
     last = -5000
     graph = ''
+    collector = None
     env = dict(os.environ, JOBS='4', K518_Q_JOBS='4', K518_BUDGET_GIB='45')
     with (logs/'console.log').open('xb') as console:
         build = subprocess.Popen(['./build-test-linux.sh', str(work)], cwd=REPO,
@@ -100,6 +101,10 @@ def profile(work, logs, hold, data, samples, sink):
                     pending = logs/'monitor.tmp'
                     pending.write_text(json.dumps(data, indent=2)+'\n')
                     pending.replace(logs/'monitor.json')
+                    if keep_base and collector is None and status is None:
+                        with (logs/'base.log').open('xb') as base:
+                            collector = subprocess.Popen([REPO/'tools/linux-base-cache','watch',work],
+                                                         stdout=base,stderr=subprocess.STDOUT)
                     last = elapsed
                 if not graph:
                     graph = read_optional(work/'reports/native-dir')
@@ -112,7 +117,7 @@ def profile(work, logs, hold, data, samples, sink):
                 data.update(valid=False, observer_error=str(error))
             if status is not None:
                 data['exit'] = status
-                return
+                return collector
             try:
                 build.wait(timeout=0.5)
             except subprocess.TimeoutExpired:
@@ -140,9 +145,10 @@ def background(logs):
 
 def main():
     os.umask(0o077)
-    detached = sys.argv[1:2] == ['--background']
-    if len(sys.argv) != 2 + int(detached):
-        sys.exit('Usage: tools/linux-compact-control [--background] NEW_ABSOLUTE_WORK')
+    detached = '--background' in sys.argv[1:-1]
+    keep_base = '--keep-base' in sys.argv[1:-1]
+    if len(sys.argv) != 2 + int(detached) + int(keep_base):
+        sys.exit('Usage: tools/linux-compact-control [--background] [--keep-base] NEW_ABSOLUTE_WORK')
     work = Path(sys.argv[-1])
     if (not work.is_absolute() or work.resolve() != work or work.is_relative_to(REPO)
             or not work.parent.is_dir() or re.search(r'\s', str(work))):
@@ -176,8 +182,10 @@ def main():
         with (logs/'samples.tsv').open('x') as samples, gzip.open(logs/'ninja.tsv.gz','xb',1) as sink:
             print('epoch_ms\telapsed_ms\tfree_bytes\tcgroup_bytes\tcpu_us\treserved_bytes\tvalid', file=samples)
             sink.write(b'observed_ms\tphase\tgeneration\tstart_ms\tend_ms\tmtime\toutput\thash\n')
-            profile(work, logs, hold, data, samples, sink)
-        (logs/'monitor.json').write_text(json.dumps(data, indent=2)+'\n')
+            collector = profile(work, logs, hold, data, samples, sink, keep_base)
+        pending = logs/'monitor.tmp'
+        pending.write_text(json.dumps(data, indent=2)+'\n')
+        pending.replace(logs/'monitor.json')
         print(json.dumps(data))
     # Post-processing is outside the measured build and its disk reservation.
     # A report failure must not mask the build status or the disk guard.
@@ -185,6 +193,8 @@ def main():
         subprocess.run([REPO/'tools/linux-control-report', work], check=True)
     except (OSError, subprocess.CalledProcessError) as error:
         print(f'Control report failed: {error}', file=sys.stderr)
+    if collector and collector.wait() and data['exit']==0:
+        sys.exit('Base export failed, see '+str(logs/'base.log'))
     return data['exit'] or (0 if data['valid'] else 1)
 
 
