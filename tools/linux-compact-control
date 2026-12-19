@@ -119,11 +119,31 @@ def profile(work, logs, hold, data, samples, sink):
                 pass
 
 
+def background(logs):
+    """Keep the one measured run independent of the launching terminal."""
+    with (logs/'controller.log').open('xb') as output, open(os.devnull, 'rb') as null:
+        pid = os.fork()
+        if pid:
+            # Only acknowledge startup once the worker has spawned the build,
+            # verified its reservation and published the first atomic sample.
+            while not (logs/'monitor.json').exists():
+                if os.waitpid(pid, os.WNOHANG)[0]:
+                    sys.exit(f'Controller failed to start, see {output.name}')
+                time.sleep(0.1)
+            print(f'Controller started, pid={pid}, status={logs}/monitor.json')
+            sys.exit(0)
+        os.setsid()
+        os.dup2(null.fileno(), 0)
+        os.dup2(output.fileno(), 1)
+        os.dup2(output.fileno(), 2)
+
+
 def main():
     os.umask(0o077)
-    if len(sys.argv) != 2:
-        sys.exit('Usage: tools/linux-compact-control NEW_ABSOLUTE_WORK')
-    work = Path(sys.argv[1])
+    detached = sys.argv[1:2] == ['--background']
+    if len(sys.argv) != 2 + int(detached):
+        sys.exit('Usage: tools/linux-compact-control [--background] NEW_ABSOLUTE_WORK')
+    work = Path(sys.argv[-1])
     if (not work.is_absolute() or work.resolve() != work or work.is_relative_to(REPO)
             or not work.parent.is_dir() or re.search(r'\s', str(work))):
         sys.exit('Choose a new absolute path outside checkout')
@@ -145,6 +165,8 @@ def main():
             sys.exit('Could not establish physical reservation')
         logs = Path(str(work)+'-control')
         logs.mkdir()
+        if detached:
+            background(logs)
         data = dict(controller_pid=os.getpid(), commit=commit, device=parent.stat().st_dev,
                     mount_id=mount_id(parent), reserved=size, free_start=free, min_free=free,
                     max_free=free, peak_cgroup=0, valid=True, jobs=4,
