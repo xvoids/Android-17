@@ -58,6 +58,12 @@ print('Known distinct input files in bytes, excluding Git, retries and unrecorde
 # Distinguish unique files from bytes fetched again during staged restoration.
 manifest = root/'platform.sha256'
 segments = root/'reports/segments.tsv'
+if (root/"reports/base-cache.json").exists() and not segments.exists():
+    distinct = sum(files.values())
+    result = (f"known_distinct_bytes\t{distinct}\nrepeated_dmg_bytes\t0\n"
+              f"known_total_bytes\t{distinct}\n")
+    (root/"reports/download-totals.tsv").write_text(result)
+    print(result,end="")
 if manifest.exists() and segments.exists():
     import collections
     pins = {name:sha for sha,name in map(str.split,manifest.read_text().splitlines())}

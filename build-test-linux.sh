@@ -20,7 +20,7 @@ if [[ $# == 1 ]]; then
     fi
 fi
 [[ $# == 2 && $(uname -sm) == 'Linux x86_64' ]] || {
-    echo 'Usage: build-test-linux.sh WORK [compact|cached] or WORK {prepare|host|inputs|icu-sources|check-icu|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|gki|soong-inputs|link-inputs|header-inputs|header-merge|npu-inputs|npu-merge|resource-inputs|resource-merge|declared-inputs|declared-merge|wear-inputs|sdk-api|sdk-jars|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|api|extra-api|local-signing|cmake|sources|coverage|glob-report|include-report|expand|expand-images|system-host|system-image|vendor-prefix|check-images|final-kit|package|continue-images|recover-images|images|platform|report|refresh-results|save|retire-kit|retire-q-objects|retire-build|retire-mobile|retire-restored|resume-inputs|compact|resume|all}' >&2
+    echo 'Usage: build-test-linux.sh WORK [compact|cached|repack] or WORK {prepare|host|inputs|icu-sources|check-icu|boot|mobile|client|runtime|kit|catalog|graph|thin|overlay|measure|hosts|gcc|plan|inventory|definitions|modules|stage|check|soong|generators|versioner|qstrict|qnative|qdry|qobjects|qmanifest|qhost|qsdk|gki|soong-inputs|link-inputs|header-inputs|header-merge|npu-inputs|npu-merge|resource-inputs|resource-merge|declared-inputs|declared-merge|wear-inputs|sdk-api|sdk-jars|qpayload|qpack|contents|qlibs|qlink|qcompile|mng|policy|bootstrap|tree|platform-host|config|sepolicy|interfaces|api|extra-api|local-signing|cmake|sources|coverage|glob-report|include-report|expand|expand-images|system-host|system-image|vendor-prefix|check-images|final-kit|package|continue-images|recover-images|images|platform|report|refresh-results|save|retire-kit|retire-q-objects|retire-build|retire-mobile|retire-restored|resume-inputs|compact|resume|all}' >&2
     exit 2
 }
 # Hold unlinked RAM descriptors in this same process only through the input passes.
@@ -29,12 +29,17 @@ if [[ ( $2 == compact || $2 == cached || $2 == resume-kit ) && -z ${K518_SEGMENT
     exec python3 -B "$(dirname "$0")/tools/k518_segment_cache.py" "$@"
 fi
 use_component_cache=0
+repack=0
+if [[ $2 == repack ]]; then
+    use_component_cache=1
+    repack=1
+fi
 if [[ $2 == cached ]]; then
     use_component_cache=1
     set -- "$1" compact
 fi
 case $2 in
-    compact|all|prepare)
+    compact|all|prepare|repack)
         [[ -n $1 && ! -L $1 ]] || exit 2
         if [[ -e $1 && ( ! -d $1 || -n $(find "$1" -mindepth 1 -maxdepth 1 -print -quit) ) ]]; then
             echo "Expected an empty new build directory: $1" >&2
@@ -49,7 +54,7 @@ work=$(realpath "$1")
 [[ $work != / && $work != *[[:space:]]* ]]
 cd "$(dirname "$0")"
 exec 9>"$work/.linux-build.lock"
-if [[ $2 == resume-kit || $2 == refresh-results || $2 == icu-sources || $2 == check-icu || $2 == rescue-export || $2 == resume-graph || $2 == resume-q || $2 == package || $2 == final-kit || $2 == prepare || $2 == recover-images || $2 == images || $2 == continue-images || $2 == resume-inputs || $2 == retire-restored || $2 == retire-mobile || $2 == expand-images || $2 == compact || $2 == all || $2 == resume || $2 == save || $2 == retire-kit || $2 == retire-q-objects || $2 == retire-build || $2 == inputs || $2 == host || $2 == mobile ]]; then
+if [[ $2 == repack || $2 == resume-kit || $2 == refresh-results || $2 == icu-sources || $2 == check-icu || $2 == rescue-export || $2 == resume-graph || $2 == resume-q || $2 == package || $2 == final-kit || $2 == prepare || $2 == recover-images || $2 == images || $2 == continue-images || $2 == resume-inputs || $2 == retire-restored || $2 == retire-mobile || $2 == expand-images || $2 == compact || $2 == all || $2 == resume || $2 == save || $2 == retire-kit || $2 == retire-q-objects || $2 == retire-build || $2 == inputs || $2 == host || $2 == mobile ]]; then
     flock -n 9
 else
     flock -sn 9
@@ -251,7 +256,11 @@ step() (
             client=$(sed -n 's/^K518_SOURCE_TABLET_CLIENT_DIR=//p' "$work/reports/client.log" | tail -1)
             [[ $client == "$tree"/client-build.* && -s $client/tabletSetup ]]
             probe=$(mktemp -d "$work/overlay.XXXXXXXX")
-            run extract-overlay env PYTHONPATH="$work/apfs-lib" tools/linux-overlay-probe "$tree" "$probe/tree" "$work/parts"
+            if ((repack)); then
+                run extract-overlay tools/linux-repack-overlay "$work" "$probe/tree"
+            else
+                run extract-overlay env PYTHONPATH="$work/apfs-lib" tools/linux-overlay-probe "$tree" "$probe/tree" "$work/parts"
+            fi
             run overlay env K518_SOURCE_TABLET_CLIENT_DIR="$client" tools/linux-overlay "$tree" "$probe/tree" "$probe/stage"
             printf "%s\n" "$probe" >"$work/reports/overlay-dir"
             echo "Probe: $probe"
@@ -265,7 +274,7 @@ step() (
             [[ $probe == "$work"/overlay.* && -d $probe/tree ]]
             client=$(sed -n 's/^K518_SOURCE_TABLET_CLIENT_DIR=//p' "$work/reports/client.log" | tail -1)
             [[ $client == "$tree"/client-build.* && -s $client/tabletSetup ]]
-            if awk '$1=="q-pack"{ok=$6==0}END{exit !ok}' "$work/reports/budget.tsv"; then
+            if ((repack)) || awk '$1=="q-pack"{ok=$6==0}END{exit !ok}' "$work/reports/budget.tsv"; then
                 read -r payload < "$work/reports/q-payload-dir"
                 [[ $payload == "$tree"/q-payload.* ]]
                 (cd "$payload" && sha256sum -c apex.sha256)
@@ -276,6 +285,7 @@ step() (
                 cp "$K518_SOURCE_VNDK29_APEX" "$tmp"
                 chmod 0644 "$tmp"
                 mv -T "$tmp" "$board/com.android.vndk.v29.apex"
+                if ((repack)); then run base-verify tools/linux-base-cache bind "$work"; fi
             else
                 unset K518_SOURCE_VNDK29_APEX
             fi
@@ -463,6 +473,27 @@ resume_q() {
 }
 main() {
     unset K518_STAGED
+    if ((repack)); then
+        for suffix in kit components interim results; do
+            [[ ! -e $work-$suffix && ! -L $work-$suffix ]]
+        done
+        [[ -s tools/test-inputs/linux-component-cache.json ]] || {
+            echo 'No pinned Android base. Use cached or compact.' >&2
+            exit 1
+        }
+        trap 'tools/linux-report "$work" >/dev/null || true' EXIT
+        for stage in prepare host inputs boot mobile client; do step "$stage"; done
+        run platform-restore tools/linux-base-cache restore "$work"
+        for stage in overlay mng policy system-host; do step "$stage"; done
+        run apex-contents tools/linux-repack-apex "$work"
+        for stage in system-image vendor-prefix check-images; do step "$stage"; done
+        run final-kit tools/linux-final-kit "$work" --repack
+        trap - EXIT
+        exec 8>&-
+        tools/linux-repack-export "$work"
+        echo "Repacked and verified TEST kit $work-kit total_ms=$(($(date +%s%3N)-invoked_ms))"
+        return
+    fi
     if [[ $1 == resume-graph && ! -e $work-results && ! -L $work-results && -f $work/reports/shard-store.active ]]; then
         local strict
         strict=$(awk '$1=="q-graph"{rc=$6} END{print rc}' "$work/reports/budget.tsv")

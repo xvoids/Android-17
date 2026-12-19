@@ -87,4 +87,27 @@ trap 'rm -rf -- "$probe"' EXIT
 )
 find bin usr/bin usr/sbin "$lib" etc -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
 sha256sum --quiet -c SHA256SUMS
+# Repack reads a prebuilt VNDK APEX. Expose only the ext4 interfaces used
+# by linux-apex-contents, linux-check-vendor and the image checks.
+if [[ -f ../reports/base-cache.json ]]; then
+    [[ -s ../reports/base-cache.json && ! -L ../reports/base-cache.json ]]
+    awk '$1=="platform-restore"{ok=($6=="0")}END{exit !ok}' ../reports/budget.tsv
+    [[ -x usr/sbin/dumpe2fs && -x usr/sbin/e2fsck && -x usr/sbin/debugfs ]]
+    (
+        cd ../run
+        [[ ! -L apex-host && ! -L apex-host/bin ]]
+        mkdir -p apex-host/bin
+        cd apex-host
+        alias_tool() {
+            if [[ -L $1 ]]; then
+                [[ $(readlink "$1") == "$2" ]]
+            else
+                ln -sT "$2" "$1"
+            fi
+        }
+        alias_tool deb ../../system-host
+        alias_tool bin/debugfs ../../../system-host/bin/debugfs
+        alias_tool bin/e2fsck ../../../system-host/bin/e2fsck
+    )
+fi
 echo "TEST system host utilities verified in $PWD/bin"

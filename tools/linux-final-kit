@@ -2,17 +2,30 @@
 # Publish only the validated current image set in a private local directory.
 set -euo pipefail
 umask 077
+[[ $# == 1 || ( $# == 2 && $2 == --repack ) ]] || { echo "Usage: $0 WORK [--repack]" >&2; exit 2; }
 repo=$(realpath "$(dirname "$0")/..")
 cd "${1:?WORK}"
 base=$PWD
 out=$base-kit
 [[ ! -e $out && ! -L $out ]]
-for key in boot client mng q-graph-native q-libs q-shared-link q-compile q-payload q-pack apex-contents q-graph policy test-board timezone images system-image vendor-prefix check-images; do
+if [[ ${2:-} == --repack ]]; then
+    [[ -s reports/base-cache.json && ! -L reports/base-cache.json ]]
+    stages=(native-host preflight host inputs boot mobile-host client platform-restore
+            extract-overlay overlay boot-layout mng base-verify policy system-host apex-contents)
+else
+    [[ ! -e reports/base-cache.json && ! -L reports/base-cache.json ]]
+    stages=(boot client mng q-graph-native q-libs q-shared-link q-compile q-payload q-pack
+            apex-contents q-graph policy test-board timezone images)
+fi
+for key in "${stages[@]}" system-image vendor-prefix check-images; do
     awk -v key="$key" '$1==key{ok=($6=="0")}END{exit !ok}' reports/budget.tsv || {
         echo "Missing or unsuccessful validation: $key" >&2
         exit 1
     }
 done
+if [[ ${2:-} == --repack ]]; then
+    "$repo/tools/linux-base-cache" verify "$base"
+fi
 grep -Fxq COMPATIBLE reports/VINTF.txt
 grep -Fxq 'Combined CIL compiled with neverallow checks, mapping=202604, policyvers=30' reports/VINTF.txt
 grep -Fq 'Verified activated com.android.tzdata 2026f' reports/VINTF.txt
@@ -37,6 +50,9 @@ for file in "$kit"/images/*;do
     cmp "$source" "$file"
 done
 cp reports/{VINTF.txt,build-script.commit} "$kit/reports/"
+if [[ ${2:-} == --repack ]]; then
+    cp reports/base-cache.json "$kit/reports/"
+fi
 git -C "$repo" rev-parse HEAD >"$kit/reports/packager.commit"
 if [[ -f reports/resumed-with.txt ]]; then
     cp reports/resumed-with.txt "$kit/reports/"

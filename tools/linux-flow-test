@@ -6,7 +6,8 @@ here=$(realpath "$(dirname "$0")/..")
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 cd "$tmp"
-mkdir -p clone/tools
+mkdir -p clone/tools/test-inputs
+echo fixture >clone/tools/test-inputs/linux-component-cache.json
 cp "$here/build-test-linux.sh" clone/
 cp "$here/tools/k518_segment_cache.py" clone/tools/
 git -C clone init -q
@@ -19,7 +20,7 @@ s=$2
 rc=0
 [[ ! -v K518_KERNEL_CACHE && ! -v K518_Q_CACHE ]]
 if [[ $s == boot || $s == q-compile ]]; then
-    if [[ $d == */cached ]]; then
+    if [[ $d == */cached || $d == */repack* ]]; then
         [[ $4 == tools/linux-component-cache && $5 == build && $6 == "$d" ]]
         if [[ $s == boot ]]; then [[ $7 == kernel ]]; else [[ $7 == vndk29 ]]; fi
     else
@@ -45,9 +46,17 @@ case $s in
     mobile-host) mkdir "$d/mobile"; echo export JAVA_HOME=/fixture > "$d/mobile/env" ;;
     host) mkdir "$d/host-deb";touch "$d/host-deb/env"; ln -s /bin/true "$d/host-deb/xmllint"; echo "export PATH=$d/host-deb:\$PATH" > "$d/host-deb/env" ;;
     client) x=$d/run/client-build.fixture; mkdir -p "$x"; echo test > "$x/tabletSetup"; echo "K518_SOURCE_TABLET_CLIENT_DIR=$x" ;;
-    extract-overlay) mkdir -p "$8/device/tcn/k518" ;;
+    extract-overlay)
+        if [[ $d == */repack* ]]; then
+            [[ $4 == tools/linux-repack-overlay && $5 == "$d" ]]
+            mkdir -p "$6/device/tcn/k518"
+        else
+            mkdir -p "$8/device/tcn/k518"
+        fi ;;
+    final-kit)
+        if [[ $d == */repack* ]]; then [[ $6 == --repack ]];fi ;;
     q-graph-native) echo "graph destination $d/native-graph.12345678" ;;
-    q-pack) x=$d/run/q-payload.fixture;mkdir -p "$x";echo "$x" > "$d/reports/q-payload-dir"; (cd "$x"; echo test >com.android.vndk.v29.apex; sha256sum *.apex >apex.sha256) ;;
+    q-pack|platform-restore) x=$d/run/q-payload.fixture;mkdir -p "$x";echo "$x" > "$d/reports/q-payload-dir"; (cd "$x"; echo test >com.android.vndk.v29.apex; sha256sum *.apex >apex.sha256) ;;
     check-images) echo test >"$d/reports/VINTF.txt" ;;
     save) mkdir -p "$d-results/reports/linux";touch "$d/reports/timing.md" ;;
 esac
@@ -55,7 +64,21 @@ echo "$s 0 0 0 0 $rc 0 0 0 0 0 command" >> "$d/reports/budget.tsv"
 exit "$rc"
 FAKE
 for cmd in linux-report linux-retire-mobile;do printf '#!/bin/sh\nexit 0\n' >"clone/tools/$cmd";done
+printf '#!/bin/sh\ntest -f "$1/reports/final-kit.log" && echo export >> "$1/trace"\n' > clone/tools/linux-repack-export
 chmod +x clone/tools/*
+for fail in none platform-restore base-verify apex-contents check-images; do
+    d=$tmp/repack-$fail
+    rc=0
+    FAIL=$fail clone/build-test-linux.sh "$d" repack >"$tmp/log" 2>&1 || rc=$?
+    if [[ $fail == none ]]; then
+        [[ $rc == 0 ]] || { cat "$tmp/log";exit 1; }
+        diff -u <(printf '%s\n' native-host preflight host inputs boot mobile-host client platform-restore \
+            extract-overlay overlay boot-layout mng base-verify policy system-host apex-contents \
+            system-image vendor-prefix check-images final-kit export) "$d/trace"
+    else
+        [[ $rc == 37 && $(tail -1 "$d/trace") == "$fail" ]] || { cat "$tmp/log";exit 1; }
+    fi
+done
 for fail in none cached retire-q-tree dedupe-inputs q-graph images check-images native-host all-ok all-strict all-wear;do
     d=$tmp/$fail
     rc=0
