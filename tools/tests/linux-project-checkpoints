@@ -78,13 +78,14 @@ with tempfile.TemporaryDirectory() as folder, chdir(folder):
     product = g['PRODUCT']
     for path in (system/'etc', product/'system/etc', product/'root'):
         path.mkdir(parents=True)
-    (base/'fileList').write_text('etc/linker.config.pb\ninit.environ.rc\nvendor\n')
+    (base/'fileList').write_text('etc/linker.config.pb\ninit.environ.rc\nvendor\ncopy\n')
     (base/'linker.config.pb').write_bytes(b'pb')
     (system/'etc/linker.config.pb').write_bytes(b'pb')
     for path in (root, product/'root'):
         (path/'init.environ.rc').write_text('init')
     for path in (system, product/'system'):
         (path/'vendor').symlink_to('/vendor')
+        (path/'copy').write_bytes(b'x'*32768)
     g['ROOT_LAYOUT'] = hashlib.sha256(b'init.environ.rc').hexdigest()
     g['SCRIPT'] = Path('assemble.sh')
     g['SCRIPT'].write_bytes(b'assemble')
@@ -99,6 +100,15 @@ with tempfile.TemporaryDirectory() as folder, chdir(folder):
     log.write_bytes(b''.join(rows))
     stage = g['staging_inputs']()
     assert stage == g['STAGING'] and len(g['staging_hash']()) == 64
+    before = g['staging_hash']()
+    copied = product/'system/copy'
+    names = {bytes(copied)}
+    copied.write_bytes(b'y'*32768)
+    fail(lambda: g['share_system'](names))
+    copied.write_bytes(b'x'*32768)
+    assert g['share_system'](names)[0]==1 and copied.samefile(system/'copy')
+    assert g['share_system'](names)==(0,0) and g['staging_hash']()==before
+    assert g['staging_inputs']()==stage
     src, dest = Path('orig'), Path('result')
     body = g['HEADER']+b'in\n    description = assemble\n'
     g['EDGE_SHA'] = hashlib.sha256(body).hexdigest()

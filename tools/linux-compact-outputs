@@ -234,6 +234,13 @@ def commit(tmp, state, derived, expected, paths, keep, log):
     replacements = [(OUT/(n+'.gz'),tmp/(n+'.new')) for n in SHARDS]
     if tail:
         replacements.append((kati,tmp/kati.name))
+        # Limit sharing to removed Kati installs. The system filesystem
+        # keeps its original files, permissions, timestamps and link targets.
+        started = time.monotonic_ns()
+        count,size = project['share_system'](keep-expected[0]-expected[1])
+        verify(receipt)
+        print('Shared verified system installs',count,'bytes',size,
+              'duration_ms',(time.monotonic_ns()-started)//10**6,flush=True)
     needed = sum(p.stat().st_size for _,p in replacements)+(3<<30)
     # Quarantine only unreferenced outputs of finished actions. Thin archives
     # keep their original rules and therefore all of their object inputs.

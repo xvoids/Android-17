@@ -77,7 +77,10 @@ def profile(work, logs, hold, data, samples, sink, keep_base=False, prior=None):
     graph = ''
     collector = None
     env = dict(os.environ, JOBS='4', K518_Q_JOBS='4', K518_BUDGET_GIB='45')
+    env.pop('K518_RETRY_COMMIT', None)
     if prior:
+        if prior.get('exit')==1:
+            env['K518_RETRY_COMMIT'] = prior['commit']
         # Seed the comparison before launch. Ninja may compact its log and
         # replay the old rows after restart. They are not new build actions.
         platform.copy(out/'.ninja_log', sink, prior['time_ms'], 'prior-A')
@@ -174,6 +177,28 @@ def disk_checkpoint(logs, reports, prior, *, archived=False):
     with (reports/'budget.tsv').open() as stream:
         ledger = list(csv.DictReader(stream, delimiter='\t'))
     rows = [r for r in ledger if prior['start_ms'] <= int(r['start_ms']) <= int(r['end_ms']) <= prior['time_ms']]
+    if prior.get('exit')==1 and prior.get('continued') and not rows:
+        # A refused transition has restored its quarantine, never started
+        # Ninja and left the earlier exported disk checkpoint intact.
+        journal = reports/'compact-failures.tsv'
+        if (journal.resolve()!=journal or not journal.is_file() or
+                not re.fullmatch(r'previous-[1-9][0-9]*', prior.get('previous',''))):
+            sys.exit('Missing transition record')
+        attempts = [list(map(int,s.split())) for s in journal.read_text().splitlines()]
+        matched = [ms for start,ms,_,_ in attempts if prior['start_ms']<=start<=start+ms<=prior['time_ms']]
+        text = (logs/'console.log').read_text()
+        if (len(matched)!=1 or 'Ninja stage did not commit, duration_ms '+str(matched[0])+'\n' not in text
+                or not text.endswith('ValueError: Insufficient verified stage savings\n')
+                or not re.search(r'^Verified post-retirement plan \d+ [a-f0-9]{64} retiring \d+ files$',text,re.M)
+                or re.search(r'^stage=', text,re.M)):
+            sys.exit('Expected a verified rollback before starting any stage')
+        folder = (logs.parent if archived else logs)/prior['previous']
+        private(folder)
+        original = json.loads((folder/'monitor.json').read_text())
+        if (original.get('exit')!=125 or not original['valid'] or original['max_free']>=LIMIT or
+                original['time_ms']>prior['start_ms'] or original['reserved']!=prior['reserved']):
+            sys.exit('Missing original disk checkpoint')
+        return disk_checkpoint(folder,reports,original,archived=archived)
     if not archived and ledger[-3:]!=rows[-3:]:
         sys.exit('Build ledger changed after the disk stop')
     if prior.get('exit')!=125 or [r['stage'] for r in rows[-3:]]!=['images','vendor-prefix','save']:
@@ -238,6 +263,9 @@ def interrupted(work, logs):
     active = (work/'run/platform17/out/.k518-scratch', work/'reports/shard-store.active')
     if 'exit' in prior:
         saved = disk_checkpoint(logs, work/'reports', prior)
+        if prior['exit']==1 and (os.path.lexists(work/'reports/stage-inputs.sha256') or
+                                not re.fullmatch('[a-f0-9]{40}',prior['commit'])):
+            sys.exit('Transition rollback not confirmed')
         if any(os.path.lexists(p) for p in active):
             sys.exit('Disk checkpoint must have a closed graph')
         if saved=='0' or os.path.lexists(results):
@@ -306,7 +334,7 @@ def launch(work, logs, commit, args):
         # A closed checkpoint can start the space recovery step above the
         # 3 GiB floor. linux-budget-run still requires the full Ninja reserve
         # plus bootstrap headroom before it will restart compilation.
-        floor = 3 if prior.get('exit')==125 else 4
+        floor = 3 if 'exit' in prior else 4
         if shutil.disk_usage(parent).free-size <= floor*(1 << 30):
             sys.exit('Insufficient space to reinstate the original reservation and Ninja reserve')
     if size > 16*(1 << 30):

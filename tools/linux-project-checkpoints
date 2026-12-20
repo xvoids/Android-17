@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import tempfile
 
 
 # The only compound checkpoint is the complete, installed TEST system tree.
@@ -54,7 +55,14 @@ def staging_hash(compare=False):
             path = folder/item
             rel = str(path.relative_to(root))
             st = path.lstat()
-            check(st.st_uid == os.getuid() and st.st_ctime_ns <= stamp, path)
+            check(st.st_uid == os.getuid(), path)
+            if st.st_ctime_ns > stamp:
+                # Creating a second name for the staged inode changes ctime
+                # only. Accept this one exact alias and keep the digest check.
+                other = PRODUCT/rel
+                check(rel.startswith('system/') and stat.S_ISREG(st.st_mode)
+                      and st.st_nlink==2 and st.st_mtime_ns<=stamp
+                      and other.resolve()==other.absolute() and path.samefile(other), path)
             directory = stat.S_ISDIR(st.st_mode)
             link = stat.S_ISLNK(st.st_mode)
             check(directory or link or stat.S_ISREG(st.st_mode), path)
@@ -83,6 +91,37 @@ def staging_hash(compare=False):
     check(file_list.resolve() == file_list.absolute() and file_list.is_file(), file_list)
     check(sorted(installed) == sorted(file_list.read_text().splitlines()), file_list)
     return hashlib.sha256(json.dumps(sorted(records), separators=(',', ':')).encode()).hexdigest()
+
+
+def share_system(names):
+    """Keep the original staged inode for immutable copies with no pending reader."""
+    root = Path(os.fsdecode(BASE))/'system'
+    prefix = os.fsencode(PRODUCT)+b'/system/'
+    total = count = 0
+    with tempfile.TemporaryDirectory(dir='out') as folder:
+        temp = Path(folder)/'link'
+        for name in sorted(names):
+            if not name.startswith(prefix) or {b'..', b'.', b''} & set(name.split(b'/')):
+                continue
+            dst = Path(os.fsdecode(name))
+            src = root/dst.relative_to(PRODUCT)
+            if not src.is_file() or src.resolve()!=src.absolute() or dst.resolve()!=dst.absolute():
+                continue
+            a,b = src.lstat(),dst.lstat()
+            if (not stat.S_ISREG(a.st_mode) or a.st_nlink!=1 or b.st_nlink!=1 or
+                    a.st_size<32768 or (a.st_dev,a.st_mode,a.st_uid,a.st_gid,a.st_size)!=
+                    (b.st_dev,b.st_mode,b.st_uid,b.st_gid,b.st_size) or a.st_uid!=os.getuid() or
+                    os.listxattr(src) or os.listxattr(dst)):
+                continue
+            check(digest(src)==digest(dst),dst)
+            os.link(src,temp,follow_symlinks=False)
+            check(os.path.samestat(a,temp.lstat()) and os.path.samestat(b,dst.lstat())
+                  and b.st_ctime_ns==dst.lstat().st_ctime_ns, dst)
+            temp.replace(dst)
+            check(src.samefile(dst),dst)
+            total += b.st_blocks*512
+            count += 1
+    return count,total
 
 
 def staging_inputs():

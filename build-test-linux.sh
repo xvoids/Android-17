@@ -559,6 +559,11 @@ main() {
         prior=$(mktemp -d "$work/.failed-graph.XXXXXXXX")
         mv -T "$work-results" "$prior/results"
         trap finish_build EXIT
+        if [[ -n ${K518_RETRY_COMMIT:-} ]]; then
+            [[ $K518_RETRY_COMMIT =~ ^[0-9a-f]{40}$ ]]
+            printf '%s\n' "$K518_RETRY_COMMIT" >> "$work/reports/resumed-with.txt"
+            unset K518_RETRY_COMMIT
+        fi
         git rev-parse HEAD >> "$work/reports/resumed-with.txt"
         run share-exports tools/linux-share-exports "$work"
         if ((disk_stop)); then step vendor-prefix; fi
