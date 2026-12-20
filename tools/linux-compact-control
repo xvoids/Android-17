@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Profile a clean compact build or a separately timed continuation after interruption."""
 import argparse
+import csv
 import fcntl
 import gzip
 import hashlib
@@ -165,13 +166,50 @@ def private(path):
         sys.exit('Expected private build directory: '+str(path))
 
 
+def disk_checkpoint(logs, reports, prior, *, archived=False):
+    """Match a closed disk stop to its own time window, also after final export."""
+    for path in (reports/'budget.tsv', reports/'k518-stages.tsv', logs/'console.log'):
+        if path.resolve()!=path or not path.is_file():
+            sys.exit('Missing disk stop receipt: '+str(path))
+    with (reports/'budget.tsv').open() as stream:
+        ledger = list(csv.DictReader(stream, delimiter='\t'))
+    rows = [r for r in ledger if prior['start_ms'] <= int(r['start_ms']) <= int(r['end_ms']) <= prior['time_ms']]
+    if not archived and ledger[-3:]!=rows[-3:]:
+        sys.exit('Build ledger changed after the disk stop')
+    if prior.get('exit')!=125 or [r['stage'] for r in rows[-3:]]!=['images','vendor-prefix','save']:
+        sys.exit('Expected a disk stop during platform Ninja followed by a checkpoint')
+    images, vendor, save = rows[-3:]
+    events = [line.split('\t') for line in (reports/'k518-stages.tsv').read_text().splitlines()]
+    phases = [name for name,stamp in events if int(images['start_ms'])<=int(stamp)<=int(images['end_ms'])]
+    if (len(phases)<2 or phases[-2]!='platform-ninja' or not re.fullmatch('end-[0-9]+',phases[-1])
+            or (images['exit'],images['reason'])!=('125','disk-limit')
+            or (save['exit'],save['reason']) not in (('0','command'), ('125','disk-limit'))
+            or not int(images['end_ms'])<=int(vendor['start_ms'])<=int(vendor['end_ms'])<=int(save['start_ms'])):
+        sys.exit('Invalid disk stop stages')
+    with (logs/'console.log').open('rb') as console:
+        records = [s.rstrip() for s in console if s.startswith((b'stage=',b'TEST exit='))]
+    expected = [("stage={stage} duration_ms={duration_ms} elapsed_ms={elapsed_ms} exit={exit} "
+                 "peak_delta_bytes={peak_delta_bytes} peak_cgroup_bytes={peak_cgroup_bytes} "
+                 "reason={reason}").format(**r).encode() for r in rows[-3:]]
+    if records[-4:-1]!=expected or not re.fullmatch(rb'TEST exit=125 elapsed_ms=[0-9]+',records[-1]):
+        sys.exit('Missing disk stop confirmation in the controller log')
+    return save['exit']
+
+
+def running(pid):
+    if type(pid)!=int or pid<=0:
+        return True
+    try:
+        # A detached process can remain a zombie when PID 1 does not reap.
+        return Path(f'/proc/{pid}/stat').read_bytes().rsplit(b')',1)[1].split()[0]!=b'Z'
+    except FileNotFoundError:
+        return False
+
+
 def interrupted(work, logs):
     """Validate a stopped measurement before moving any previous files."""
     for path in (work, work/'reports', Path(str(work)+'-components')):
         private(path)
-    if not any(path.is_file() and path.resolve()==path for path in
-               (work/'run/platform17/out/.k518-scratch', work/'reports/shard-store.active')):
-        sys.exit('No interrupted Ninja checkpoint')
     lock = work/'.linux-build.lock'
     if lock.resolve()!=lock or not lock.is_file():
         sys.exit('Missing build lock')
@@ -186,19 +224,33 @@ def interrupted(work, logs):
         index += 1
     old = logs/f'previous-{index}'
     files = [logs/name for name in ('monitor.json', 'monitor.tmp', 'samples.tsv', 'console.log',
-             'controller.log', 'ninja.tsv.gz', 'base.log') if os.path.lexists(logs/name)]
+             'controller.log', 'ninja.tsv.gz', 'base.log', 'cpu-periods.tsv', 'phases.tsv',
+             'actions.tsv.gz', 'profile.md') if os.path.lexists(logs/name)]
     if (not all(logs/name in files for name in ('monitor.json', 'samples.tsv', 'console.log', 'ninja.tsv.gz'))
             or any(p.resolve()!=p or not p.is_file() or p.stat().st_uid!=os.getuid()
                    or p.stat().st_nlink!=1 for p in files)):
         sys.exit('Missing or unsafe measurement files')
     prior = json.loads((logs/'monitor.json').read_text())
     for field in ('controller_pid','build_pid'):
-        pid = prior[field]
-        if not isinstance(pid,int) or pid <= 0 or Path(f'/proc/{pid}').exists():
+        if running(prior[field]):
             sys.exit('Previous controller or build may still be running')
+    results = Path(str(work)+'-results')
+    active = (work/'run/platform17/out/.k518-scratch', work/'reports/shard-store.active')
+    if 'exit' in prior:
+        saved = disk_checkpoint(logs, work/'reports', prior)
+        if any(os.path.lexists(p) for p in active):
+            sys.exit('Disk checkpoint must have a closed graph')
+        if saved=='0' or os.path.lexists(results):
+            private(results)
+            manifest = results/'SHA256SUMS'
+            if ((saved=='125' and os.path.lexists(manifest)) or
+                    (saved=='0' and (not manifest.is_file() or manifest.is_symlink()))):
+                sys.exit('Unexpected disk checkpoint export')
+    elif os.path.lexists(results) or not any(p.is_file() and p.resolve()==p for p in active):
+        sys.exit('No interrupted Ninja checkpoint')
     first = prior if index==1 else json.loads((logs/'previous-1/monitor.json').read_text())
     budget = json.loads((work/'reports/budget.json').read_text())
-    if ('exit' in prior or not prior['valid'] or not first['valid'] or prior['max_free']>=LIMIT
+    if (not prior['valid'] or not first['valid'] or prior['max_free']>=LIMIT
             or prior.get('previous') != (f'previous-{index-1}' if index>1 else None)
             or not first['start_ms'] <= prior['start_ms'] <= prior['time_ms'] <= time.time_ns()//10**6
             or first['commit'] != read_optional(work/'reports/build-script.commit')
@@ -222,7 +274,7 @@ def main():
     if (not work.is_absolute() or work.resolve() != work or work.is_relative_to(REPO)
             or not work.parent.is_dir() or re.search(r'\s', str(work))):
         sys.exit('Choose a new absolute path outside checkout')
-    for suffix in (('-kit', '-results') if args.resume else
+    for suffix in (('-kit',) if args.resume else
                    ('', '-kit', '-results', '-components', '-interim', '-control')):
         if os.path.lexists(str(work)+suffix):
             sys.exit('Existing build path: '+str(work)+suffix)
@@ -251,7 +303,11 @@ def launch(work, logs, commit, args):
     if args.resume:
         prior, old, files, initial = interrupted(work, logs)
         size = max(size, prior['reserved'])
-        if shutil.disk_usage(parent).free-size <= 4*(1 << 30):
+        # A closed checkpoint can start the space recovery step above the
+        # 3 GiB floor. linux-budget-run still requires the full Ninja reserve
+        # plus bootstrap headroom before it will restart compilation.
+        floor = 3 if prior.get('exit')==125 else 4
+        if shutil.disk_usage(parent).free-size <= floor*(1 << 30):
             sys.exit('Insufficient space to reinstate the original reservation and Ninja reserve')
     if size > 16*(1 << 30):
         sys.exit('Excess space exceeds the 16 GiB test reservation limit')

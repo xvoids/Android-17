@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Exercise the two exact TEST Kati installs, including actual image inodes."""
+from pathlib import Path
+import os
+import runpy
+import subprocess
+import sys
+import tempfile
+import time
+
+start = time.monotonic_ns()
+tool = Path(__file__).resolve().parents[1]/'linux-link-images'
+module = runpy.run_path(str(tool))
+link_images = module['link_images']
+source,stage,dest = [module[key].decode() for key in ('SOURCE','COPIED','INSTALLED')]
+intermediate = os.path.dirname(stage)+'/file_diff.timestamp'
+manifest = fr'''rule rule226281
+ description = Install system fs image: {dest}
+ command = /bin/bash -c "(rm -f {dest} ) && (cp \"{stage}\" \"{dest}\" ) && (true )"
+build {dest}: rule226281 {stage}
+rule rule226282
+ description = Copy: {stage}
+ command = /bin/bash -c "(rm -f {stage} ) && (cp \"{source}\" \"{stage}\" )"
+build {stage}: rule226282 {source} {intermediate} validation {source}
+rule rule226283
+ command = cp {source} other
+build other: rule226283 {source}
+'''.encode()
+linked = link_images(manifest)
+assert link_images(linked) == linked
+assert linked.count(b'(ln ')==2 and linked.count(b'(cmp ')==2
+assert [l for l in linked.splitlines() if not l.startswith(b' command = /bin/bash')] == [
+    l for l in manifest.splitlines() if not l.startswith(b' command = /bin/bash')]
+for bad in (manifest+manifest, manifest.replace(b'(cp ',b'(cp -f ',1),
+            manifest.replace(b'(true )',b'(sign )'), manifest.replace(b'file_diff.timestamp',b'other'),
+            manifest.replace(b': rule226282 ',b': rule226281 '),
+            manifest+b'build alias: rule226281 other\n',
+            linked.split(b'rule rule226282')[0]+manifest[manifest.index(b'rule rule226282'):]):
+    try:
+        link_images(bad)
+    except ValueError:
+        continue
+    raise AssertionError('Changed Kati rule accepted')
+
+with tempfile.TemporaryDirectory() as folder:
+    tree = Path(folder)/'run/platform17'
+    kati = tree/module['KATI']
+    kati.parent.mkdir(parents=True)
+    kati.write_bytes(manifest)
+    subprocess.run([tool],cwd=tree,check=True)
+    assert kati.read_bytes()==linked
+    st = kati.stat()
+    subprocess.run([tool],cwd=tree,check=True)
+    assert os.path.samestat(st,kati.stat()) and st.st_mtime_ns==kati.stat().st_mtime_ns
+    for name in (source,intermediate,'validation',stage,dest):
+        path = tree/name
+        path.parent.mkdir(parents=True,exist_ok=True)
+        path.write_bytes(b'image test' if name==source else b'old')
+    if len(sys.argv)>1:
+        ninja = Path(sys.argv[1]).resolve(strict=True)
+        subprocess.run([ninja,'-f',module['KATI'],dest],check=True,cwd=tree)
+    else:
+        for line in reversed(linked.splitlines()):
+            if line.startswith(b' command = /bin/bash'):
+                subprocess.run(['/bin/sh','-c',line.split(b' = ',1)[1]],check=True,cwd=tree)
+    assert (tree/source).samefile(tree/stage) and (tree/stage).samefile(tree/dest)
+    assert (tree/dest).read_bytes()==b'image test'
+    alias = kati.with_name('alias')
+    os.link(kati,alias)
+    def reject():
+        assert subprocess.run([tool],cwd=tree,stderr=subprocess.DEVNULL).returncode
+        assert alias.read_bytes()==linked
+    reject()
+    kati.unlink()
+    kati.symlink_to(alias)
+    reject()
+print('PASS system image link graph checks duration_ms',(time.monotonic_ns()-start)//10**6)

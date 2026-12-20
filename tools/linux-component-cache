@@ -204,8 +204,12 @@ def publish(work):
             require(re.fullmatch(r'previous-[1-9][0-9]*',name) and segment['commit']==revision,
                     'Incomplete controller history')
             old = json.loads(regular(logs/name/'monitor.json').read_text())
-            require('exit' not in old and old['valid'] and old['max_free']<50_000_000_000 and
+            require(old['valid'] and old['max_free']<50_000_000_000 and old['reserved']==segment['reserved'] and
                     old['start_ms']<old['time_ms']<=segment['start_ms'], 'Invalid prior control sample')
+            if 'exit' in old:
+                # Only a recorded disk stop may precede a resumed controller.
+                verify = runpy.run_path(str(TOOLS/'linux-compact-control'))['disk_checkpoint']
+                verify(logs/name, report, old, archived=True)
             segment = old
         require(segment['commit']==commit and segment['start_ms']==d['initial_start_ms']
                 and not segment.get('continued'), 'Missing initial cold run')
@@ -242,7 +246,7 @@ def publish(work):
                  +commit+'. Ядро, модули, таблицы ABI, VNDK 29 и проверенная база Android '
                  'для переупаковки. Без пакетов OTA. Архивы не предназначены для прошивки.')
         if history:
-            notes += ' Сборка из исходников возобновлена после остановки среды. Ревизии '+', '.join(history)+'.'
+            notes += ' Сборка из исходников возобновлена после остановки. Ревизии '+', '.join(history)+'.'
         if not subprocess.check_output(['gh','api',API+'/git/matching-refs/tags/'+tag,'--jq',
                                         '.[] | select(.ref=="refs/tags/'+tag+'") | .ref']).strip():
             subprocess.run(['gh','release','create',tag,'-R',REPO,'--prerelease','--latest=false',

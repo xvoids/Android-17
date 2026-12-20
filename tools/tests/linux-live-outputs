@@ -32,6 +32,7 @@ def test(work, fail):
     host = root+'tool/linux_glibc_x86_64/'
     pending = root+'lib/before_final_validations/libx.so'
     flags = root+'pkg/merged_aconfig_files/system/aconfig_merged.pb'
+    dex = root+'r8/'
     (tree/'src').write_text('abc')
     (tree/'build.ninja').write_text(f'''builddir = out
 rule compile
@@ -44,6 +45,8 @@ rule read
   command = sleep .1 && ar p $in > $out
 rule copy
   command = cp $in $out
+rule shrink
+  command = for path in $out; do cp $in $$path || exit 1; done
 rule jar
   command = cp $in $out && ln $out survivor
 rule validate
@@ -82,12 +85,21 @@ build {flags}: copy src
 build {root}pkg/merged_aconfig_files/vendor/aconfig_merged.pb: copy src
 build {root}pkg/proguard_dictionary: copy src
 build map: copy {root}pkg/proguard_dictionary
+build {dex}dex/app.jar {dex}proguard_dictionary {dex}proguard_configuration {dex}proguard_usage.zip: shrink src
+build {root}lone/proguard_dictionary: copy src
+build {root}pkg/app.apex.unsigned: copy src
+build signed: copy {root}pkg/app.apex.unsigned
+build verified: copy {root}pkg/app.apex.unsigned | signed
+build {root}pkg/other.unsigned: copy src
+build other: copy {root}pkg/other.unsigned
+build {root}pkg/kept.apex.unsigned: copy src
 build flags1: copy {flags}
 build flags2: copy {flags}
 build valid: validate {root}new.jar | diff1
 build installed: phony out/host/linux-x86/bin/tool out/host/linux-x86/bin/linked
 build data: phony flags1 flags2 map {root}pkg/merged_aconfig_files/vendor/aconfig_merged.pb
-build all: phony obj1 obj2 {root}keep.jar {root}lib/libx.so tocuser kept link installed data |@ valid
+build extra: phony {dex}dex/app.jar {root}lone/proguard_dictionary verified other {root}pkg/kept.apex.unsigned
+build all: phony obj1 obj2 {root}keep.jar {root}lib/libx.so tocuser kept link installed data extra |@ valid
 ''' + ''.join('build '+g+': phony all\n' for g in goals))
     fifo = tree/'out/.ninja_fifo'
     os.mkfifo(fifo)
@@ -113,10 +125,13 @@ build all: phony obj1 obj2 {root}keep.jar {root}lib/libx.so tocuser kept link in
     else:
         for name in ('obj1', 'obj2', 'valid', 'flags1', 'flags2', 'map', 'tocuser', 'diff1', 'diff2',
                      'out/host/linux-x86/bin/tool', 'out/host/linux-x86/bin/linked', 'link', host+'other',
-                     root+'lib/libx.so', root+'pkg/merged_aconfig_files/vendor/aconfig_merged.pb'):
+                     root+'lib/libx.so', root+'pkg/merged_aconfig_files/vendor/aconfig_merged.pb',
+                     'signed', 'verified', 'other', root+'pkg/other.unsigned', root+'pkg/kept.apex.unsigned',
+                     root+'lone/proguard_dictionary', dex+'dex/app.jar', dex+'proguard_configuration',
+                     dex+'proguard_usage.zip'):
             assert (tree/name).read_text() == 'abc'
         for name in ('a.o', 'a.o.d', 'thin-link/lib.a', 'a.sdump', 'a.lsdump', 'b.lsdump',
-                     'pkg/proguard_dictionary'):
+                     'pkg/proguard_dictionary', 'pkg/app.apex.unsigned', 'r8/proguard_dictionary'):
             assert not (tree/root/name).exists(), name
         for name in (flags, pending, host+'tool'):
             assert not (tree/name).exists(), name

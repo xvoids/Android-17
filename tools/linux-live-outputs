@@ -19,7 +19,7 @@ ROOT = b'out/soong/.intermediates/'
 FILE = re.compile(rb'out/soong/\.intermediates/[A-Za-z0-9_@./+~=-]+')
 GOALS = {'apexd_host', 'checkvintf', 'deapexer', 'simg2img', 'vendorimage', 'systemimage'}
 SUFFIX = (b'.o', b'.a', b'.jar', b'.srcjar', b'.rlib', b'.apk', b'.sdump', b'.lsdump',
-          b'.flata', b'.flat', b'.dex', b'.apex', b'.capex', b'.zip', b'.srcszip',
+          b'.flata', b'.flat', b'.dex', b'.apex', b'.apex.unsigned', b'.capex', b'.zip', b'.srcszip',
           b'.srcszipprecompiled', b'/proguard_dictionary', b'/proguard_configuration')
 # Exact host installation rule and Soong CopyFileRule after ABI validation.
 # Never infer the lifetime of arbitrary executables or runtime DSOs by name.
@@ -153,7 +153,20 @@ class Lifetime:
             if name.endswith(INDIRECT) and self.users[name]:
                 self.holds[name] = inputs
                 self.users.update(inputs)
-            if candidate(name, self.copies) and self.users[name]:
+            # R8 emits a dictionary alongside the dex jar even for TEST
+            # goals with no reader. Only reclaim that exact side output
+            # when the dry run has no user and the live plan still matches.
+            if (not self.changed and name.endswith(b'/proguard_dictionary')
+                    and not self.users[name] and candidate(name)):
+                package = os.path.dirname(name)
+                if (package+b'/proguard_configuration' in outputs and
+                        package+b'/proguard_usage.zip' in outputs and
+                        any(p.startswith(package+b'/dex/') and p.endswith(b'.jar') for p in outputs)):
+                    info = regular(name)
+                    if info:
+                        self.ready[name] = info
+                        self.retire(name)
+            elif candidate(name, self.copies) and self.users[name]:
                 # Keep the Clang sidecar until the object has been linked.
                 if name.endswith(b'.o'):
                     sidecar = name+b'.d'
@@ -209,6 +222,9 @@ class Lifetime:
 
 
 def run(argv, journal, timer):
+    if Path('../../shard-store.py').is_file():
+        # Kati has finished and neither the dry nor real pass has started.
+        subprocess.run(['/usr/bin/python3','-I',Path(__file__).with_name('linux-link-images')],check=True)
     pos = argv.index('--frontend_file')
     dest = Path(argv[pos+1])
     require(argv.count('--frontend_file') == 1 and stat.S_ISFIFO(dest.lstat().st_mode),

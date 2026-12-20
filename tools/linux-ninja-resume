@@ -16,6 +16,7 @@ start = time.monotonic()
 live_pin = '18dc6e3a5a1d504b3db3222b245aa6413469f9e7479d97a4b6adabe192bb84d1'
 legacy_pin = 'd8e2e9b69c19ea9f5f3b51bfd0af62361a3c3249c45bd3f05f3e9f12a83e77c2'
 previous_pin = '1d4baf452fbf849ab2762f33647e873a9dc62117d6954917f87b194b69bff583'
+previous_live_outputs = '67b2501579c45ca270235ecb9ef3b2befe8ff6f1f063631cdd779a3591cae1fc'
 with tempfile.TemporaryDirectory(dir=out) as folder:
     overlay = {}
     for name,pin in [('build.go','a2ecd6622094af64a788d61c53414587eb195292d3af21e66c9f5fed61c4ac49'),
@@ -37,9 +38,18 @@ with tempfile.TemporaryDirectory(dir=out) as folder:
             digest = 'a516d7bc58a3bed2b08365ce957e97561946308eb03eeb1ce16279cb77c55c19'
             if sandbox.resolve()!=sandbox or hashlib.sha256(sandbox.read_bytes()).hexdigest()!=digest:
                 raise SystemExit('Unknown Soong Ninja sandbox hook')
-            for helper in ('linux-live-outputs', 'k518_ninja_plan.py', 'k518_ram_outputs.py'):
+            helpers = ['linux-live-outputs', 'k518_ninja_plan.py', 'k518_ram_outputs.py']
+            for helper in helpers:
                 copy = top.parent/helper
-                if copy.resolve()!=copy or copy.read_bytes()!=Path(__file__).with_name(helper).read_bytes():
+                if copy.resolve()!=copy:
+                    raise SystemExit('Changed Ninja helper '+helper)
+                data = copy.read_bytes()
+                # Retain the verified lifetime policy of the original graph.
+                if helper=='linux-live-outputs' and hashlib.sha256(data).hexdigest()==previous_live_outputs:
+                    continue
+                if helper=='linux-live-outputs':
+                    helpers.append('linux-link-images')
+                if data!=Path(__file__).with_name(helper).read_bytes():
                     raise SystemExit('Changed Ninja helper '+helper)
         elif hashlib.sha256(body.encode()).hexdigest()!=pin:
             raise SystemExit('Unknown Soong UI '+name)
