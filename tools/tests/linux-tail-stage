@@ -1,0 +1,71 @@
+#!/usr/bin/python3 -I
+"""Exercise log decisions, command comparison and private checkpoint rollback."""
+import os
+from pathlib import Path
+import runpy
+import sys
+import tempfile
+import time
+
+start = time.monotonic_ns()
+tools = Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(tools))
+m = runpy.run_path(str(tools/'linux-tail-stage'))
+g = runpy.run_path(str(tools/'linux-compact-outputs'))
+
+
+def reject(fn,*args):
+    try:
+        fn(*args)
+    except ValueError:
+        return
+    raise AssertionError('unsafe stage accepted')
+
+
+with tempfile.TemporaryDirectory() as folder:
+    os.chdir(folder)
+    root = Path('out/soong/.intermediates/fixture')
+    root.mkdir(parents=True)
+    lib = root/'lib.so'
+    jar = root/'lib.jar'
+    unused = root/'proguard_dictionary'
+    side = root/'x.o.d'
+    missing = root/'x.o'
+    for f in (lib,unused,side):
+        f.write_bytes(os.urandom(16384))
+    jar.symlink_to(lib.name)
+    stamp = lib.stat().st_mtime_ns
+    tick = max(p.stat().st_mtime_ns for p in (unused,side))+100
+    log = Path('out/.ninja_log')
+    log.write_text('# ninja log v5\n'+''.join(f'1\t2\t{t}\t{p}\tfdc1\n'
+                                            for p,t in [(lib,stamp),(jar,stamp),(unused,tick),(missing,tick)]))
+    rows,_ = m['records'](0)
+    assert m['approval'](rows)=={bytes(lib)}
+    assert not m['approval']({bytes(lib):stamp+1})
+    targets = {bytes(lib):1,bytes(missing):2,b'check':3,b'image':4}
+    assert m['compare'](targets,{b'image':4},rows)=={b'check'}
+    assert not m['compare'](targets,{b'image':4,b'check':3},rows)
+    reject(m['compare'], targets,{b'check':2},rows)
+    reject(m['compare'], targets,{b'added':2},rows)
+    protected = {bytes(lib)}
+    paths = list(m['scratch'](rows,protected,0,g['SCRATCH']))
+    assert {n for n,_ in paths}=={bytes(side),bytes(unused)}
+    assert not list(m['scratch'](rows,protected|{bytes(unused),bytes(missing)},0,g['SCRATCH']))
+    receipt = Path('inputs')
+    receipt.write_text(g['digest'](lib)+'  '+str(lib)+'\n')
+    g['verify'](receipt)
+    lib.write_bytes(b'changed')
+    reject(g['verify'],receipt)
+    log.write_text('# ninja log v5\n1\t2\t3\tbad\n')
+    reject(m['records'],0)
+    tmp = Path('private')
+    tmp.mkdir()
+    state = Path('quarantine')
+    state.mkdir()
+    for name in g['SHARDS']:
+        (tmp/name).write_bytes(b'build target: phony\n')
+    g['commit'].__globals__['plan'] = lambda *a: (set(),set(),'invalid',1)
+    reject(g['commit'],tmp,state,[],(set(),set(),'expected',1),paths,set(),receipt)
+    assert side.is_file() and unused.is_file()
+print('Verified unfinished goals, changed commands and scratch rollback duration_ms',
+      (time.monotonic_ns()-start)//10**6)

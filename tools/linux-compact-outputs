@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import stat
 import subprocess
@@ -200,28 +201,44 @@ def verify(log):
     check(not log.is_symlink(), 'Unsafe checkpoint')
     for line in log.read_bytes().splitlines():
         sha,name = line.split(b'  ',1)
-        check(name.startswith(ROOT) and digest(name).encode()==sha,'Changed checkpoint input '+os.fsdecode(name))
+        if name==b'@system-staging':
+            project = runpy.run_path(str(TOOLS/'linux-project-checkpoints'))
+            check(project['staging_hash']().encode()==sha,'Changed system staging tree')
+        else:
+            path = Path(os.fsdecode(name))
+            check(name.startswith((ROOT,b'out/target/product/generic/',b'out/host/linux-x86/',
+                                   b'out/soong/dexpreopt_arm/')) and b'..' not in name.split(b'/') and
+                  path.resolve()==path.absolute() and digest(path).encode()==sha,
+                  'Changed checkpoint input '+os.fsdecode(name))
     print('Verified Ninja stage inputs',flush=True)
 
 
 def commit(tmp, state, derived, expected, paths, keep, log):
     receipt = state/'inputs'
+    kati = Path('out/build-aosp_arm.ninja')
+    tail = (tmp/kati.name).is_file()
     with receipt.open('xb') as output:
         if log.exists():
             output.write(log.read_bytes())
         for name in sorted(keep):
             output.write(digest(name).encode()+b'  '+name+b'\n')
+        if tail:
+            project = runpy.run_path(str(TOOLS/'linux-project-checkpoints'))
+            output.write(project['staging_hash']().encode()+b'  @system-staging\n')
     for name in SHARDS:
         dest = tmp/(name+'.new')
         with gzip.open(dest,'wb',compresslevel=2) as out, (tmp/name).open('rb') as source:
             shutil.copyfileobj(source,out,1<<20)
         with gzip.open(dest,'rb') as src:
             check(hashlib.file_digest(src,'sha256').hexdigest()==digest(tmp/name),'Compressed graph mismatch')
-    needed = sum((tmp/(n+'.new')).stat().st_size for n in SHARDS)
-    check(shutil.disk_usage(OUT).free>needed+3*(1<<30), 'Insufficient staging headroom')
+    replacements = [(OUT/(n+'.gz'),tmp/(n+'.new')) for n in SHARDS]
+    if tail:
+        replacements.append((kati,tmp/kati.name))
+    needed = sum(p.stat().st_size for _,p in replacements)+(3<<30)
     # Quarantine only unreferenced outputs of finished actions. Thin archives
     # keep their original rules and therefore all of their object inputs.
     moved = []
+    temporary = {}
     switched = []
     committed = False
     try:
@@ -250,23 +267,40 @@ def commit(tmp, state, derived, expected, paths, keep, log):
                     check(not os.path.lexists(name),'Unexpected additional dependency')
                     os.rename(dest,name)
             moved = [(n,p) for n,p in moved if n not in restore]
-        check(sum(dest.stat().st_blocks*512 for _,dest in moved)>=3*(1<<30),
+        released = sum(dest.stat().st_blocks*512 for _,dest in moved)
+        check((shutil.disk_usage(OUT).free+released>=6*(1<<30)) if tail else released>=3*(1<<30),
               'Insufficient verified stage savings')
         verify(receipt)
-        for name in SHARDS:
-            original = OUT/(name+'.gz')
-            backup = state/(name+'.old')
+        if tail and shutil.disk_usage(OUT).free<=needed:
+            # Keep full rollback copies in private tmpfs while both old and
+            # new manifests coexist. No further Ninja job runs in this window.
+            for _,dest in sorted(moved,key=lambda row:-row[1].stat().st_blocks):
+                if shutil.disk_usage(OUT).free>needed:
+                    break
+                check(shutil.disk_usage(tmp).free > dest.stat().st_size+(1<<28),'Insufficient RAM for transition')
+                copy = tmp/('rollback-'+dest.name)
+                shutil.copy2(dest,copy)
+                check(digest(dest)==digest(copy),'Temporary checkpoint mismatch')
+                temporary[dest] = copy
+                dest.unlink()
+        check(shutil.disk_usage(OUT).free>needed, 'Insufficient staging headroom')
+        for original,source in replacements:
+            backup = state/(original.name+'.old')
             check(original.resolve()==original.absolute() and original.is_file(),'Unexpected shard')
             os.rename(original,backup)
             switched.append((original,backup))
-            shutil.copyfile(tmp/(name+'.new'),original)
-            check(digest(original)==digest(tmp/(name+'.new')),'Failed to publish compressed graph')
+            shutil.copyfile(source,original)
+            check(digest(original)==digest(source),'Failed to publish graph')
         os.replace(receipt,log)
         committed = True
     finally:
         if not committed:
             for original,backup in reversed(switched):
                 os.replace(backup,original)
+            for dest,copy in temporary.items():
+                if not dest.exists():
+                    shutil.copy2(copy,dest)
+                    check(digest(dest)==digest(copy),'Rollback mismatch')
             for name,dest in reversed(moved):
                 if not dest.exists() and os.path.lexists(name):
                     continue
@@ -326,17 +360,27 @@ def main():
 
 
 def transition(work, reports, store, log, since):
-    with (reports/'images.log').open('a') as images:
+    tail = (not log.exists() and (reports/'live-outputs.tsv').is_file() and
+            Path('out/soong/.intermediates/build/make/target/product/gsi/aosp_system_image/'
+                 'android_common/staging_dir.timestamp').is_file() and
+            not os.path.lexists('out/target/product/generic/system.img'))
+    # Do not invalidate the verified failure export on a rejected dry-run.
+    history = reports/('transition.log' if tail else 'images.log')
+    with history.open('a') as images:
         subprocess.run([*store,'open'],stdout=images,check=True)
     try:
         with tempfile.TemporaryDirectory(dir='/dev/shm',prefix='k518-plan-') as folder:
             tmp = Path(folder)
             frozen = {line.split(b'  ',1)[1] for line in log.read_bytes().splitlines()} if log.exists() else set()
-            result = split(tmp,since*1000000,frozen)
+            if tail:
+                project = runpy.run_path(str(TOOLS/'linux-tail-stage'))
+                result = project['split'](tmp,globals(),since*1000000)
+            else:
+                result = split(tmp,since*1000000,frozen)
             state = Path(tempfile.mkdtemp(dir=OUT,prefix='stage-retire-'))
             commit(tmp,state,*result,log)
     finally:
-        with (reports/'images.log').open('a') as images:
+        with history.open('a') as images:
             subprocess.run([*store,'close'],stdout=images,check=True)
     # Export a closed-session receipt for the new compressed graph.
     with (reports/'images.log').open('a') as images:

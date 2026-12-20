@@ -1,0 +1,122 @@
+#!/usr/bin/python3 -I
+"""Exercise the two generated manifest formats without a build tree."""
+from contextlib import chdir
+import hashlib
+import os
+from pathlib import Path
+import runpy
+import tempfile
+
+
+project = runpy.run_path(str(Path(__file__).resolve().parents[1]/'linux-project-checkpoints'))['project_manifest']
+intermediate = b'out/soong/.intermediates/libfoo/android_arm/libfoo.so'
+host = b'out/host/linux-x86/bin/tool'
+target = b'out/target/product/generic/system/lib/libfoo.so'
+soong = (b'build $\n        '+intermediate+b' $\n        : $\n        g.cc.ld $\n'
+         b'        in.o $\n        | linker\n    description = link\n    tags = module_name=libfoo\n')
+install = (b'rule rule7\n description = Install: '+host+b'\n command = /bin/bash -c "rm -f '
+           +host+b' && cp -f -d in/tool '+host+b'"\n')
+install_edge = b'build '+host+b': rule7 in/tool || lib\n'
+copy = (b'rule rule8\n description = Copy: '+target+b'\n command = /bin/bash -c "(rm -f '
+        +target+br' ) && (cp \"'+intermediate+br'\" \"'+target+br'\" )"'+b'\n')
+copy_edge = b'build '+target+b': rule8 '+intermediate+b'\n'
+phony = b'build all: phony '+target+b'\n phony_output = true\n'
+approved = {intermediate, host, target}
+with tempfile.TemporaryDirectory() as folder:
+    src, dest = (Path(folder)/n for n in ('orig','result'))
+
+    def run(data, expected, outputs, allow=approved):
+        src.write_bytes(data)
+        held = set()
+        project(src, dest, allow, held)
+        assert held == outputs and dest.read_bytes() == expected and src.read_bytes() == data
+        dest.unlink()
+
+    all_rules = soong+b'\n'+install+install_edge+copy+copy_edge+phony
+    run(all_rules, b'\n'+install+copy+phony, approved)
+    run(all_rules, all_rules, set(), set())
+    run(b'', b'', set())
+    for data in (soong.replace(b'g.cc.ld', b'phony'), soong.replace(b'g.cc.ld', b'g.cc.unknown'),
+                 soong.replace(b' | linker', b' | linker |@ abi'),
+                 soong.replace(b' | linker', b' | linker $\n        |@ abi'),
+                 soong.replace(b' : ', b' | implicit: '), soong.replace(b' : ', b' second: '),
+                 soong+b'    dyndep = graph\n', b'command = $\n'+soong, b'prefix '+soong,
+                 install+install_edge.replace(b' ||', b' |@'), install+copy_edge,
+                 install.replace(b'cp ', b'check && cp ')+install_edge, install_edge,
+                 copy+copy_edge+b'    depfile = side\n'):
+        run(data, data, set())
+    for name in (intermediate+b'.a', intermediate+b'.toc', intermediate+b'.rlib',
+                 intermediate+b'.d', intermediate+b'/../foo.so', b'src/other.so'):
+        data = soong.replace(intermediate, name)
+        run(data, data, set(), {name})
+    src.write_bytes(soong)
+    try:
+        project(src, src, approved, set())
+        raise AssertionError('overwrote source')
+    except FileExistsError:
+        assert src.read_bytes() == soong
+    try:
+        project(src, dest, approved, {intermediate})
+        raise AssertionError('accepted duplicate')
+    except ValueError:
+        assert src.read_bytes() == soong
+
+
+def fail(action):
+    try:
+        action()
+        raise AssertionError('unsafe staging handoff')
+    except ValueError:
+        pass
+
+
+with tempfile.TemporaryDirectory() as folder, chdir(folder):
+    g = project.__globals__
+    base = Path(os.fsdecode(g['BASE']))
+    root = base/'system'
+    system = root/'system'
+    product = g['PRODUCT']
+    for path in (system/'etc', product/'system/etc', product/'root'):
+        path.mkdir(parents=True)
+    (base/'fileList').write_text('etc/linker.config.pb\ninit.environ.rc\nvendor\n')
+    (base/'linker.config.pb').write_bytes(b'pb')
+    (system/'etc/linker.config.pb').write_bytes(b'pb')
+    for path in (root, product/'root'):
+        (path/'init.environ.rc').write_text('init')
+    for path in (system, product/'system'):
+        (path/'vendor').symlink_to('/vendor')
+    g['ROOT_LAYOUT'] = hashlib.sha256(b'init.environ.rc').hexdigest()
+    g['SCRIPT'] = Path('assemble.sh')
+    g['SCRIPT'].write_bytes(b'assemble')
+    g['SCRIPT_SHA'] = hashlib.sha256(b'assemble').hexdigest()
+    marker = Path(os.fsdecode(g['STAMP']))
+    marker.touch()
+    stamp = str(marker.stat().st_mtime_ns).encode()
+    rows = [b'1\t2\t'+stamp+b'\t'+name+b'\tbd27ae4cd5b9743a\n' for name in sorted(g['STAGING'])]
+    log = Path('out/.ninja_log')
+    log.touch()
+    assert not g['staging_inputs']()
+    log.write_bytes(b''.join(rows))
+    stage = g['staging_inputs']()
+    assert stage == g['STAGING'] and len(g['staging_hash']()) == 64
+    src, dest = Path('orig'), Path('result')
+    body = g['HEADER']+b'in\n    description = assemble\n'
+    g['EDGE_SHA'] = hashlib.sha256(body).hexdigest()
+    src.write_bytes(soong+body+phony)
+    held = set()
+    project(src, dest, approved, held, staging=stage)
+    assert held == stage | {intermediate} and dest.read_bytes() == phony
+    dest.unlink()
+    project(src, dest, approved, set())
+    assert dest.read_bytes() == body+phony
+    dest.unlink()
+    src.write_bytes(body+b'    description = changed\n')
+    fail(lambda: project(src, dest, approved, set(), staging=stage))
+    log.write_bytes(rows[-1])
+    fail(g['staging_inputs'])
+    log.write_bytes(b''.join(rows))
+    (product/'root/init.environ.rc').write_text('bad')
+    fail(g['staging_inputs'])
+    (base/'fileList').write_text('init.environ.rc\n')
+    fail(g['staging_hash'])
+print('Verified TEST checkpoint projection, installed staging data and retained validations')

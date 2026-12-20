@@ -496,6 +496,7 @@ main() {
         return
     fi
     if [[ $1 == resume-graph && ! -e $work-results && ! -L $work-results &&
+          $(tail -1 "$tree/platform17/out/k518-stages.tsv" | cut -f1) != end-* &&
           ( -f $work/reports/shard-store.active || -f $tree/platform17/out/.k518-scratch ||
             -f $work/reports/interrupted-ninja.json ) ]]; then
         local strict
