@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -47,6 +48,16 @@ with tempfile.TemporaryDirectory() as d:
     (top/path2).write_bytes(b'preserved')
     test(True)
     assert not src.is_symlink() and not ledger.exists() and (top/path2).read_bytes()==b'preserved'
+    # Optional originals from an interrupted run exercise the pinned monitor
+    # versions without requiring repository history in a fresh checkout.
+    monitor = work/'run/linux-live-outputs'
+    for policy in sys.argv[1:]:
+        shutil.copyfile(policy,monitor)
+        test(True)
+    with monitor.open('ab') as stream:
+        stream.write(b'# changed\n')
+    test(False)
+    shutil.copyfile(tools/'linux-live-outputs', monitor)
     test(True)
     (out/'.ninja_deps').write_text('changed')
     test(False)

@@ -30,7 +30,12 @@ if awk '$1=="images"{ok=$6=="0"} END{exit !ok}' "$log/budget.tsv"; then
                 else exit 1
             } else exit 1
         }' "$log/budget.tsv")
-    [[ ! -e $log/shard-store.active && $(tail -2 "$tree/out/k518-stages.tsv" | cut -f1) == $'platform-ninja\nend-0' ]]
+    [[ ! -e $log/shard-store.active ]]
+    case $(tail -2 "$tree/out/k518-stages.tsv" | cut -f1) in
+        $'platform-ninja\nend-0') ;;
+        $'metrics-resume\nend-0') cmp "$log/soong-disk-metrics.pb" "$work-results/reports/linux/soong-disk-metrics.pb" ;;
+        *) exit 1 ;;
+    esac
     for stage in system-host system-image vendor-prefix; do
         cmp "$log/$stage.log" "$work-results/reports/linux/$stage.log"
     done
@@ -79,6 +84,13 @@ if [[ $(tail -2 "$tree/out/k518-stages.tsv" | head -1 | cut -f1) == platform-nin
             "$tools/linux-recover-shards" "$work" --verify-closed
         fi
     fi
+elif [[ $(tail -2 "$tree/out/k518-stages.tsv" | cut -f1) == $'platform-ninja\nend-2' ]]; then
+    for file in stage-inputs.sha256 compact-outputs.log platform-sdk.txt; do
+        cmp "$log/$file" "$work-results/reports/linux/$file"
+    done
+    cmp "$work/shard-store.py" "$(dirname "$0")/linux-shard-store"
+    "$(dirname "$0")/linux-finalize-metrics" "$work" --verify
+    "$(dirname "$0")/linux-recover-shards" "$work" --verify-closed
 elif grep -Fq 'could not resolve android.icu.text.Bidi' "$tree/out/error.log"; then
     [[ $(tail -3 "$tree/out/k518-stages.tsv" | cut -f1) == $'ninja-host\nninja-vendor\nend-1' ]]
     [[ ! -e $log/shard-store.active ]]

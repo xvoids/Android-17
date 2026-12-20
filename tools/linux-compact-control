@@ -173,8 +173,49 @@ def private(path):
         sys.exit('Expected private build directory: '+str(path))
 
 
+def metrics_checkpoint(logs, reports, images_record, archived):
+    """Recognize the completed TEST plan followed by Soong's shard statistics panic."""
+    path = reports/'images.log'
+    if path.resolve()!=path or not path.is_file():
+        sys.exit('Missing TEST platform log')
+    console = (logs/'console.log').read_bytes()
+    compact = reports/'compact-outputs.log'
+    if compact.resolve()!=compact or not compact.is_file():
+        sys.exit('Missing verified Ninja transitions')
+    plans = re.findall(rb'^Verified post-retirement plan ([1-9][0-9]{0,6}) ([0-9a-f]{64}) retiring [0-9]+ files$',
+                       compact.read_bytes(),re.M)
+    if not plans:
+        sys.exit('No verified Ninja plan')
+    count,sha = plans[-1]
+    plan = b'Ninja lifetime plan '+count+b' '+sha+b' duration_ms '
+    panic = (b'Could not open out/soong/build.aosp_arm.0.ninja due to stat '
+             b'out/soong/build.aosp_arm.0.ninja: no such file or directory')
+    start = console.find(plan)
+    end = console.find(images_record+b'\n')
+    if (start<0 or end<=start or console.count(b'Ninja lifetime plan ')!=1 or
+            console.count(b'Ninja consumed ')!=1 or console.count(b'panic: ')!=1):
+        sys.exit('Expected a single completed TEST plan and metrics panic')
+    body = console[start:end]
+    actions = re.findall(rb'^\[ *\d+% (\d+)/'+count+rb'[ \]]', body, re.M)
+    if (len(actions)!=int(count) or any(int(v)!=i for i,v in enumerate(actions,1)) or
+            re.search(rb'^(?:FAILED:|ninja: (?:error:|build stopped:))', body, re.M) or
+            not re.search(rb'^\[100% '+count+b'/'+count+rb' [^\n]+\n'+
+                          rb'Ninja consumed '+count+rb' retired \d+ bytes \d+ gc_ms \d+ changed 0\n'
+                          rb'\d\d:\d\d:\d\d '+re.escape(panic)+rb'\n\npanic: '+re.escape(panic)+
+                          rb'\n\t \[recovered, repanicked\]\n\ngoroutine 1 \[running\]:\n'
+                          rb'(?:[^\n]+\n){4}main\.writeBuildDiskUsageMetrics\([^\n]*\)\n'
+                          rb'\t[^\n]+/build/soong/cmd/soong_ui/main.go:283 [^\n]+\n'
+                          rb'main\.main\(\)\n\t[^\n]+/build/soong/cmd/soong_ui/main.go:260 [^\n]+\n'
+                          rb'shard-store inactive duration_ms \d+\n\Z', body, re.M)):
+        sys.exit('Expected all TEST actions before the Soong disk metrics panic')
+    record = body+images_record+b'\n'
+    log = path.read_bytes()
+    if log.count(record)!=1 or not archived and not log.endswith(record):
+        sys.exit('Unconfirmed TEST metrics checkpoint')
+
+
 def disk_checkpoint(logs, reports, prior, *, archived=False, root=None):
-    """Match a closed disk stop to its own time window, also after final export."""
+    """Match a closed checkpoint to its own time window, also after final export."""
     for path in (reports/'budget.tsv', reports/'k518-stages.tsv', logs/'console.log'):
         if path.resolve()!=path or not path.is_file():
             sys.exit('Missing disk stop receipt: '+str(path))
@@ -205,25 +246,39 @@ def disk_checkpoint(logs, reports, prior, *, archived=False, root=None):
                 original['reserved']!=prior['reserved'] or not re.fullmatch('[a-f0-9]{40}',original['commit'])):
             sys.exit('Missing original disk checkpoint')
         return disk_checkpoint(folder,reports,original,archived=archived,root=root)
-    if not archived and ledger[-3:]!=rows[-3:]:
-        sys.exit('Build ledger changed after the disk stop')
-    if prior.get('exit')!=125 or [r['stage'] for r in rows[-3:]]!=['images','vendor-prefix','save']:
-        sys.exit('Expected a disk stop during platform Ninja followed by a checkpoint')
-    images, vendor, save = rows[-3:]
+    metrics = prior.get('exit')==2 and prior.get('continued')
+    names = ['images','save'] if metrics else ['images','vendor-prefix','save']
+    tail = rows[-len(names):]
+    if not archived and ledger[-len(names):]!=tail:
+        sys.exit('Build ledger changed after the checkpoint')
+    if (not metrics and prior.get('exit')!=125) or [r['stage'] for r in tail]!=names:
+        sys.exit('Expected a recorded platform Ninja checkpoint')
+    images, save = tail[0], tail[-1]
     events = [line.split('\t') for line in (reports/'k518-stages.tsv').read_text().splitlines()]
-    phases = [name for name,stamp in events if int(images['start_ms'])<=int(stamp)<=int(images['end_ms'])]
-    if (len(phases)<2 or phases[-2]!='platform-ninja' or not re.fullmatch('end-[0-9]+',phases[-1])
+    window = [(name,int(stamp)) for name,stamp in events if int(images['start_ms'])<=int(stamp)<=int(images['end_ms'])]
+    phases = [name for name,_ in window]
+    if metrics:
+        if (phases!=['ninja-resume','ninja-plan','platform-ninja','end-2'] or
+                any(a[1]>=b[1] for a,b in zip(window,window[1:])) or
+                (images['exit'],images['reason'])!=('2','command') or
+                (save['exit'],save['reason'])!=('0','command') or
+                int(images['end_ms'])>int(save['start_ms'])):
+            sys.exit('Invalid Soong metrics stop stages')
+    elif (len(phases)<2 or phases[-2]!='platform-ninja' or not re.fullmatch('end-[0-9]+',phases[-1])
             or (images['exit'],images['reason'])!=('125','disk-limit')
             or (save['exit'],save['reason']) not in (('0','command'), ('125','disk-limit'))
-            or not int(images['end_ms'])<=int(vendor['start_ms'])<=int(vendor['end_ms'])<=int(save['start_ms'])):
+            or not int(images['end_ms'])<=int(tail[1]['start_ms'])<=int(tail[1]['end_ms'])<=int(save['start_ms'])):
         sys.exit('Invalid disk stop stages')
     with (logs/'console.log').open('rb') as console:
         records = [s.rstrip() for s in console if s.startswith((b'stage=',b'TEST exit='))]
     expected = [("stage={stage} duration_ms={duration_ms} elapsed_ms={elapsed_ms} exit={exit} "
                  "peak_delta_bytes={peak_delta_bytes} peak_cgroup_bytes={peak_cgroup_bytes} "
-                 "reason={reason}").format(**r).encode() for r in rows[-3:]]
-    if records[-4:-1]!=expected or not re.fullmatch(rb'TEST exit=125 elapsed_ms=[0-9]+',records[-1]):
-        sys.exit('Missing disk stop confirmation in the controller log')
+                 "reason={reason}").format(**r).encode() for r in tail]
+    verdict = b'TEST exit='+str(prior['exit']).encode()+rb' elapsed_ms=[0-9]+'
+    if records[-len(tail)-1:-1]!=expected or not re.fullmatch(verdict,records[-1]):
+        sys.exit('Missing checkpoint confirmation in the controller log')
+    if metrics:
+        metrics_checkpoint(logs,reports,expected[0],archived)
     return save['exit']
 
 

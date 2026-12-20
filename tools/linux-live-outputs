@@ -222,7 +222,9 @@ class Lifetime:
 
 
 def run(argv, journal, timer):
-    if Path('../../shard-store.py').is_file():
+    store = Path('../../shard-store.py')
+    staged = store.is_file() and Path('out/soong/build.aosp_arm.ninja').is_file()
+    if staged:
         # Kati has finished and neither the dry nor real pass has started.
         subprocess.run(['/usr/bin/python3','-I',Path(__file__).with_name('linux-link-images')],check=True)
     pos = argv.index('--frontend_file')
@@ -260,6 +262,13 @@ def run(argv, journal, timer):
         print('Ninja consumed', tracker.done, 'retired', tracker.count, 'bytes', tracker.size,
               'gc_ms', tracker.cost//1000000, 'changed', tracker.changed, flush=True)
         require(rc or complete, 'Incomplete Ninja frontend stream')
+        # Scratch.start released the shards after the first real Ninja edge.
+        # Soong's writeBuildDiskUsageMetrics stats all ten after this command
+        # returns. Reopen outside nsjail after the child and scratch have gone.
+        # linux-budget-run closes the session once Soong itself exits.
+        if staged and not rc and tracker.scratch.log is not None:
+            del tracker
+            subprocess.run(['/usr/bin/python3', '-I', store, 'open'], check=True)
         return rc
 
 

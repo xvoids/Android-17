@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Check lifetime, indirect readers and diagnostics with the Android Ninja executable."""
+import gzip
 import os
 from pathlib import Path
 import runpy
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -12,6 +14,7 @@ import time
 start = time.monotonic()
 tools = Path(__file__).resolve().parents[1]
 ninja = Path(sys.argv[1]).resolve(strict=True)
+nsjail = Path(sys.argv[2]).resolve(strict=True) if len(sys.argv) == 3 else None
 module = runpy.run_path(str(tools/'linux-live-outputs'))
 goals = sorted(module['GOALS'])
 root = 'out/soong/.intermediates/'
@@ -139,7 +142,80 @@ build all: phony obj1 obj2 {root}keep.jar {root}lib/libx.so tocuser kept link in
     print('PASS', 'failure' if fail else 'build', 'frontend bytes', len(data))
 
 
-with tempfile.TemporaryDirectory() as folder:
+def metrics(work, fail):
+    """The Soong process stats ten real shards after its Ninja monitor returns."""
+    tree = work/'run/platform17'
+    (tree/'out/soong').mkdir(parents=True)
+    reports = work/'reports'
+    reports.mkdir()
+    (tree/'out/k518-stages.tsv').write_text('ninja-plan\t0\n')
+    (tree/'src').write_text('metrics')
+    tool = 'prebuilts/build-tools/linux-x86/bin/ninja'
+    (tree/tool).parent.mkdir(parents=True)
+    (tree/tool).symlink_to(ninja)
+    command = [tool]
+    guard = ''
+    if nsjail:
+        jail = 'prebuilts/build-tools/linux-x86/bin/nsjail'
+        (tree/jail).symlink_to(nsjail)
+        command = [jail, '-x', tool, '--cwd', str(tree), '-t', '0', '-e', '--proc_rw',
+                   '-u', 'nobody', '-g', 'nogroup', '-R', '/', '-B', '/tmp', '-R', str(tree),
+                   '-B', str(tree/'out'), '--disable_clone_newcgroup', '-q', '--', tool]
+        guard = 'test ! -w src && test -w out && '
+    link = runpy.run_path(str(tools/'linux-link-images'))
+    source, stage, dest = (link[k].decode() for k in ('SOURCE','COPIED','INSTALLED'))
+    (tree/link['KATI']).write_text(fr'''rule rule1
+ description = Install system fs image: {dest}
+ command = /bin/bash -c "(rm -f {dest} ) && (cp \"{stage}\" \"{dest}\" ) && (true )"
+build {dest}: rule1 {stage}
+rule rule2
+ description = Copy: {stage}
+ command = /bin/bash -c "(rm -f {stage} ) && (cp \"{source}\" \"{stage}\" )"
+build {stage}: rule2 {source} {os.path.dirname(stage)}/file_diff.timestamp validation
+''')
+    action = 'false' if fail else 'cp src out/done'
+    first = 'rule check\n  command = '+guard+action+'\nbuild out/done: check src\n'
+    first += ''.join('build '+goal+': phony out/done\n' for goal in goals)
+    shards = {}
+    for i in range(10):
+        name = f'out/soong/build.aosp_arm.{i}.ninja'
+        data = first.encode() if not i else f'# shard {i}\n'.encode()
+        shards[name] = data
+        (tree/(name+'.gz')).write_bytes(gzip.compress(data))
+    main = 'out/soong/build.aosp_arm.ninja'
+    combined = 'out/combined-aosp_arm.ninja'
+    (tree/main).write_text(''.join(f'subninja {name}\n' for name in shards))
+    (tree/combined).write_text(f'builddir = out\nsubninja {main}\n')
+    shutil.copyfile(tools/'linux-shard-store', work/'shard-store.py')
+    store = ['/usr/bin/python3', '-I', '../../shard-store.py']
+    active = reports/'shard-store.active'
+    fifo = tree/'out/.ninja_fifo'
+    os.mkfifo(fifo)
+    handle = os.open(fifo, os.O_RDWR)
+    try:
+        subprocess.run([*store,'open'], cwd=tree, check=True)
+        original = active.stat()
+        result = subprocess.run(['/usr/bin/python3','-I',tools/'linux-live-outputs',*command,
+                                 '--frontend_file','out/.ninja_fifo',*goals,'-f',combined],
+                                cwd=tree, timeout=30)
+        assert result.returncode == int(fail)
+        assert not (tree/'out/.k518-scratch').exists()
+        if fail:
+            assert not active.exists() and not (tree/'out/done').exists()
+        else:
+            assert (tree/'out/done').read_text() == 'metrics'
+            assert not os.path.samestat(original, active.stat())
+            for name, body in shards.items():
+                assert (tree/name).stat().st_size == len(body) and (tree/name).read_bytes() == body
+    finally:
+        os.close(handle)
+        subprocess.run([*store,'close'], cwd=tree, check=True)
+    assert not active.exists() and not any(os.path.lexists(tree/name) for name in shards)
+    print('PASS Soong metrics shards', 'failure' if fail else 'success')
+
+
+with tempfile.TemporaryDirectory(dir=Path.cwd() if nsjail else None) as folder:
     for case in (False, True):
         test(Path(folder)/str(case), case)
+        metrics(Path(folder)/('metrics-'+str(case)), case)
 print('PASS live Ninja duration_ms', int(1000*(time.monotonic()-start)))

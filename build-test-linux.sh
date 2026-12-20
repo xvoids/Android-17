@@ -592,7 +592,9 @@ main() {
         if [[ ! -e $work/shard-store.py ]]; then
             run shard-prepare tools/linux-shard-prepare "$work" rebuild
         fi
-        if grep -Fq 'could not resolve android.icu.text.Bidi' "$tree/platform17/out/error.log"; then
+        if [[ $(tail -2 "$tree/platform17/out/k518-stages.tsv" | cut -f1) == $'platform-ninja\nend-2' ]]; then
+            run images tools/linux-finalize-metrics "$work"
+        elif grep -Fq 'could not resolve android.icu.text.Bidi' "$tree/platform17/out/error.log"; then
             [[ -f $work/reports/rebuild-authorized ]] || (set -C; sha256sum "$work/reports/images.log" | cut -d' ' -f1 > "$work/reports/rebuild-authorized")
             run restore-graph env PYTHONPATH="$work/apfs-lib" tools/linux-restore-graph "$work" --restore
             step coverage

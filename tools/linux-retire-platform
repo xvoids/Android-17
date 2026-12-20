@@ -38,8 +38,11 @@ with (log/'budget.tsv').open() as source:
     records = list(csv.DictReader(source, delimiter='\t'))
 check(records[-1]['stage'] == 'images' and records[-1]['exit'] == '0')
 check(not os.path.lexists(log/'shard-store.active') and not os.path.lexists(out/'.k518-scratch'))
-check([s.split()[0] for s in (out/'k518-stages.tsv').read_text().splitlines()[-2:]] ==
-      ['platform-ninja', 'end-0'])
+steps = [s.split()[0] for s in (out/'k518-stages.tsv').read_text().splitlines()]
+if steps[-2:]==['metrics-resume','end-0']:
+    check(steps[-4:-2]==['platform-ninja','end-2'] and regular(log/'soong-disk-metrics.pb'))
+else:
+    check(steps[-2:]==['platform-ninja','end-0'])
 host = out/'host/linux-x86/bin'
 for tool in ('deapexer', 'simg2img', 'apexd_host', 'checkvintf'):
     check(os.access(host/tool, os.X_OK) and (host/tool).is_file())

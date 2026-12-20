@@ -89,4 +89,54 @@ with tempfile.TemporaryDirectory() as d:
         reject(work, logs)
     (logs/'monitor.json').write_text(json.dumps(dict(d,exit=1)))
     reject(work, logs)
-print('Verified completed and interrupted disk checkpoint guards')
+
+    folder = logs/'previous-1'
+    folder.mkdir()
+    (folder/'monitor.json').write_text(json.dumps(d))
+    metrics = dict(d, exit=2, continued=True, previous=folder.name, start_ms=110, time_ms=210)
+    (logs/'monitor.json').write_text(json.dumps(metrics))
+    manifest.touch()
+    events = ('ninja-resume\t121\nninja-plan\t122\nplatform-ninja\t123\nend-2\t139\n')
+    (reports/'k518-stages.tsv').write_text(events)
+    panic = ('Could not open out/soong/build.aosp_arm.0.ninja due to stat '
+             'out/soong/build.aosp_arm.0.ninja: no such file or directory')
+    digest = 'dfc098630ae5854aaacf4006765d935f127ac43e59736bb45e43d368e8f4d2c0'
+    (reports/'compact-outputs.log').write_text(f'Verified post-retirement plan 2792 {digest} retiring 20 files\n')
+    trace = (f'Ninja lifetime plan 2792 {digest} duration_ms 2\n'
+             + ''.join(f'[{100*n//2792:3}% {n}/2792 1s remaining] check\n' for n in range(1,2793))
+             + 'Ninja consumed 2792 retired 20 bytes 100 gc_ms 2 changed 0\n'
+             f'11:06:19 {panic}\n\npanic: {panic}\n\t [recovered, repanicked]\n\n'
+             'goroutine 1 [running]:\nlogger.Cleanup()\n\tlogger.go:231\npanic()\n\tpanic.go:783\n'
+             'main.writeBuildDiskUsageMetrics(0xc0)\n\t/test/build/soong/cmd/soong_ui/main.go:283 +0x345\n'
+             'main.main()\n\t/test/build/soong/cmd/soong_ui/main.go:260 +0x13f0\n'
+             'shard-store inactive duration_ms 0\n'
+             'stage=images duration_ms=20 elapsed_ms=139 exit=2 peak_delta_bytes=10 peak_cgroup_bytes=5 reason=command\n')
+    suffix = ('stage=save duration_ms=20 elapsed_ms=169 exit=0 peak_delta_bytes=10 peak_cgroup_bytes=5 reason=command\n'
+              'TEST exit=2 elapsed_ms=99\n')
+    before += 'images\t120\t140\t20\t139\t2\t10\t5\tcommand\nsave\t150\t170\t20\t169\t0\t10\t5\tcommand\n'
+    ledger.write_text(before)
+    images = reports/'images.log'
+    for bad in (trace.replace(' 87/2792',' 86/2792'), trace.replace(digest,'0'*64),
+                trace.replace('consumed 2792','consumed 2791'), trace.replace('changed 0','changed 1'),
+                trace.replace('arm.0.ninja','arm.1.ninja'), trace.replace('DiskUsage','Other'),
+                trace.replace('11:06:19','FAILED: test\n11:06:19')):
+        console.write_text(bad+suffix)
+        images.write_text(bad)
+        reject(work,logs)
+    console.write_text(trace+suffix)
+    reject(work,logs)
+    images.write_text(trace)
+    assert control['interrupted'](work,logs)[0]==metrics
+    for bad in (before.replace('139\t2','139\t1'), before.replace('169\t0','169\t125'),
+                before.replace('save\t150','save\t130')):
+        ledger.write_text(bad)
+        reject(work,logs)
+    ledger.write_text(before)
+    (reports/'k518-stages.tsv').write_text(events.replace('end-2','end-0'))
+    reject(work,logs)
+    (reports/'k518-stages.tsv').write_text(events+'platform-ninja\t250\nend-0\t260\n')
+    ledger.write_text(before+'images\t240\t270\t30\t269\t0\t10\t5\tcommand\n')
+    images.write_text(trace+'later successful platform handoff\n')
+    reject(work,logs)
+    assert control['disk_checkpoint'](logs,reports,metrics,archived=True)=='0'
+print('Verified disk checkpoints, rejected transitions and the completed Ninja metrics stop')

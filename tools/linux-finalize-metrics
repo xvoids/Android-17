@@ -1,0 +1,202 @@
+#!/usr/bin/python3 -I
+"""Finish Soong disk metrics only after a fully logged, successful TEST Ninja."""
+import csv
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+
+TOOLS = Path(__file__).resolve().parent
+MAIN = Path('build/soong/cmd/soong_ui/main.go')
+CONFIG = Path('build/soong/ui/build/config.go')
+SOONG = Path('out/soong/build.aosp_arm.ninja')
+KATI = Path('out/build-aosp_arm.ninja')
+PRODUCT = Path('out/target/product/generic')
+STAGES = Path('out/k518-stages.tsv')
+PANIC = ('Could not open out/soong/build.aosp_arm.0.ninja due to stat '
+         'out/soong/build.aosp_arm.0.ninja: no such file or directory')
+START = time.monotonic_ns()
+
+
+def check(ok,reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+def regular(file):
+    info = file.lstat()
+    check(file.resolve()==file.absolute() and stat.S_ISREG(info.st_mode) and info.st_uid==os.getuid(),
+          'Unsafe metrics input '+str(file))
+    return file
+
+
+def digest(path):
+    with regular(path).open('rb') as f:
+        return hashlib.file_digest(f,'sha256').hexdigest()
+
+
+def elapsed(label):
+    print(label,'duration_ms',(time.monotonic_ns()-START)//10**6,flush=True)
+
+
+def completion(images, compact, log):
+    match = re.findall(r'^Ninja lifetime plan (\d+) ([0-9a-f]{64}) duration_ms \d+$',images,re.M)
+    check(match,'No Ninja plan')
+    count,sha = match[-1]
+    check(int(count)>0 and (count,sha)==re.findall(
+        r'^Verified post-retirement plan (\d+) ([0-9a-f]{64}) retiring \d+ files$',compact,re.M)[-1],
+        'Changed Ninja validation plan')
+    final = images.rsplit('Ninja lifetime plan ',1)[1]
+    actions = re.findall(r'^\[ *\d+% (\d+)/'+count+r'[ \]]',final,re.M)
+    check(list(map(int,actions))==list(range(1,int(count)+1)) and
+          not re.search(r'^(?:FAILED:|ninja: (?:error:|build stopped:))',final,re.M) and
+          re.search(r'^Ninja consumed '+count+r' retired \d+ bytes \d+ gc_ms \d+ changed 0\n'
+                    r'\d\d:\d\d:\d\d '+re.escape(PANIC)+r'\n\npanic: '+re.escape(PANIC),final,re.M)
+          and 'main.writeBuildDiskUsageMetrics(' in final and 'main.go:283 ' in final
+          and 'main.go:260 ' in final and 'stage=images ' in final and ' exit=2 ' in final,
+          'Expected a completed Ninja and an isolated disk metrics failure')
+    goals = 'Starting build with args: [systemimage vendorimage simg2img checkvintf apexd_host deapexer]'
+    marker = '"ninja" finished with exit code 0 ('
+    check(log.count(marker)==1 and 0<=log.find(goals)<log.find(marker)<log.find(PANIC)
+          and log.rstrip().endswith(PANIC),'No successful Soong Ninja exit')
+    return count,sha
+
+
+def verify(reports):
+    with regular(reports/'budget.tsv').open() as f:
+        ledger = list(csv.DictReader(f,delimiter='\t'))
+    last = {r['stage']:r for r in ledger}
+    check(last['images']['exit']=='2' and last['images']['reason']=='command'
+          and last['save']['exit']=='0' and last['q-graph']['exit']=='0','Unexpected metrics checkpoint')
+    stages = regular(STAGES).read_bytes()
+    check(stages==regular(reports/STAGES.name).read_bytes() and
+          [row.split()[0] for row in stages.splitlines()[-4:]]==
+          [b'ninja-resume',b'ninja-plan',b'platform-ninja',b'end-2'],'Wrong Soong phase')
+    check(not regular(Path('out/error.log')).stat().st_size and
+          regular(Path('out/last_kati_suffix')).read_bytes()==b'-aosp_arm' and
+          regular(reports/'platform-sdk.txt').read_text().strip()=='37','Unexpected product or Ninja error')
+    count,sha = completion(regular(reports/'images.log').read_text(errors='replace'),
+                           regular(reports/'compact-outputs.log').read_text(),
+                           regular(Path('out/soong.log')).read_text(errors='replace'))
+    check(digest(MAIN)=='6c97d2aa3ff006de5967f0de031bfec4032cf10803f5d4974120f611628fb8bb'
+          and digest(CONFIG)=='b2719ca6a5335ac78af0f37e8a5f966c52932cd9673796929c230bb5c9bb99d5',
+          'Unknown version of Soong metrics')
+    stamps = {}
+    files = [PRODUCT/'system.img',PRODUCT/'vendor.img']
+    wanted = {bytes(p) for p in files}
+    with regular(Path('out/.ninja_log')).open('rb') as f:
+        for line in f:
+            row = line.rstrip(b'\n').split(b'\t')
+            if len(row)==5 and row[3] in wanted:
+                stamps[row[3]]=int(row[2])
+    for file in files:
+        info = regular(file).stat()
+        check(info.st_size and stamps.get(bytes(file))==info.st_mtime_ns,'Unconfirmed image '+str(file))
+    source = Path('out/soong/.intermediates/build/make/target/product/gsi/aosp_system_image/android_common/system.img')
+    copy = PRODUCT/'obj/PACKAGING/system_intermediates/system.img'
+    check(regular(source).samefile(files[0]) and regular(copy).samefile(files[0]) and
+          files[0].stat().st_nlink==3,'Changed system image links')
+    payload = Path(regular(reports/'q-payload-dir').read_text().strip())
+    name = 'com.android.vndk.v29.apex'
+    check(payload.parent==reports.parent/'run' and
+          digest(payload/name)==digest(Path('device/tcn/k518')/name)==digest(PRODUCT/'system/system_ext/apex'/name),
+          'Mismatched installed VNDK')
+    for tool in ('simg2img','checkvintf','apexd_host','deapexer'):
+        check(os.access(regular(Path('out/host/linux-x86/bin')/tool),os.X_OK),'Missing '+tool)
+    print('Verified successful Ninja',count,sha,'both images and installed VNDK',flush=True)
+    elapsed('TEST platform receipt')
+
+
+def collector(tmp):
+    # Reuse the pinned function verbatim. Expose a constructor for its
+    # read-only config via a temporary Go overlay, without relaunching c.run.
+    src = MAIN.read_text()
+    start = src.index('func writeBuildDiskUsageMetrics(')
+    body = src[start:src.index('\n}',start)+2]
+    config = tmp/'config.go'
+    config.write_text(CONFIG.read_text()+"""
+func RecordedMetricsConfig(suffix string) Config {
+    c := Config{&configImpl{environ: OsEnvironment()}}
+    c.SetKatiSuffix(suffix)
+    return c
+}
+""")
+    overlay = tmp/'overlay.json'
+    overlay.write_text(json.dumps({'Replace':{str(CONFIG.absolute()):str(config)}}))
+    entry = tmp/'metrics.go'
+    entry.write_text("""package main
+import (
+    "fmt"
+    "os"
+    "android/soong/ui/build"
+    "android/soong/ui/metrics"
+    "github.com/google/blueprint"
+)
+func main() {
+    suffix, err := os.ReadFile("out/last_kati_suffix")
+    if err != nil { panic(err) }
+    m := metrics.New()
+    writeBuildDiskUsageMetrics(m, build.RecordedMetricsConfig(string(suffix)))
+    if err := m.Dump(os.Args[1]); err != nil { panic(err) }
+}
+"""+body+'\n')
+    go = Path('prebuilts/go/linux-x86').absolute()
+    env = dict(os.environ,GOROOT=str(go),GOENV='off',GOTELEMETRY='off',GOTOOLCHAIN='local',
+               GOPROXY='off',GOMAXPROCS='4',GOCACHE=str(Path('out/go-cache').absolute()),
+               GOPATH=str(Path('out/go-path').absolute()),HOME=str(Path('out/home').absolute()),
+               TMPDIR=str(tmp))
+    target = tmp/'measure'
+    subprocess.run([go/'bin/go','build','-p','4','-overlay',overlay,'-o',target,entry],
+                   cwd='build/soong',env=env,check=True)
+    elapsed('Compiled original Soong metrics function')
+    return target
+
+
+def collect(target,output):
+    from k518_ninja_plan import _message
+    expected = regular(SOONG).stat().st_size+regular(KATI).stat().st_size
+    expected += sum(SOONG.with_name('build.aosp_arm.%d.ninja'%n).stat().st_size for n in range(10))
+    subprocess.run([target,output],env=dict(os.environ,TARGET_PRODUCT='aosp_arm',OUT_DIR='out',
+                   EMMA_INSTRUMENT='false'),check=True)
+    check(_message(output.read_bytes()).get(37)==[expected],'Wrong Soong NinjaFileSize')
+    print('Verified Soong NinjaFileSize',expected,'bytes',flush=True)
+
+
+def mark(name):
+    with STAGES.open('a') as timer:
+        print(name,time.time_ns()//10**6,sep='\t',file=timer)
+
+
+if __name__=='__main__':
+    sys.dont_write_bytecode = True
+    sys.path.insert(0,str(TOOLS))
+    work = Path(sys.argv[1])
+    check(work.is_absolute() and work.resolve()==work and
+          sys.argv[2:] in ([],['--verify']),'Expected WORK [--verify]')
+    reports = work/'reports'
+    os.chdir(work/'run/platform17')
+    verify(reports)
+    if sys.argv[2:]:
+        sys.exit(0)
+    mark('metrics-resume')
+    rc = 1
+    try:
+        with tempfile.TemporaryDirectory(dir=Path('out/tmp').absolute()) as folder:
+            tmp = Path(folder)
+            target = collector(tmp)
+            subprocess.run(['/usr/bin/python3','-I',TOOLS/'linux-shard-store','open'],check=True)
+            output = tmp/'soong-disk-metrics.pb'
+            collect(target,output)
+            os.link(output,reports/output.name)
+        elapsed('Recovered Soong disk metrics')
+        rc = 0
+    finally:
+        mark('end-'+str(rc))
+        shutil.copyfile(STAGES,reports/STAGES.name)
