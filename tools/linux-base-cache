@@ -270,6 +270,9 @@ def for_release(work, results, producer):
 
 
 def download(meta,pin,dest):
+    if 'data_files' in meta:
+        require(0 < pin['size'] < LIMIT,'Invalid base size')
+        return cache['data_transport']()['download'](meta['data_files'],PART,pin,dest)
     asset, = [a for a in meta['assets'] if a['name']==PART+'.zip']
     require(asset['state']=='uploaded' and 0<asset['size']==pin['size']<LIMIT and
             asset['digest']=='sha256:'+pin['sha256'], 'Unexpected base release metadata')
@@ -300,7 +303,7 @@ def restore(work):
     index,pin = read_pin(work)
     with tempfile.TemporaryDirectory(dir=work) as tmp:
         path = Path(tmp)/'download.zip'
-        download(cache['release'](index['tag']),pin,path)
+        download(cache['release'](index['tag'],index.get('data_commit')),pin,path)
         emit('Downloaded Android base',t,'bytes',pin['size'])
         t = time.monotonic_ns()
         meta = unpack(path,index['producer'],pin['key'],work)
