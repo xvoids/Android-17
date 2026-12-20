@@ -97,7 +97,10 @@ def profile(work, logs, hold, data, samples, sink, keep_base=False, prior=None):
         if prior:
             data['gap_ms'] = data['start_ms'] - prior['time_ms']
             data['gap_total_ms'] = prior.get('gap_total_ms', 0) + data['gap_ms']
-        build = subprocess.Popen(['./build-test-linux.sh', str(work)], cwd=REPO,
+        command = ['./build-test-linux.sh', str(work)]
+        if data.get('mode')=='repack':
+            command.append('repack')
+        build = subprocess.Popen(command, cwd=REPO,
                                  env=env, stdout=console, stderr=subprocess.STDOUT)
         data['build_pid'] = build.pid
         while True:
@@ -360,10 +363,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--background', action='store_true')
     parser.add_argument('--keep-base', action='store_true')
+    parser.add_argument('--repack', action='store_true',
+                        help='measure a clean repack from the pinned private build cache')
     parser.add_argument('--continue', dest='resume', action='store_true',
                         help='resume an interrupted Ninja build and retain the prior control logs')
     parser.add_argument('work', type=Path, metavar='ABSOLUTE_WORK')
     args = parser.parse_args()
+    if args.repack and (args.keep_base or args.resume):
+        parser.error('--repack requires a fresh WORK without --keep-base or --continue')
+    if args.repack and not (REPO/'tools/test-inputs/linux-component-cache.json').is_file():
+        parser.error('No pinned Android base for --repack')
     work = args.work
     if (not work.is_absolute() or work.resolve() != work or work.is_relative_to(REPO)
             or not work.parent.is_dir() or re.search(r'\s', str(work))):
@@ -428,7 +437,7 @@ def launch(work, logs, commit, args):
         data = dict(controller_pid=os.getpid(), commit=commit, device=parent.stat().st_dev,
                     mount_id=mount_id(parent), reserved=size, free_start=free, min_free=free,
                     max_free=free, peak_cgroup=0, valid=True, jobs=4,
-                    continued=bool(prior), continuous=not prior,
+                    continued=bool(prior), continuous=not prior, mode='repack' if args.repack else 'compact',
                     cpu_max=(GROUP/'cpu.max').read_text().strip(),
                     memory_max=(GROUP/'memory.max').read_text().strip())
         if prior:

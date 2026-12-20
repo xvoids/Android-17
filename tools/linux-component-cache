@@ -192,6 +192,7 @@ def publish(work, data_release=False):
     results = Path(str(work)+'-results')
     kit = Path(str(work)+'-kit')
     d = json.loads(regular(logs/'monitor.json').read_text())
+    require(d.get('mode','compact')=='compact','Cannot publish a cache from a repack')
     require(not work.exists() and d.get('exit') == 0 and d['valid'] and d['max_free'] < 50_000_000_000,
             'A completed clean controller run is required')
     check = runpy.run_path(str(TOOLS/'linux-clean-work'))['export']

@@ -1,0 +1,31 @@
+{
+  "tag": "k518-linux-cache-57482b65720a6cd7af64",
+  "producer": "166aaef5059bde61cc72fd2b6cf6b902f24bdd63",
+  "parts": {
+    "kernel": {
+      "key": "c666e64683758955344c5fcdbd01036ab776f89c12f893bb03903c7170b43144",
+      "sha256": "4eea145451f77c2ea033b647c076d8299e1ddcad7cbd9c6b1e653653240c4cef",
+      "size": 9068312
+    },
+    "vndk29": {
+      "key": "f51e9720f8410b018063f9e32d3b1814e616804a145e6268e40787cf92c0d6d5",
+      "sha256": "82ef1e9b6770a1521310cb47c8133b2d76094bfde76412087a9258670e745451",
+      "size": 16225713
+    },
+    "android-base": {
+      "key": "272dd289f374ba15795fd049b193a1c13a3143ab9a3f17f9239876c0abde48cd",
+      "sha256": "060c834b1cf39ef9c84818b50964102a23cd57a8b8b7f482aa98cdc887bb9730",
+      "size": 858625888,
+      "manifest": "f1b00f73d90b527f7ca85dd4e97b94a4ef1d96d20084d1b0c25343053bc6b74e"
+    }
+  },
+  "data_commit": "e304a7f72543c3773dd4f2fcfa87971a1b6dea37",
+  "resumed_with": [
+    "010994bdf2da7bd0bdaf3ef4c3d8c1726ae5ff2c",
+    "b6c1c70f2bcd087d85539cb427ed7aceb4a85a08",
+    "2f864ac2dae3ddcbf889e83df8afb7e3f94f7d00",
+    "ff848e4267a88f74717b534805f7a33c5d29f0bd",
+    "d3d07435cfb76699d39212feeeb41f0e200a233f",
+    "77df5c7d9e09f9d39b0719c5d4b645d5e9ecacc3"
+  ]
+}
