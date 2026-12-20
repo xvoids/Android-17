@@ -6,7 +6,9 @@ import runpy
 import sys
 import tempfile
 import time
+from unittest.mock import patch
 
+sys.dont_write_bytecode = True
 start = time.monotonic_ns()
 tools = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(tools))
@@ -67,5 +69,74 @@ with tempfile.TemporaryDirectory() as folder:
     g['commit'].__globals__['plan'] = lambda *a: (set(),set(),'invalid',1)
     reject(g['commit'],tmp,state,[],(set(),set(),'expected',1),paths,set(),receipt)
     assert side.is_file() and unused.is_file()
+
+    image, copied, installed = (Path(os.fsdecode(m['LINK'][n])) for n in ('SOURCE','COPIED','INSTALLED'))
+    for path in (image, copied):
+        path.parent.mkdir(parents=True)
+    verified = m['verified_images']
+    assert not verified({}, {})
+    image.write_bytes(b'complete Soong image')
+    source = {bytes(image):image.stat().st_mtime_ns}
+    assert verified(source,source)==source.keys()
+    reject(verified,{},source)
+    reject(verified,{bytes(image):0},source)
+    reject(verified,source,{**source,bytes(copied):0})
+    extra = root/'unexpected.img'
+    os.link(image,extra)
+    reject(verified,source,source)
+    extra.unlink()
+
+    # Exercise the complete branch with in-memory dry plans. Retired staging
+    # inputs make the original plan dirty. Only the derived plan can be used.
+    combined = Path('out/combined-aosp_arm.ninja')
+    combined.write_bytes(b'subninja '+bytes(m['KATI'])+b'\n')
+    m['KATI'].write_bytes(b'fixture')
+    def prepare(folder, outer, approved, staging):
+        (folder/m['KATI'].name).write_bytes(b'fixture')
+        return staging
+
+    def projected(stamps, pending):
+        stamps = {**stamps, b'stage':1}
+
+        def plan(cmd, goals, tmp, details):
+            names = (m['IMAGE_PATHS'] | {b'stage'}) if goals is g['GOALS'] else pending
+            details.update(dict.fromkeys(names,1))
+            return names,set(),'fixture',len(names)
+        with patch.dict(m['split'].__globals__, {
+                'records':lambda since:(stamps,stamps), 'prepare':prepare, 'plan':plan,
+                'PROJECT':dict(m['PROJECT'], staging_inputs=lambda:{b'stage'}),
+                'LINK':dict(m['LINK'],link_images=lambda data:data)}):
+            outer = dict(g,inputs=lambda cmd,goals:set())
+            return m['split'](tmp,outer,0)[-1]
+
+    pending = {bytes(copied),bytes(installed)}
+    assert projected(source,pending)=={b'stage',bytes(image)}
+    reject(projected,source,{bytes(installed)})
+    reject(projected,source,m['IMAGE_PATHS'])
+    os.link(image,copied)
+    pair = {**source,bytes(copied):image.stat().st_mtime_ns}
+    assert verified(pair,pair)==pair.keys()
+    reject(verified,source,pair)
+    reject(verified,source,source)
+    assert projected(pair,{bytes(installed)})=={b'stage',*pair}
+    reject(projected,pair,pending)
+    reject(projected,pair,{bytes(image),bytes(installed)})
+    os.link(image,installed)
+    reject(verified,pair,pair)
+    installed.unlink()
+    reject(verified,pair,{**pair,bytes(installed):0})
+    copied.unlink()
+    copied.symlink_to(image.absolute())
+    reject(verified,pair,pair)
+    copied.unlink()
+    copied.write_bytes(image.read_bytes())
+    reject(verified,pair,pair)
+    copied.unlink()
+    image.unlink()
+    reject(verified,source,source)
+    image.touch()
+    reject(verified,{bytes(image):image.stat().st_mtime_ns},source)
+    image.write_bytes(b'partial')
+    assert projected({},m['IMAGE_PATHS'])=={b'stage'} and not image.exists()
 print('Verified unfinished goals, changed commands and scratch rollback duration_ms',
       (time.monotonic_ns()-start)//10**6)

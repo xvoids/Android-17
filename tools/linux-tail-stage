@@ -13,6 +13,7 @@ LINK = runpy.run_path(str(TOOLS/'linux-link-images'))
 KATI = LINK['KATI']
 ROOTS = PROJECT['KATI']+PROJECT['SOONG']
 IMAGE = LINK['SOURCE']
+IMAGE_PATHS = {IMAGE, LINK['COPIED'], LINK['INSTALLED']}
 GSI = IMAGE.rsplit(b'/',1)[0]+b'/'
 SAFE = re.compile(rb'out/[a-zA-Z0-9_@./+~=-]+')
 
@@ -53,6 +54,25 @@ def records(since):
                   'Incomplete Ninja record')
             rows[name] = int(stamp)
     return {n:s for n,s in rows.items() if s>=since}, rows
+
+
+def verified_images(stamps, all_rows):
+    """Recognize only a logged Soong image, optionally with its exact Kati link."""
+    copied, installed = LINK['COPIED'], LINK['INSTALLED']
+    check(installed not in all_rows and not os.path.lexists(installed),
+          'Unexpected installed system image')
+    names = {IMAGE, copied} & all_rows.keys()
+    check((copied in names) == os.path.lexists(copied), 'Incomplete Kati image copy')
+    if not names:
+        return names
+    source = regular(IMAGE)
+    check(IMAGE in names and source and source.st_size and source.st_nlink == len(names)
+          and source.st_mtime_ns == stamps.get(IMAGE), 'Unverified Soong system image')
+    if copied in names:
+        alias = regular(copied)
+        check(alias and os.path.samestat(source, alias) and alias.st_mtime_ns == stamps.get(copied),
+              'Unverified Kati system image copy')
+    return names
 
 
 def approval(stamps):
@@ -130,12 +150,10 @@ def split(tmp, outer, since):
     stamps, all_rows = records(since)
     staging = PROJECT['staging_inputs']()
     check(staging, 'Missing completed TEST system staging tree')
-    # A filesystem writer was terminated before producing its first image.
-    # This file has no success record. Never touch the installed images.
-    check(not any(n in all_rows for n in (IMAGE,LINK['COPIED'],LINK['INSTALLED'])) and
-          not any(os.path.lexists(n) for n in (LINK['COPIED'],LINK['INSTALLED'])),
-          'Already completed system image')
-    if os.path.lexists(IMAGE):
+    completed = verified_images(stamps, all_rows)
+    pending = IMAGE_PATHS - completed
+    # Discard only an interrupted write without any success record.
+    if not completed and os.path.lexists(IMAGE):
         old = regular(IMAGE)
         check(old and old.st_nlink==1 and old.st_mtime_ns>=since, 'Unsafe incomplete system image')
         os.unlink(IMAGE)
@@ -154,7 +172,7 @@ def split(tmp, outer, since):
     full = [*base,str(tmp/'former.ninja')]
     details = {}
     original = plan(full,outer['GOALS'],tmp,details)
-    check(IMAGE in details and LINK['INSTALLED'] in details,'Expected an unfinished system image')
+    check(pending <= details.keys(), 'Missing pending TEST image commands')
     report(started,'original',original[3],original[2])
     initial.unlink()
     approved = approval(stamps)
@@ -173,15 +191,19 @@ def split(tmp, outer, since):
             break
         check(attempt==0,'Unfinished actions would be lost')
         outer['require_outputs'](tmp,missing)
-    check(IMAGE in actual and LINK['INSTALLED'] in actual and len(actual)<len(details),
+    # The original plan can still see already retired staging dependencies.
+    # After projection the verified image must have no scheduled writer.
+    check(IMAGE_PATHS & actual.keys() == pending and len(actual)<len(details),
           'No verified system image continuation')
+    check(verified_images(stamps, all_rows) == completed, 'Changed TEST image boundary')
     reachable = outer['inputs'](derived,goals)
     # Preserve every reachable input including depfile dependencies, the staged
     # filesystem and every installed product. Only retire private build scratch.
-    protected = reachable|expected[0]|expected[1]|staging
+    protected = reachable|expected[0]|expected[1]|staging|completed
     keep = {n for n in held if n in protected or n.startswith(PROJECT['KATI'])}
     suffixes = outer['SCRATCH']+(b'.sdump',b'.lsdump',b'.flata',b'.srcszip')
     paths = list(scratch(stamps,protected,since,suffixes))
     keep.update(held-{n for n,_ in paths})
+    keep.update(completed)
     report(started,'retained',len(keep),'releasable',len(paths),'bytes',sum(s.st_blocks*512 for n,s in paths))
     return derived,expected,paths,keep
