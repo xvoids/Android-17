@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Start a new Ninja stage from hashed completed inputs without changing pending commands."""
 import csv
+from collections import Counter
 import gzip
 import hashlib
 import json
@@ -54,10 +55,10 @@ def plain(name, stamp):
             and path.resolve()==path.absolute())
 
 
-def inputs(cmd, goals=GOALS):
+def inputs(cmd, goals=GOALS, *, all_paths=False):
     # Include intermediates, implicit inputs and depfile dependencies.
     with subprocess.Popen([*cmd,'-t','inputs','-d','-i',*goals], stdout=subprocess.PIPE) as proc:
-        paths = {s.rstrip(b'\n').strip(b"'") for s in proc.stdout if ROOT in s}
+        paths = {s.rstrip(b'\n').strip(b"'") for s in proc.stdout if all_paths or ROOT in s}
         check(proc.wait()==0 and paths, 'No reachable intermediates')
     return paths
 
@@ -107,7 +108,7 @@ def prepare(tmp, base, held, approved):
     return [*base,'-f',str(tmp/'all.ninja')]
 
 
-def require_outputs(tmp, names):
+def require_outputs(tmp, names, completed=()):
     # Validation edges may be attached to an ancestor of a completed
     # producer. Keep every displaced action as an explicit additional goal.
     path = tmp/SHARDS[-1]
@@ -123,7 +124,7 @@ def require_outputs(tmp, names):
             check(tail.endswith(suffix),'Unexpected required targets')
             previous = tail[index+len(marker):-len(suffix)].strip()
             check(b'\n' not in previous,'Unexpected validation rule')
-            names = names | set(previous.split())
+            names = names | set(previous.split()).difference(completed)
             stream.seek(index-len(tail),2)
             stream.truncate()
         statement = marker+b' '+b' '.join(sorted(names))+suffix
@@ -213,7 +214,37 @@ def verify(log):
     print('Verified Ninja stage inputs',flush=True)
 
 
-def commit(tmp, state, derived, expected, paths, keep, log):
+def identity(info):
+    return info.st_dev, info.st_ino
+
+
+def validate_moves(paths, late):
+    groups = Counter(identity(info) for name,info in paths)
+    if len({name for name,_ in paths})!=len(paths):
+        raise ValueError('Duplicate quarantine entry')
+    for name,info in paths:
+        current = os.lstat(name)
+        check(os.path.samestat(current,info) and current.st_mtime_ns==info.st_mtime_ns and
+              current.st_size==info.st_size and current.st_ctime_ns==info.st_ctime_ns and
+              current.st_uid==os.getuid() and stat.S_ISREG(current.st_mode) and
+              current.st_nlink==groups[identity(info)]==info.st_nlink and
+              (current.st_nlink==1 or (late and os.path.isabs(name))),
+              'Intermediate changed or incomplete link group')
+
+
+def reclaimed(moved):
+    blocks = {}
+    links = Counter()
+    for _,dest in moved:
+        info = dest.lstat()
+        key = identity(info)
+        links[key] += 1
+        blocks[key] = (info.st_nlink,info.st_blocks*512)
+    check(all(links[k]==n for k,(n,_) in blocks.items()),'Unexpected links in quarantine')
+    return sum(size for _,size in blocks.values())
+
+
+def commit(tmp, state, derived, expected, paths, keep, log, *, late=False):
     receipt = state/'inputs'
     kati = Path('out/build-aosp_arm.ninja')
     tail = (tmp/kati.name).is_file()
@@ -249,10 +280,11 @@ def commit(tmp, state, derived, expected, paths, keep, log):
     switched = []
     committed = False
     try:
+        validate_moves(paths,late)
         for index,(name,info) in enumerate(paths):
             current = os.lstat(name)
             check(os.path.samestat(current,info) and current.st_mtime_ns==info.st_mtime_ns and
-                  current.st_nlink==1 and current.st_size==info.st_size,'Intermediate changed')
+                  current.st_nlink==info.st_nlink and current.st_size==info.st_size,'Intermediate changed')
             dest = state/str(index)
             os.rename(name,dest)
             moved.append((name,dest))
@@ -264,7 +296,12 @@ def commit(tmp, state, derived, expected, paths, keep, log):
                 print('Verified post-retirement plan',expected[3],expected[2],
                       'retiring',len(moved),'files',flush=True)
                 break
-            restore = (actual[0]|actual[1]) & {name for name,_ in moved}
+            used = actual[0]|actual[1]
+            restore = {name for name,_ in moved if name in used or
+                       (os.path.isabs(name) and os.path.relpath(name) in used)}
+            if late and restore:
+                groups = {identity(dest.stat()) for name,dest in moved if name in restore}
+                restore.update(n for n,p in moved if identity(p.stat()) in groups)
             print('Retaining additional dependencies',len(restore),'planned',actual[3],
                   'extra',len(actual[0]-expected[0]),'missing',len(expected[0]-actual[0]),
                   'examples',sorted(actual[0]-expected[0])[:2],flush=True)
@@ -274,8 +311,9 @@ def commit(tmp, state, derived, expected, paths, keep, log):
                     check(not os.path.lexists(name),'Unexpected additional dependency')
                     os.rename(dest,name)
             moved = [(n,p) for n,p in moved if n not in restore]
-        released = sum(dest.stat().st_blocks*512 for _,dest in moved)
-        check((shutil.disk_usage(OUT).free+released>=6*(1<<30)) if tail else released>=3*(1<<30),
+        released = reclaimed(moved)
+        print('Quarantine unique allocated bytes',released,'free',shutil.disk_usage(OUT).free,flush=True)
+        check((shutil.disk_usage(OUT).free+released>=6*(1<<30)) if tail or late else released>=3*(1<<30),
               'Insufficient verified stage savings')
         verify(receipt)
         if tail and shutil.disk_usage(OUT).free<=needed:
@@ -372,7 +410,9 @@ def transition(work, reports, store, log, since):
                  'android_common/staging_dir.timestamp').is_file() and
             not os.path.lexists('out/target/product/generic/system.img'))
     # Do not invalidate the verified failure export on a rejected dry-run.
-    history = reports/('transition.log' if tail else 'images.log')
+    late = log.exists() and b'  @system-staging\n' in log.read_bytes() and not os.path.lexists(
+        'out/target/product/generic/system.img')
+    history = reports/('transition.log' if tail or late else 'images.log')
     with history.open('a') as images:
         subprocess.run([*store,'open'],stdout=images,check=True)
     try:
@@ -382,10 +422,13 @@ def transition(work, reports, store, log, since):
             if tail:
                 project = runpy.run_path(str(TOOLS/'linux-tail-stage'))
                 result = project['split'](tmp,globals(),since*1000000)
+            elif late:
+                project = runpy.run_path(str(TOOLS/'linux-validation-stage'))
+                result = project['split'](tmp,globals(),frozen)
             else:
                 result = split(tmp,since*1000000,frozen)
             state = Path(tempfile.mkdtemp(dir=OUT,prefix='stage-retire-'))
-            commit(tmp,state,*result,log)
+            commit(tmp,state,*result,log,late=late)
     finally:
         with history.open('a') as images:
             subprocess.run([*store,'close'],stdout=images,check=True)

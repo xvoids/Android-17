@@ -1,0 +1,73 @@
+#!/usr/bin/python3 -I
+"""Exercise the validation boundary, overlapping links and rollback."""
+import os
+from pathlib import Path
+import runpy
+import sys
+import tempfile
+import time
+
+sys.dont_write_bytecode = True
+start = time.monotonic_ns()
+tools = Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(tools))
+m = runpy.run_path(str(tools/'linux-validation-stage'))
+g = runpy.run_path(str(tools/'linux-compact-outputs'))
+
+
+def reject(fn,*args,**kwargs):
+    try:
+        fn(*args,**kwargs)
+    except ValueError:
+        return
+    raise AssertionError('unsafe stage accepted')
+
+
+with tempfile.TemporaryDirectory() as folder:
+    os.chdir(folder)
+    source,copied,installed = (m['LINK'][n] for n in ('SOURCE','COPIED','INSTALLED'))
+    for name in (source,copied):
+        os.makedirs(os.path.dirname(name))
+    with open(source,'xb') as f:
+        f.write(b'complete')
+    os.link(source,copied)
+    stamp = os.stat(source).st_mtime_ns
+    stamps = {source:stamp,copied:stamp}
+    assert m['completed_image'](stamps,stamps)==installed
+    reject(m['completed_image'],{source:stamp},stamps)
+    reject(m['completed_image'],stamps,{installed:0})
+    os.link(copied,installed)
+    reject(m['completed_image'],stamps,stamps)
+    tmp = Path('private')
+    tmp.mkdir()
+    for name in g['SHARDS']:
+        (tmp/name).write_bytes(b'build target: phony\n')
+    required = tmp/g['SHARDS'][-1]
+    pending,done,other = b'out/pending',b'out/done',b'out/displaced'
+    g['require_outputs'](tmp,{pending,done})
+    g['require_outputs'](tmp,set(),completed={done:1})
+    g['require_outputs'](tmp,{other})
+    data = required.read_bytes()
+    assert data.count(pending)==data.count(other)==1 and done not in data
+    a,b = Path('a').absolute(),Path('b').absolute()
+    a.write_bytes(os.urandom(16384))
+    os.link(a,b)
+    paths = [(bytes(p),p.stat()) for p in (a,b)]
+    reject(g['validate_moves'],paths,False)
+    reject(g['validate_moves'],paths[:1],True)
+    reject(g['validate_moves'],paths[:1]*2,True)
+    g['validate_moves'](paths,True)
+    assert g['reclaimed']([(None,a),(None,b)])==a.stat().st_blocks*512
+    reject(g['reclaimed'],[(None,a)])
+    state = Path('quarantine')
+    state.mkdir()
+    receipt = Path('inputs')
+    def blocked(*args):
+        assert not a.exists() and not b.exists()
+        return (set(),set(),'changed',1)
+    g['commit'].__globals__['plan'] = blocked
+    reject(g['commit'],tmp,state,[],(set(),set(),'expected',1),paths,set(),receipt,late=True)
+    assert a.samefile(b) and a.stat().st_nlink==2 and not receipt.exists()
+    reject(g['validate_moves'],paths,True)
+print('Verified image aliases, pending goals, shared block counts and rollback duration_ms',
+      (time.monotonic_ns()-start)//10**6)

@@ -61,6 +61,30 @@ with tempfile.TemporaryDirectory() as d:
         reject(work, logs)
         assert control['disk_checkpoint'](logs,reports,d,archived=True)==str(saved)
         ledger.write_text(before)
+        if not saved:
+            folder = logs/'previous-1'
+            folder.mkdir()
+            for path in (console,logs/'monitor.json'):
+                (folder/path.name).write_bytes(path.read_bytes())
+            attempt = dict(d,exit=1,continued=True,start_ms=110,time_ms=200,
+                           elapsed_ms=90,previous=folder.name)
+            (logs/'monitor.json').write_text(json.dumps(attempt))
+            (reports/'compact-failures.tsv').write_text('120\t50\t0\t0\n')
+            console.write_text('Verified post-retirement plan 1 '+'a'*64+' retiring 1 files\n'
+                               'Ninja stage did not commit, duration_ms 50\n'
+                               'ValueError: Insufficient verified stage savings\n')
+            local = reports/'stage-inputs.sha256'
+            copy = results/'reports/linux'/local.name
+            copy.parent.mkdir(parents=True)
+            local.write_text('a'*64+'  @system-staging\n')
+            reject(work,logs)
+            copy.write_text('b'*64+'  @system-staging\n')
+            reject(work,logs)
+            copy.write_bytes(local.read_bytes())
+            assert control['interrupted'](work,logs)[0]==attempt
+            for path in (console,logs/'monitor.json'):
+                (folder/path.name).replace(path)
+            folder.rmdir()
         console.write_text(console.read_text().replace('stage=images','stage=other'))
         reject(work, logs)
     (logs/'monitor.json').write_text(json.dumps(dict(d,exit=1)))

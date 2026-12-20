@@ -1,0 +1,207 @@
+"""Retain completed Soong outputs as a unit during a private validation pass.
+
+The caller binds this pass to one unchanged source tree and Ninja graph, hashes
+all held files and compares the complete pending command plans before use.
+"""
+import mmap
+import os
+from pathlib import Path
+import re
+import stat
+
+
+ROOT = b'out/soong/.intermediates/'
+ABI = b'.lsdump'
+LIST = b'.depfile_verifier.inputs_list'
+RELEASE = b'/everything/check_last_released_api.timestamp'
+APEX = (b'.apex', b'.apex.unsigned')
+PACKAGE = b'/package-check/'
+MEDIA = ROOT+b'packages/modules/Media/apex/framework/'
+MEDIA_COPY = (MEDIA+b'updatable-media/android_common_apex31/package-check/updatable-media.jar',
+              MEDIA+b'framework-media.impl/android_common_apex31/package-check/framework-media.jar')
+EDGE = re.compile(rb'build (?:\$\n +)?(out/soong/\.intermediates/[A-Za-z0-9_@./+~=-]+)')
+END = re.compile(rb'\n(?=[^ \t]|\Z)')
+SPECIAL = re.compile(rb'\n[ \t]+(?:dyndep|generator|phony_output|depfile|rspfile|rspfile_content) *=')
+SAFE = re.compile(rb'[A-Za-z0-9_@./+~=-]+')
+
+
+def snapshot(name):
+    if (not name.startswith(ROOT) or not SAFE.fullmatch(name)
+            or {b'', b'.', b'..'} & set(name.split(b'/'))):
+        return None
+    try:
+        info = os.lstat(name)
+    except FileNotFoundError:
+        return None
+    if (stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and info.st_nlink == 1
+            and os.path.realpath(name) == os.path.abspath(name)):
+        return info.st_dev, info.st_ino, info.st_size, info.st_ctime_ns, info.st_mtime_ns
+
+
+def approved_groups(since: int):
+    """Index the last successful action for each output, including implicit ones."""
+    log = Path('out/.ninja_log')
+    if log.resolve() != log.absolute() or not log.is_file():
+        raise ValueError('Unsafe Ninja log')
+    latest = {}
+    with log.open('rb') as src:
+        if src.readline() != b'# ninja log v5\n':
+            raise ValueError('Unexpected Ninja log')
+        for line in src:
+            start, end, stamp, name, command = line.removesuffix(b'\n').split(b'\t')
+            if (not line.endswith(b'\n') or not 0 <= int(start) <= int(end)
+                    or not re.fullmatch(rb'[a-f0-9]{1,16}', command)):
+                raise ValueError('Incomplete Ninja record')
+            if name.startswith(ROOT) and (name.endswith((ABI, LIST, RELEASE, *APEX))
+                                          or PACKAGE in name and name.endswith(b'.jar')):
+                latest[name] = start, end, int(stamp), command
+        # A second sequential read keeps memory proportional to the few groups
+        # of interest. A later write of one sibling invalidates the entire group.
+        groups = {key: set() for key in latest.values() if key[2] >= since}
+        owners = {}
+        src.seek(0)
+        next(src)
+        for line in src:
+            start, end, stamp, name, command = line.removesuffix(b'\n').split(b'\t')
+            key = start, end, int(stamp), command
+            if name in owners and key != owners[name]:
+                groups.pop(owners.pop(name), None)
+            if key in groups:
+                groups[key].add(name)
+                owners[name] = key
+    approved = {}
+    for key, names in groups.items():
+        files = {name: snapshot(name) for name in names}
+        if (all(files.values()) and max(info[-1] for info in files.values()) == key[2]
+                and all(since <= info[-1] and info[-2] <= key[2] for info in files.values())):
+            for name in names:
+                approved[name] = files
+    return approved
+
+
+def package_edge(name, files, fields, body, validations):
+    """Keep APEX side outputs together. Hand all attached checks to the caller."""
+    head, _, tail = body.partition(b'|@')
+    inputs = head.split()
+    directory, leaf = name.rsplit(b'/', 1)
+    if not all(info[2] for info in files.values()):
+        return False
+    if name.endswith(APEX):
+        module, variant = directory.rsplit(b'/', 2)[1:]
+        if (variant not in (b'android_common_'+module, b'android_common_cfi_'+module)
+                or leaf.removesuffix(b'.unsigned') != module+b'.apex'):
+            return False
+        if name.endswith(b'.unsigned'):
+            image = directory+b'/image.zip'
+            return (fields == [b'build', name, b'|', image] and files.keys() == {name, image}
+                    and inputs[:2] == [b'g.apex.apexRule', b'|'] and b'|@' not in body)
+        if inputs[:3] != [b'g.java.signapk', name+b'.unsigned', b'|']:
+            return False
+        required = {directory+b'/'+check+b'.timestamp' for check in
+                    (b'apex_linkerconfig_validation', b'apex_sepolicy_tests', b'host_apex_verifier')}
+        permitted = required | {directory+b'/apex_elf_unwanted.timestamp'}
+    elif directory.endswith(b'/package-check') and leaf.endswith(b'.jar'):
+        parent = directory.removesuffix(b'/package-check')
+        if (len(inputs) != 5 or inputs[0] != b'g.android.CpRule'
+                or inputs[2:] != [b'|', b'Rm-deps', b'Cp-deps']
+                or not SAFE.fullmatch(inputs[1]) or not inputs[1].endswith(b'.jar')
+                or {b'', b'.', b'..'} & set(inputs[1].split(b'/'))
+                or not (inputs[1].startswith(parent+b'/') or (name, inputs[1]) == MEDIA_COPY)):
+            return False
+        required = permitted = {parent+b'/package-check.stamp'}
+    else:
+        return False
+    checks = tail.split()
+    if (len(files) != 1 or len(fields) != 2 or validations is None
+            or len(checks) != len(set(checks)) or not required <= set(checks) <= permitted):
+        return False
+    validations.update(checks)
+    return True
+
+
+def allowed(block, name, files, validations=None):
+    if SPECIAL.search(block) or b'\r' in block or block.endswith(b'$\n'):
+        return False
+    line = re.sub(rb'\$\n +', b' ', block).split(b'\n', 1)[0]
+    outputs, sep, body = line.partition(b': ')
+    fields = outputs.split()
+    if not sep or not body.split(None, 1) or fields[:2] != [b'build', name]:
+        return False
+    if name.endswith(APEX) or PACKAGE in name:
+        return (block.count(b'|@') == body.count(b'|@') <= 1
+                and package_edge(name, files, fields, body, validations))
+    if b'|@' in block:
+        return False
+    rule = body.split(None, 1)[0]
+    if len(files) == 1:
+        return (len(fields) == 2 and files[name][2] > 0 and
+                ((name.endswith(ABI) and rule == b'g.cc.sAbiLink')
+                 or (name.endswith(LIST) and rule == b'g.android.rawFileCopy')))
+    # One explicit output and every implicit sibling of one Metalava producer.
+    # Separate check_current_api and all other validation rules stay in Ninja.
+    if (fields[2:3] != [b'|'] or len(fields) != len(files)+2
+            or {name, *fields[3:]} != files.keys()):
+        return False
+    directory = name.rsplit(b'/', 1)[0]
+    if not directory.endswith(b'/android_common/everything'):
+        return False
+    module = directory.rsplit(b'/', 3)[1]
+    if rule != b'm.'+module+b'_android_common.metalava':
+        return False
+    required = {module+b'-stubs.srcjar', module+b'_api.txt', module+b'_removed.txt',
+                b'check_last_released_api.timestamp', b'last_released_baseline.txt'}
+    optional = {module+b'_annotations.zip', b'api_lint.timestamp', b'api_lint_report.txt',
+                b'api_lint_baseline.txt'}
+    siblings = {path.rsplit(b'/', 1)[1] for path in files}
+    return (required <= siblings <= required | optional
+            and all(path.rsplit(b'/', 1)[0] == directory for path in files)
+            and files[directory+b'/'+module+b'-stubs.srcjar'][2] > 0)
+
+
+def project(src: Path, dest: Path, groups, held: set[bytes], *, validations=None, r8=None):
+    """Write a derived shard. Callers accepting |@ must restore all pending checks."""
+    if not re.fullmatch(r'build\.aosp_arm\.[0-9]\.ninja', src.name):
+        raise ValueError('Expected numbered Soong shard')
+    removed = set()
+    attached = set() if validations is not None else None
+    with src.open('rb') as original, dest.open('xb') as output:
+        if not original.seek(0, 2):
+            return
+        with mmap.mmap(original.fileno(), 0, access=mmap.ACCESS_READ) as data:
+            cursor = 0
+            for edge in EDGE.finditer(data):
+                name = edge[1]
+                files = groups.get(name)
+                dex = (r8 is not None and attached is not None and name.endswith(b'.jar')
+                       and b'/dex/' in name)
+                start = edge.start()
+                if (not (files or dex) or (start and data[start-1:start] != b'\n')
+                        or (start > 1 and data[start-2:start] == b'$\n')):
+                    continue
+                end = END.search(data, edge.end())
+                if not end or end.end()-start > 4 << 20:
+                    continue
+                block = data[start:end.end()]
+                if dex:
+                    match = r8(block, name)
+                    if match is None:
+                        continue
+                    outputs, checks = match
+                    if not outputs or (name in outputs and not snapshot(name)):
+                        raise ValueError('Unexpected retained R8 outputs')
+                    attached.update(checks)
+                else:
+                    if not allowed(block, name, files, attached):
+                        continue
+                    if any(snapshot(path) != info for path, info in files.items()):
+                        raise ValueError('Changed validation input '+os.fsdecode(name))
+                    outputs = files.keys()
+                if outputs & removed or outputs & held or start < cursor:
+                    raise ValueError('Duplicate validation producer')
+                output.write(memoryview(data)[cursor:start])
+                removed.update(outputs)
+                cursor = end.end()
+            output.write(memoryview(data)[cursor:])
+    held.update(removed)
+    if validations is not None:
+        validations.update(attached)

@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Verify the read-only selection of hardlinks for the TEST validation pass."""
+import gzip
+import hashlib
+import os
+from pathlib import Path
+import runpy
+import tempfile
+
+
+helper = runpy.run_path(str(Path(__file__).resolve().parents[1]/'linux-validation-inputs'))
+select = helper['select']
+rust = os.fsdecode(helper['RUST'])
+clang = os.fsdecode(helper['CLANG'])
+
+
+def exercise(work):
+    tree = work/'run/platform17'
+    tree.mkdir(parents=True)
+    os.chdir(tree)
+    reports = work/'reports'
+    reports.mkdir()
+    inventory = []
+    for group in helper['GROUPS']+helper['PINNED']:
+        (reports/(os.fsdecode(group)+'.sha256')).touch()
+
+    def receipt(group, name, path):
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        with (reports/(group+'.sha256')).open('a') as stream:
+            print(digest, name, sep='  ', file=stream)
+
+    def add(name, group='snapshot', source=None, pin=None):
+        file = tree/name
+        file.parent.mkdir(exist_ok=True, parents=True)
+        if source:
+            file.hardlink_to(source)
+        else:
+            file.write_bytes(name.encode()*512)
+        secondary = work/group/name
+        secondary.parent.mkdir(exist_ok=True, parents=True)
+        secondary.hardlink_to(file)
+        receipt(group, name, file)
+        if pin:
+            receipt(pin, name, file)
+        inventory.append(('regular', file.stat().st_size, name))
+        return file, secondary
+
+    expected = []
+    for path in (rust+'aarch64-linux-android/lib/libcore.rlib',
+                 clang+'android_libc++/platform/aarch64/lib/libc++_static.a',
+                 clang+'lib/clang/22/lib/linux/libclang_rt.asan-riscv64-android.so',
+                 'external/other/unused.cpp', 'packages/apps/app/unused.java'):
+        expected.extend(add(path))
+    expected.extend(add('prebuilts/sdk/34/public/android.jar', 'sdk-jars'))
+    expected.extend(add('prebuilts/sdk/36.1/module-lib/api/android.txt', 'sdk-api'))
+    impeller = 'packages/services/display_safety/prebuilts/impeller/'
+    expected.extend(add(impeller+'android/arm64/impeller_sdk.zip', 'soong-inputs'))
+    vndk = 'prebuilts/vndk/v33/arm/'
+    expected.extend(add(vndk+'arch-arm-armv7-a-neon/shared/vndk-core/libdemo.so'))
+    for path in ('prebuilts/gradle-plugin/com/android/tools/lint/lint.jar',
+                 'prebuilts/tools/common/m2/repository/example.jar',
+                 'prebuilts/bazel/common/android_tools/all_android_tools_deploy.jar'):
+        expected.extend(add(path))
+    first = add('external/cronet/stable/demo.cc')
+    second = add('external/cronet/tot/demo.cc', 'declared-inputs', first[0])
+    for path in (rust+'armv7-linux-androideabi/lib/libcore.rlib',
+                 rust+'x86_64-unknown-linux-gnu/lib/libcore.rlib',
+                 rust+'i686-unknown-linux-musl/lib/libstd.rlib',
+                 rust+'src/rust/library/core/src/lib.rs',
+                 clang+'android_libc++/ndk/arm/lib/libc++_static.a',
+                 clang+'lib/clang/22/lib/linux/libclang_rt.asan-arm-android.so',
+                 clang+'lib/clang/22/lib/linux/x86_64-unknown-linux-musl/libc++.a',
+                 clang+'bin/clang++', 'prebuilts/sdk/current/public/android.jar',
+                 'prebuilts/sdk/37.0/public/api/android.txt',
+                 'prebuilts/sdk/current/system/api/android.txt',
+                 'prebuilts/tools/common/m2/repository/active.jar',
+                 vndk+'include/unused.h', impeller+'linux/x86_64/other.zip',
+                 'external/demo/unused.h', 'external/icu/x.java',
+                 'external/native/sibling.cc', 'external/alias/file.cpp',
+                 'external/demo/input.cpp', 'external/active/data.java'):
+        add(path)
+    for group in helper['PINNED']:
+        add('external/other/'+os.fsdecode(group)+'.java', pin=os.fsdecode(group))
+    held = add('external/first/file.cc')
+    add('external/second/file.cc', source=held[0])
+    unknown = add('external/extra/file.cc')
+    (work/'other').hardlink_to(unknown[0])
+    secondary = add('external/secondary/file.java')[1]
+    Path('link').symlink_to('external/alias')
+    inventory.append(('symlink', 0, 'link'))
+    generated = add('external/generated/data.java')[0]
+    Path('out').mkdir()
+    Path('out/generated').symlink_to(generated.parent)
+    add('external/absent/test.java')
+    inventory.pop()
+    with gzip.open(reports/'inventory.tsv.gz', 'wt') as stream:
+        for row in inventory:
+            print(*row, sep='\t', file=stream)
+    protected = {b'./external/demo/input.cpp', b'external/native/source.c', b'out/generated/data.java',
+                 b'prebuilts/tools/common/m2/repository/active.jar',
+                 b'external/first/file.cc', b'external/active/', os.fsencode(secondary)}
+    chosen = select(protected)
+    paths = [p for p, _ in chosen]
+    wanted = list(map(os.fsencode, [*expected, *first, *second]))
+    assert sorted(paths) == sorted(wanted), set(paths)^set(wanted)
+    assert all(os.path.samestat(info, os.lstat(path)) for path, info in chosen)
+    assert first[0].stat().st_nlink == 4
+    cronet = 'external/cronet/stable/third_party/'
+    fixture = add(cronet+'boringssl/src/third_party/wycheproof_testvectors/demo.json', 'header-inputs')
+    expected.extend(fixture)
+    expected.extend(add('external/cronet/tot/third_party/boringssl/src/third_party/wycheproof_testvectors/demo.json',
+                        'header-inputs', fixture[0]))
+    for name in ('icu/source/data/locales/demo.txt', 'icu/source/test/testdata/fixture.txt',
+                 'icu/source/data/mappings/demo.ucm', 'icu/chromeos/icudtl.dat',
+                 'boringssl/src/crypto/cipher/demo_tests.txt', 'perfetto/docs/images/example.png'):
+        expected.extend(add(cronet+name, 'header-inputs'))
+    for name in ('boringssl/src/crypto/obj/objects.txt', 'icu/source/common/notice.txt',
+                 'icu/source/data/held.txt', 'perfetto/include/data.h'):
+        add(cronet+name, 'header-inputs')
+    with gzip.open(reports/'inventory.tsv.gz', 'wt') as stream:
+        for row in inventory:
+            print(*row, sep='\t', file=stream)
+    protected.update({b'external/cronet/active.cc', os.fsencode(cronet+'icu/source/data/held.txt')})
+    assert sorted(p for p, _ in select(protected)) == sorted(map(os.fsencode, expected))
+    protected.add(os.fsencode(fixture[0]))
+    assert not any(b'wycheproof_testvectors/' in p for p, _ in select(protected))
+    expected[0].write_bytes(b'X'*expected[0].stat().st_size)
+    try:
+        select(protected)
+    except ValueError as exc:
+        assert 'Changed validation input' in str(exc)
+    else:
+        raise AssertionError('Changed source was accepted')
+
+
+with tempfile.TemporaryDirectory() as folder:
+    old = Path.cwd()
+    try:
+        exercise(Path(folder))
+    finally:
+        os.chdir(old)
+print('PASS TEST validation inputs, hardlinks, inventory and receipt checks')

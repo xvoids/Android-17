@@ -269,9 +269,14 @@ def interrupted(work, logs):
     active = (work/'run/platform17/out/.k518-scratch', work/'reports/shard-store.active')
     if 'exit' in prior:
         saved = disk_checkpoint(logs, work/'reports', prior)
-        if prior['exit']==1 and (os.path.lexists(work/'reports/stage-inputs.sha256') or
-                                not re.fullmatch('[a-f0-9]{40}',prior['commit'])):
-            sys.exit('Transition rollback not confirmed')
+        if prior['exit']==1:
+            local = work/'reports/stage-inputs.sha256'
+            checkpoint = results/'reports/linux/stage-inputs.sha256'
+            if (not re.fullmatch('[a-f0-9]{40}',prior['commit']) or
+                    (os.path.lexists(local) or os.path.lexists(checkpoint)) and
+                    (any(p.resolve()!=p or not p.is_file() for p in (local,checkpoint)) or
+                     local.read_bytes()!=checkpoint.read_bytes())):
+                sys.exit('Transition rollback not confirmed')
         if any(os.path.lexists(p) for p in active):
             sys.exit('Disk checkpoint must have a closed graph')
         if saved=='0' or os.path.lexists(results):

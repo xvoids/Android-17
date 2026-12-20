@@ -1,0 +1,79 @@
+"""Use the two real R8 depfiles when checking a completed dex build."""
+import os
+from pathlib import Path
+import re
+import stat
+
+ROOT = b'out/soong/.intermediates/'
+SAFE = re.compile(rb'[A-Za-z0-9_@./+~=-]+')
+SIDE = b'/dex_depfile_verifier/'
+SUFFIX = b'.depfile_verifier'
+REPORTS = (b'/proguard_dictionary', b'/proguard_usage.zip', b'/proguard_configuration')
+SHRUNK = b'/package-res-shrunken.apk'
+
+
+def regular(name, since, stamp):
+    try:
+        info = os.lstat(name)
+    except FileNotFoundError:
+        return None
+    if (stat.S_ISREG(info.st_mode) and info.st_uid==os.getuid() and info.st_nlink==1
+            and since<=info.st_mtime_ns<=info.st_ctime_ns<=stamp
+            and os.path.realpath(name)==os.path.abspath(name)):
+        return info
+
+
+def index(since, pending):
+    # The caller has validated the full log format. Keep the latest action
+    # tuple, including siblings, so a newer independent writer invalidates it.
+    rows = {}
+    with Path('out/.ninja_log').open('rb') as log:
+        next(log)
+        for line in log:
+            start,end,stamp,name,command = line.rstrip(b'\n').split(b'\t')
+            if name.startswith(ROOT) and name.endswith((b'.jar',b'.jar.d',SHRUNK,*REPORTS)):
+                rows[name] = (start,end,int(stamp),command)
+
+    def project(block,name):
+        if (not name.startswith(ROOT) or not SAFE.fullmatch(name) or not name.endswith(b'.jar')
+                or {b'',b'..',b'.'} & set(name.split(b'/')) or b'/dex/' not in name
+                or block.count(b'|@')!=1 or b'\r' in block or block.endswith(b'$\n')):
+            return
+        base,leaf = name.rsplit(b'/dex/',1)
+        if b'/' in leaf:
+            return
+        verifier = base+SIDE+leaf+SUFFIX
+        ref = rows.get(name)
+        if verifier not in pending or not ref or ref[2]<since:
+            return
+        dep = base+SIDE+leaf+b'.d'
+        line = re.sub(rb'\$\n +',b' ',block).split(b'\n',1)[0]
+        head,_,tail = line.partition(b'|@')
+        fields,_,rule = head.partition(b': ')
+        siblings = [base+suffix for suffix in REPORTS]
+        prefix = [b'build',name,b'|',*siblings]
+        if (not rule.lstrip().startswith(b'g.java.r8 ') or tail.split()!=[verifier] or
+                fields.split() not in (prefix+[dep],prefix+[base+SHRUNK,dep]) or
+                re.findall(rb'(?m)^ +outDepfile = (.+)$',block)!=[dep]):
+            return
+        for output in [name,*fields.split()[3:]]:
+            if rows.get(output)!=ref:
+                return
+        # The jar and the shrunk resources may already be gone after their
+        # last consumer. Never create replacements. A dry run must still
+        # resolve every input and run the unchanged DepfileVerifierRule.
+        kept = {dep,name+b'.d'}
+        for path in kept:
+            info = regular(path,since,ref[2])
+            if not info or not 0<info.st_size<=4<<20:
+                return
+        with open(dep,'rb') as a, open(name+b'.d','rb') as b:
+            if a.read()!=b.read():
+                return
+        for path in (name,base+SHRUNK,*siblings):
+            if path in fields.split() and os.path.lexists(path):
+                if not regular(path,since,ref[2]):
+                    return
+                kept.add(path)
+        return kept,{verifier}
+    return project

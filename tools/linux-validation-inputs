@@ -1,0 +1,197 @@
+"""Select expendable source inputs for the last, fixed TEST Ninja graph.
+
+The caller supplies all reachable Ninja inputs (including depfiles) and paths
+from the pending commands, then quarantines the proposals and checks the plan
+again. This module never changes the build tree.
+"""
+from collections import defaultdict
+from functools import lru_cache
+import gzip
+import hashlib
+import os
+import re
+import stat
+
+
+RUST = b'prebuilts/rust-toolchain/linux-x86/1.93.1/lib/rustlib/'
+FOREIGN = tuple(RUST + triple + b'/' for triple in (
+    b'x86_64-linux-android', b'i686-linux-android', b'aarch64-linux-android',
+    b'riscv64-linux-android', b'x86_64-pc-windows-gnu', b'x86_64-unknown-uefi',
+    b'i686-unknown-uefi', b'aarch64-unknown-uefi', b'aarch64-unknown-none',
+    b'armv7a-none-eabi', b'riscv32i-unknown-none-elf', b'riscv32imc-unknown-none-elf'))
+CLANG = b'prebuilts/clang/host/linux-x86/clang-r584948b/'
+LIBCXX = re.compile(rb'android_libc\+\+/[^/]+/(?:aarch64|riscv64|i386|x86_64)/lib/[^/]+')
+RUNTIME = re.compile(rb'lib/clang/22/lib/(?:linux/)?(?:'
+                     rb'(?:aarch64|aarch64-unknown-linux-musl|riscv64|i386)/[^/]+|'
+                     rb'libclang_rt\.[^/]+-(?:aarch64|i686|riscv64|x86_64)-android\.[^/]+)')
+SDK = re.compile(rb'prebuilts/sdk/(?:[1-9]|[12][0-9]|3[0-5])/.+\.jar')
+SDK_API = re.compile(rb'prebuilts/sdk/(?:[1-9]|[12][0-9]|3[0-6]|36\.1)/'
+                     rb'(?:public|system|system-server|test|module-lib)/api/[^/]+\.txt')
+JAR_ROOTS = (b'prebuilts/gradle-plugin/com/android/tools/', b'prebuilts/tools/common/',
+             b'prebuilts/bazel/common/android_tools/')
+VNDK = re.compile(rb'prebuilts/vndk/v3[1-4]/(?:arm|arm64|x86|x86_64)/arch-[^/]+/shared/.+\.so')
+IMPELLER = re.compile(rb'packages/services/display_safety/prebuilts/impeller/'
+                      rb'(?:android/(?:arm|arm64|x86|x86_64)|linux/x86_64)/impeller_sdk\.zip')
+# Cronet shares identical files between the two releases. Limit this exception
+# to data and fixtures, including when a native Cronet action is still pending.
+CRONET = re.compile(rb'external/cronet/(?:stable|tot)/third_party/(?:'
+                    rb'icu/source/(?:data|test/testdata)/.+\.(?:txt|ucm)|'
+                    rb'icu/(?:android|cast|chromecast_video|chromeos|common|flutter|flutter_desktop|ios)/icudt[bl]\.dat|'
+                    rb'boringssl/src/third_party/wycheproof_testvectors/.+\.(?:txt|json)|'
+                    rb'boringssl/src/crypto/(?:.*(?:test|vectors|kat).*|slhdsa/[^/]+)\.(?:txt|json)|'
+                    rb'perfetto/docs/images/.+\.png)')
+SOURCES = (b'external/', b'packages/')
+NATIVE = (b'.cc', b'.c', b'.cpp')
+KEEP = (b'external/icu/', b'external/dlmalloc/', b'external/sqlite/',
+        b'external/googletest/', b'external/pcre/', b'external/kotlinc/')
+GROUPS = (b'snapshot', b'declared-inputs', b'soong-inputs', b'header-inputs', b'sdk-jars', b'sdk-api')
+PINNED = (b'literal', b'icu-sources', b'included-sources', b'extra-api', b'stage-inputs')
+SAFE = re.compile(rb'[A-Za-z0-9_./@+-]+')
+
+
+def eligible(name):
+    if name.startswith(SOURCES):
+        if IMPELLER.fullmatch(name) or CRONET.fullmatch(name):
+            return True
+        return name.endswith(NATIVE+(b'.kt', b'.java')) and not name.startswith(KEEP)
+    if name.startswith(CLANG) and name.endswith((b'.so', b'.a')):
+        rel = name[len(CLANG):]
+        return LIBCXX.fullmatch(rel) or RUNTIME.fullmatch(rel)
+    return (name.startswith(FOREIGN) or SDK.fullmatch(name) or SDK_API.fullmatch(name)
+            or VNDK.fullmatch(name) or (name.startswith(JAR_ROOTS) and name.endswith(b'.jar')))
+
+
+def project(name):
+    depth = 3 if name.startswith(b'packages/') else 2
+    return b'/'.join(name.split(b'/', depth)[:depth])
+
+
+def select(protected):
+    """Return absolute byte paths and their stats, with every hardlink or none."""
+    tree = os.getcwdb()
+    work = os.path.dirname(os.path.dirname(tree))
+    reports = work+b'/reports/'
+    if tree != work+b'/run/platform17' or os.path.realpath(reports) != reports[:-1]:
+        raise ValueError('Unsafe TEST layout')
+
+    def report(name):
+        path = reports+name
+        info = os.lstat(path)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
+            raise ValueError('Unsafe report '+os.fsdecode(name))
+        return path
+
+    def manifest(group):
+        with open(report(group+b'.sha256'), 'rb') as stream:
+            for line in stream:
+                sha, name = line.rstrip(b'\n').split(b'  ', 1)
+                if not re.fullmatch(rb'[0-9a-f]{64}', sha):
+                    raise ValueError('Invalid receipt '+os.fsdecode(group))
+                yield name, sha
+
+    @lru_cache(maxsize=65536)
+    def resolve(path):
+        # A generated input can itself be a link into a source project.
+        # Cache common parent directories while the caller holds the lock.
+        parent, name = os.path.split(path)
+        if parent == path:
+            return path
+        path = os.path.join(resolve(parent), name)
+        return os.path.realpath(path) if os.path.islink(path) else path
+
+    reserved = set()
+    native = set()
+    for path in protected:
+        if not path:
+            continue
+        absolute = os.path.abspath(path)
+        real = os.path.realpath(path) if b'..' in path.split(b'/') else resolve(absolute)
+        for value in (absolute, real):
+            if value.startswith(tree+b'/out/'):
+                continue
+            reserved.add(value)
+            if value.startswith(tree+b'/'):
+                rel = value[len(tree)+1:]
+                if rel.startswith(SOURCES) and rel.endswith(NATIVE+(b'.cxx', b'.S', b'.mm')):
+                    native.add(project(rel))
+    resolve.cache_clear()
+    for group in PINNED:
+        reserved.update(tree+b'/'+name for name, _ in manifest(group))
+
+    @lru_cache(maxsize=None)
+    def available(folder):
+        if folder in reserved:
+            return False
+        if folder == work:
+            return True
+        if not folder.startswith(work+b'/') or not available(os.path.dirname(folder)):
+            return False
+        try:
+            return stat.S_ISDIR(os.lstat(folder).st_mode)
+        except FileNotFoundError:
+            return False
+
+    # Restrict the proposal to inputs present on the pinned source media.
+    # Keep symlink targets even when an alias lives outside the candidate roots.
+    inventory = {}
+    with gzip.open(report(b'inventory.tsv.gz'), 'rb') as stream:
+        for row in stream:
+            kind, size, name = row.rstrip(b'\n').split(b'\t')
+            if name.startswith(b'/') or b'..' in name.split(b'/'):
+                continue
+            if kind == b'symlink':
+                if os.path.islink(name):
+                    reserved.add(os.path.realpath(name))
+            elif (eligible(name) and SAFE.fullmatch(name) and
+                  not {b'', b'.', b'..', b'.git', b'.repo'}.intersection(name.split(b'/')) and
+                  not (name.endswith(NATIVE) and project(name) in native)):
+                inventory[name] = int(size)
+
+    entries = {}
+    for group in GROUPS:
+        for name, digest in manifest(group):
+            if name in inventory:
+                sha, groups = entries.setdefault(name, (digest, set()))
+                if sha != digest:
+                    raise ValueError('Conflicting source receipts '+os.fsdecode(name))
+                groups.add(group)
+
+    def regular(path):
+        if path in reserved or not available(os.path.dirname(path)):
+            return None
+        try:
+            info = os.lstat(path)
+        except FileNotFoundError:
+            return None
+        if stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and info.st_blocks:
+            return info
+
+    links = defaultdict(list)
+    for name, (digest, groups) in entries.items():
+        path = tree+b'/'+name
+        info = regular(path)
+        if not info or info.st_size != inventory[name]:
+            continue
+        aliases = links[info.st_dev, info.st_ino]
+        aliases.append((path, info, digest))
+        if info.st_nlink > 1:
+            for group in sorted(groups):
+                copy = work+b'/'+group+b'/'+name
+                other = regular(copy)
+                if other and os.path.samestat(info, other):
+                    aliases.append((copy, other, digest))
+
+    result = []
+    for aliases in links.values():
+        path, info, digest = aliases[0]
+        if len(aliases) != info.st_nlink or any(sha != digest for _, _, sha in aliases):
+            continue
+        with open(path, 'rb') as stream:
+            actual = hashlib.file_digest(stream, 'sha256').hexdigest().encode()
+            after = os.fstat(stream.fileno())
+        if (not os.path.samestat(info, after) or info.st_ctime_ns != after.st_ctime_ns
+                or info.st_mtime_ns != after.st_mtime_ns or info.st_size != after.st_size
+                or actual != digest):
+            raise ValueError('Changed validation input '+os.fsdecode(path))
+        result.extend((p, st) for p, st, _ in aliases)
+    return result

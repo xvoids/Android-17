@@ -1,10 +1,21 @@
 #!/usr/bin/env bash
-# Only archived attempts, never the active reports or the final export.
+# Archived attempts and, by request, the last closed disk checkpoint.
 set -euo pipefail
+start=$(date +%s%3N)
 work=${1:?expected work}
 [[ $(realpath -e "$work") == "$work" ]]
 shopt -s nullglob
 copies=("$work"/.failed-graph.????????/results "$work-interim" "$work-components")
+if [[ ${2:-} == --checkpoint ]]; then
+    [[ ! -e $work-kit && ! -L $work-kit && ! -e $work/reports/shard-store.active ]]
+    awk '$1=="images"{disk=$6==125 && $12=="disk-limit"} END{exit !(disk && $1=="save" && $6==0)}' "$work/reports/budget.tsv"
+    for file in budget.tsv images.log stage-inputs.sha256; do
+        cmp "$work-results/reports/linux/$file" "$work/reports/$file"
+    done
+    copies+=("$work-results")
+else
+    [[ $# == 1 ]]
+fi
 (( ${#copies[@]} > 1 )) || exit 0
 verify() {
     local copy
@@ -25,4 +36,4 @@ for copy in "${partials[@]}"; do
 done
 hardlink --prioritize-trees --mount --respect-name --ignore-time --minimum-size 4096 "${copies[@]}" "${partials[@]}"
 verify
-echo "archived exports ${#copies[@]} free_delta $(( $(df -B1 --output=avail "$work" | tail -1) - before ))"
+echo "archived exports ${#copies[@]} free_delta $(( $(df -B1 --output=avail "$work" | tail -1) - before )) duration_ms $(($(date +%s%3N)-start))"

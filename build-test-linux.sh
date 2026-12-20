@@ -433,6 +433,7 @@ finish_build() {
         if ((next_stage && saved==0)); then
             echo 'Continuing with the verified stage inputs'
             exec 8>&- 9>&-
+            export K518_AUTO_SPLIT_PID=$BASHPID
             exec ./build-test-linux.sh "$work"
         fi
         if (( saved && !rc )); then rc=$saved; fi
@@ -544,6 +545,9 @@ main() {
         local prior strict disk_stop=0
         if [[ $(tail -2 "$tree/platform17/out/k518-stages.tsv" | head -1 | cut -f1) == platform-ninja ]] &&
            awk '$1=="images"{disk=$6==125 && $12=="disk-limit"} END{exit !disk}' "$work/reports/budget.tsv"; then
+            if [[ -s $work/reports/stage-inputs.sha256 ]]; then
+                tools/linux-share-exports "$work" --checkpoint 2>&1 | tee -a "$work/reports/compact-outputs.log"
+            fi
             if tools/linux-budget-run "$work" --check-space; then :; else
                 [[ $? == 125 ]] || exit 1
                 split_graph
@@ -566,7 +570,16 @@ main() {
             done <<< "$K518_RETRY_COMMITS"
             unset K518_RETRY_COMMITS
         fi
-        git rev-parse HEAD >> "$work/reports/resumed-with.txt"
+        # A graph split restarts this script in the same process, without
+        # beginning a new controller measurement or changing the recipe.
+        if [[ ${K518_AUTO_SPLIT_PID:-} == "$BASHPID" ]]; then
+            local receipt=$work/reports/build-script.commit
+            if [[ -s $work/reports/resumed-with.txt ]]; then receipt=$work/reports/resumed-with.txt; fi
+            [[ $(tail -1 "$receipt") == "$(git rev-parse HEAD)" ]]
+        else
+            git rev-parse HEAD >> "$work/reports/resumed-with.txt"
+        fi
+        unset K518_AUTO_SPLIT_PID
         run share-exports tools/linux-share-exports "$work"
         if ((disk_stop)); then step vendor-prefix; fi
         if awk '$1=="images"{ok=$6=="0"} END{exit !ok}' "$work/reports/budget.tsv"; then
