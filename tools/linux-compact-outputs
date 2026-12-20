@@ -237,7 +237,7 @@ def commit(tmp, state, derived, expected, paths, keep, log):
         # Limit sharing to removed Kati installs. The system filesystem
         # keeps its original files, permissions, timestamps and link targets.
         started = time.monotonic_ns()
-        count,size = project['share_system'](keep-expected[0]-expected[1])
+        count,size = project['share_system'](keep,expected[0])
         verify(receipt)
         print('Shared verified system installs',count,'bytes',size,
               'duration_ms',(time.monotonic_ns()-started)//10**6,flush=True)

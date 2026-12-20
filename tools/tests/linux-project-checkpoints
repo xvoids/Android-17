@@ -103,11 +103,14 @@ with tempfile.TemporaryDirectory() as folder, chdir(folder):
     before = g['staging_hash']()
     copied = product/'system/copy'
     names = {bytes(copied)}
+    assert g['share_system'](names,names)==(0,0)
+    assert g['share_system'](names,{bytes(system/'copy')})==(0,0)
     copied.write_bytes(b'y'*32768)
-    fail(lambda: g['share_system'](names))
+    fail(lambda: g['share_system'](names,set()))
     copied.write_bytes(b'x'*32768)
-    assert g['share_system'](names)[0]==1 and copied.samefile(system/'copy')
-    assert g['share_system'](names)==(0,0) and g['staging_hash']()==before
+    assert g['share_system'](names,set(),check_only=True)[0]==1 and not copied.samefile(system/'copy')
+    assert g['share_system'](names,set())[0]==1 and copied.samefile(system/'copy')
+    assert g['share_system'](names,set())==(0,0) and g['staging_hash']()==before
     assert g['staging_inputs']()==stage
     src, dest = Path('orig'), Path('result')
     body = g['HEADER']+b'in\n    description = assemble\n'

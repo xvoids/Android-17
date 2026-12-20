@@ -77,10 +77,14 @@ def profile(work, logs, hold, data, samples, sink, keep_base=False, prior=None):
     graph = ''
     collector = None
     env = dict(os.environ, JOBS='4', K518_Q_JOBS='4', K518_BUDGET_GIB='45')
-    env.pop('K518_RETRY_COMMIT', None)
+    env.pop('K518_RETRY_COMMITS', None)
     if prior:
         if prior.get('exit')==1:
-            env['K518_RETRY_COMMIT'] = prior['commit']
+            retry, revisions = prior, []
+            while retry.get('exit')==1:
+                revisions.append(retry['commit'])
+                retry = json.loads((logs/retry['previous']/'monitor.json').read_text())
+            env['K518_RETRY_COMMITS'] = '\n'.join(reversed(revisions))
         # Seed the comparison before launch. Ninja may compact its log and
         # replay the old rows after restart. They are not new build actions.
         platform.copy(out/'.ninja_log', sink, prior['time_ms'], 'prior-A')
@@ -169,7 +173,7 @@ def private(path):
         sys.exit('Expected private build directory: '+str(path))
 
 
-def disk_checkpoint(logs, reports, prior, *, archived=False):
+def disk_checkpoint(logs, reports, prior, *, archived=False, root=None):
     """Match a closed disk stop to its own time window, also after final export."""
     for path in (reports/'budget.tsv', reports/'k518-stages.tsv', logs/'console.log'):
         if path.resolve()!=path or not path.is_file():
@@ -192,13 +196,15 @@ def disk_checkpoint(logs, reports, prior, *, archived=False):
                 or not re.search(r'^Verified post-retirement plan \d+ [a-f0-9]{64} retiring \d+ files$',text,re.M)
                 or re.search(r'^stage=', text,re.M)):
             sys.exit('Expected a verified rollback before starting any stage')
-        folder = (logs.parent if archived else logs)/prior['previous']
+        root = root or (logs.parent if archived else logs)
+        folder = root/prior['previous']
         private(folder)
         original = json.loads((folder/'monitor.json').read_text())
-        if (original.get('exit')!=125 or not original['valid'] or original['max_free']>=LIMIT or
-                original['time_ms']>prior['start_ms'] or original['reserved']!=prior['reserved']):
+        if (original.get('exit') not in (1,125) or not original['valid'] or original['max_free']>=LIMIT or
+                not original['start_ms']<original['time_ms']<=prior['start_ms'] or
+                original['reserved']!=prior['reserved'] or not re.fullmatch('[a-f0-9]{40}',original['commit'])):
             sys.exit('Missing original disk checkpoint')
-        return disk_checkpoint(folder,reports,original,archived=archived)
+        return disk_checkpoint(folder,reports,original,archived=archived,root=root)
     if not archived and ledger[-3:]!=rows[-3:]:
         sys.exit('Build ledger changed after the disk stop')
     if prior.get('exit')!=125 or [r['stage'] for r in rows[-3:]]!=['images','vendor-prefix','save']:

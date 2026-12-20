@@ -93,18 +93,20 @@ def staging_hash(compare=False):
     return hashlib.sha256(json.dumps(sorted(records), separators=(',', ':')).encode()).hexdigest()
 
 
-def share_system(names):
-    """Keep the original staged inode for immutable copies with no pending reader."""
+def share_system(names, outputs, *, check_only=False):
+    """Keep the original staged inode. Readers are safe, future writers are not."""
     root = Path(os.fsdecode(BASE))/'system'
     prefix = os.fsencode(PRODUCT)+b'/system/'
     total = count = 0
     with tempfile.TemporaryDirectory(dir='out') as folder:
         temp = Path(folder)/'link'
-        for name in sorted(names):
+        for name in sorted(names-outputs):
             if not name.startswith(prefix) or {b'..', b'.', b''} & set(name.split(b'/')):
                 continue
             dst = Path(os.fsdecode(name))
             src = root/dst.relative_to(PRODUCT)
+            if os.fsencode(src) in outputs:
+                continue
             if not src.is_file() or src.resolve()!=src.absolute() or dst.resolve()!=dst.absolute():
                 continue
             a,b = src.lstat(),dst.lstat()
@@ -114,11 +116,12 @@ def share_system(names):
                     os.listxattr(src) or os.listxattr(dst)):
                 continue
             check(digest(src)==digest(dst),dst)
-            os.link(src,temp,follow_symlinks=False)
-            check(os.path.samestat(a,temp.lstat()) and os.path.samestat(b,dst.lstat())
-                  and b.st_ctime_ns==dst.lstat().st_ctime_ns, dst)
-            temp.replace(dst)
-            check(src.samefile(dst),dst)
+            if not check_only:
+                os.link(src,temp,follow_symlinks=False)
+                check(os.path.samestat(a,temp.lstat()) and os.path.samestat(b,dst.lstat())
+                      and b.st_ctime_ns==dst.lstat().st_ctime_ns, dst)
+                temp.replace(dst)
+                check(src.samefile(dst),dst)
             total += b.st_blocks*512
             count += 1
     return count,total

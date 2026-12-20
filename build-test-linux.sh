@@ -559,10 +559,12 @@ main() {
         prior=$(mktemp -d "$work/.failed-graph.XXXXXXXX")
         mv -T "$work-results" "$prior/results"
         trap finish_build EXIT
-        if [[ -n ${K518_RETRY_COMMIT:-} ]]; then
-            [[ $K518_RETRY_COMMIT =~ ^[0-9a-f]{40}$ ]]
-            printf '%s\n' "$K518_RETRY_COMMIT" >> "$work/reports/resumed-with.txt"
-            unset K518_RETRY_COMMIT
+        if [[ -n ${K518_RETRY_COMMITS:-} ]]; then
+            while read -r rev; do
+                [[ $rev =~ ^[0-9a-f]{40}$ ]]
+                printf '%s\n' "$rev" >> "$work/reports/resumed-with.txt"
+            done <<< "$K518_RETRY_COMMITS"
+            unset K518_RETRY_COMMITS
         fi
         git rev-parse HEAD >> "$work/reports/resumed-with.txt"
         run share-exports tools/linux-share-exports "$work"
