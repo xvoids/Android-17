@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Verify the paired TEST CIL with neverallow checks enabled. No device or mounts.
+set -euo pipefail
+umask 077
+start=$(date +%s%3N)
+tools=$(realpath "$(dirname "$0")")
+tmp=$(mktemp -d /tmp/k518-policy.XXXXXXXX)
+finish() {
+    local rc=$?
+    rm -rf -- "$tmp"
+    printf 'TEST policy exit=%s duration_ms=%s\n' "$rc" "$(($(date +%s%3N)-start))"
+}
+trap finish EXIT
+trap 'echo "Failed policy check at line $LINENO" >&2' ERR
+source /etc/os-release
+[[ $ID == debian && $VERSION_ID == 13 && $(dpkg --print-architecture) == amd64 ]]
+package() {
+    local sha=$1 path=$2
+    curl -fsSL --retry 3 "https://deb.debian.org/debian/$path" -o "$tmp/tool.deb"
+    echo "$sha  $tmp/tool.deb" | sha256sum --quiet -c -
+    dpkg-deb -x "$tmp/tool.deb" "$tmp/deb"
+}
+if [[ $# == 1 ]]; then
+    kit=$(realpath -e -- "$1")
+    (cd "$kit"; sha256sum --quiet -c SHA256SUMS)
+    echo 'Kit checksums OK'
+    while read -r sha path; do
+        package "$sha" "$path"
+    done < <(awk '$2 ~ /^pool\/main\/e\/.*\/(erofs-utils|e2fsprogs|libext2fs2t64|libss2|libcom-err2)_/ {print $1,$2}' "$tools/linux-system-host")
+    export LD_LIBRARY_PATH="$tmp/deb/usr/lib/x86_64-linux-gnu"
+    mkdir -p "$tmp/vendor/selinux"
+    "$tmp/deb/usr/bin/fsck.erofs" --extract="$tmp/os" --no-preserve-owner --preserve-perms "$kit/images/system.img"
+    for f in genfs_labels_version.txt plat_sepolicy_vers.txt plat_pub_versioned.cil vendor_sepolicy.cil; do
+        "$tmp/deb/usr/sbin/debugfs" -R "dump /etc/selinux/$f $tmp/vendor/selinux/$f" "$kit/images/vendor1-prefix.img"
+        [[ -s $tmp/vendor/selinux/$f ]]
+    done
+    system=$tmp/os/system
+    vendor=$tmp/vendor/selinux
+elif [[ $# == 4 && $1 == --extracted ]]; then
+    compiler=$4
+    system=$2
+    vendor=$3/etc/selinux
+else
+    echo "Usage: $0 WORK-kit | --extracted SYSTEM VENDOR AOSP_SECILC" >&2
+    exit 2
+fi
+s=$system/etc/selinux
+x=$system/system_ext/etc/selinux
+p=$system/product/etc/selinux
+sha256sum -c - <<PIN
+c7fe9e7a9ae97144873b03f4861c47298627f8d42f78319968c989c407e48f4e  $s/plat_file_contexts
+b8577f6a92410382b536136e788805c5c2d128bdc48bdfc524a4ab2fea0025c8  $s/plat_sepolicy.cil
+dff9a09c1761c315adb121b8b72cc498eac188611a8e8cbb142ea1be74962737  $vendor/vendor_sepolicy.cil
+PIN
+version=$(cat "$vendor/plat_sepolicy_vers.txt")
+genfs=$(cat "$vendor/genfs_labels_version.txt")
+[[ $version == 202604 && $genfs == 202604 ]]
+cil=("$s/plat_sepolicy.cil" "$s/mapping/$version.cil")
+for file in "$s/mapping/$version.compat.cil" "$x/system_ext_sepolicy.cil" "$x/mapping/$version.cil" "$x/mapping/$version.compat.cil" \
+    "$p/product_sepolicy.cil" "$p/mapping/$version.cil"; do
+    if [[ -e $file ]]; then cil+=("$file"); fi
+done
+cil+=("$vendor/plat_pub_versioned.cil" "$vendor/vendor_sepolicy.cil")
+cil+=("$s/plat_sepolicy_genfs_$genfs.cil")
+sha256sum "${cil[@]}"
+grep -Fxq '(type sysfs_mmc)' "$vendor/vendor_sepolicy.cil"
+grep -Fxq "$(grep '^[(]genfscon sysfs ' "$tools/test-inputs/k518-emmc-cid.cil")" "$vendor/vendor_sepolicy.cil"
+grep -Fxq '(allow android17_mng_bridge_guardian sysfs_mmc (file (getattr open read)))' "$s/plat_sepolicy.cil"
+if [[ $# == 1 || ! -x $compiler ]]; then
+    "$tools/linux-secilc-host" "$tmp/compiler"
+    compiler=$tmp/compiler/secilc
+fi
+sha256sum "$compiler"
+"$compiler" -m -M true -G -c 30 "${cil[@]}" -o "$tmp/policy" -f "$tmp/contexts"
+[[ -s $tmp/policy ]]
+echo "Combined CIL compiled with neverallow checks, mapping=$version, policyvers=30"

@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Verify disk-stop eligibility and archival receipts without starting a controller."""
+import json
+import os
+from pathlib import Path
+import runpy
+import tempfile
+
+os.umask(0o077)
+control = runpy.run_path(str(Path(__file__).resolve().parents[1]/'linux-compact-control'))
+
+
+def reject(work, logs):
+    try:
+        control['interrupted'](work, logs)
+    except SystemExit:
+        return
+    raise AssertionError('Accepted unverified disk checkpoint')
+
+
+with tempfile.TemporaryDirectory() as d:
+    root = Path(d).resolve()
+    work, results, logs = (root/name for name in ('w','w-results','w-control'))
+    reports = work/'reports'
+    for folder in (work, reports, root/'w-components', results, logs):
+        folder.mkdir()
+    (work/'.linux-build.lock').touch()
+    commit = 'a'*40
+    (reports/'build-script.commit').write_text(commit)
+    (reports/'budget.json').write_text(json.dumps(dict(device=work.stat().st_dev,budget_bytes=45<<30)))
+    (reports/'k518-stages.tsv').write_text('platform-ninja\t20\nend-0\t30\n')
+    d = dict(controller_pid=10**7, build_pid=10**7+1, exit=125, commit=commit, start_ms=1, time_ms=100,
+             elapsed_ms=99, valid=True, max_free=49_000_000_000, reserved=1<<30)
+    (logs/'monitor.json').write_text(json.dumps(d))
+    for name in ('samples.tsv','ninja.tsv.gz','base.log','profile.md'):
+        (logs/name).touch()
+    ledger = reports/'budget.tsv'
+    manifest = results/'SHA256SUMS'
+    console = logs/'console.log'
+    for saved in (0,125):
+        with ledger.open('w') as journal, console.open('w') as output:
+            print('stage start_ms end_ms duration_ms elapsed_ms exit peak_delta_bytes peak_cgroup_bytes reason'
+                  .replace(' ','\t'), file=journal)
+            for name,start,code in (('images',10,125),('vendor-prefix',40,0),('save',70,saved)):
+                why = 'disk-limit' if code else 'command'
+                print(name,start,start+20,20,start+19,code,10,5,why,sep='\t',file=journal)
+                print(f'stage={name} duration_ms=20 elapsed_ms={start+19} exit={code} '
+                      f'peak_delta_bytes=10 peak_cgroup_bytes=5 reason={why}',file=output)
+            print('TEST exit=125 elapsed_ms=98',file=output)
+        reject(work, logs)
+        if saved:
+            manifest.unlink()
+        else:
+            manifest.touch()
+        prior, old, files, initial = control['interrupted'](work, logs)
+        assert prior==d and old==logs/'previous-1' and logs/'profile.md' in files
+        assert initial['initial_reserved']==d['reserved']
+        before = ledger.read_text()
+        with ledger.open('a') as f:
+            print('images\t110\t115\t5\t114\t0\t10\t5\tcommand',file=f)
+        reject(work, logs)
+        assert control['disk_checkpoint'](logs,reports,d,archived=True)==str(saved)
+        ledger.write_text(before)
+        if not saved:
+            folder = logs/'previous-1'
+            folder.mkdir()
+            for path in (console,logs/'monitor.json'):
+                (folder/path.name).write_bytes(path.read_bytes())
+            attempt = dict(d,exit=1,continued=True,start_ms=110,time_ms=200,
+                           elapsed_ms=90,previous=folder.name)
+            (logs/'monitor.json').write_text(json.dumps(attempt))
+            (reports/'compact-failures.tsv').write_text('120\t50\t0\t0\n')
+            console.write_text('Verified post-retirement plan 1 '+'a'*64+' retiring 1 files\n'
+                               'Ninja stage did not commit, duration_ms 50\n'
+                               'ValueError: Insufficient verified stage savings\n')
+            local = reports/'stage-inputs.sha256'
+            copy = results/'reports/linux'/local.name
+            copy.parent.mkdir(parents=True)
+            local.write_text('a'*64+'  @system-staging\n')
+            reject(work,logs)
+            copy.write_text('b'*64+'  @system-staging\n')
+            reject(work,logs)
+            copy.write_bytes(local.read_bytes())
+            assert control['interrupted'](work,logs)[0]==attempt
+            for path in (console,logs/'monitor.json'):
+                (folder/path.name).replace(path)
+            folder.rmdir()
+        console.write_text(console.read_text().replace('stage=images','stage=other'))
+        reject(work, logs)
+    (logs/'monitor.json').write_text(json.dumps(dict(d,exit=1)))
+    reject(work, logs)
+
+    folder = logs/'previous-1'
+    folder.mkdir()
+    (folder/'monitor.json').write_text(json.dumps(d))
+    metrics = dict(d, exit=2, continued=True, previous=folder.name, start_ms=110, time_ms=210)
+    (logs/'monitor.json').write_text(json.dumps(metrics))
+    manifest.touch()
+    events = ('ninja-resume\t121\nninja-plan\t122\nplatform-ninja\t123\nend-2\t139\n')
+    (reports/'k518-stages.tsv').write_text(events)
+    panic = ('Could not open out/soong/build.aosp_arm.0.ninja due to stat '
+             'out/soong/build.aosp_arm.0.ninja: no such file or directory')
+    digest = 'dfc098630ae5854aaacf4006765d935f127ac43e59736bb45e43d368e8f4d2c0'
+    (reports/'compact-outputs.log').write_text(f'Verified post-retirement plan 2792 {digest} retiring 20 files\n')
+    trace = (f'Ninja lifetime plan 2792 {digest} duration_ms 2\n'
+             + ''.join(f'[{100*n//2792:3}% {n}/2792 1s remaining] check\n' for n in range(1,2793))
+             + 'Ninja consumed 2792 retired 20 bytes 100 gc_ms 2 changed 0\n'
+             f'11:06:19 {panic}\n\npanic: {panic}\n\t [recovered, repanicked]\n\n'
+             'goroutine 1 [running]:\nlogger.Cleanup()\n\tlogger.go:231\npanic()\n\tpanic.go:783\n'
+             'main.writeBuildDiskUsageMetrics(0xc0)\n\t/test/build/soong/cmd/soong_ui/main.go:283 +0x345\n'
+             'main.main()\n\t/test/build/soong/cmd/soong_ui/main.go:260 +0x13f0\n'
+             'shard-store inactive duration_ms 0\n'
+             'stage=images duration_ms=20 elapsed_ms=139 exit=2 peak_delta_bytes=10 peak_cgroup_bytes=5 reason=command\n')
+    suffix = ('stage=save duration_ms=20 elapsed_ms=169 exit=0 peak_delta_bytes=10 peak_cgroup_bytes=5 reason=command\n'
+              'TEST exit=2 elapsed_ms=99\n')
+    before += 'images\t120\t140\t20\t139\t2\t10\t5\tcommand\nsave\t150\t170\t20\t169\t0\t10\t5\tcommand\n'
+    ledger.write_text(before)
+    images = reports/'images.log'
+    for bad in (trace.replace(' 87/2792',' 86/2792'), trace.replace(digest,'0'*64),
+                trace.replace('consumed 2792','consumed 2791'), trace.replace('changed 0','changed 1'),
+                trace.replace('arm.0.ninja','arm.1.ninja'), trace.replace('DiskUsage','Other'),
+                trace.replace('11:06:19','FAILED: test\n11:06:19')):
+        console.write_text(bad+suffix)
+        images.write_text(bad)
+        reject(work,logs)
+    console.write_text(trace+suffix)
+    reject(work,logs)
+    images.write_text(trace)
+    assert control['interrupted'](work,logs)[0]==metrics
+    for bad in (before.replace('139\t2','139\t1'), before.replace('169\t0','169\t125'),
+                before.replace('save\t150','save\t130')):
+        ledger.write_text(bad)
+        reject(work,logs)
+    ledger.write_text(before)
+    (reports/'k518-stages.tsv').write_text(events.replace('end-2','end-0'))
+    reject(work,logs)
+    (reports/'k518-stages.tsv').write_text(events+'platform-ninja\t250\nend-0\t260\n')
+    ledger.write_text(before+'images\t240\t270\t30\t269\t0\t10\t5\tcommand\n')
+    images.write_text(trace+'later successful platform handoff\n')
+    reject(work,logs)
+    assert control['disk_checkpoint'](logs,reports,metrics,archived=True)=='0'
+print('Verified disk checkpoints, rejected transitions and the completed Ninja metrics stop')

@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""Retry transient GitHub fetch failures without changing any input revision."""
+import os
+import re
+import subprocess
+import sys
+import time
+
+if (len(sys.argv) < 4 or
+        not re.fullmatch(r'https://github\.com/[\w.-]+/[\w.-]+\.git', sys.argv[2]) or
+        not all(re.fullmatch('[a-f0-9]{40}', rev) for rev in sys.argv[3:])):
+    sys.exit('Expected checkout, GitHub HTTPS repository and pinned commit IDs')
+_, folder, url, *revisions = sys.argv
+transient = re.compile(
+    rb'returned error: (?:408|429|500|502|503|504)\b|HTTP/[\d.]+ (?:429|50[0234])\b|'
+    rb'connection (?:timed out|timeout|reset)|could not resolve host|'
+    rb'failed to connect|operation timed out|RPC failed; curl (?:18|28|52|55|56|92)\b',
+    re.I)
+env = dict(os.environ, LC_ALL='C', GIT_TERMINAL_PROMPT='0')
+git = ['git', '-C', folder]
+for attempt, delay in enumerate((0, 2, 5, 15, 30), 1):
+    time.sleep(delay)
+    start = time.monotonic_ns()
+    proc = subprocess.run([*git, 'fetch', '-q', '--no-tags', '--depth=1', url, *revisions],
+                          stderr=subprocess.PIPE, env=env)
+    elapsed = (time.monotonic_ns()-start)//1000000
+    print('git-fetch', url, 'attempt', attempt, 'delay_s', delay, 'duration_ms', elapsed,
+          'exit', proc.returncode, file=sys.stderr, flush=True)
+    if proc.returncode == 0:
+        for rev in revisions:
+            actual = subprocess.check_output([*git, 'rev-parse', '--verify', rev+'^{commit}'],
+                                             env=env, text=True).strip()
+            if actual != rev:
+                sys.exit('Unexpected fetched revision')
+        break
+    if attempt == 5 or not transient.search(proc.stderr):
+        sys.stderr.buffer.write(proc.stderr)
+        sys.exit(proc.returncode)
+    print('Temporary Git transport failure, retrying same revision', file=sys.stderr)

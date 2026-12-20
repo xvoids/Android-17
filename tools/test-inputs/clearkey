@@ -13,7 +13,7 @@ check_hal() {
     local n=0 count
     for xml in "$@"; do
         [[ -f $xml ]] || continue
-        count=$(/usr/bin/xmllint --nonet --xpath "$xpath" "$xml")
+        count=$("${XMLLINT:-/usr/bin/xmllint}" --nonet --xpath "$xpath" "$xml")
         n=$((n+count))
     done
     [[ $n == 1 ]] || { echo "Expected one ClearKey AIDL v2 declaration, found $n"; exit 1; }

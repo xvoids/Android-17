@@ -1,0 +1,81 @@
+#!/usr/bin/python3 -I
+"""Share only Kati's two unchanged copies of the TEST Soong system image."""
+import os
+from pathlib import Path
+import re
+import stat
+import tempfile
+import time
+
+PRODUCT = b'out/target/product/generic/'
+SOURCE = b'out/soong/.intermediates/build/make/target/product/gsi/aosp_system_image/android_common/system.img'
+STAGE = PRODUCT+b'obj/PACKAGING/system_intermediates/'
+COPIED = STAGE+b'system.img'
+INSTALLED = PRODUCT+b'system.img'
+KATI = Path('out/build-aosp_arm.ninja')
+
+
+def check(ok):
+    if not ok:
+        raise ValueError('Unexpected K518 TEST system image copy rules')
+
+
+def link_images(data: bytes) -> bytes:
+    edits = []
+    for src,dst,title,tail in ((SOURCE,COPIED,b'Copy: ',b''),
+                               (COPIED,INSTALLED,b'Install system fs image: ',b' && (true )')):
+        marker = b'\n description = '+title+dst+b'\n'
+        pos = data.find(marker)
+        check(pos>=0 and data.find(marker,pos+1)<0)
+        rule = data[data.rfind(b'\n',0,pos)+1:pos]
+        check(re.fullmatch(rb'rule rule[0-9]+',rule) and data.count(rule+b'\n')==1)
+        start = pos+len(marker)
+        end = data.index(b'\n',start)
+        command = data[start:end]
+        paths = rb'\"'+src+rb'\" \"'+dst+rb'\"'
+        prefix = b' command = /bin/bash -c "(rm -f '+dst+b' ) && ('
+        suffix = b' )'+tail+b'"'
+        original = prefix+b'cp '+paths+suffix
+        linked = prefix+b'ln '+paths+b' ) && (cmp '+paths+suffix
+        check(command in (original,linked))
+        build = b'\nbuild '+dst+b': '
+        token = rule.split()[1]+b' '
+        edge = build+token+src
+        check(data.count(build)==1 and data.count(b': '+token)==1)
+        if dst==INSTALLED:
+            check(data.startswith(edge+b'\n',end))
+        else:
+            check(data.startswith(edge+b' '+STAGE+b'file_diff.timestamp ',end))
+        if command==original:
+            edits.append((start,end,linked))
+    # Refuse partial edits. Keep the validation list and every other rule byte-for-byte.
+    if not edits:
+        return data
+    check(len(edits)==2)
+    (a,b,first),(c,d,second) = sorted(edits)
+    view = memoryview(data)
+    return b''.join((view[:a],first,view[b:c],second,view[d:]))
+
+
+def main():
+    start = time.monotonic_ns()
+    check(Path.cwd().parts[-2:]==('run','platform17') and KATI.resolve()==KATI.absolute())
+    info = KATI.lstat()
+    check(stat.S_ISREG(info.st_mode) and info.st_nlink==1 and info.st_uid==os.getuid())
+    data = KATI.read_bytes()
+    result = link_images(data)
+    if result is not data:
+        with tempfile.TemporaryDirectory(dir=KATI.parent,prefix='.k518-images-') as tmp:
+            pending = Path(tmp)/KATI.name
+            with pending.open('xb') as f:
+                f.write(result)
+                os.fchmod(f.fileno(),stat.S_IMODE(info.st_mode))
+            now = KATI.lstat()
+            check(os.path.samestat(info,now) and info.st_ctime_ns==now.st_ctime_ns)
+            pending.replace(KATI)
+    print('Verified two system image links, changed',int(result is not data),
+          'duration_ms',(time.monotonic_ns()-start)//10**6,flush=True)
+
+
+if __name__=='__main__':
+    main()

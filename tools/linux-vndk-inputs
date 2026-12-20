@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Restore the Q trees and build the three ARM runtime archives, not the APEX.
+set -euo pipefail
+started_ms=$(date +%s%3N)
+source "$(dirname "$0")/linux-timing.sh"
+umask 077
+cd "${1:?expected test-linux workspace}"
+timing_init "$PWD/reports" restore-targets
+exec > >(tee reports/vndk.log) 2> >(tee reports/vndk.stderr >&2)
+llvm=${ANDROID_NDK_ROOT:?Android NDK r30 required}/toolchains/llvm/prebuilt/linux-x86_64/bin
+[[ -x $llvm/clang && -x $llvm/clang++ ]]
+export CMAKE_BUILD_PARALLEL_LEVEL=${JOBS:-2}
+q=$PWD/base/MacBuild/experimental/vndk29
+for mode in targets host fs rt gcc; do
+    if [[ $mode != targets ]]; then next_stage "restore-$mode"; fi
+    [[ ! -e q-$mode && ! -L q-$mode ]]
+    bash tools/test-inputs/restore "$mode" "$PWD/q-$mode"
+done
+next_stage q-overlay
+bash "$q/stage-q-vndk29-blueprints.sh" "$PWD/q-targets"
+bash "$q/apply-q-vndk29-target-port.sh" "$PWD/q-targets"
+K518_VERIFY_Q_SOURCE_PORT=1 bash "$q/apply-q-vndk29-target-port.sh" "$PWD/q-targets"
+next_stage q-runtime
+mkdir runtime
+for file in build-arm-builtins build-arm-scudo build-arm-ubsan-minimal build-q-static-runtimes; do
+    sed -e 's/xcrun -f clang/command -v clang/g' \
+        -e 's|^flags="-march|flags="-ffile-prefix-map=$src=compiler-rt -march|' \
+        -e 's|^flags=(--target|flags=("-ffile-prefix-map=$rt=compiler-rt" --target|'  "$q/$file.sh" > "runtime/$file.sh"
+done
+bash runtime/build-q-static-runtimes.sh "$PWD/q-targets" "$PWD/q-rt" "$llvm"
+echo "ARM runtime archives built. VNDK 29 APEX still required."

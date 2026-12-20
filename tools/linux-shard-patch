@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Run from platform17 before make. The Soong wrapper must restore .ninja files."""
+import hashlib
+import os
+from pathlib import Path
+import stat
+import tempfile
+
+SOURCE = Path("build/blueprint/context.go")
+PIN = "e2b7bf50848ba9f9ac7078dae87c6b2e13ce7019ba997c71f90a04e602f1a9d4"
+PATCHED = "b68f13cd821b1d5fb3b1e564c2c072021467e2c0c2a020c686e6f6a4f0244157"
+
+
+def main():
+    if SOURCE.resolve() != Path.cwd() / SOURCE:
+        raise SystemExit(f"Refusing symlinked {SOURCE}")
+    data = SOURCE.read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    if digest == PATCHED:
+        print(f"{SOURCE} already patched {digest}")
+        return
+    if digest != PIN:
+        raise SystemExit(f"Unrecognized {SOURCE} SHA256 {digest}")
+
+    text = data.decode()
+    text = text.replace('\t"cmp"\n', '\t"cmp"\n\t"compress/gzip"\n', 1)
+    text = text.replace(
+        "f, err := pathtools.OpenWithTruncateOnClose(c.fs, JoinPath(c.SrcDir(), file))",
+        '''output := JoinPath(c.SrcDir(), file)
+				dir, dirErr := filepath.Abs(filepath.Dir(output))
+				target, targetErr := filepath.Abs(filepath.Join(c.SrcDir(), "out", "soong"))
+				match, _ := filepath.Match("build.aosp_arm.[0-9].ninja", filepath.Base(output))
+				compressShard := match && dirErr == nil && targetErr == nil && dir == target
+				if compressShard {
+					output += ".gz"
+				}
+				f, err := pathtools.OpenWithTruncateOnClose(c.fs, output)''', 1)
+    text = text.replace(
+        "buf := bufio.NewWriterSize(f, 16*1024*1024)",
+        '''var dst io.Writer = f
+				if compressShard {
+					z, err := gzip.NewWriterLevel(f, gzip.BestSpeed)
+					if err != nil {
+						errorCh <- err
+						return
+					}
+					// Deferred order: flush buf, finish gzip, close the file.
+					defer func() {
+						if err := z.Close(); err != nil {
+							errorCh <- err
+						}
+					}()
+					dst = z
+				}
+				buf := bufio.NewWriterSize(dst, 16*1024*1024)''', 1)
+    patched = text.encode()
+    result = hashlib.sha256(patched).hexdigest()
+    if result != PATCHED:
+        raise SystemExit(f"Unexpected patched SHA256 {result}")
+    with tempfile.NamedTemporaryFile(dir=SOURCE.parent, delete=False) as tmp:
+        try:
+            tmp.write(patched)
+            tmp.flush()
+            os.fchmod(tmp.fileno(), stat.S_IMODE(SOURCE.stat().st_mode))
+            os.replace(tmp.name, SOURCE)
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
+    print(f"{SOURCE} patched {digest} -> {result}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Bind K518 vendor properties and the ARM32 port to the actual TEST kernel."""
+import hashlib
+import os
+from pathlib import Path
+import sys
+import tempfile
+
+work = Path(sys.argv[1]).resolve()
+tree = work/'run/platform17'
+log = work/'reports'
+overlay = Path((log/'overlay-dir').read_text().strip())
+release = (work/'run/out/include/config/kernel.release').read_text().strip()
+config = set((work/'run/out/.config').read_text().splitlines())
+if release != '5.10.275-k518-ro' or not all('CONFIG_'+k+'=y' in config for k in
+        ('ARM','ARCH_ROCKCHIP','BPF','BPF_SYSCALL','BPF_JIT','CGROUP_BPF')):
+    sys.exit('Unexpected TEST kernel or missing BPF support')
+board = overlay/'stage/port/board/ramdisk/files/board.prop'
+if (overlay.parent != work or board.resolve()!=board or
+        hashlib.sha256(board.read_bytes()).hexdigest()!='b5ec8051adc63cd9acd422c71276a730db37ec50a0bf02812d42f69c98b7c55c'):
+    sys.exit('Unexpected board properties')
+# Do not import old build fingerprints, SDK, security patch dates or unrelated defaults.
+props = dict(line.split('=',1) for line in board.read_text().splitlines()
+             if '=' in line and not line.startswith('#'))
+keys = ('ro.product.vendor.device','ro.board.platform','ro.product.board',
+        'ro.product.first_api_level','ro.hardware.egl')
+if sys.argv[2:]:
+    if len(sys.argv)!=4 or sys.argv[2]!='--check-vendor':
+        sys.exit('Expected WORK [--check-vendor build.prop]')
+    lines = Path(sys.argv[3]).read_text().splitlines()
+    expected = {k:props[k] for k in keys}
+    expected.update({'ro.vendor.build.version.sdk':'37','ro.hardware.audio.primary':'rk30board'})
+    for k,v in expected.items():
+        if [line for line in lines if line.startswith(k+'=')] != [k+'='+v]:
+            sys.exit('Incorrect TEST vendor property '+k)
+    print(expected['ro.product.first_api_level'])
+    sys.exit(0)
+
+# Both Kati and Soong invoke post_process_props. Preserve every validation.
+hook = '  props = PropList(args.filename)\n'
+vendor = '''  if args.filename.endswith("/generic/vendor/build.prop"):
+    if (args.sdk_version != 37 or props.get_value("ro.product.vendor.device") != "generic"
+        or props.get_value("ro.hardware.audio.primary") != "rk30board"):
+      sys.exit("Unexpected TEST vendor target")
+''' + ''.join(f'    props.put("{k}", "{props[k]}")\n' for k in keys)
+old = '''(!strcmp(kernel.release, "5.10.157-k518-ro") ||
+                                     !strcmp(kernel.release, "5.10.252-k518-ro"))'''
+changes = [
+    ('build/make/tools/post_process_props.py',
+     'c572650b58630fc26998281960fa821feba7f643fcb4f4aba387608ee6a6aa23',hook,hook+vendor),
+    ('packages/modules/Connectivity/bpf/loader/NetBpfLoad.cpp',
+     '5bd1db8f3489a97cb198cf0336119511a8fdc32a3875e9964fd1bcfd75fb71cd',old,
+     f'!strcmp(kernel.release, "{release}")')]
+hashes = []
+for name,sha,before,after in changes:
+    path = tree/name
+    if path.resolve()!=path:
+        sys.exit('Unexpected board source path '+name)
+    data = path.read_bytes()
+    source = data.replace(after.encode(),before.encode(),1)
+    if hashlib.sha256(source).hexdigest()!=sha or source.count(before.encode())!=1:
+        sys.exit('Unexpected board source '+name)
+    result = source.replace(before.encode(),after.encode())
+    if data!=result:
+        with tempfile.NamedTemporaryFile(dir=path.parent,delete=False) as f:
+            f.write(result)
+            os.fchmod(f.fileno(),path.stat().st_mode & 0o777)
+        os.replace(f.name,path)
+    hashes.append(hashlib.sha256(result).hexdigest()+'  '+name+'\n')
+(log/'test-board.sha256').write_text(''.join(hashes))
+print('Verified TEST board',*(props[k] for k in keys),release)

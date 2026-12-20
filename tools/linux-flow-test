@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# Exercise the actual orchestrator with private fixtures, no network or device.
+set -euo pipefail
+umask 077
+here=$(realpath "$(dirname "$0")/..")
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+cd "$tmp"
+mkdir -p clone/tools/test-inputs
+echo fixture >clone/tools/test-inputs/linux-component-cache.json
+cp "$here/build-test-linux.sh" clone/
+cp "$here/tools/k518_segment_cache.py" clone/tools/
+git -C clone init -q
+git -C clone -c user.email=test@example.invalid -c user.name=test commit -qm fixture --allow-empty
+cat >clone/tools/linux-budget-run <<'FAKE'
+#!/bin/bash
+set -eu
+d=$1
+s=$2
+rc=0
+[[ ! -v K518_KERNEL_CACHE && ! -v K518_Q_CACHE ]]
+if [[ $s == boot || $s == q-compile ]]; then
+    if [[ $d == */cached || $d == */repack* ]]; then
+        [[ $4 == tools/linux-component-cache && $5 == build && $6 == "$d" ]]
+        if [[ $s == boot ]]; then [[ $7 == kernel ]]; else [[ $7 == vndk29 ]]; fi
+    else
+        [[ $4 != tools/linux-component-cache ]]
+    fi
+fi
+echo "$s" >> "$d/trace"
+echo "${K518_BUDGET_GIB-45}" >> "$d/budgets"
+if [[ $s == "${FAIL:-}" ]];then rc=37;fi
+case $s in
+    retire-kit|header-inputs|declared-inputs)
+        read -ra handles <<<"$K518_SEGMENT_FDS"
+        [[ ${#handles[@]} == 40 ]]
+        for fd in "${handles[@]}"; do [[ -e /proc/$$/fd/$fd ]]; done ;;
+    images)
+        [[ -z ${K518_SEGMENT_FDS:-} ]]
+        if readlink /proc/$$/fd/* | grep -q '^/memfd:k518-'; then exit 96; fi ;;
+    q-graph)
+        if [[ $d == */all-strict ]];then
+            echo 'failed to find dex jar path for module "android_stubs_current"'
+            rc=1
+        fi ;;
+    mobile-host) mkdir "$d/mobile"; echo export JAVA_HOME=/fixture > "$d/mobile/env" ;;
+    host) mkdir "$d/host-deb";touch "$d/host-deb/env"; ln -s /bin/true "$d/host-deb/xmllint"; echo "export PATH=$d/host-deb:\$PATH" > "$d/host-deb/env" ;;
+    client) x=$d/run/client-build.fixture; mkdir -p "$x"; echo test > "$x/tabletSetup"; echo "K518_SOURCE_TABLET_CLIENT_DIR=$x" ;;
+    extract-overlay)
+        if [[ $d == */repack* ]]; then
+            [[ $4 == tools/linux-repack-overlay && $5 == "$d" ]]
+            mkdir -p "$6/device/tcn/k518"
+        else
+            mkdir -p "$8/device/tcn/k518"
+        fi ;;
+    final-kit)
+        if [[ $d == */repack* ]]; then [[ $6 == --repack ]];fi ;;
+    q-graph-native) echo "graph destination $d/native-graph.12345678" ;;
+    q-pack|platform-restore) x=$d/run/q-payload.fixture;mkdir -p "$x";echo "$x" > "$d/reports/q-payload-dir"; (cd "$x"; echo test >com.android.vndk.v29.apex; sha256sum *.apex >apex.sha256) ;;
+    check-images) echo test >"$d/reports/VINTF.txt" ;;
+    save) mkdir -p "$d-results/reports/linux";touch "$d/reports/timing.md" ;;
+esac
+echo "$s 0 0 0 0 $rc 0 0 0 0 0 command" >> "$d/reports/budget.tsv"
+exit "$rc"
+FAKE
+for cmd in linux-report linux-retire-mobile;do printf '#!/bin/sh\nexit 0\n' >"clone/tools/$cmd";done
+printf '#!/bin/sh\ntest -f "$1/reports/final-kit.log" && echo export >> "$1/trace"\n' > clone/tools/linux-repack-export
+chmod +x clone/tools/*
+for fail in none platform-restore base-verify apex-contents check-images; do
+    d=$tmp/repack-$fail
+    rc=0
+    FAIL=$fail clone/build-test-linux.sh "$d" repack >"$tmp/log" 2>&1 || rc=$?
+    if [[ $fail == none ]]; then
+        [[ $rc == 0 ]] || { cat "$tmp/log";exit 1; }
+        diff -u <(printf '%s\n' native-host preflight host inputs boot mobile-host client platform-restore \
+            extract-overlay overlay boot-layout mng base-verify policy system-host apex-contents \
+            system-image vendor-prefix check-images final-kit export) "$d/trace"
+    else
+        [[ $rc == 37 && $(tail -1 "$d/trace") == "$fail" ]] || { cat "$tmp/log";exit 1; }
+    fi
+done
+for fail in none cached retire-q-tree dedupe-inputs q-graph images check-images native-host all-ok all-strict all-wear;do
+    d=$tmp/$fail
+    rc=0
+    unset K518_BUDGET_GIB
+    expected=45
+    args=("$d")
+    if [[ $fail == cached ]]; then args+=(cached); fi
+    failed_stage=$fail
+    if [[ $fail == all-* ]];then args+=(all);expected=150;fi
+    if [[ $fail == all-strict ]];then failed_stage=q-graph;fi
+    if [[ $fail == all-wear ]];then failed_stage=wear-inputs;export K518_BUDGET_GIB=123;expected=123;fi
+    K518_KERNEL_CACHE=unused K518_Q_CACHE=unused FAIL=$failed_stage clone/build-test-linux.sh "${args[@]}" >"$tmp/log" 2>&1 || rc=$?
+    [[ $(sort -u "$d/budgets") == "$expected" ]]
+    if [[ $fail == none || $fail == all-ok || $fail == cached ]]; then [[ $rc == 0 ]] || { cat "$tmp/log";exit 1; }
+    elif [[ $fail == all-strict ]];then [[ $rc == 1 ]];grep -Fxq q-java-audit "$d/trace"
+    else [[ $rc == 37 ]] || { cat "$tmp/log";exit 1; };fi
+    case $fail in
+        none|cached|all-ok) diff -u <(printf '%s\n' images system-host system-image vendor-prefix check-images final-kit save) <(tail -7 "$d/trace") ;;
+        q-graph|all-strict)
+            diff -u <(printf '%s\n' images system-host system-image vendor-prefix check-images save) <(tail -6 "$d/trace")
+            ! grep -Fxq final-kit "$d/trace" || exit 1 ;;
+        native-host) [[ $(cat "$d/trace") == native-host ]];continue ;;
+        *) ! grep -Fxq final-kit "$d/trace" || exit 1 ;;
+    esac
+    if [[ $fail == all-* ]];then
+        if grep -Eq '^(retire-q-tree|dedupe-inputs)$' "$d/trace"; then exit 1; fi
+        grep -Fxq verify-expanded "$d/trace"
+        grep -Fxq wear-inputs "$d/trace"
+        if [[ $fail == all-wear ]];then ! grep -Fxq images "$d/trace" || exit 1;fi
+        ! grep -Fxq retire-kit "$d/trace" || exit 1
+    fi
+    if [[ $fail == none ]]; then
+        diff -u <(printf '%s\n' retire-q-tree share-exports bootstrap icu-sources declared-merge dedupe-inputs images) \
+            <(grep -E '^(retire-q-tree|share-exports|bootstrap|icu-sources|declared-merge|dedupe-inputs|images)$' "$d/trace")
+    fi
+    (cd "$d-results";sha256sum --quiet -c SHA256SUMS)
+done
+# A direct call must also reject a stale success followed by a failed strict graph.
+d=$tmp/none
+echo 'q-graph 0 0 0 0 1' >> "$d/reports/budget.tsv"
+if "$here/tools/linux-final-kit" "$d" >"$tmp/log" 2>&1;then exit 1;fi
+grep -Fxq 'Missing or unsuccessful validation: q-graph' "$tmp/log"
+[[ ! -e $d-kit ]]
+echo 'Orchestrator fixture tests passed'

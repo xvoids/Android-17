@@ -1,0 +1,466 @@
+#!/usr/bin/env python3
+"""Profile a clean compact build or a separately timed continuation after interruption."""
+import argparse
+import csv
+import fcntl
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+REPO = Path(__file__).resolve().parents[1]
+GROUP = Path('/sys/fs/cgroup')
+TARGET = 49_900_000_000
+LIMIT = 50_000_000_000
+
+
+def mount_id(parent):
+    rows = Path('/proc/self/mountinfo').read_bytes().splitlines()
+    row = max((r for r in rows if parent.is_relative_to(os.fsdecode(r.split()[4]))),
+              key=lambda r: len(r.split()[4]))
+    boot = Path('/proc/sys/kernel/random/boot_id').read_bytes()
+    return hashlib.sha256(row + boot).hexdigest()
+
+
+def cpu_us():
+    return int(dict(line.split() for line in (GROUP/'cpu.stat').read_text().splitlines())['usage_usec'])
+
+
+class NinjaLog:
+    """Copy complete lines before WORK cleanup, closing the source between samples."""
+    def __init__(self):
+        self.inode = None
+        self.offset = self.generation = 0
+
+    def copy(self, path, sink, stamp, label):
+        try:
+            stream = path.open('rb')
+        except FileNotFoundError:
+            return
+        with stream:
+            st = os.fstat(stream.fileno())
+            if st.st_ino != self.inode or st.st_size < self.offset:
+                self.inode = st.st_ino
+                self.offset = 0
+                self.generation += 1
+            if st.st_size == self.offset:
+                return
+            stream.seek(self.offset)
+            prefix = f'{stamp}\t{label}\t{self.generation}\t'.encode()
+            for row in stream:
+                if not row.endswith(b'\n'):
+                    break
+                self.offset += len(row)
+                if not row.startswith(b'#'):
+                    sink.write(prefix + row)
+
+
+def read_optional(path):
+    try:
+        return path.read_text().strip()
+    except FileNotFoundError:
+        return ''
+
+
+def profile(work, logs, hold, data, samples, sink, keep_base=False, prior=None):
+    parent = work.parent
+    out = work/'run/platform17/out'
+    platform, q = NinjaLog(), NinjaLog()
+    last = -5000
+    graph = ''
+    collector = None
+    env = dict(os.environ, JOBS='4', K518_Q_JOBS='4', K518_BUDGET_GIB='45')
+    env.pop('K518_RETRY_COMMITS', None)
+    if prior:
+        if prior.get('exit')==1:
+            retry, revisions = prior, []
+            while retry.get('exit')==1:
+                revisions.append(retry['commit'])
+                retry = json.loads((logs/retry['previous']/'monitor.json').read_text())
+            env['K518_RETRY_COMMITS'] = '\n'.join(reversed(revisions))
+        # Seed the comparison before launch. Ninja may compact its log and
+        # replay the old rows after restart. They are not new build actions.
+        platform.copy(out/'.ninja_log', sink, prior['time_ms'], 'prior-A')
+        graph = read_optional(work/'reports/native-dir')
+        if re.fullmatch(r'native-graph\.[A-Za-z0-9]{8}', graph):
+            q.copy(work/'run/soong-linux'/graph/'.ninja_log', sink, prior['time_ms'], 'prior-Q')
+    with (logs/'console.log').open('xb') as console:
+        start = time.monotonic_ns()
+        data.update(start_ms=time.time_ns()//10**6, cpu_start_us=cpu_us())
+        if prior:
+            data['gap_ms'] = data['start_ms'] - prior['time_ms']
+            data['gap_total_ms'] = prior.get('gap_total_ms', 0) + data['gap_ms']
+        command = ['./build-test-linux.sh', str(work)]
+        if data.get('mode')=='repack':
+            command.append('repack')
+        build = subprocess.Popen(command, cwd=REPO,
+                                 env=env, stdout=console, stderr=subprocess.STDOUT)
+        data['build_pid'] = build.pid
+        while True:
+            status = build.poll()
+            elapsed = (time.monotonic_ns()-start)//10**6
+            stamp = time.time_ns()//10**6
+            try:
+                free = shutil.disk_usage(parent).free
+                memory = int((GROUP/'memory.current').read_text())
+                data.update(min_free=min(data['min_free'], free), max_free=max(data['max_free'], free),
+                            peak_cgroup=max(data['peak_cgroup'], memory), elapsed_ms=elapsed,
+                            free_now=free, cpu_us=cpu_us(), time_ms=stamp)
+                if prior:
+                    data.update(total_elapsed_ms=stamp-data['initial_start_ms'],
+                                measured_ms=prior.get('measured_ms', prior['elapsed_ms'])+elapsed)
+                st = os.fstat(hold.fileno())
+                if (st.st_dev != data['device'] or st.st_blocks*512 < data['reserved']
+                        or free >= LIMIT):
+                    data['valid'] = False
+                if elapsed-last >= 5000 or status is not None:
+                    if parent.stat().st_dev != data['device'] or mount_id(parent) != data['mount_id']:
+                        data['valid'] = False
+                    print(stamp, elapsed, free, memory, data['cpu_us'], st.st_blocks*512,
+                          int(data['valid']), sep='\t', file=samples, flush=True)
+                    pending = logs/'monitor.tmp'
+                    pending.write_text(json.dumps(data, indent=2)+'\n')
+                    pending.replace(logs/'monitor.json')
+                    if keep_base and collector is None and status is None:
+                        with (logs/'base.log').open('xb') as base:
+                            collector = subprocess.Popen([REPO/'tools/linux-base-cache','watch',work],
+                                                         stdout=base,stderr=subprocess.STDOUT)
+                    last = elapsed
+                if not graph:
+                    graph = read_optional(work/'reports/native-dir')
+                if re.fullmatch(r'native-graph\.[A-Za-z0-9]{8}', graph):
+                    q.copy(work/'run/soong-linux'/graph/'.ninja_log', sink, stamp, 'Q')
+                events = read_optional(out/'k518-stages.tsv').splitlines()
+                label = events[-1].replace('\t', '@') if events else 'bootstrap'
+                platform.copy(out/'.ninja_log', sink, stamp, label)
+            except (OSError, ValueError, KeyError) as error:
+                data.update(valid=False, observer_error=str(error))
+            if status is not None:
+                data['exit'] = status
+                return collector
+            try:
+                build.wait(timeout=0.5)
+            except subprocess.TimeoutExpired:
+                pass
+
+
+def background(logs):
+    """Keep the one measured run independent of the launching terminal."""
+    with (logs/'controller.log').open('xb') as output, open(os.devnull, 'rb') as null:
+        pid = os.fork()
+        if pid:
+            # Only acknowledge startup once the worker has spawned the build,
+            # verified its reservation and published the first atomic sample.
+            while not (logs/'monitor.json').exists():
+                if os.waitpid(pid, os.WNOHANG)[0]:
+                    sys.exit(f'Controller failed to start, see {output.name}')
+                time.sleep(0.1)
+            print(f'Controller started, pid={pid}, status={logs}/monitor.json')
+            sys.exit(0)
+        os.setsid()
+        os.dup2(null.fileno(), 0)
+        os.dup2(output.fileno(), 1)
+        os.dup2(output.fileno(), 2)
+
+
+def private(path):
+    if (path.resolve()!=path or not path.is_dir() or path.stat().st_uid!=os.getuid()
+            or path.stat().st_mode & 0o077):
+        sys.exit('Expected private build directory: '+str(path))
+
+
+def metrics_checkpoint(logs, reports, images_record, archived):
+    """Recognize the completed TEST plan followed by Soong's shard statistics panic."""
+    path = reports/'images.log'
+    if path.resolve()!=path or not path.is_file():
+        sys.exit('Missing TEST platform log')
+    console = (logs/'console.log').read_bytes()
+    compact = reports/'compact-outputs.log'
+    if compact.resolve()!=compact or not compact.is_file():
+        sys.exit('Missing verified Ninja transitions')
+    plans = re.findall(rb'^Verified post-retirement plan ([1-9][0-9]{0,6}) ([0-9a-f]{64}) retiring [0-9]+ files$',
+                       compact.read_bytes(),re.M)
+    if not plans:
+        sys.exit('No verified Ninja plan')
+    count,sha = plans[-1]
+    plan = b'Ninja lifetime plan '+count+b' '+sha+b' duration_ms '
+    panic = (b'Could not open out/soong/build.aosp_arm.0.ninja due to stat '
+             b'out/soong/build.aosp_arm.0.ninja: no such file or directory')
+    start = console.find(plan)
+    end = console.find(images_record+b'\n')
+    if (start<0 or end<=start or console.count(b'Ninja lifetime plan ')!=1 or
+            console.count(b'Ninja consumed ')!=1 or console.count(b'panic: ')!=1):
+        sys.exit('Expected a single completed TEST plan and metrics panic')
+    body = console[start:end]
+    actions = re.findall(rb'^\[ *\d+% (\d+)/'+count+rb'[ \]]', body, re.M)
+    if (len(actions)!=int(count) or any(int(v)!=i for i,v in enumerate(actions,1)) or
+            re.search(rb'^(?:FAILED:|ninja: (?:error:|build stopped:))', body, re.M) or
+            not re.search(rb'^\[100% '+count+b'/'+count+rb' [^\n]+\n'+
+                          rb'Ninja consumed '+count+rb' retired \d+ bytes \d+ gc_ms \d+ changed 0\n'
+                          rb'\d\d:\d\d:\d\d '+re.escape(panic)+rb'\n\npanic: '+re.escape(panic)+
+                          rb'\n\t \[recovered, repanicked\]\n\ngoroutine 1 \[running\]:\n'
+                          rb'(?:[^\n]+\n){4}main\.writeBuildDiskUsageMetrics\([^\n]*\)\n'
+                          rb'\t[^\n]+/build/soong/cmd/soong_ui/main.go:283 [^\n]+\n'
+                          rb'main\.main\(\)\n\t[^\n]+/build/soong/cmd/soong_ui/main.go:260 [^\n]+\n'
+                          rb'shard-store inactive duration_ms \d+\n\Z', body, re.M)):
+        sys.exit('Expected all TEST actions before the Soong disk metrics panic')
+    record = body+images_record+b'\n'
+    log = path.read_bytes()
+    if log.count(record)!=1 or not archived and not log.endswith(record):
+        sys.exit('Unconfirmed TEST metrics checkpoint')
+
+
+def disk_checkpoint(logs, reports, prior, *, archived=False, root=None):
+    """Match a closed checkpoint to its own time window, also after final export."""
+    for path in (reports/'budget.tsv', reports/'k518-stages.tsv', logs/'console.log'):
+        if path.resolve()!=path or not path.is_file():
+            sys.exit('Missing disk stop receipt: '+str(path))
+    with (reports/'budget.tsv').open() as stream:
+        ledger = list(csv.DictReader(stream, delimiter='\t'))
+    rows = [r for r in ledger if prior['start_ms'] <= int(r['start_ms']) <= int(r['end_ms']) <= prior['time_ms']]
+    if prior.get('exit')==1 and prior.get('continued') and not rows:
+        # A refused transition has restored its quarantine, never started
+        # Ninja and left the earlier exported disk checkpoint intact.
+        journal = reports/'compact-failures.tsv'
+        if (journal.resolve()!=journal or not journal.is_file() or
+                not re.fullmatch(r'previous-[1-9][0-9]*', prior.get('previous',''))):
+            sys.exit('Missing transition record')
+        attempts = [list(map(int,s.split())) for s in journal.read_text().splitlines()]
+        matched = [ms for start,ms,_,_ in attempts if prior['start_ms']<=start<=start+ms<=prior['time_ms']]
+        text = (logs/'console.log').read_text()
+        if (len(matched)!=1 or 'Ninja stage did not commit, duration_ms '+str(matched[0])+'\n' not in text
+                or not text.endswith('ValueError: Insufficient verified stage savings\n')
+                or not re.search(r'^Verified post-retirement plan \d+ [a-f0-9]{64} retiring \d+ files$',text,re.M)
+                or re.search(r'^stage=', text,re.M)):
+            sys.exit('Expected a verified rollback before starting any stage')
+        root = root or (logs.parent if archived else logs)
+        folder = root/prior['previous']
+        private(folder)
+        original = json.loads((folder/'monitor.json').read_text())
+        if (original.get('exit') not in (1,125) or not original['valid'] or original['max_free']>=LIMIT or
+                not original['start_ms']<original['time_ms']<=prior['start_ms'] or
+                original['reserved']!=prior['reserved'] or not re.fullmatch('[a-f0-9]{40}',original['commit'])):
+            sys.exit('Missing original disk checkpoint')
+        return disk_checkpoint(folder,reports,original,archived=archived,root=root)
+    metrics = prior.get('exit')==2 and prior.get('continued')
+    names = ['images','save'] if metrics else ['images','vendor-prefix','save']
+    tail = rows[-len(names):]
+    if not archived and ledger[-len(names):]!=tail:
+        sys.exit('Build ledger changed after the checkpoint')
+    if (not metrics and prior.get('exit')!=125) or [r['stage'] for r in tail]!=names:
+        sys.exit('Expected a recorded platform Ninja checkpoint')
+    images, save = tail[0], tail[-1]
+    events = [line.split('\t') for line in (reports/'k518-stages.tsv').read_text().splitlines()]
+    window = [(name,int(stamp)) for name,stamp in events if int(images['start_ms'])<=int(stamp)<=int(images['end_ms'])]
+    phases = [name for name,_ in window]
+    if metrics:
+        if (phases!=['ninja-resume','ninja-plan','platform-ninja','end-2'] or
+                any(a[1]>=b[1] for a,b in zip(window,window[1:])) or
+                (images['exit'],images['reason'])!=('2','command') or
+                (save['exit'],save['reason'])!=('0','command') or
+                int(images['end_ms'])>int(save['start_ms'])):
+            sys.exit('Invalid Soong metrics stop stages')
+    elif (len(phases)<2 or phases[-2]!='platform-ninja' or not re.fullmatch('end-[0-9]+',phases[-1])
+            or (images['exit'],images['reason'])!=('125','disk-limit')
+            or (save['exit'],save['reason']) not in (('0','command'), ('125','disk-limit'))
+            or not int(images['end_ms'])<=int(tail[1]['start_ms'])<=int(tail[1]['end_ms'])<=int(save['start_ms'])):
+        sys.exit('Invalid disk stop stages')
+    with (logs/'console.log').open('rb') as console:
+        records = [s.rstrip() for s in console if s.startswith((b'stage=',b'TEST exit='))]
+    expected = [("stage={stage} duration_ms={duration_ms} elapsed_ms={elapsed_ms} exit={exit} "
+                 "peak_delta_bytes={peak_delta_bytes} peak_cgroup_bytes={peak_cgroup_bytes} "
+                 "reason={reason}").format(**r).encode() for r in tail]
+    verdict = b'TEST exit='+str(prior['exit']).encode()+rb' elapsed_ms=[0-9]+'
+    if records[-len(tail)-1:-1]!=expected or not re.fullmatch(verdict,records[-1]):
+        sys.exit('Missing checkpoint confirmation in the controller log')
+    if metrics:
+        metrics_checkpoint(logs,reports,expected[0],archived)
+    return save['exit']
+
+
+def running(pid):
+    if type(pid)!=int or pid<=0:
+        return True
+    try:
+        # A detached process can remain a zombie when PID 1 does not reap.
+        return Path(f'/proc/{pid}/stat').read_bytes().rsplit(b')',1)[1].split()[0]!=b'Z'
+    except FileNotFoundError:
+        return False
+
+
+def interrupted(work, logs):
+    """Validate a stopped measurement before moving any previous files."""
+    for path in (work, work/'reports', Path(str(work)+'-components')):
+        private(path)
+    lock = work/'.linux-build.lock'
+    if lock.resolve()!=lock or not lock.is_file():
+        sys.exit('Missing build lock')
+    with lock.open('rb') as guard:
+        try:
+            fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            sys.exit('Build still running')
+    index = 1
+    while os.path.lexists(logs/f'previous-{index}'):
+        private(logs/f'previous-{index}')
+        index += 1
+    old = logs/f'previous-{index}'
+    files = [logs/name for name in ('monitor.json', 'monitor.tmp', 'samples.tsv', 'console.log',
+             'controller.log', 'ninja.tsv.gz', 'base.log', 'cpu-periods.tsv', 'phases.tsv',
+             'actions.tsv.gz', 'profile.md') if os.path.lexists(logs/name)]
+    if (not all(logs/name in files for name in ('monitor.json', 'samples.tsv', 'console.log', 'ninja.tsv.gz'))
+            or any(p.resolve()!=p or not p.is_file() or p.stat().st_uid!=os.getuid()
+                   or p.stat().st_nlink!=1 for p in files)):
+        sys.exit('Missing or unsafe measurement files')
+    prior = json.loads((logs/'monitor.json').read_text())
+    for field in ('controller_pid','build_pid'):
+        if running(prior[field]):
+            sys.exit('Previous controller or build may still be running')
+    results = Path(str(work)+'-results')
+    active = (work/'run/platform17/out/.k518-scratch', work/'reports/shard-store.active')
+    if 'exit' in prior:
+        saved = disk_checkpoint(logs, work/'reports', prior)
+        if prior['exit']==1:
+            local = work/'reports/stage-inputs.sha256'
+            checkpoint = results/'reports/linux/stage-inputs.sha256'
+            if (not re.fullmatch('[a-f0-9]{40}',prior['commit']) or
+                    (os.path.lexists(local) or os.path.lexists(checkpoint)) and
+                    (any(p.resolve()!=p or not p.is_file() for p in (local,checkpoint)) or
+                     local.read_bytes()!=checkpoint.read_bytes())):
+                sys.exit('Transition rollback not confirmed')
+        if any(os.path.lexists(p) for p in active):
+            sys.exit('Disk checkpoint must have a closed graph')
+        if saved=='0' or os.path.lexists(results):
+            private(results)
+            manifest = results/'SHA256SUMS'
+            if ((saved=='125' and os.path.lexists(manifest)) or
+                    (saved=='0' and (not manifest.is_file() or manifest.is_symlink()))):
+                sys.exit('Unexpected disk checkpoint export')
+    elif os.path.lexists(results) or not any(p.is_file() and p.resolve()==p for p in active):
+        sys.exit('No interrupted Ninja checkpoint')
+    first = prior if index==1 else json.loads((logs/'previous-1/monitor.json').read_text())
+    budget = json.loads((work/'reports/budget.json').read_text())
+    if (not prior['valid'] or not first['valid'] or prior['max_free']>=LIMIT
+            or prior.get('previous') != (f'previous-{index-1}' if index>1 else None)
+            or not first['start_ms'] <= prior['start_ms'] <= prior['time_ms'] <= time.time_ns()//10**6
+            or first['commit'] != read_optional(work/'reports/build-script.commit')
+            or prior['reserved'] != first['reserved'] or not 0 <= first['reserved'] <= 16*(1 << 30)
+            or budget['budget_bytes'] != 45*(1 << 30) or budget['device'] != work.stat().st_dev):
+        sys.exit('Expected a valid interrupted controller on the original build directory')
+    initial = {'initial_'+k:first[k] for k in ('commit','start_ms','time_ms','elapsed_ms','reserved')}
+    return prior, old, files, initial
+
+
+def main():
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--background', action='store_true')
+    parser.add_argument('--keep-base', action='store_true')
+    parser.add_argument('--repack', action='store_true',
+                        help='measure a clean repack from the pinned private build cache')
+    parser.add_argument('--continue', dest='resume', action='store_true',
+                        help='resume an interrupted Ninja build and retain the prior control logs')
+    parser.add_argument('work', type=Path, metavar='ABSOLUTE_WORK')
+    args = parser.parse_args()
+    if args.repack and (args.keep_base or args.resume):
+        parser.error('--repack requires a fresh WORK without --keep-base or --continue')
+    if args.repack and not (REPO/'tools/test-inputs/linux-component-cache.json').is_file():
+        parser.error('No pinned Android base for --repack')
+    work = args.work
+    if (not work.is_absolute() or work.resolve() != work or work.is_relative_to(REPO)
+            or not work.parent.is_dir() or re.search(r'\s', str(work))):
+        sys.exit('Choose a new absolute path outside checkout')
+    for suffix in (('-kit',) if args.resume else
+                   ('', '-kit', '-results', '-components', '-interim', '-control')):
+        if os.path.lexists(str(work)+suffix):
+            sys.exit('Existing build path: '+str(work)+suffix)
+    if subprocess.check_output(['git', 'status', '--porcelain'], cwd=REPO):
+        sys.exit('Clean checkout required')
+    commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=REPO, text=True).strip()
+    logs = Path(str(work)+'-control')
+    if not args.resume:
+        logs.mkdir()
+    private(logs)
+    fd = os.open(logs, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            sys.exit('Controller still running')
+        return launch(work, logs, commit, args)
+    finally:
+        os.close(fd)
+
+
+def launch(work, logs, commit, args):
+    parent = work.parent
+    size = max(0, (shutil.disk_usage(parent).free-TARGET+4095)//4096*4096)
+    prior = None
+    if args.resume:
+        prior, old, files, initial = interrupted(work, logs)
+        size = max(size, prior['reserved'])
+        # A closed checkpoint can start the space recovery step above the
+        # 3 GiB floor. linux-budget-run still requires the full Ninja reserve
+        # plus bootstrap headroom before it will restart compilation.
+        floor = 3 if 'exit' in prior else 4
+        if shutil.disk_usage(parent).free-size <= floor*(1 << 30):
+            sys.exit('Insufficient space to reinstate the original reservation and Ninja reserve')
+    if size > 16*(1 << 30):
+        sys.exit('Excess space exceeds the 16 GiB test reservation limit')
+    with tempfile.TemporaryFile(dir=parent) as hold:
+        if size:
+            os.posix_fallocate(hold.fileno(), 0, size)
+        free = shutil.disk_usage(parent).free
+        if free >= LIMIT or os.fstat(hold.fileno()).st_blocks*512 < size:
+            sys.exit('Could not establish physical reservation')
+        if prior:
+            old.mkdir()
+            moved = []
+            try:
+                for path in files:
+                    path.rename(old/path.name)
+                    moved.append(path)
+            except OSError:
+                for path in reversed(moved):
+                    (old/path.name).rename(path)
+                old.rmdir()
+                raise
+        if args.background:
+            background(logs)
+        data = dict(controller_pid=os.getpid(), commit=commit, device=parent.stat().st_dev,
+                    mount_id=mount_id(parent), reserved=size, free_start=free, min_free=free,
+                    max_free=free, peak_cgroup=0, valid=True, jobs=4,
+                    continued=bool(prior), continuous=not prior, mode='repack' if args.repack else 'compact',
+                    cpu_max=(GROUP/'cpu.max').read_text().strip(),
+                    memory_max=(GROUP/'memory.max').read_text().strip())
+        if prior:
+            data.update(initial, previous=old.name)
+        print(json.dumps(data), flush=True)
+        with (logs/'samples.tsv').open('x') as samples, gzip.open(logs/'ninja.tsv.gz','xb',1) as sink:
+            print('epoch_ms\telapsed_ms\tfree_bytes\tcgroup_bytes\tcpu_us\treserved_bytes\tvalid', file=samples)
+            sink.write(b'observed_ms\tphase\tgeneration\tstart_ms\tend_ms\tmtime\toutput\thash\n')
+            collector = profile(work, logs, hold, data, samples, sink, args.keep_base, prior)
+        pending = logs/'monitor.tmp'
+        pending.write_text(json.dumps(data, indent=2)+'\n')
+        pending.replace(logs/'monitor.json')
+        print(json.dumps(data))
+    # Post-processing is outside the measured build and its disk reservation.
+    # A report failure must not mask the build status or the disk guard.
+    try:
+        subprocess.run([REPO/'tools/linux-control-report', work], check=True)
+    except (OSError, subprocess.CalledProcessError) as error:
+        print(f'Control report failed: {error}', file=sys.stderr)
+    if collector and collector.wait() and data['exit']==0:
+        sys.exit('Base export failed, see '+str(logs/'base.log'))
+    return data['exit'] or (0 if data['valid'] else 1)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

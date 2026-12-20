@@ -1,0 +1,87 @@
+#!/usr/bin/python3 -I
+"""Exercise private release transport without contacting GitHub."""
+import base64
+import hashlib
+from pathlib import Path
+import runpy
+import tempfile
+
+m = runpy.run_path(str(Path(__file__).resolve().parents[1]/'linux-release-data'))
+tag = 'k518-linux-cache-'+'1'*20
+commit,tree = 'a'*40,'b'*40
+objects = {}
+entries = []
+private = True
+release = dict(tag_name=tag,prerelease=True,draft=False,assets=[])
+
+
+def fake(path, data=None, *, raw=False):
+    if path=='':
+        return dict(private=private,full_name=m['REPO'])
+    if path=='/git/matching-refs/tags/'+tag:
+        return []
+    if path=='/git/blobs':
+        value = base64.b64decode(data['content'])
+        sha = m['blob_id'](value)
+        objects[sha] = value
+        return dict(sha=sha)
+    if path=='/git/trees':
+        for row in data['tree']:
+            entries.append(dict(row,size=len(objects[row['sha']])))
+        return dict(sha=tree)
+    if path=='/git/commits':
+        assert data['tree']==tree and data['parents']==[]
+        return dict(sha=commit)
+    if path=='/releases':
+        assert data['target_commitish']==commit and data['make_latest']=='false'
+        assert data['prerelease'] and not data['draft']
+        return release
+    if path=='/git/ref/tags/'+tag:
+        return dict(object=dict(type='commit',sha=commit))
+    if path=='/git/commits/'+commit:
+        return dict(sha=commit,parents=[],tree=dict(sha=tree))
+    if path=='/git/trees/'+tree:
+        return dict(tree=entries,truncated=False)
+    assert raw and path.startswith('/git/blobs/')
+    return objects[path.split('/')[-1]]
+
+
+def reject(fn,*args):
+    try:
+        fn(*args)
+    except ValueError:
+        return
+    raise AssertionError('Expected validation failure')
+
+
+m['publish'].__globals__.update(request=fake,CHUNK=1024)
+with tempfile.TemporaryDirectory() as folder:
+    tmp = Path(folder)
+    files,pins = {},{}
+    for key in m['NAMES']:
+        blob = key.encode()* (317 if key=='android-base' else 45)
+        files[key] = tmp/(key+'.zip')
+        files[key].write_bytes(blob)
+        pins[key] = dict(size=len(blob),sha256=hashlib.sha256(blob).hexdigest())
+    private = False
+    reject(m['publish'],tag,'',files,pins)
+    private = True
+    assert not objects
+    assert m['publish'](tag,'',files,pins)==commit
+    parts = m['open_release'](release,commit)
+    reject(m['open_release'],release,'0'*40)
+    reject(m['open_release'],dict(release,prerelease=False),commit)
+    for name,pin in pins.items():
+        assert m['download'](parts,name,pin)==files[name].read_bytes()
+        dest = tmp/name
+        m['download'](parts,name,pin,dest)
+        assert dest.read_bytes()==files[name].read_bytes()
+        reject(m['download'],parts,name,dict(pin,sha256='1'*64))
+    missing = dict(parts)
+    del missing['android-base.zip.000']
+    reject(m['download'],missing,'android-base',pins['android-base'])
+    objects[parts['kernel.zip']['sha']]=b'changed'
+    reject(m['download'],parts,'kernel',pins['kernel'])
+    entries.append(dict(entries[0],path='secrets.env'))
+    reject(m['open_release'],release,commit)
+print('Verified private parentless release and checked reassembly')

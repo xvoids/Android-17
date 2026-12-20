@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+"""Materialize Blueprint shards after the generator and its heap have exited."""
+from pathlib import Path
+import hashlib
+import sys
+
+p = Path('build/soong/ui/build/soong.go')
+if p.resolve()!=Path.cwd()/p:
+    sys.exit('Unsafe Soong UI source')
+pin = 'ab745182f4fba6ab4fbd1cea6fc4943b78e588b4187dfc735cd28826bbaa7027'
+data = p.read_text()
+extra = '\t"os/exec"\n'
+hook = '''
+	if config.SoongBuildInvocationNeeded() && config.SoongNinjaFile() == "out/soong/build.aosp_arm.ninja" {
+		store := exec.Command("/usr/bin/python3", "-I", "../../shard-store.py", "open")
+		store.Stdout, store.Stderr = os.Stdout, os.Stderr
+		if err := store.Run(); err != nil {
+			ctx.Fatalf("Cannot materialize Ninja graph: %v", err)
+		}
+	}
+'''
+base = data.replace(hook,'',1).replace(extra,'',1)
+if hashlib.sha256(base.encode()).hexdigest()!=pin:
+    sys.exit('Unknown Soong UI')
+patched = base.replace('\t"os"\n','\t"os"\n'+extra).replace('\tninja(targets...)\n','\tninja(targets...)\n'+hook)
+if data not in (base,patched) or hook not in patched or extra not in patched:
+    sys.exit('Unexpected shard hook')
+if data == base:
+    p.write_text(patched)
+print('Soong shard transition SHA256',hashlib.sha256(patched.encode()).hexdigest())

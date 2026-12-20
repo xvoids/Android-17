@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""Verify TEST newc metadata and contents in the actual Android boot image."""
+import gzip
+import hashlib
+import json
+from pathlib import Path
+import stat
+import struct
+import sys
+
+
+def require(ok, message):
+    if not ok:
+        sys.exit("FAILED ramdisk: " + message)
+
+
+def check(image, port, stage, radio):
+    layout = (port / "board/ramdisk/layout.json").read_bytes()
+    require(hashlib.sha256(layout).hexdigest() ==
+            "0929db12c7dc2f628bf35fb5d7f12585e84d005f37d75cc1be2e0a516a10504b", "layout")
+    entries = json.loads(layout)
+    with image.open("rb") as stream:
+        header = stream.read(40)
+        require(header[:8] == b"ANDROID!" and len(header) == 40, "boot magic")
+        kernel, _, size, _, _, _, _, page = struct.unpack_from("<8I", header, 8)
+        require(page == 16384 and kernel and size, "boot sizes")
+        stream.seek(page + (kernel + page - 1) // page * page)
+        compressed = stream.read(size)
+        require(len(compressed) == size, "truncated boot")
+    archive = gzip.decompress(compressed)
+    files = port / "board/ramdisk/files"
+    built = {
+        "init": stage / "init",
+        "k518-goodix.ko": stage / "modules/goodix.ko",
+        "k518-audio/es8323.ko": stage / "modules/es8323.ko",
+        "k518-audio/k518_analog.ko": stage / "modules/k518_analog.ko",
+        "k518-display.jar": stage / "display.jar",
+        "k518-hwc.so": port / "aosp/device/tcn/k518/graphics/hw/hwcomposer.rk30board.so",
+    }
+    pos = 0
+    count = 0
+    for row in entries:
+        name = row["name"]
+        encoded = name.encode() + b"\0"
+        mode = int(row["mode"], 8)
+        require(archive[pos:pos+6] == b"070701", name + " magic")
+        fields = [int(archive[pos+i:pos+i+8], 16) for i in range(6, 110, 8)]
+        length = fields[6]
+        expected = [row["ino"], mode, row["uid"], row["gid"], row["links"],
+                    row["mtime"], length, *row["dev"], *row["rdev"], len(encoded), 0]
+        require(fields == expected, name + " metadata")
+        pos += 110
+        require(archive[pos:pos+len(encoded)] == encoded, name + " path")
+        pos = (pos + len(encoded) + 3) & ~3
+        data = archive[pos:pos+length]
+        pos = (pos + length + 3) & ~3
+        if not stat.S_ISREG(mode):
+            require(length == 0, name + " unexpected payload")
+            continue
+        if name == "ext4-pages":
+            source = gzip.decompress((files / "ext4-pages.gz").read_bytes())
+        elif name.startswith("k518-wifi/"):
+            source = (radio / Path(name).name).read_bytes()
+        else:
+            source = built.get(name, files / name).read_bytes()
+        require(data and data == source, name + " bytes")
+        if name.endswith(".ko"):
+            require(data.startswith(b"\x7fELF\x01\x01") and data[16:20] == b"\x01\0\x28\0"
+                    and b"vermagic=5.10.275-k518-ro " in data, name + " ARM module")
+            count += 1
+    require(pos == len(archive) and count == 8, "archive end or driver count")
+    print(f"Verified {len(entries)} newc entries including trailer, {count} ARM drivers")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 5:
+        sys.exit("Usage: linux-check-ramdisk BOOT_IMG PORT STAGE RADIO")
+    check(*map(Path, sys.argv[1:]))

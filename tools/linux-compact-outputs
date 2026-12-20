@@ -1,0 +1,442 @@
+#!/usr/bin/env python3
+"""Start a new Ninja stage from hashed completed inputs without changing pending commands."""
+import csv
+from collections import Counter
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+from k518_ninja_plan import plan
+
+TOOLS = Path(__file__).resolve().parent
+NINJA = 'prebuilts/build-tools/linux-x86/bin/ninja'
+FLAGS = ['-d','keepdepfile','-o','usesphonyoutputs=yes','-w','dupbuild=err','-w','missingdepfile=err','-w','missingoutfile=err']
+GOALS = ['apexd_host','checkvintf','deapexer','simg2img','systemimage','vendorimage']
+REQUIRED = 'k518-stage-required'
+STAGE_GOALS = [*GOALS,REQUIRED]
+OUT = Path('out/soong')
+MAIN = OUT/'build.aosp_arm.ninja'
+COMBINED = Path('out/combined-aosp_arm.ninja')
+SHARDS = [f'build.aosp_arm.{i}.ninja' for i in range(10)]
+ROOT = b'out/soong/.intermediates/'
+EDGE = re.compile(rb'(?m)^build (?:\$\n +)?(out/soong/\.intermediates/[^ \t\r\n:$|]+)(?: \$\n +)?:')
+COMPLETED = (b'.so',b'.jar',b'.apk',b'.apex',b'.capex',b'.rlib',b'.zip',b'.dex',b'.srcjar')
+SCRATCH = COMPLETED + (b'.o',b'.a',b'.pb',b'.art',b'.vdex',b'.odex',b'.flat',b'.unsigned')
+
+
+def check(valid, message):
+    if not valid:
+        raise ValueError(message)
+
+
+def digest(path):
+    with open(path,'rb') as src:
+        return hashlib.file_digest(src,'sha256').hexdigest()
+
+
+def plain(name, stamp):
+    if not name.startswith(ROOT) or not re.fullmatch(rb'[a-zA-Z0-9_@./+~=-]+',name) or b'..' in name.split(b'/'):
+        return False
+    path = Path(os.fsdecode(name))
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    return (stat.S_ISREG(info.st_mode) and info.st_size and info.st_mtime_ns==stamp
+            and path.resolve()==path.absolute())
+
+
+def inputs(cmd, goals=GOALS, *, all_paths=False):
+    # Include intermediates, implicit inputs and depfile dependencies.
+    with subprocess.Popen([*cmd,'-t','inputs','-d','-i',*goals], stdout=subprocess.PIPE) as proc:
+        paths = {s.rstrip(b'\n').strip(b"'") for s in proc.stdout if all_paths or ROOT in s}
+        check(proc.wait()==0 and paths, 'No reachable intermediates')
+    return paths
+
+
+def project(data, approved, held):
+    # Only remove entire single-output producers. Keep explicit validation
+    # dependencies and all tool, archive, rspfile and phony rules intact.
+    result = bytearray()
+    cursor = 0
+    for match in EDGE.finditer(data):
+        name = match[1]
+        if name not in approved:
+            continue
+        end = data.find(b'\n\n',match.end())
+        if end<0 or end-match.start()>1024*1024:
+            continue
+        block = data[match.start():end]
+        if b'|@' in block or b': phony' in block or re.search(rb'\n[^ \t]',block):
+            continue
+        if name.endswith(b'.rlib'):
+            with open(name,'rb') as f:
+                if f.read(8)!=b'!<arch>\n':
+                    continue
+        check(cursor<=match.start() and name not in held, 'Overlapping producer')
+        held.add(name)
+        result.extend(memoryview(data)[cursor:match.start()])
+        cursor = end+2
+    result.extend(memoryview(data)[cursor:])
+    return result
+
+
+def prepare(tmp, base, held, approved):
+    # Substitute only subninja paths in two scratch dispatchers. Retain
+    # every original compressed shard until both plans have been checked.
+    top = COMBINED.read_bytes()
+    include = MAIN.read_bytes()
+    check(top.count(os.fsencode(MAIN))==1, 'Unexpected product dispatcher')
+    (tmp/'all.ninja').write_bytes(top.replace(os.fsencode(MAIN),os.fsencode(tmp/'soong.ninja')))
+    for name in SHARDS:
+        src = OUT/name
+        check(include.count(b'subninja '+os.fsencode(src))==1, 'Unexpected Soong dispatcher')
+        include = include.replace(b'subninja '+os.fsencode(src),b'subninja '+os.fsencode(tmp/name))
+        data = project(src.read_bytes(),approved,held)
+        (tmp/name).write_bytes(data)
+        del data
+    (tmp/'soong.ninja').write_bytes(include)
+    return [*base,'-f',str(tmp/'all.ninja')]
+
+
+def require_outputs(tmp, names, completed=()):
+    # Validation edges may be attached to an ancestor of a completed
+    # producer. Keep every displaced action as an explicit additional goal.
+    path = tmp/SHARDS[-1]
+    marker = b'build '+REQUIRED.encode()+b': phony'
+    suffix = b'\n phony_output = true\n\n'
+    check(all(re.fullmatch(rb'out/[A-Za-z0-9_@./+~=-]+',n) and b'..' not in n.split(b'/')
+              for n in names),'Unexpected validation path')
+    with path.open('r+b') as stream:
+        stream.seek(max(0,path.stat().st_size-(4<<20)))
+        tail = stream.read()
+        if marker in tail:
+            index = tail.rindex(marker)
+            check(tail.endswith(suffix),'Unexpected required targets')
+            previous = tail[index+len(marker):-len(suffix)].strip()
+            check(b'\n' not in previous,'Unexpected validation rule')
+            names = names | set(previous.split()).difference(completed)
+            stream.seek(index-len(tail),2)
+            stream.truncate()
+        statement = marker+b' '+b' '.join(sorted(names))+suffix
+        check(len(statement)<(4<<20),'Oversized validation list')
+        stream.write(b'\n\n'+statement)
+
+
+def split(tmp, since, frozen=()):
+    base = [NINJA,*FLAGS]
+    full = [*base,'-f',str(COMBINED)]
+    goals = STAGE_GOALS if frozen else GOALS
+    initial = inputs(full,goals)
+    details = {}
+    scheduled,protected,signature,count = plan(full,goals,tmp,details)
+    print('Pending',count,signature,'reachable',len(initial),flush=True)
+    stamps = {}
+    with open('out/.ninja_log','rb') as stream:
+        for line in stream:
+            row = line.rstrip(b'\n').split(b'\t')
+            if len(row)==5 and row[3] in initial:
+                stamps[row[3]]=int(row[2])
+    approved = {n for n,t in stamps.items() if n.endswith(COMPLETED) and
+                n not in scheduled and plain(n,t)}
+    expected = scheduled,protected,signature,count
+    for attempt in range(3):
+        held = set()
+        derived = prepare(tmp, base, held, approved)
+        require_outputs(tmp,set())
+        current = {}
+        actual = plan(derived,STAGE_GOALS,tmp,current)
+        if actual==expected:
+            break
+        added,omitted = actual[0]-scheduled,scheduled-actual[0]
+        changed = {n for n in scheduled & actual[0] if current[n]!=details[n]}
+        for label,group in [('additional',added),('absent',omitted),('different',changed)]:
+            print(label,len(group),[os.fsdecode(n) for n in sorted(group)[:4]],flush=True)
+        print('New action count',actual[3],'changed commands',
+              sum(current[n][1]!=details[n][1] for n in changed),flush=True)
+        # A restat-producing action may have a newer log time than its
+        # output. Retain every producer feeding a newly dirty command.
+        affected = sorted(added|changed)
+        if omitted and not affected:
+            require_outputs(tmp,omitted)
+            check(plan(derived,STAGE_GOALS,tmp)==expected,'Validation goals do not reproduce the plan')
+            print('Required displaced validation outputs',len(omitted),flush=True)
+            break
+        check(affected and len(affected)<1500, 'Candidate changes the pending Ninja actions')
+        restore = inputs(derived,affected) & held
+        check(restore, 'No producer restores the original plan')
+        approved -= restore
+    else:
+        raise ValueError('No unchanged stage boundary')
+    remaining = inputs(derived,STAGE_GOALS)
+    check(held and remaining, 'Inconsistent stage inputs')
+    keep = held & remaining
+    check(keep, 'No validated boundary')
+    print('Identical pending plan',count,signature,flush=True)
+    paths = []
+    for name in sorted((initial-remaining-protected-scheduled).difference(frozen)):
+        stamp = stamps.get(name,0)
+        if stamp<since or not name.endswith(SCRATCH) or not plain(name,stamp):
+            continue
+        st = os.lstat(name)
+        if st.st_nlink==1 and st.st_blocks>=16:
+            paths.append((name,st))
+    potential = sum(s.st_blocks*512 for _,s in paths)
+    print('Retained',len(keep),'releasable',len(paths),'bytes',potential,flush=True)
+    check(potential>=3*(1<<30), 'Insufficient retireable data for a new stage')
+    return derived,(scheduled,protected,signature,count),paths,keep
+
+
+def verify(log):
+    if not log.exists():
+        return
+    check(not log.is_symlink(), 'Unsafe checkpoint')
+    for line in log.read_bytes().splitlines():
+        sha,name = line.split(b'  ',1)
+        if name==b'@system-staging':
+            project = runpy.run_path(str(TOOLS/'linux-project-checkpoints'))
+            check(project['staging_hash']().encode()==sha,'Changed system staging tree')
+        else:
+            path = Path(os.fsdecode(name))
+            check(name.startswith((ROOT,b'out/target/product/generic/',b'out/host/linux-x86/',
+                                   b'out/soong/dexpreopt_arm/')) and b'..' not in name.split(b'/') and
+                  path.resolve()==path.absolute() and digest(path).encode()==sha,
+                  'Changed checkpoint input '+os.fsdecode(name))
+    print('Verified Ninja stage inputs',flush=True)
+
+
+def identity(info):
+    return info.st_dev, info.st_ino
+
+
+def validate_moves(paths, late):
+    groups = Counter(identity(info) for name,info in paths)
+    if len({name for name,_ in paths})!=len(paths):
+        raise ValueError('Duplicate quarantine entry')
+    for name,info in paths:
+        current = os.lstat(name)
+        check(os.path.samestat(current,info) and current.st_mtime_ns==info.st_mtime_ns and
+              current.st_size==info.st_size and current.st_ctime_ns==info.st_ctime_ns and
+              current.st_uid==os.getuid() and stat.S_ISREG(current.st_mode) and
+              current.st_nlink==groups[identity(info)]==info.st_nlink and
+              (current.st_nlink==1 or (late and os.path.isabs(name))),
+              'Intermediate changed or incomplete link group')
+
+
+def reclaimed(moved):
+    blocks = {}
+    links = Counter()
+    for _,dest in moved:
+        info = dest.lstat()
+        key = identity(info)
+        links[key] += 1
+        blocks[key] = (info.st_nlink,info.st_blocks*512)
+    check(all(links[k]==n for k,(n,_) in blocks.items()),'Unexpected links in quarantine')
+    return sum(size for _,size in blocks.values())
+
+
+def commit(tmp, state, derived, expected, paths, keep, log, *, late=False):
+    receipt = state/'inputs'
+    kati = Path('out/build-aosp_arm.ninja')
+    tail = (tmp/kati.name).is_file()
+    with receipt.open('xb') as output:
+        if log.exists():
+            output.write(log.read_bytes())
+        for name in sorted(keep):
+            output.write(digest(name).encode()+b'  '+name+b'\n')
+        if tail:
+            project = runpy.run_path(str(TOOLS/'linux-project-checkpoints'))
+            output.write(project['staging_hash']().encode()+b'  @system-staging\n')
+    for name in SHARDS:
+        dest = tmp/(name+'.new')
+        with gzip.open(dest,'wb',compresslevel=2) as out, (tmp/name).open('rb') as source:
+            shutil.copyfileobj(source,out,1<<20)
+        with gzip.open(dest,'rb') as src:
+            check(hashlib.file_digest(src,'sha256').hexdigest()==digest(tmp/name),'Compressed graph mismatch')
+    replacements = [(OUT/(n+'.gz'),tmp/(n+'.new')) for n in SHARDS]
+    if tail:
+        replacements.append((kati,tmp/kati.name))
+        # Limit sharing to removed Kati installs. The system filesystem
+        # keeps its original files, permissions, timestamps and link targets.
+        started = time.monotonic_ns()
+        count,size = project['share_system'](keep,expected[0])
+        verify(receipt)
+        print('Shared verified system installs',count,'bytes',size,
+              'duration_ms',(time.monotonic_ns()-started)//10**6,flush=True)
+    needed = sum(p.stat().st_size for _,p in replacements)+(3<<30)
+    # Quarantine only unreferenced outputs of finished actions. Thin archives
+    # keep their original rules and therefore all of their object inputs.
+    moved = []
+    temporary = {}
+    switched = []
+    committed = False
+    try:
+        validate_moves(paths,late)
+        for index,(name,info) in enumerate(paths):
+            current = os.lstat(name)
+            check(os.path.samestat(current,info) and current.st_mtime_ns==info.st_mtime_ns and
+                  current.st_nlink==info.st_nlink and current.st_size==info.st_size,'Intermediate changed')
+            dest = state/str(index)
+            os.rename(name,dest)
+            moved.append((name,dest))
+        # Some validations use generated inputs outside the normal inputs
+        # walk. Keep the whole set that Ninja would read or regenerate.
+        while True:
+            actual = plan(derived,STAGE_GOALS,tmp)
+            if actual==expected:
+                print('Verified post-retirement plan',expected[3],expected[2],
+                      'retiring',len(moved),'files',flush=True)
+                break
+            used = actual[0]|actual[1]
+            restore = {name for name,_ in moved if name in used or
+                       (os.path.isabs(name) and os.path.relpath(name) in used)}
+            if late and restore:
+                groups = {identity(dest.stat()) for name,dest in moved if name in restore}
+                restore.update(n for n,p in moved if identity(p.stat()) in groups)
+            print('Retaining additional dependencies',len(restore),'planned',actual[3],
+                  'extra',len(actual[0]-expected[0]),'missing',len(expected[0]-actual[0]),
+                  'examples',sorted(actual[0]-expected[0])[:2],flush=True)
+            check(restore and len(restore)<len(moved),'Removing intermediates changed the Ninja plan')
+            for name,dest in moved:
+                if name in restore:
+                    check(not os.path.lexists(name),'Unexpected additional dependency')
+                    os.rename(dest,name)
+            moved = [(n,p) for n,p in moved if n not in restore]
+        released = reclaimed(moved)
+        print('Quarantine unique allocated bytes',released,'free',shutil.disk_usage(OUT).free,flush=True)
+        check((shutil.disk_usage(OUT).free+released>=6*(1<<30)) if tail or late else released>=3*(1<<30),
+              'Insufficient verified stage savings')
+        verify(receipt)
+        if tail and shutil.disk_usage(OUT).free<=needed:
+            # Keep full rollback copies in private tmpfs while both old and
+            # new manifests coexist. No further Ninja job runs in this window.
+            for _,dest in sorted(moved,key=lambda row:-row[1].stat().st_blocks):
+                if shutil.disk_usage(OUT).free>needed:
+                    break
+                check(shutil.disk_usage(tmp).free > dest.stat().st_size+(1<<28),'Insufficient RAM for transition')
+                copy = tmp/('rollback-'+dest.name)
+                shutil.copy2(dest,copy)
+                check(digest(dest)==digest(copy),'Temporary checkpoint mismatch')
+                temporary[dest] = copy
+                dest.unlink()
+        check(shutil.disk_usage(OUT).free>needed, 'Insufficient staging headroom')
+        for original,source in replacements:
+            backup = state/(original.name+'.old')
+            check(original.resolve()==original.absolute() and original.is_file(),'Unexpected shard')
+            os.rename(original,backup)
+            switched.append((original,backup))
+            shutil.copyfile(source,original)
+            check(digest(original)==digest(source),'Failed to publish graph')
+        os.replace(receipt,log)
+        committed = True
+    finally:
+        if not committed:
+            for original,backup in reversed(switched):
+                os.replace(backup,original)
+            for dest,copy in temporary.items():
+                if not dest.exists():
+                    shutil.copy2(copy,dest)
+                    check(digest(dest)==digest(copy),'Rollback mismatch')
+            for name,dest in reversed(moved):
+                if not dest.exists() and os.path.lexists(name):
+                    continue
+                check(not os.path.lexists(name),'Unexpected rollback destination')
+                os.rename(dest,name)
+    shutil.rmtree(state)
+
+
+def main():
+    start = time.monotonic_ns()
+    work = Path(sys.argv[1]).resolve()
+    reports = work/'reports'
+    tree = work/'run/platform17'
+    check(tree.resolve()==tree and reports.resolve()==reports and not os.path.lexists(reports/'shard-store.active'),
+          'Unsafe or active graph')
+    os.chdir(tree)
+    log = reports/'stage-inputs.sha256'
+    verify(log)
+    if sys.argv[2:]==['--verify']:
+        return
+    early = sys.argv[2:]==['--before-resume']
+    check(early or sys.argv[2:]==['--split'], 'Expected --verify, --before-resume or --split')
+    with (reports/'budget.tsv').open() as stream:
+        last = {r['stage']:r for r in csv.DictReader(stream,delimiter='\t')}
+    history = reports/'disk-resumes.tsv'
+    budget = json.loads((reports/'budget.json').read_text())
+    since = int(budget['start_ms'])
+    baseline = budget['free_bytes']
+    if history.exists():
+        since = int(history.read_text().splitlines()[-1].split()[0])
+        baseline = max(baseline,max(int(row.split()[1]) for row in history.read_text().splitlines()))
+    before = shutil.disk_usage(work).free
+    final = (tree/'out/k518-stages.tsv').read_text().splitlines()[-2].split()[0]=='platform-ninja'
+    if early:
+        room = min(before-3*(1<<30),budget['budget_bytes']-(1<<28)-max(0,baseline-before))
+        if not final or room>=2*(1<<30) or last['images']['reason']=='disk-limit':
+            return
+        check(last['images']['exit']=='1' and last['save']['exit']=='0','Expected a verified command retry')
+    else:
+        check(final and last['images']['reason']=='disk-limit' and last['images']['exit']=='125',
+              'Expected a disk stop in the final pass')
+    store = ['/usr/bin/python3','-I',str(TOOLS/'linux-shard-store')]
+    started = time.time_ns()//1000000
+    try:
+        transition(work, reports, store, log, since)
+    except BaseException:
+        duration = (time.monotonic_ns()-start)//1000000
+        with (reports/'compact-failures.tsv').open('a') as journal:
+            print(started,duration,before,shutil.disk_usage(work).free,sep='\t',file=journal)
+        print('Ninja stage did not commit, duration_ms',duration,flush=True)
+        raise
+    duration = (time.monotonic_ns()-start)//1000000
+    with (reports/'compact-outputs.tsv').open('a') as journal:
+        print(started,duration,before,shutil.disk_usage(work).free,sep='\t',file=journal)
+    print('Ninja stage saved free_delta',shutil.disk_usage(work).free-before,
+          'duration_ms',duration)
+
+
+def transition(work, reports, store, log, since):
+    tail = (not log.exists() and (reports/'live-outputs.tsv').is_file() and
+            Path('out/soong/.intermediates/build/make/target/product/gsi/aosp_system_image/'
+                 'android_common/staging_dir.timestamp').is_file() and
+            not os.path.lexists('out/target/product/generic/system.img'))
+    # Do not invalidate the verified failure export on a rejected dry-run.
+    late = log.exists() and b'  @system-staging\n' in log.read_bytes() and not os.path.lexists(
+        'out/target/product/generic/system.img')
+    history = reports/('transition.log' if tail or late else 'images.log')
+    with history.open('a') as images:
+        subprocess.run([*store,'open'],stdout=images,check=True)
+    try:
+        with tempfile.TemporaryDirectory(dir='/dev/shm',prefix='k518-plan-') as folder:
+            tmp = Path(folder)
+            frozen = {line.split(b'  ',1)[1] for line in log.read_bytes().splitlines()} if log.exists() else set()
+            if tail:
+                project = runpy.run_path(str(TOOLS/'linux-tail-stage'))
+                result = project['split'](tmp,globals(),since*1000000)
+            elif late:
+                project = runpy.run_path(str(TOOLS/'linux-validation-stage'))
+                result = project['split'](tmp,globals(),frozen)
+            else:
+                result = split(tmp,since*1000000,frozen)
+            state = Path(tempfile.mkdtemp(dir=OUT,prefix='stage-retire-'))
+            commit(tmp,state,*result,log,late=late)
+    finally:
+        with history.open('a') as images:
+            subprocess.run([*store,'close'],stdout=images,check=True)
+    # Export a closed-session receipt for the new compressed graph.
+    with (reports/'images.log').open('a') as images:
+        subprocess.run([*store,'open'],stdout=images,check=True)
+        subprocess.run([*store,'close'],stdout=images,check=True)
+
+
+if __name__=='__main__':
+    main()

@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""Summarize measured checkpoints. Never infer firmware readiness from their exit codes."""
+import csv
+import json
+from pathlib import Path
+import sys
+
+work = Path(sys.argv[1])
+reports = work/'reports'
+base = json.loads((reports/'budget.json').read_text())
+with (reports/'budget.tsv').open() as stream:
+    rows = list(csv.DictReader(stream,delimiter='\t'))
+if not rows:
+    sys.exit('No completed build stages')
+finish = max(int(row['end_ms']) for row in rows)
+disk = max(int(row['peak_delta_bytes']) for row in rows)
+memory = max(int(row['peak_cgroup_bytes']) for row in rows)
+entries = [(int(r['start_ms']),r['stage'],r['duration_ms'],r['exit']) for r in rows]
+# Recovery commands must be able to free disk even when the budget runner
+# refuses to start any normal stage. Their logs carry monotonic durations.
+for name in ('retire-mobile','resume-inputs'):
+    log = reports/(name+'.log')
+    if log.exists() and log.stat().st_size:
+        end = log.stat().st_mtime_ns//1000000
+        duration = int(log.read_text().splitlines()[-1].split()[2])
+        entries.append((end-duration,name+' (старт приблизительно)',duration,'0'))
+        finish = max(finish,end)
+parts = reports/'parts.time'
+for name, code in (('compact-outputs', '0'), ('compact-failures', '1')):
+    cuts = reports/(name+'.tsv')
+    if not cuts.is_file():
+        continue
+    for row in cuts.read_text().splitlines():
+        start,duration,before,after = map(int,row.split())
+        entries.append((start,f'Разделение графа Ninja, изменение места {after-before} Б',duration,code))
+        finish = max(finish,start+duration)
+if parts.exists():
+    intervals = [line.split() for line in parts.read_text().splitlines()]
+    if len(intervals)==40:
+        start = min(int(row[1]) for row in intervals)
+        end = max(int(row[2]) for row in intervals)
+        entries.append((start,'Загрузка 40 частей до проверки kit',end-start,'—'))
+transitions = reports/'k518-stages.tsv'
+if transitions.is_file():
+    interrupted = {}
+    for path in reports.glob('interrupted-ninja*.json'):
+        info = json.loads(path.read_text())
+        interrupted[info['start_ms']] = info['observed_ms']
+    events = [line.split('\t') for line in transitions.read_text().splitlines()]
+    for (name,start),(next_name,end) in zip(events,events[1:]):
+        if not name.startswith('end-'):
+            if next_name in ('platform-graph','ninja-resume'):
+                # The next invocation is not an end timestamp for an interrupted phase.
+                last = interrupted.get(int(start))
+                if last and int(start)<=last<=int(end):
+                    entries.append((int(start),'↳ '+name+' до последнего выхода',last-int(start),'прервано'))
+                    entries.append((last,'↳ до начала возобновления Ninja',int(end)-last,'—'))
+                else:
+                    entries.append((int(start),'↳ '+name,None,'прервано'))
+                continue
+            rc = next_name[4:] if next_name.startswith('end-') else '0'
+            if next_name.startswith('end-'):
+                # The shell EXIT trap may report 0 on SIGTERM. Use the outer
+                # budget runner's status when that attempt exceeded the limit.
+                for row in rows:
+                    if row['stage']=='images' and int(row['start_ms'])<=int(start)<=int(row['end_ms']):
+                        rc = row['exit']
+            entries.append((int(start),'↳ '+name,int(end)-int(start),rc))
+inner = work/'run/reports/stages.tsv'
+if inner.exists():
+    for line in inner.read_text().splitlines():
+        stage,start,end,duration,elapsed,rc = line.split('\t')
+        entries.append((int(start),'↳ '+stage,duration,rc))
+kit = work.with_name(work.name+'-kit')
+latest = {row['stage']:row['exit'] for row in rows}
+status = 'Измерения компонентов. Установочный комплект не подтверждён.'
+if (latest.get('final-kit') == latest.get('check-images') == '0'
+        and (kit/'SHA256SUMS').is_file() and not kit.is_symlink()
+        and (kit/'reports/VINTF.txt').is_file()
+        and any(s.startswith('VINTF=COMPATIBLE stage=complete exit=0 ')
+                for s in (kit/'reports/VINTF.txt').read_text().splitlines())):
+    status = 'Скрипт проверил установочный комплект и VINTF. На планшете испытаний не было.'
+lines = ['# K518 TEST · Linux','', status,
+         'Длительности параллельных и вложенных этапов не складываются.',
+         '', '| Этап | От старта, с | Длительность, с | Код |',
+         '|---|---:|---:|---:|']
+for start,stage,duration,rc in sorted(entries):
+    seconds = '—' if duration is None else f'{int(duration)/1000:.3f}'
+    lines.append(f"| {stage} | {(start-base['start_ms'])/1000:.3f} | {seconds} | {rc} |")
+lines.extend(['',f"До последнего завершённого этапа прошло {(finish-base['start_ms'])/1000:.3f} с.",
+              f"Максимальный наблюдавшийся прирост занятого места {disk/(1<<30):.3f} ГиБ.",
+              f"Память cgroup с кешем достигала {memory/(1<<30):.3f} ГиБ." if memory>=0 else "Нет данных о памяти.",
+              "Выборочные измерения всего тома и cgroup."])
+resumes = reports/'disk-resumes.tsv'
+if resumes.is_file():
+    boundary = base['start_ms']
+    def interval_peak(end):
+        values = [int(r['peak_delta_bytes']) for r in rows if boundary<=int(r['start_ms'])<end]
+        if values:
+            lines.append(f'Пиковый прирост в интервале от {(boundary-base["start_ms"])/1000:.3f} с составил {max(values)} Б.')
+    for row in resumes.read_text().splitlines():
+        tick,free = map(int,row.split())
+        interval_peak(tick)
+        boundary = tick
+        lines.append(f'Возобновление через {(tick-base["start_ms"])/1000:.3f} с при свободном месте {free} Б.')
+    interval_peak(finish+1)
+    lines.append('Прирост места измерен по отдельным интервалам. Общий объём всех слоёв диска неизвестен.')
+# These are per-stage effort totals. Intersecting intervals contribute
+# only once to the wall time covered by the outer budget log.
+covered = 0
+cursor = base['start_ms']
+totals = {}
+for r in sorted(rows,key=lambda r:int(r['start_ms'])):
+    start,end = int(r['start_ms']),int(r['end_ms'])
+    covered += max(0,end-max(cursor,start))
+    cursor = max(cursor,end)
+    count,failed,duration = totals.get(r['stage'],(0,0,0))
+    totals[r['stage']] = count+1,failed+int(r['exit']!='0'),duration+int(r['duration_ms'])
+lines.extend(['','## Суммарное время по этапам','',
+              f'Интервалы budget.tsv без двойного учёта одновременных команд покрывают {covered/1000:.3f} с.',
+              'Общее время от старта включает также диагностику, изменения скрипта и паузы.',
+              'В таблице учтены все попытки из budget.tsv. Вложенные команды и отдельные журналы восстановления приведены выше.',
+              '', '| Этап | Попыток | Ненулевых кодов | Сумма, с |',
+              '|---|---:|---:|---:|'])
+for name,(count,failed,duration) in totals.items():
+    lines.append(f'| {name} | {count} | {failed} | {duration/1000:.3f} |')
+result = '\n'.join(lines)+'\n'
+(reports/'timing.md').write_text(result)
+print(result,end='')

@@ -1,0 +1,178 @@
+#!/usr/bin/python3 -I
+"""Export repack diagnostics and retire WORK under the build's exclusive fd 9."""
+import csv
+import fcntl
+import os
+from pathlib import Path
+import re
+import runpy
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+
+TOOLS = Path(__file__).resolve().parent
+clean = runpy.run_path(str(TOOLS/'linux-clean-work'))
+require, private, digest, export, idle = (clean[name] for name in
+                                        ('require', 'private', 'digest', 'export', 'idle'))
+
+
+def verify_kit(work, kit):
+    files = export(kit)
+    log, run = work/'reports', work/'run'
+    names = ('boot.img', 'resource.img', 'recovery.img', 'system.img', 'vendor1-prefix.img')
+    expected = {'RESTORE-TEST.md'} | {'images/'+name for name in names}
+    expected.update('tools/'+name for name in ('rkdeveloptool libusb-1.0.0.dylib LICENSE-libusb '
+                    'LICENSE-rkdeveloptool.txt k518-restore.c k518-restore').split())
+    expected.update('reports/'+name for name in ('base-cache.json build-script.commit packager.commit '
+                    'VINTF.txt validated-images.sha256 profile.sha256 mng-commit tablet-package.json '
+                    'mng-trust-SHA256SUMS').split())
+    require(files.keys() == expected and all((kit/path).stat().st_size for path in files), kit)
+    for name in ('base-cache.json', 'build-script.commit', 'VINTF.txt'):
+        require(files['reports/'+name] == digest(log/name), name)
+    require(re.fullmatch('[0-9a-f]{40}', (log/'build-script.commit').read_text().strip()) and
+            files['reports/build-script.commit'] == files['reports/packager.commit'] ==
+            digest(run/'reports/main.sha'), 'build revision')
+    require(files['reports/profile.sha256'] == digest(run/'reports/TEST-inputs.sha256'), 'profile')
+    require(digest(work/'platform.sha256') == digest(run/'platform.sha256'), 'platform manifest')
+    verdict = (log/'VINTF.txt').read_text().splitlines()
+    require('COMPATIBLE' in verdict and
+            'Combined CIL compiled with neverallow checks, mapping=202604, policyvers=30' in verdict and
+            any(line.startswith('Verified activated com.android.tzdata 2026f') for line in verdict) and
+            verdict[-1].startswith('VINTF=COMPATIBLE stage=complete exit=0 '), 'VINTF')
+    checked = {run/'out/.config': digest(run/'out/.config')}
+    for name in names:
+        path = run/('test-images' if name in ('system.img', 'vendor1-prefix.img') else 'boot-subset')/name
+        checked[path] = files['images/'+name]
+        require(digest(path) == checked[path], path)
+    for root, mapping in ((log, checked), (kit/'reports', {'images/'+n: files['images/'+n] for n in names})):
+        receipt = root/'validated-images.sha256'
+        require(sorted(receipt.read_text().splitlines()) ==
+                sorted(f'{sha}  {path}' for path, sha in mapping.items()), receipt)
+
+
+def helper(name, path):
+    subprocess.run([sys.executable, '-I', TOOLS/name, path], check=True)
+
+
+def save(work, kit, results, sources):
+    # Only receipts, logs and the checked kernel configuration. No copy of
+    # the restored Android tree, signing material or final images.
+    run = work/'run'
+    sources.update({'kernel.config': run/'out/.config', 'platform.sha256': work/'platform.sha256',
+                    'linux.sha256': run/'linux.sha256', 'client.tsv': run/'client.tsv',
+                    'archives.sha256': work/'mobile/archives.sha256', 'debian.sha256': work/'host-deb/debian.sha256',
+                    'system-host.sha256': work/'system-host/debian.sha256',
+                    'kit.sha256': kit/'SHA256SUMS', 'VINTF.txt': work/'reports/VINTF.txt'})
+    with tempfile.TemporaryDirectory(dir=work.parent, prefix='.repack.') as tmp:
+        staging = Path(tmp)/'results'
+        reports = staging/'reports'
+        (reports/'linux').mkdir(parents=True)
+        (reports/'inputs').mkdir()
+        hashes = {}
+        for name, source in sources.items():
+            st = source.lstat()
+            require(st.st_uid == os.getuid() and st.st_nlink == 1 and
+                    (st.st_size or name in ('inputs/boot.stderr', 'inputs/stderr.log')), source)
+            hashes['reports/'+name] = digest(source)
+            shutil.copyfile(source, reports/name)
+        helper('linux-issues', reports)
+        for name in ('issues.txt', 'issue-counts.txt'):
+            hashes['reports/'+name] = digest(reports/name)
+        (staging/'SHA256SUMS').write_text(''.join(f'{sha}  ./{name}\n' for name, sha in sorted(hashes.items())))
+        require(export(staging) == hashes, staging)
+        subprocess.run(['/usr/bin/mv', '-Tn', staging, results], check=True)
+        require(not staging.exists() and export(results) == hashes, results)
+    for name, source in sources.items():
+        require(hashes['reports/'+name] == digest(source), source)
+
+
+def main(work):
+    start = time.monotonic_ns()
+    os.umask(0o077)
+    require(work.is_absolute() and work.name and work.parent != Path('/') and
+            not TOOLS.is_relative_to(work) and shutil.rmtree.avoids_symlink_attacks, work)
+    kit, results = (work.with_name(work.name+'-'+s) for s in ('kit', 'results'))
+    for suffix in ('results', 'components', 'interim'):
+        path = work.with_name(work.name+'-'+suffix)
+        require(not os.path.lexists(path), path)
+    roots = (work, kit, results)
+    original = {root: private(root) for root in (work, kit)}
+    lock = work/'.linux-build.lock'
+    require(lock.is_file() and not lock.is_symlink() and lock.stat().st_nlink == 1 and
+            os.path.samestat(os.fstat(9), lock.stat()), lock)
+    fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    idle(roots, lock)
+    log, inputs = work/'reports', work/'run/reports'
+    for folder in (log, inputs):
+        private(folder)
+        for path in folder.iterdir():
+            st = path.lstat()
+            require(path.is_file() and not path.is_symlink() and st.st_uid == os.getuid() and st.st_nlink == 1, path)
+    ledger = (log/'budget.tsv').read_bytes()
+    rows = list(csv.DictReader(ledger.decode().splitlines(), delimiter='\t'))
+    stages = [row['stage'] for row in rows]
+    require(ledger.endswith(b'\n') and stages[-2:] == ['check-images', 'final-kit'] and 'platform-restore' in stages and
+            all(re.fullmatch('[a-z0-9-]+', row['stage']) and row['exit'] == '0' for row in rows), 'budget.tsv')
+    for row in rows:
+        path = log/(row['stage']+'.log')
+        marker = 'stage={stage} duration_ms={duration_ms} elapsed_ms={elapsed_ms} exit=0 '.format_map(row).encode()
+        with path.open('rb') as stream:
+            require(any(marker in line for line in stream), path)
+    overlay = Path((log/'overlay-dir').read_text().strip())
+    require(overlay.parent == work and re.fullmatch(r'overlay\.[A-Za-z0-9]{8}', overlay.name), overlay)
+    directories = {'native-tools', 'host-deb', 'mobile', 'system-host', 'reports', 'run', overlay.name}
+    locks = {f'.{s}.lock' for s in stages} | {lock.name}
+    entries = {p: p.lstat() for p in work.iterdir()}
+    require(overlay in entries and overlay.is_dir(), overlay)
+    for path, st in entries.items():
+        require(not path.is_symlink() and st.st_uid == os.getuid(), path)
+        require((path.is_dir() and path.name in directories) or
+                (path.is_file() and (path.name == 'platform.sha256' or
+                 (path.name in locks and st.st_size == 0))), path)
+    verify_kit(work, kit)
+    helper('linux-download-report', work)
+    helper('linux-report', work)
+    reports = set(('budget.json budget.tsv build-script.commit preflight.txt base-cache.json component-cache.bytes '
+                   'platform-images.sha256 test-board.sha256 timezone.sha256 platform-sdk.txt overlay-dir '
+                   'mng-objects q-payload-dir VINTF.txt validated-images.sha256 downloads.tsv '
+                   'download-totals.tsv timing.md').split()) | {s+'.log' for s in stages}
+    records = set(('TEST-inputs.txt TEST-inputs.sha256 build.log stderr.log main.sha markers.tsv '
+                   'core.sha256 start-ms stages.tsv boot.log boot.stderr').split())
+    sources = {}
+    for folder, prefix, allowed in ((log, 'linux', reports), (inputs, 'inputs', records)):
+        diff = {p.name for p in folder.iterdir()} ^ allowed
+        require(not diff, f'unexpected or missing reports in {folder}: {sorted(diff)}')
+        sources.update({f'{prefix}/{name}': folder/name for name in allowed})
+    save(work, kit, results, sources)
+    original[results] = private(results)
+    idle(roots, lock)
+    for path, st in original.items():
+        require(os.path.samestat(st, private(path)), path)
+    require(set(work.iterdir()) == entries.keys() and (log/'budget.tsv').read_bytes() == ledger, work)
+    for path, st in entries.items():
+        require(os.path.samestat(st, path.lstat()), path)
+    verified = time.monotonic_ns()
+    print('stage=repack-export duration_ms='+str((verified-start)//1_000_000), 'exit=0', flush=True)
+    before = shutil.disk_usage(work.parent).free
+    for path in sorted(entries.keys() - {lock}):
+        if path.is_dir():
+            shutil.rmtree(path)
+        else:
+            path.unlink()
+    lock.unlink()
+    work.rmdir()
+    after = shutil.disk_usage(work.parent).free
+    print('cleanup free_before', before, 'free_after', after, 'free_delta', after-before,
+          'duration_ms', (time.monotonic_ns()-verified)//1_000_000)
+
+
+if __name__ == '__main__':
+    if len(sys.argv) != 2:
+        sys.exit('Usage: linux-repack-export WORK')
+    try:
+        main(Path(sys.argv[1]))
+    except (OSError, KeyError, TypeError, ValueError, IndexError, subprocess.CalledProcessError) as exc:
+        sys.exit(f'Repack export refused: {exc}')

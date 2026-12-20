@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Measure the TEST reference graph and optionally check a Linux source tree."""
+import argparse
+import collections
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import time
+
+START = time.monotonic()
+PORT = "9a183fe8ba211df9de10805f9fe3976a53efc299"
+# Git blob IDs in MacBuild/experimental/graph at PORT.
+BLOBS = {
+    "input-paths.txt.gz": "ab84d91e22ec3f909a6d91a3c9603239c48580b4",
+    "projects.tsv": "5e6b0a6b18a9b43e1eac4bfa2b3fe4a391af96d5",
+    "reference-storage.txt": "bf129fceeb96cedf37c1ca45596d12179c4261f6",
+    "sdk-inputs.txt": "9ddb17665f128ce9771304f40fc8f14523405b85",
+}
+
+
+def read(name):
+    path = args.graph / name
+    if not path.exists() and args.fetch:
+        import base64
+        data = subprocess.check_output(
+            ["gh", "api", "--hostname", "github.com",
+             "repos/xvoids/Android-17/git/blobs/" + BLOBS[name]])
+        raw = base64.b64decode(json.loads(data)["content"])
+    else:
+        raw = path.read_bytes()
+    blob = hashlib.sha1(f"blob {len(raw)}\0".encode() + raw).hexdigest()
+    if blob != BLOBS[name]:
+        sys.exit(f"Unexpected Git blob: {path}")
+    if not path.exists():
+        with path.open("xb") as out:
+            out.write(raw)
+    if name.endswith(".gz"):
+        raw = gzip.decompress(raw)
+    return raw.decode().splitlines()
+
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("graph", type=Path, help="MacBuild/experimental/graph or local copy")
+parser.add_argument("--fetch", action="store_true", help="fetch missing graph files via GitHub")
+parser.add_argument("--tree", type=Path, help="check the input lists against a Linux checkout")
+parser.add_argument("--thin-dir", type=Path, help="require GNU thin archives under thin-link/")
+args = parser.parse_args()
+nested = args.graph / "base/MacBuild/experimental/graph"
+if nested.is_dir():
+    args.graph = nested
+if args.fetch:
+    args.graph.mkdir(parents=True, exist_ok=True)
+paths = set(read("input-paths.txt.gz"))
+sdk = set(read("sdk-inputs.txt"))
+storage = {}
+for row in read("reference-storage.txt"):
+    category, count, size = row.split()
+    storage[category] = dict(entries=int(count), bytes=int(size))
+projects = {}
+for row in read("projects.tsv"):
+    name, count, sha = row.split("\t")
+    projects[name] = dict(entries=int(count), revision=sha)
+by_project = collections.Counter()
+for path in paths:
+    parent = path
+    while parent and parent not in projects:
+        parent = parent.rpartition("/")[0]
+    if not parent:
+        sys.exit(f"Unmatched graph path: {path}")
+    by_project[parent] += 1
+gaps = {}
+for name, data in projects.items():
+    missing = data["entries"] - by_project[name]
+    if missing:
+        gaps[name] = dict(**data, listed=by_project[name], difference=missing)
+
+free = shutil.disk_usage(args.tree or args.graph).free
+total = sum(r["bytes"] for r in storage.values())
+report = dict(port=PORT, reference=storage, reference_bytes=total, free_bytes=free,
+              free_minus_reference_bytes=free-total, paths=len(paths),
+              project_entries=sum(p["entries"] for p in projects.values()),
+              project_differences=gaps, sdk_only=sorted(sdk-paths))
+failed = False
+if args.tree:
+    missing = [p for p in sorted(paths | sdk) if not (args.tree / p).exists()]
+    tools = {}
+    for pattern in ("build/soong/soong_ui.bash", "build/envsetup.sh",
+                    "prebuilts/go/linux-x86/bin/go", "prebuilts/jdk/jdk21/linux-x86/bin/java",
+                    "prebuilts/clang/host/linux-x86/clang-*/bin/clang",
+                    "prebuilts/clang/host/linux-x86/clang-*/bin/llvm-ar",
+                    "prebuilts/rust-toolchain/linux-x86/*/bin/rustc",
+                    "prebuilts/build-tools/linux-x86/bin/ninja"):
+        mode = os.R_OK if pattern == "build/envsetup.sh" else os.X_OK
+        tools[pattern] = any(p.is_file() and os.access(p, mode)
+                             for p in args.tree.glob(pattern))
+    report.update(missing_count=len(missing), missing_examples=missing[:20], executables=tools)
+    failed = bool(missing) or not all(tools.values())
+if args.thin_dir:
+    targets = collections.Counter()
+    size = 0
+    for archive in args.thin_dir.rglob("thin-link/*.a"):
+        with archive.open("rb") as stream:
+            if stream.read(8) != b"!<thin>\n":
+                sys.exit(f"Not a thin archive: {archive}")
+        targets[archive.parent.parent.name.split("_", 1)[0]] += 1
+        size += archive.stat().st_size
+    report.update(thin_by_target=targets, thin_container_bytes=size)
+    failed |= not (targets["linux"] and targets["android"])
+report["seconds"] = round(time.monotonic() - START, 3)
+print(json.dumps(report, indent=2))
+sys.exit(int(failed))

@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""Execute all TEST goals in one supervised pass after Kati."""
+import hashlib
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+
+
+def compact_rust():
+    """Keep line numbers and ARM unwind tables, drop full Rust variable/type DWARF."""
+    start = time.monotonic_ns()
+    config = Path('build/soong/rust/config/global.go')
+    if config.resolve() != Path.cwd()/config or config.stat().st_nlink != 1:
+        sys.exit('Unsafe Soong Rust source')
+    original = '11a1d703031072d9b75f13ad3a9aa55a784ad32d4347812c7fa0c3374417dbf3'
+    expected = '976e5cfa856bcd1851b8bf7eb0bd9a111f7b771b7255562480240df69b76f213'
+    data = config.read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    if digest not in (original, expected):
+        sys.exit('Unexpected Soong Rust configuration')
+    updated = data.replace(b'"-C debuginfo=2",', b'"-C debuginfo=1",', 1)
+    if hashlib.sha256(updated).hexdigest() != expected:
+        sys.exit('Unexpected Soong Rust debug flags')
+
+    # The verified prebuilt ARM sysroot is used only for this probe. Soong
+    # still supplies --sysroot=/dev/null and builds the platform crates.
+    rustc = Path.cwd()/'prebuilts/rust-toolchain/linux-x86/1.93.1/bin/rustc'
+    probe = b'''#![no_std]
+#[no_mangle]
+pub extern "C" fn k518_sum(values: &[u32; 32]) -> u32 {
+    values.iter().fold(0, |total, value| total.wrapping_add(*value))
+}
+'''
+    sizes, code = {}, {}
+    with tempfile.TemporaryDirectory() as folder:
+        env = dict(os.environ, LC_ALL='C', TMPDIR=folder)
+        obj = Path(folder)/'k518.o'
+        for level in (2, 1):
+            subprocess.run([rustc, '--edition=2021', '--target=armv7-linux-androideabi',
+                            '--crate-type=rlib', '--crate-name=k518', '-C', 'opt-level=3',
+                            '-C', 'force-unwind-tables=yes', '-C', 'panic=abort',
+                            '-C', 'codegen-units=1', '-C', 'debuginfo='+str(level),
+                            '-Z', 'debug-info-for-profiling', '--emit=obj,link', '-'],
+                           input=probe, cwd=folder, env=env, check=True)
+            header = obj.read_bytes()[:20]
+            sections = subprocess.check_output(['readelf', '-SW', obj], env=env)
+            if (header[:6] != b'\x7fELF\x01\x01' or header[18:] != b'\x28\x00'
+                    or not all(name in sections.split() for name in
+                               (b'.ARM.exidx.text.k518_sum', b'.debug_line', b'.text.k518_sum'))):
+                sys.exit('Expected ARM32 Rust object with line and unwind tables')
+            code[level] = subprocess.check_output(['readelf', '-x', '.text.k518_sum', obj], env=env)
+            sizes[level] = (Path(folder)/'libk518.rlib').stat().st_size
+    if code[1] != code[2] or not 0 < sizes[1] < sizes[2]:
+        sys.exit('Unexpected Rust ARMv7 probe code or archive size')
+    if digest == original:
+        with tempfile.TemporaryDirectory(dir=config.parent) as folder:
+            replacement = Path(folder)/config.name
+            replacement.write_bytes(updated)
+            replacement.replace(config)
+    if hashlib.sha256(config.read_bytes()).hexdigest() != expected:
+        sys.exit('Soong Rust configuration verification failed')
+    print('Verified Rust ARMv7 probe rlib_bytes debug2', sizes[2], 'debug1', sizes[1],
+          'SHA256 global.go', expected, 'duration_ms', (time.monotonic_ns()-start)//1000000)
+
+
+def wrap_sandbox(path):
+    """Keep the lifetime monitor next to Soong, outside Ninja's mount namespace."""
+    if path.resolve() != Path.cwd()/path or path.stat().st_nlink != 1:
+        sys.exit('Unsafe Soong sandbox source')
+    original = '113b899d44f2b495821af75b704657114fc2791faf325d3d5bd13eb5e487652b'
+    before = '''	c.Args = append(sandboxArgs, c.Args[1:]...)
+	c.Path = nsjailPath'''
+    after = '''	if c.name == "ninja" && c.Path == "/usr/bin/python3" && len(c.Args) > 4 &&
+		c.Args[1] == "-I" && c.Args[2] == "../linux-live-outputs" &&
+		c.Args[3] == "prebuilts/build-tools/linux-x86/bin/ninja" {
+		// Both Ninja passes use the original mounts, identity and limits.
+		// Only the Soong-side monitor needs to update reports and the RAM store.
+		// nsjail -x takes argv[0] after "--". Preserve Ninja's first -d.
+		sandboxArgs[1] = c.Args[3]
+		prefix := append([]string{}, c.Args[:3]...)
+		prefix = append(prefix, nsjailPath)
+		prefix = append(prefix, sandboxArgs...)
+		c.Args = append(prefix, c.Args[3:]...)
+	} else {
+		c.Args = append(sandboxArgs, c.Args[1:]...)
+		c.Path = nsjailPath
+	}'''
+    data = path.read_text()
+    base = data.replace(after, before, 1)
+    if hashlib.sha256(base.encode()).hexdigest() != original or base.count(before) != 1:
+        sys.exit('Unexpected Soong sandbox source')
+    patched = base.replace(before, after, 1)
+    if data == base:
+        path.write_text(patched)
+    if path.read_bytes() != patched.encode():
+        sys.exit('Unexpected Soong sandbox hook')
+    print('Staged sandbox SHA256', hashlib.sha256(patched.encode()).hexdigest())
+
+
+source = Path('build/soong/ui/build/ninja.go')
+if source.resolve() != Path.cwd()/source:
+    sys.exit('Unsafe Soong source')
+pin = '44dcf1bc2c8e6c3f9a598c61b36c0a4bafa66f941a717a9c599826afd1d5351f'
+original = '\trunNinja(ctx, config, config.NinjaArgs())'
+hook = r'''	mark := func(name string) {
+		f, err := os.OpenFile("out/k518-stages.tsv", os.O_APPEND|os.O_WRONLY, 0600)
+		if err != nil {
+			ctx.Fatalf("Cannot open K518 timer: %v", err)
+		}
+		_, err = fmt.Fprintf(f, "%s\t%d\n", name, time.Now().UnixMilli())
+		if closeErr := f.Close(); err != nil || closeErr != nil {
+			ctx.Fatalf("Cannot write K518 timer")
+		}
+	}
+	mark("graph-retire")
+	args := []string{"-I", "../../staged-graph.py", config.NinjaBin(), config.CombinedNinjaFile()}
+	stage := exec.Command("/usr/bin/python3", append(args, config.NinjaArgs()...)...)
+	stage.Stdout, stage.Stderr = os.Stdout, os.Stderr
+	if err := stage.Run(); err != nil {
+		ctx.Fatalf("K518 graph transition: %v", err)
+	}
+	mark("ninja-plan")
+'''
+dispatch = '\tcmd := Command(ctx, config, e, "ninja", executable, args...)'
+wrap = '''	if config.ninjaCommand != NINJA_NINJA {
+		ctx.Fatalf("Expected Android Ninja for TEST")
+	}
+	args = append([]string{"-I", "../linux-live-outputs", executable}, args...)
+	executable = "/usr/bin/python3"
+'''
+# Only discard consumed Ninja response files. Rust protoc also declares
+# its depfile as a required output, so keepdepfile is mandatory.
+args = '\t\texecutable = config.NinjaBin()\n\t\targs = []string{\n'
+retain = '\t\t\t"-d", "keepdepfile",\n\t\t\t"-d", "keeprsp",\n'
+dep = '\t\t\t"-d", "keepdepfile",\n'
+stats = '\t\t\t"-d", "stats",\n'
+data = source.read_bytes().decode()
+base = data.replace(wrap, '', 1).replace(args + stats, args + retain + stats, 1)
+base = base.replace(args + dep + stats, args + retain + stats, 1)
+base = base.replace(hook, '', 1).replace('\t"os/exec"\n', '', 1)
+if hashlib.sha256(base.encode()).hexdigest() != pin or base.count(original) != 1:
+    sys.exit('Unexpected Soong Ninja source')
+if base.count(dispatch) != 1:
+    sys.exit('Unexpected Ninja invocation')
+patched = base.replace('\t"os"\n','\t"os"\n\t"os/exec"\n').replace(original, hook+original)
+patched = patched.replace(args + retain + stats, args + dep + stats, 1).replace(dispatch, wrap+dispatch)
+if os.getenv('K518_STAGED') == '1':
+    compact_rust()
+wrap_sandbox(source.with_name('sandbox_linux.go'))
+if data == base:
+    source.write_text(patched)
+elif data != patched:
+    sys.exit('Unexpected Ninja hook')
+for name in ('linux-live-outputs', 'k518_ninja_plan.py', 'k518_ram_outputs.py', 'linux-link-images'):
+    content = Path(__file__).with_name(name).read_bytes()
+    target = Path('..')/name
+    if not target.exists():
+        with target.open('xb') as f:
+            f.write(content)
+    if target.is_symlink() or target.read_bytes() != content:
+        sys.exit('Changed Ninja helper '+name)
+    print(name, hashlib.sha256(content).hexdigest())
+helper = Path('../../staged-graph.py')
+script = Path(__file__).with_name('linux-staged-graph').read_bytes()
+if not helper.exists():
+    with helper.open('xb') as f:
+        f.write(script)
+if helper.is_symlink() or helper.read_bytes() != script:
+    sys.exit('Changed graph helper')
+print('Staged Ninja SHA256', hashlib.sha256(patched.encode()).hexdigest(),
+      'graph helper', hashlib.sha256(script).hexdigest())

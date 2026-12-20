@@ -1,0 +1,121 @@
+#!/usr/bin/python3 -I
+"""Verify whole-action projections without loading a real Android tree."""
+from contextlib import chdir
+import os
+from pathlib import Path
+import runpy
+import tempfile
+
+
+helper = runpy.run_path(str(Path(__file__).resolve().parents[1]/'linux-project-validations'))
+approve, project = helper['approved_groups'], helper['project']
+root = b'out/soong/.intermediates/lib/'
+base = root+b'stubs/android_common/everything/'
+names = [base+name for name in (b'api_lint.timestamp', b'stubs-stubs.srcjar', b'stubs_api.txt',
+        b'stubs_removed.txt', b'check_last_released_api.timestamp', b'last_released_baseline.txt',
+        b'api_lint_report.txt', b'stubs_annotations.zip')]
+abi = root+b'lib.so.apex.lsdump'
+inputs = root+b'lib.jar.depfile_verifier.inputs_list'
+wrap = b' $\n        '
+metalava = (b'build'+wrap+wrap.join([names[0], b'|', *names[1:]])+b':'+wrap+
+            b'm.stubs_android_common.metalava'+wrap+b'in.java | sbox\n    description = metalava\n')
+link = b'build'+wrap+abi+b':'+wrap+b'g.cc.sAbiLink lib.sdump\n    symbolFilter = -so lib.so\n'
+copy = b'build '+inputs+b': g.android.rawFileCopy in | Cp-deps\n'
+checks = (b'build check_current_api.timestamp: m.stubs_android_common.check_current_api '+names[2]+
+          b'\nbuild lib.abidiff: g.cc.sAbiDiff '+abi+b'\nbuild lib.depfile_verifier: verify '+inputs+
+          b'\nbuild other.clippy: check\nbuild k518-stage-required: phony lib.abidiff\n')
+
+
+def fail(action):
+    try:
+        action()
+    except ValueError:
+        return
+    raise AssertionError('unsafe projection')
+
+
+with tempfile.TemporaryDirectory() as folder, chdir(folder):
+    Path(os.fsdecode(base)).mkdir(parents=True)
+    src, dest = Path('build.aosp_arm.4.ninja'), Path('derived')
+    log = Path('out/.ninja_log')
+    for name in [*names, abi, inputs]:
+        Path(os.fsdecode(name)).write_bytes(b'' if name.endswith(b'.timestamp') else b'material')
+
+    def rows(outputs, command):
+        stamp = str(max(os.stat(path).st_mtime_ns for path in outputs)).encode()
+        return b''.join(b'1\t2\t'+stamp+b'\t'+name+b'\t'+command+b'\n' for name in outputs)
+
+    header = b'# ninja log v5\n'
+    records = header+rows(names, b'face')+rows([abi], b'cafe')+rows([inputs], b'111')
+    log.write_bytes(records)
+    groups = approve(0)
+    all_names = {*names, abi, inputs}
+    assert groups.keys() == all_names and not approve(10**20)
+
+    def run(data, expected, outputs, approved=groups, pending=None):
+        src.write_bytes(data)
+        dest.unlink(missing_ok=True)
+        held = set()
+        project(src, dest, approved, held, validations=pending)
+        assert held == outputs and dest.read_bytes() == expected and src.read_bytes() == data
+
+    run(metalava+checks+link+copy, checks, all_names)
+    run(b'', b'', set())
+    run(link+metalava, link+metalava, set(), {})
+    for data in (metalava.replace(names[1], names[0]), metalava.replace(wrap+names[1], b''),
+                 metalava.replace(b' | sbox', b' | sbox |@ check'),
+                 metalava.replace(b'.metalava', b'.check_current_api'),
+                 b'prefix '+metalava, b'command = $\n'+metalava, metalava+b'    dyndep = data\n',
+                 link.replace(b'sAbiLink', b'sAbiDiff'), copy.replace(b'rawFileCopy', b'verify'),
+                 link.replace(b': ', b' | extra: '), link+b'    depfile = deps\n'):
+        run(data, data, set())
+    fail(lambda: run(link+link, b'', {abi}))
+    fail(lambda: project(Path('build.aosp_arm.ninja'), dest, groups, set()))
+    for data in (records.replace(names[1], b'other'), records+rows([names[1]], b'123'),
+                 header+rows(names[:-1], b'face')+rows(names[-1:], b'cafe')):
+        log.write_bytes(data)
+        run(metalava, metalava, set(), approve(0))
+    log.write_bytes(records+b'incomplete')
+    fail(lambda: approve(0))
+    directory = root+b'com.test/android_common_cfi_com.test/'
+    apex = directory+b'com.test.apex'
+    unsigned, image = apex+b'.unsigned', directory+b'image.zip'
+    package = root+b'test/android_common/package-check/test.jar'
+    stamp = root+b'test/android_common/package-check.stamp'
+    for path in (apex, unsigned, image, package):
+        target = Path(os.fsdecode(path))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b'payload')
+    links = [directory+item+b'.timestamp' for item in
+             (b'apex_linkerconfig_validation', b'apex_sepolicy_tests',
+              b'apex_elf_unwanted', b'host_apex_verifier')]
+    create = b'build '+unsigned+b' | '+image+b': g.apex.apexRule | files\n'
+    signed = b'build '+apex+b': g.java.signapk '+unsigned+b' | signapk |@'+wrap+wrap.join(links)+b'\n'
+    copied = (b'build '+package+b': g.android.CpRule '+root+
+              b'test/android_common/javac/test.jar | Rm-deps Cp-deps |@ '+stamp+b'\n')
+    log.write_bytes(header+rows([unsigned, image], b'a1')+rows([apex], b'a2')+rows([package], b'a3'))
+    packages = approve(0)
+    run(create+signed+copied+checks, signed+copied+checks, {unsigned, image}, packages)
+    pending = set()
+    run(create+signed+copied+checks, checks, {unsigned, image, apex, package}, packages, pending)
+    assert pending == {stamp, *links}
+    for data in (create.replace(image, image+b'.other'), create.replace(b' | files', b' | files |@ a'),
+                 signed.replace(links[0], b'unexpected'), signed.replace(unsigned, b'other.unsigned'),
+                 copied.replace(stamp, b'other.stamp'), copied.replace(b'javac', b'..')):
+        pending = set()
+        run(data, data, set(), packages, pending)
+        assert not pending
+    Path(os.fsdecode(image)).unlink()
+    run(create, create, set(), approve(0))
+    log.write_bytes(records)
+    sibling = Path(os.fsdecode(names[1]))
+    sibling.write_bytes(b'changed')
+    later = max(os.stat(path).st_mtime_ns for path in names)+10**9
+    os.utime(sibling, ns=(later, later))
+    fail(lambda: run(metalava, b'', set(names)))
+    assert names[0] not in approve(0)
+    sibling.unlink()
+    assert names[0] not in approve(0)
+    sibling.symlink_to(os.path.abspath(os.fsdecode(abi)))
+    assert names[0] not in approve(0)
+print('Verified Metalava, ABI and raw list projections with independent checks retained')

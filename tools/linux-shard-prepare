@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Called only by compact bootstrap or a verified pre-Ninja recovery.
+set -euo pipefail
+umask 077
+tools=$(realpath "$(dirname "$0")")
+cd "${1:?expected work}/run/platform17"
+"$tools/linux-shard-patch"
+"$tools/linux-shard-ui"
+if [[ ! -e ../../shard-store.py && ! -L ../../shard-store.py ]]; then
+    (set -C; cat "$tools/linux-shard-store" > ../../shard-store.py)
+fi
+[[ ! -L ../../shard-store.py ]]
+cmp "$tools/linux-shard-store" ../../shard-store.py
+if [[ ${2:-} == rebuild ]]; then
+    export GOROOT=$PWD/prebuilts/go/linux-x86
+    export GOENV=off GOTELEMETRY=off GOTOOLCHAIN=local GOPROXY=off GOMAXPROCS=4
+    export GOCACHE=$PWD/out/go-cache GOPATH=$PWD/out/go-path
+    out=$PWD/out
+    mkdir -p "$GOCACHE"
+    cd build/soong
+    "$GOROOT/bin/go" build -p 4 -o "$out/soong_ui" ./cmd/soong_ui
+    sha256sum "$out/soong_ui"
+fi

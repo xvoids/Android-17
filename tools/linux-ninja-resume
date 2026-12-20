@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Build a separate Soong UI for an already materialized, retired TEST graph."""
+from pathlib import Path
+import hashlib
+import json
+import os
+import subprocess
+import tempfile
+import time
+
+top = Path.cwd()
+go = top/'prebuilts/go/linux-x86'
+source = top/'build/soong'
+out = top/'out'
+start = time.monotonic()
+live_pin = '18dc6e3a5a1d504b3db3222b245aa6413469f9e7479d97a4b6adabe192bb84d1'
+legacy_pin = 'd8e2e9b69c19ea9f5f3b51bfd0af62361a3c3249c45bd3f05f3e9f12a83e77c2'
+previous_pin = '1d4baf452fbf849ab2762f33647e873a9dc62117d6954917f87b194b69bff583'
+previous_live_outputs = '67b2501579c45ca270235ecb9ef3b2befe8ff6f1f063631cdd779a3591cae1fc'
+linked_live_outputs = '57b62488268642e17d1cd735eedc7ff59c2565d48237bb7eac96c7d565361090'
+reopen = False
+with tempfile.TemporaryDirectory(dir=out) as folder:
+    overlay = {}
+    for name,pin in [('build.go','a2ecd6622094af64a788d61c53414587eb195292d3af21e66c9f5fed61c4ac49'),
+                     ('ninja.go','0b1a8b0bee3433d133e605d059ff6b79e62c4e5535db586c0f4bf9389815de7e')]:
+        path = source/'ui/build'/name
+        if path.resolve()!=path:
+            raise SystemExit('Unsafe Soong UI '+name)
+        body = path.read_bytes().decode()
+        # Older staged graphs retain diagnostic files. Only change the Go
+        # overlay for the pinned native Ninja invocation on these machines.
+        if name=='ninja.go' and hashlib.sha256(body.encode()).hexdigest() in (legacy_pin,previous_pin):
+            args = '\t\texecutable = config.NinjaBin()\n\t\targs = []string{\n'
+            retain = '\t\t\t"-d", "keepdepfile",\n\t\t\t"-d", "keeprsp",\n'
+            dep = '\t\t\t"-d", "keepdepfile",\n'
+            body = body.replace(args + retain, args, 1).replace(args, args + dep, 1)
+        live = name == 'ninja.go' and hashlib.sha256(body.encode()).hexdigest() == live_pin
+        if live:
+            sandbox = path.with_name('sandbox_linux.go')
+            digest = 'a516d7bc58a3bed2b08365ce957e97561946308eb03eeb1ce16279cb77c55c19'
+            if sandbox.resolve()!=sandbox or hashlib.sha256(sandbox.read_bytes()).hexdigest()!=digest:
+                raise SystemExit('Unknown Soong Ninja sandbox hook')
+            helpers = ['linux-live-outputs', 'k518_ninja_plan.py', 'k518_ram_outputs.py']
+            for helper in helpers:
+                copy = top.parent/helper
+                if copy.resolve()!=copy or not copy.is_file():
+                    raise SystemExit('Changed Ninja helper '+helper)
+                data = copy.read_bytes()
+                # Retain the verified lifetime policy of the original graph.
+                if helper=='linux-live-outputs':
+                    policy = hashlib.sha256(data).hexdigest()
+                    if policy != previous_live_outputs:
+                        helpers.append('linux-link-images')
+                    if policy in (previous_live_outputs, linked_live_outputs):
+                        store = top.parent.parent/'shard-store.py'
+                        if os.path.lexists(store):
+                            source_store = Path(__file__).with_name('linux-shard-store')
+                            if (store.resolve()!=store or not store.is_file()
+                                    or store.read_bytes()!=source_store.read_bytes()):
+                                raise SystemExit('Changed Ninja shard store')
+                            reopen = True
+                        continue
+                if data!=Path(__file__).with_name(helper).read_bytes():
+                    raise SystemExit('Changed Ninja helper '+helper)
+        elif hashlib.sha256(body.encode()).hexdigest()!=pin:
+            raise SystemExit('Unknown Soong UI '+name)
+        if name=='build.go':
+            # Use Soong's existing RunKatiNinja path and last Kati suffix.
+            # Retain product config, build tests, Ninja checks and post-build actions.
+            anchor = '\tgenKatiSuffix(ctx, config)\n'
+            if body.count(anchor)!=1:
+                raise SystemExit('Unexpected Kati entry point')
+            body = body.replace(anchor,anchor+'''
+	if what&RunKatiNinja == 0 || what&RunNinja == 0 {
+		ctx.Fatalf("Expected both Kati manifest and Ninja execution")
+	}
+	config.skipKati = true
+	what &^= RunSoong | RunKati
+''')
+        else:
+            marker = 'ninja-plan' if live else 'ninja-host'
+            body = body[:body.index('\tmark("graph-retire")')] + body[body.index('\tmark("'+marker+'")'):]
+            invoke = 'runNinja(ctx, config, config.NinjaArgs())'
+            command = invoke
+            if (top.parent.parent/'reports/stage-inputs.sha256').is_file():
+                command = 'runNinja(ctx, config, append(config.NinjaArgs(), "k518-stage-required"))'
+            if reopen:
+                # The two original monitors leave the shards closed after
+                # consuming them. Keep those helpers unchanged on disk.
+                command += '''
+	if _, err := os.Lstat("../../reports/shard-store.active"); os.IsNotExist(err) {
+		store := exec.Command("/usr/bin/python3", "-I", "../../shard-store.py", "open")
+		store.Stdout, store.Stderr = os.Stdout, os.Stderr
+		if err := store.Run(); err != nil {
+			ctx.Fatalf("Cannot restore Ninja graph for Soong metrics: %v", err)
+		}
+	} else if err != nil {
+		ctx.Fatalf("Cannot check Ninja shard session: %v", err)
+	}'''
+            else:
+                body = body.replace('\t"os/exec"\n','',1)
+            if command != invoke:
+                if body.count(invoke)!=1:
+                    raise SystemExit('Unexpected platform Ninja invocation')
+                body = body.replace(invoke,command)
+        dest = Path(folder)/name
+        dest.write_text(body)
+        overlay[str(path)] = str(dest)
+    config = Path(folder)/'overlay.json'
+    config.write_text(json.dumps({'Replace':overlay}))
+    target = Path(folder)/'soong_ui'
+    subprocess.run([go/'bin/go','build','-p','4','-overlay',config,'-o',target,'./cmd/soong_ui'],
+                   env=dict(os.environ,GOROOT=str(go)),cwd=source,check=True)
+    target.replace(out/'soong_ui_resume')
+print('Prepared Ninja continuation in %.3f s' % (time.monotonic()-start),flush=True)

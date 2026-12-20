@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""Exercise the standalone hook on a tiny graph with the Android Ninja binary."""
+from pathlib import Path
+import hashlib
+import subprocess
+import sys
+import tempfile
+import time
+
+start = time.monotonic()
+hook = Path(__file__).resolve().with_name('linux-staged-graph')
+ninja = Path(sys.argv[1]).resolve(strict=True)
+jar = 'prebuilts/sdk/32/public/unused.jar'
+required = 'prebuilts/sdk/31/public/used.jar'
+validation = 'prebuilts/sdk/30/public/validation.jar'
+npu = 'packages/modules/NpuManager/tests/cts/DelegateApp/assets/model.tflite'
+abi = 'prebuilts/abi-dumps/vndk/30/lib.lsdump'
+darwin = 'prebuilts/clang/host/darwin-x86/lib/r.h'
+excluded = 'prebuilts/sdk/28/public/keep.jar'
+other = 'prebuilts/sdk/29/public/other.jar'
+symlink = 'prebuilts/sdk/27/public/hazard.jar'
+
+
+def exercise(root, mode, ninja):
+    tree = root/'run/platform17'
+    reports = root/'reports'
+    reports.mkdir(parents=True)
+    (tree/'out').mkdir(parents=True)
+    host = tree/'out/host/linux-x86/bin'
+    packages = host/'go/soong_build/pkg'
+    packages.mkdir(parents=True)
+    (packages/'soong_build').write_text('bootstrap')
+    (host/'soong_build').write_text('tool')
+
+    def put(name, group, link=True):
+        file = tree/name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text('fixture '+name)
+        sha = hashlib.sha256(file.read_bytes()).hexdigest()
+        with (reports/(group+'.sha256')).open('a') as out:
+            print(sha, name, sep='  ', file=out)
+        if link:
+            copy = root/group/name
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            copy.hardlink_to(file)
+
+    for name in (jar, required, validation, excluded, other, symlink):
+        put(name, 'sdk-jars')
+    put(npu, 'declared-inputs')
+    put(abi, 'abi-dumps', False)
+    alias = abi.replace('30/lib', '31/lib')
+    (tree/alias).parent.mkdir(exist_ok=True, parents=True)
+    (tree/alias).hardlink_to(tree/abi)
+    with (reports/'abi-dumps.sha256').open('a') as out:
+        print(hashlib.sha256((tree/alias).read_bytes()).hexdigest(), alias, sep='  ', file=out)
+    put(darwin, 'header-inputs')
+    (reports/'literal.sha256').write_text('0'*64+'  '+excluded+'\n')
+    (reports/'platform-cmake.tsv').write_text('prebuilts/abi-dumps/vndk\t323441eaf866f31548025ea544432e9285e441fc\ttest\n')
+    copy = root/'sdk-jars'/other
+    copy.unlink()
+    copy.write_text('unrelated')
+    (tree/symlink).unlink()
+    (tree/symlink).symlink_to(root/'sdk-jars'/symlink)
+    linked = 'prebuilts/abi-dumps/vndk/31/link-target.lsdump'
+    put(linked, 'abi-dumps', False)
+    (tree/linked).with_name('alias').symlink_to('link-target.lsdump')
+    put('prebuilts/sdk/26/public/keep.jar', 'sdk-jars')
+    graph = 'out/combined-test.ninja'
+    (tree/graph).write_text(f'''rule r
+  command = touch $out && echo prebuilts/sdk/26/public
+build obj: r {required}
+build check: r {validation}
+build final: r obj |@ check
+default obj
+''')
+    goals = ['final'] if mode == 'validation' else []
+    if mode == 'missing':
+        (tree/required).unlink()
+    if mode=='changed':
+        wrapper = root/'ninja-probe'
+        wrapper.write_text('#!/bin/bash\nset -e\n"'+str(ninja)+'" "$@"\n'+
+                           'if [[ ! -e '+jar+' ]]; then echo changed; fi\n')
+        wrapper.chmod(0o700)
+        ninja = wrapper
+    command = ['/usr/bin/python3', '-I', hook, ninja, graph, *goals]
+    result = subprocess.run(command, cwd=tree, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=True)
+    print(mode, result.stdout.strip())
+    assert not list(root.glob('.graph-hold.*'))
+    assert copy.read_text()=='unrelated' and (tree/symlink).is_symlink()
+    assert (tree/excluded).exists() and (tree/graph).is_file()
+    assert (tree/linked).is_file() and (tree/'prebuilts/sdk/26/public/keep.jar').is_file()
+    if mode=='changed':
+        assert 'dry-run command set changed' in result.stdout and 'rolled back' in result.stdout
+    assert (host/'soong_build').read_text()=='tool'
+    assert (packages/'soong_build').read_text()=='bootstrap'
+    if mode=='default':
+        assert 'after lines=' in result.stdout and 'files=7' in result.stdout
+        assert (tree/required).exists()
+        for name in (jar, validation, npu, abi, alias, darwin, other):
+            assert not (tree/name).exists()
+        assert not (root/'sdk-jars'/jar).exists()
+    else:
+        assert 'released_bytes=0' in result.stdout
+        assert (tree/jar).samefile(root/'sdk-jars'/jar)
+        assert all((tree/n).exists() for n in (npu, abi, alias, darwin, validation, other))
+        if mode=='validation':
+            assert 'rolled back' in result.stdout
+            subprocess.run([ninja, '-f', graph, '-n', 'final'], cwd=tree, check=True)
+
+
+def handoff(root, mode):
+    tree = root/'run/platform17'
+    reports = root/'reports'
+    reports.mkdir(parents=True)
+    out = tree/'out'
+    (out/'soong').mkdir(parents=True)
+    graph = 'out/combined-aosp_arm.ninja'
+    manifests = ['out/build-aosp_arm.ninja', 'out/build-aosp_arm-package.ninja',
+                 'out/soong/build.aosp_arm.ninja']
+    for name in manifests:
+        (tree/name).write_text('# manifest\n')
+    (out/'last_kati_suffix').write_text('-invalid' if mode == 'incomplete' else '-aosp_arm')
+    (out/'env-aosp_arm.sh').write_text('# vars\n')
+    generated = ['out/.kati_stamp-aosp_arm', 'out/soong/Android-aosp_arm.mk',
+                 'out/soong/late-aosp_arm.mk', 'out/soong/installs-aosp_arm.mk',
+                 'out/soong/module_bp_cc_deps.json', 'out/soong/module_bp_java_deps.json',
+                 'out/soong/build.aosp_arm.ninja.globs']
+    for name in generated:
+        (tree/name).write_text('generated '+name)
+    raw = []
+    for value in (b'raw-used', b'raw-released'):
+        digest = hashlib.sha1(value).hexdigest()
+        file = out/'soong/raw-aosp_arm'/digest[:2]/digest
+        file.parent.mkdir(parents=True)
+        file.write_bytes(value)
+        raw.append(file)
+    (root/'third-name').hardlink_to(tree/generated[-1])
+    unused = ['external/cronet/unused/file.h', 'external/deqp/data/model.bin',
+              'external/robolectric/test/unused.java', 'test/mlts/models/test.tflite',
+              'external/swiftshader/tests/r.cc', 'frameworks/base/docs/test.md',
+              'packages/modules/NeuralNetworks/runtime/test/generated/android.cpp']
+    kept = ['external/cronet/public/used.h', 'external/deqp/lib/include/api.h',
+            'external/cronet/sources/core.cc', 'external/cronet/sources/local.h',
+            'external/swiftshader/api/file.h', 'test/mlts/models/alias',
+            'external/robolectric/implicit/sample', 'packages/modules/NeuralNetworks/runtime/real.cc']
+    with (reports/'header-inputs.sha256').open('w') as f:
+        for name in unused+kept:
+            source = tree/name
+            source.parent.mkdir(parents=True, exist_ok=True)
+            source.write_text('source '+name)
+            copy = root/'header-inputs'/name
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            copy.hardlink_to(source)
+            print(hashlib.sha256(source.read_bytes()).hexdigest(), name, sep='  ', file=f)
+    (tree/'alias').symlink_to('external/deqp/lib/include')
+    (root/'extra-link').hardlink_to(tree/kept[5])
+    (reports/'included-sources.sha256').write_text('0'*64+'  '+kept[6]+'\n')
+    goals = ['systemimage', 'vendorimage', 'simg2img', 'checkvintf', 'apexd_host', 'deapexer']
+    with (tree/graph).open('w') as stream:
+        for name in manifests:
+            print('subninja',name,file=stream)
+        print('rule make\n  command = echo -I. -Iexternal/cronet/public -isystem "alias" '
+              '-I external/swiftshader/api/ '+generated[4]+' > $out',file=stream)
+        print('build obj: make',kept[2],generated[5],raw[0].relative_to(tree),file=stream)
+        for goal in goals:
+            print('build',goal+': phony obj',file=stream)
+    wrapper = root/'ninja-probe'
+    wrapper.write_text('#!/bin/bash\nset -eu\n[[ "$1 $2" == "-d keepdepfile" ]]\n'
+                       '"'+str(ninja)+'" "$@"\n'+('if [[ ! -e '+generated[0]+' ]]; then echo changed; fi\n'
+                                                  if mode=='rollback' else ''))
+    wrapper.chmod(0o700)
+    result = subprocess.run(['/usr/bin/python3','-I',hook,wrapper,graph,*goals], cwd=tree,
+                            check=True, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    print(mode, result.stdout.strip())
+    assert not list(root.glob('.graph-hold.*'))
+    assert raw[0].is_file() and raw[1].exists() == (mode != 'handoff')
+    for name in kept:
+        assert (tree/name).samefile(root/'header-inputs'/name)
+    for name in unused:
+        assert (tree/name).exists() == (mode=='rollback')
+        assert (root/'header-inputs'/name).exists() == (mode=='rollback')
+    for name in generated[:4]:
+        assert (tree/name).exists() == (mode!='handoff')
+    for name in generated[4:]+manifests+[graph,'out/last_kati_suffix','out/env-aosp_arm.sh']:
+        assert (tree/name).is_file()
+    if mode == 'handoff':
+        assert 'metadata_files=5 ' in result.stdout and 'files=7 ' in result.stdout
+        subprocess.run([ninja, '-d','keepdepfile','-n','-f',graph,*goals], cwd=tree, check=True)
+    if mode == 'rollback':
+        assert 'rolled back' in result.stdout
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    for mode in ('default', 'validation', 'missing', 'changed'):
+        exercise(Path(tmp)/mode, mode, ninja)
+    for mode in ('handoff','incomplete','rollback'):
+        handoff(Path(tmp)/mode, mode)
+print('PASS staged fixture duration_ms=%d' % ((time.monotonic()-start)*1000))

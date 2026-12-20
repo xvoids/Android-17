@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Materialize API 29 SDK imports for the isolated strict Android Q graph."""
+from pathlib import Path
+import hashlib
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import zipfile
+import zlib
+
+REV = 'b2c0c38c937a86aee8f4f93c9708856ee6cf291d'
+SDK = {
+    'public': ('android_stubs_current', '17ec5ec253c45463160c5a37e9bae5f41b35184010cbdd9240749c7d30e1afd7'),
+    'system': ('android_system_stubs_current', 'd6163a3aff8f6ddb96f873a1ea29f4c838cac1c78b3f27f1f6598b541d25f74f'),
+    'test': ('android_test_stubs_current', '11b428308ba8208f526f43f51a29a3ed27034c303cb6e3d2c72c837050fbc5ad'),
+    'core-platform': ('core.platform.api.stubs', None),
+}
+
+
+def digest(path):
+    with path.open('rb') as f:
+        return hashlib.file_digest(f, 'sha256').hexdigest()
+
+
+def dex_classes(data):
+    # Check every class definition, including nested classes. An arbitrary
+    # nonempty classes.dex or a DEX from a different scope is insufficient.
+    if (data[:8] != b'dex\n039\0' or struct.unpack_from('<I', data, 32)[0] != len(data)
+            or hashlib.sha1(data[32:]).digest() != data[12:32]
+            or zlib.adler32(data[12:]) != struct.unpack_from('<I', data, 8)[0]):
+        raise ValueError('bad DEX header or checksum')
+    def word(offset):
+        return struct.unpack_from('<I', data, offset)[0]
+    strings, types, count, defs = map(word, (60, 68, 96, 100))
+    result = set()
+    for i in range(count):
+        desc = word(types+4*word(defs+32*i))
+        pos = word(strings+4*desc)
+        while data[pos] & 128:
+            pos += 1
+        pos += 1
+        result.add(data[pos:data.index(0, pos)].decode())
+    if not result or len(result) != count:
+        raise ValueError('bad DEX class count')
+    return result
+
+
+def build(work, dest):
+    if dest.exists() or dest.is_symlink() or dest.parent.resolve() != dest.parent:
+        sys.exit('Expected a new SDK import directory')
+    d8 = Path(os.environ['ANDROID_SDK_ROOT'])/'build-tools/35.0.1/lib/d8.jar'
+    if digest(d8) != '305622ad00535684534eb8f742cbf5e628a9abc09d8ea4d39d1babb95bf0cee5':
+        sys.exit('Unexpected D8')
+    java = Path(os.environ['JAVA_HOME'])/'bin/java'
+    dest.mkdir()
+    with (dest/'Android.bp').open('x') as bp, (dest/'api29.tsv').open('x') as receipt:
+        print('module', 'source', 'class_sha256', 'classes', 'dex_sha256', 'archive_sha256', sep='\t', file=receipt)
+        for scope, (module, expected) in SDK.items():
+            jar = dest/(scope+'.jar')
+            dex = dest/(scope+'-dex.jar')
+            if expected:
+                rel = '29/'+scope+'/android.jar'
+                source = 'https://raw.githubusercontent.com/msft-mirror-aosp/platform.prebuilts.sdk/'+REV+'/'+rel
+                local = work/'sdk-jars/prebuilts/sdk'/rel
+                if local.is_file():
+                    if local.resolve()!=local:
+                        sys.exit('Unexpected SDK input link')
+                    shutil.copyfile(local, jar)
+                else:
+                    subprocess.run(['curl','-fsSL','--retry','3','--max-time','180',source,'-o',jar],check=True)
+                if digest(jar) != expected:
+                    sys.exit('Q SDK checksum mismatch '+scope)
+            else:
+                source = 'libcore@ed55099f4dc0a7bf3aba3d1f6451bae5ba2c010b/mmodules/core_platform_api/api/platform/current-api.txt'
+                subprocess.run([Path(__file__).with_name('linux-q-core'), dest/'public.jar', jar], check=True)
+            with zipfile.ZipFile(jar) as archive:
+                classes = {'L'+name[:-6]+';' for name in archive.namelist() if name.endswith('.class')}
+            with tempfile.TemporaryDirectory(dir=dest) as tmp:
+                subprocess.run([java, '-Xmx1g', '-cp', d8, 'com.android.tools.r8.D8',
+                                '--min-api', '29', '--no-desugaring', '--output', tmp, jar], check=True)
+                if os.listdir(tmp) != ['classes.dex']:
+                    sys.exit('Expected one classes.dex for '+module)
+                data = (Path(tmp)/'classes.dex').read_bytes()
+            if dex_classes(data) != classes:
+                sys.exit('Class list mismatch '+module)
+            with zipfile.ZipFile(dex, 'x') as archive:
+                archive.writestr(zipfile.ZipInfo('classes.dex'), data)
+            if scope == 'core-platform':
+                subprocess.run([Path(__file__).with_name('linux-q-core'),'--verify',jar,dex],check=True)
+            print(module,source,digest(jar),len(classes),hashlib.sha256(data).hexdigest(),digest(dex),
+                  sep='\t',file=receipt,flush=True)
+            print(module, len(classes), 'classes', len(data), 'DEX bytes', flush=True)
+            print('k518_q_sdk_import {', file=bp)
+            print(f'    name: "{module}", classes: "{jar.name}", dex: "{dex.name}",',file=bp)
+            print('}',file=bp)
+
+
+if __name__ == '__main__':
+    os.umask(0o077)
+    if len(sys.argv)!=3:
+        sys.exit('Usage: linux-q-sdk WORK NEW_DIRECTORY')
+    build(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).absolute())

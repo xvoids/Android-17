@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# Linux tools for the diagnostic, unsigned VNDK 29 container.
+# Prerequisites: checked snapshot and linux-apex-manifest in the same WORK.
+set -euo pipefail
+umask 077
+[[ $# == 1 && $(uname -sm) == 'Linux x86_64' ]] || exit 2
+cd -- "$1"
+root=$PWD
+platform=$root/snapshot
+proto=$platform/system/apex/proto
+tools=$root/run/apex-tools
+jar=$platform/prebuilts/sdk/current/public/android.jar
+mkdir -p run/apex-host
+cd run/apex-host
+host=$PWD
+mkdir -p bin lib64 deb downloads python
+sha256sum -c - <<HASH
+70d5ce3ab4888929bc1ff6fdb139b329b447998b343d00b50870dac531d81522  $platform/system/apex/apexer/apexer.py
+7654d946b0de668dbdf03fe4fa36cfed3bb357f080aa17b37c5d08a76da512f9  $platform/system/apex/apexer/apex_manifest.py
+36b43d714e654f8cbad50bb0c65645054ba8d88385e793c58411a4ec2800e64e  $proto/apex_manifest.proto
+7b8b5b50afa2ada47c4c8ef9ba02ca434ffe7a2365e5d805ecaf6cbecdee30ba  $proto/apex_build_info.proto
+ad58a58dcdd24d85055814ca9cac67db89d4e67c434e96774bdce0d0a007d067  $platform/system/extras/ext4_utils/mke2fs.conf
+1aa6f2b462aa67aa3fdf488bee83ab517de8ad9d8228c7b45c35267ab2cf6781  $platform/external/avb/avbtool.py
+fd9663d5f0ac858ccbd6a2aa414536dc878266748de2e6afa9a5146c72950758  $platform/prebuilts/build-tools/linux-x86/bin/zipalign
+4f3d35e16d20fda03abdc7f81b49ab50010742fb5effc51b821b4b9646697ead  $jar
+e8d496f7dacade5bf42a11f4fbeb61e9bdfddd494fd292f5f1881ddc169e69cf  $tools/bin/protoc
+69915a973dd0f60f31a08b8318b73eab2bd6a392c79184b3612226b0a3f8ec02  $tools/protobuf.whl
+c14760caa67e52f1f4ad0b48471f350c4f17b0afdba9f940befdd38396ed670d  $tools/apex_manifest.pb
+ae9950234ab6ee83cc62bb0210214cba6698b4797aade2a7cf042a8f38379f40  $tools/com.android.vndk-file_contexts
+HASH
+
+fetch_checked() {
+    local digest=$1 file=$2 url=$3
+    if [[ ! -s $file ]]; then
+        curl -fsSL --retry 3 --max-filesize 12000000 "$url" -o "$file.part"
+        echo "$digest  $file.part" | sha256sum -c -
+        mv "$file.part" "$file"
+    fi
+    echo "$digest  $file" | sha256sum -c -
+}
+github=https://raw.githubusercontent.com
+kernel=$github/aosp-mirror-neo/kernel_prebuilts_build-tools/33535e49af1df9a799c646d73c25da16a366ddae/linux_musl-x86
+fetch_checked dee77e76f53e109e950c64e85e1db922679a3686945421bcdf95ad52f76e7333 bin/e2fsdroid "$kernel/bin/e2fsdroid"
+fetch_checked 774eba4e1da9678793164948f499b8eac1c141a4dd95c474a88d317849d160bf bin/mke2fs "$kernel/bin/mke2fs"
+fetch_checked c937f9913eb646aefa53beddafe756824396aecec1bea7e7f5dd8557e3c1c086 lib64/libc_musl.so "$kernel/lib64/libc_musl.so"
+fetch_checked 4ce7cf7d4a9f2086ee7a815aa7624ee3dccfde00e383dedecbe6cb553f2a9fa5 python/manifest.py "$github/msft-mirror-aosp/platform.build.soong/91abee29a72f8343802fddb7ee07c1e21016aeb9/scripts/manifest.py"
+version=9.5.3-16666295
+fetch_checked fa1014cb1431622d292ef55ba870e75882ea19987bec541698b912f446a2d08f downloads/aapt2.jar "https://dl.google.com/dl/android/maven2/com/android/tools/build/aapt2/$version/aapt2-$version-linux.jar"
+unzip -p downloads/aapt2.jar aapt2 >bin/aapt2
+chmod u+x bin/{e2fsdroid,mke2fs,aapt2} lib64/libc_musl.so
+
+# Debian trixie and sid (PCRE2 matches e2fsdroid). Extract locally, no package scripts.
+while read -r digest path; do
+    file=downloads/${path##*/}
+    fetch_checked "$digest" "$file" "https://deb.debian.org/debian/pool/main/$path"
+    dpkg-deb -x "$file" deb
+done <<'PACKAGES'
+e9e638eb3e22b5f14d01ce0b28aa512a5a22fcc0e70d1c733444579b67ea236b e/e2fsprogs/e2fsprogs_1.47.2-3+b12_amd64.deb
+9f5783fa48239e42260d41846fbc6c8b19c233251063524456096195660eaa09 e/e2fsprogs/libext2fs2t64_1.47.2-3+b12_amd64.deb
+c5d38d71984c1bf774c1254238636e605fc4e0dc24d853f709921eb740327f4a e/e2fsprogs/libss2_1.47.2-3+b12_amd64.deb
+91639acf5dfe246637a088581ebc6a77b347f587472886f126a16727fc2f0e4f libs/libselinux/selinux-utils_3.8.1-1_amd64.deb
+854da48a72f55b3f6f20389b58a3e94bddd06dc02b2a9fadd006ccd0048d14ab p/pcre2/libpcre2-8-0_10.49-1_amd64.deb
+PACKAGES
+cat >bin/debian-tool <<'WRAPPER'
+#!/usr/bin/env bash
+set -eu
+prefix=$(dirname "$0")/../deb/usr
+export LD_LIBRARY_PATH=$prefix/lib/x86_64-linux-gnu
+exec "$prefix/sbin/${0##*/}" "$@"
+WRAPPER
+for tool in resize2fs sefcontext_compile debugfs e2fsck; do
+    ln -sfn debian-tool "bin/$tool"
+done
+cp "$platform/system/apex/apexer/"{apexer,apex_manifest}.py python/
+cp "$platform/system/extras/ext4_utils/mke2fs.conf" python/
+unzip -qo "$tools/protobuf.whl" 'google/*' -d python
+"$tools/bin/protoc" -I "$proto" --python_out=python apex_manifest.proto apex_build_info.proto
+cat >bin/apexer <<'WRAPPER'
+#!/usr/bin/env bash
+set -eu
+exec python3 -E -B -S "$(dirname "$0")/../python/apexer.py" "$@"
+WRAPPER
+chmod u+x bin/{apexer,debian-tool}
+ln -sfn "$platform/external/avb/avbtool.py" bin/avbtool
+ln -sfn "$platform/prebuilts/build-tools/linux-x86/bin/zipalign" bin/zipalign
+bin/avbtool version
+bin/aapt2 version
+
+# Synthetic input only. Never copy this archive into platform outputs.
+probe=$(mktemp -d "$host/probe.XXXXXXXX")
+cd "$probe"
+export TMPDIR=$probe
+mkdir -p content/lib content/etc
+printf 'probe\n' >content/lib/probe
+cat >fs_config <<'PERMISSIONS'
+/ 0 0 0755
+/apex_manifest.pb 0 0 0644
+/lib 0 0 0755
+/etc 0 0 0755
+/lib/probe 0 0 0644
+PERMISSIONS
+"$host/bin/apexer" -v --apexer_tool_path "$host/bin" --payload_fs_type ext4 \
+    --manifest "$tools/apex_manifest.pb" --file_contexts "$tools/com.android.vndk-file_contexts" \
+    --canned_fs_config fs_config --min_sdk_version 29 --target_sdk_version 29 \
+    --android_jar_path "$jar" --unsigned_payload content probe.unsigned.apex
+unzip -t probe.unsigned.apex
+unzip -p probe.unsigned.apex apex_manifest.pb | cmp - "$tools/apex_manifest.pb"
+unzip -p probe.unsigned.apex apex_payload.img >probe.img
+"$host/bin/e2fsck" -fn probe.img
+"$host/bin/debugfs" -R 'cat /lib/probe' probe.img | cmp - content/lib/probe
+"$host/bin/debugfs" -R 'cat /apex_manifest.pb' probe.img | cmp - "$tools/apex_manifest.pb"
+"$host/bin/debugfs" -R 'ea_list /lib/probe' probe.img | grep -F 'u:object_r:system_lib_file:s0'
+"$host/bin/debugfs" -R 'ea_list /apex_manifest.pb' probe.img | grep -F 'u:object_r:system_file:s0'
+"$host/bin/aapt2" dump badging probe.unsigned.apex >badging
+grep -F "package: name='com.android.vndk.v29' versionCode='1'" badging
+grep -Fx "minSdkVersion:'29'" badging
+grep -Fx "targetSdkVersion:'29'" badging
+"$host/bin/zipalign" 4096 probe.unsigned.apex probe.aligned.zip
+"$host/bin/zipalign" -c 4096 probe.aligned.zip
+sha256sum probe.img probe.unsigned.apex
+echo "Synthetic unsigned APEX probe passed at $probe"

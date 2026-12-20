@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Component builds against the applied TEST OTA5 probe, never installed as system files.
+set -euo pipefail
+umask 077
+tools=$(realpath "$(dirname "$0")")
+started_ms=$(date +%s%3N)
+source "$(dirname "$0")/linux-timing.sh"
+work=$(realpath -e "$1")
+timing_init "$work/run/reports" uart-guardian
+read -r probe <"$work/reports/overlay-dir"
+[[ $probe == "$work"/overlay.* && -d $probe/tree ]]
+tree="$probe/tree"
+out=$(mktemp -d "$probe/objects.XXXXXXXX")
+cd "$out"
+board=$tree/device/tcn/k518
+cc=$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi37-clang
+uart=$board/test-uart
+flags=(-std=gnu11 -Wall -Wextra -Wpedantic -Werror -I"$uart/include")
+"$cc" "${flags[@]}" "$uart"/src/{guardian,device,keeper_control,local_peer}.c -o qw1-uart-guardian
+next_stage uart-cutover
+"$cc" "${flags[@]}" "$uart"/src/{cutover,device}.c -o qw1-uart-cutover
+
+next_stage boringssl-headers
+sha=0cd1f6a94b670e6b61af95a06e71e690ae8e3262
+git init -q boring
+"$tools/linux-fetch-revision" boring https://github.com/msft-mirror-aosp/platform.external.boringssl.git "$sha"
+test "$(git -C boring rev-parse FETCH_HEAD)" = "$sha"
+git -C boring checkout -q FETCH_HEAD -- src/include
+next_stage manager-object
+"$cc" -std=c11 -Iboring/src/include -c "$board/ota5/manager.c" -o ota.o
+file qw1-uart-* ota.o
+
+next_stage sdk35-jar
+api=1c91b02611ddcf9aba606e01e28b0cdab9c57af1
+gh api -H 'Accept: application/vnd.github.raw+json' "repos/msft-mirror-aosp/platform.prebuilts.sdk/git/blobs/$api" > android.jar
+test "$(git hash-object android.jar)" = "$api"
+mkdir classes
+next_stage fetch-java
+"$JDK21/bin/javac" -J-Djava.home="$work/host-deb/usr/lib/jvm/java-21-openjdk-amd64" --release 11 -cp android.jar -d classes "$probe/stage/port/profile/Fetch.java"
+next_stage fetch-dex
+"$JDK21/bin/java" -cp "$ANDROID_SDK_ROOT/build-tools/35.0.1/lib/d8.jar" com.android.tools.r8.D8 \
+    --min-api 35 --lib android.jar --output classes classes/*.class
+file classes/classes.dex
+sha256sum qw1-uart-* ota.o classes/classes.dex
+for object in qw1-uart-guardian qw1-uart-cutover ota.o; do
+    LC_ALL=C readelf -h "$object" | grep -Eq 'Machine: +ARM'
+done
+[[ $(od -An -tx1 -N8 classes/classes.dex | tr -d ' \n') == 6465780a30333900 ]]
+printf '%s\n' "$out" >"$work/reports/mng-objects"

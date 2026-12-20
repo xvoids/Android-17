@@ -1,0 +1,82 @@
+#!/usr/bin/python3 -I
+"""Recover only a closed TEST Ninja graph interrupted after its first action."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import sys
+import time
+
+tools = Path(__file__).resolve().parent
+work = Path(sys.argv[1])
+tree = work/'run/platform17'
+log = work/'reports'
+
+
+def check(ok, label):
+    if not ok:
+        sys.exit('Unsafe interrupted build: '+str(label))
+
+
+def regular(p):
+    check(p.is_file() and p.resolve()==p and p.stat().st_uid==os.getuid() and p.stat().st_size,p)
+    return p
+
+
+def sha(path):
+    with regular(path).open('rb') as f:
+        return hashlib.file_digest(f,'sha256').hexdigest()
+
+
+check(work.is_absolute() and work.resolve()==work and tree.resolve()==tree and log.resolve()==log,work)
+os.chdir(tree)
+out = tree/'out'
+check(not os.path.lexists(log/'shard-store.active'), 'still active')
+stage, tick = regular(out/'k518-stages.tsv').read_text().splitlines()[-1].split()
+check(stage=='platform-ninja' and tick.isdecimal(),'no interrupted platform pass')
+check(regular(out/'last_kati_suffix').read_text().strip()=='-aosp_arm','unexpected target')
+for name in ('linux-live-outputs','k518_ram_outputs.py','k518_ninja_plan.py'):
+    if name=='linux-live-outputs' and sha(work/'run'/name) in (
+            '67b2501579c45ca270235ecb9ef3b2befe8ff6f1f063631cdd779a3591cae1fc',
+            '57b62488268642e17d1cd735eedc7ff59c2565d48237bb7eac96c7d565361090'):
+        continue
+    check(sha(work/'run'/name)==sha(tools/name),name)
+scratch = runpy.run_path(str(tools/'k518_ram_outputs.py'))
+ledger = out/'.k518-scratch'
+record = log/'interrupted-ninja.json'
+if ledger.exists():
+    with regular(ledger).open() as f:
+        name,dev,ino = json.loads(next(f))
+        check(re.fullmatch('k518-data-[a-z0-9_]{8}',name) and not os.path.lexists(Path('/dev/shm')/name),
+              'scratch still mounted')
+        count = 0
+        for line in f:
+            path,identity = json.loads(line)
+            p = Path(path)
+            check(scratch['NAME'].fullmatch(path) and '..' not in p.parts and len(identity)==6,path)
+            if p.is_symlink():
+                check(scratch['safe'](p) and os.readlink(p)==str(scratch['destination'](Path('/dev/shm')/name,p)),path)
+                count += 1
+    print('Lost temporary outputs to rebuild',count,flush=True)
+else:
+    check(record.exists(),'missing scratch history')
+names = ('.ninja_log','.ninja_deps','combined-aosp_arm.ninja','build-aosp_arm.ninja',
+         'build-aosp_arm-package.ninja','soong/build.aosp_arm.ninja','soong/soong.aosp_arm.variables')
+proof = dict(start_ms=int(tick),observed_ms=regular(out/'.ninja_log').stat().st_mtime_ns//10**6,
+             files={n:sha(out/n) for n in names})
+check(proof['start_ms']<=proof['observed_ms']<=time.time_ns()//10**6,'clock')
+if record.exists():
+    before = json.loads(regular(record).read_text())
+    if before['start_ms']==int(tick):
+        check(before==proof,'checkpoint changed')
+    else:
+        check(before['start_ms']<int(tick) and ledger.exists(),'wrong continuation order')
+        record.rename(log/('interrupted-ninja-%d.json'%before['start_ms']))
+if not record.exists():
+    with record.open('x') as f:
+        json.dump(proof,f,sort_keys=True)
+        f.write('\n')
+scratch['close']()
+print('Verified interrupted TEST Ninja input state, last output at',proof['observed_ms'])

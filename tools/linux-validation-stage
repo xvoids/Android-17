@@ -1,0 +1,97 @@
+"""Start the last validation pass after the TEST system filesystem has been built."""
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import time
+from k518_ninja_plan import plan
+
+TOOLS = Path(__file__).resolve().parent
+TAIL = runpy.run_path(str(TOOLS/'linux-tail-stage'))
+LINK = TAIL['LINK']
+check, report = TAIL['check'], TAIL['report']
+REFERENCES = re.compile(rb'(?:external|packages|prebuilts)/[A-Za-z0-9_@./+~=-]+')
+
+
+def completed_image(stamps, all_rows):
+    image, copied, installed = (LINK[k] for k in ('SOURCE','COPIED','INSTALLED'))
+    first, second = map(TAIL['regular'],(image,copied))
+    check(first and second and first.st_size and first.st_nlink==2 and os.path.samestat(first,second)
+          and first.st_mtime_ns==stamps.get(image)==stamps.get(copied)
+          and installed not in all_rows and not os.path.lexists(installed),
+          'Expected two verified names for the uninstalled TEST system image')
+    return installed
+
+
+def prepare(tmp, outer, since, stamps, pending):
+    project = runpy.run_path(str(TOOLS/'linux-project-validations'))
+    groups = project['approved_groups'](since)
+    held = set()
+    validations = set()
+    r8 = runpy.run_path(str(TOOLS/'linux-validation-dex'))['index'](since,pending)
+    top = outer['COMBINED'].read_bytes()
+    main = outer['MAIN']
+    include = main.read_bytes()
+    check(top.count(os.fsencode(main))==1,'Unknown product dispatcher')
+    (tmp/'all.ninja').write_bytes(top.replace(os.fsencode(main),os.fsencode(tmp/'soong.ninja')))
+    for name in outer['SHARDS']:
+        src = outer['OUT']/name
+        check(include.count(b'subninja '+os.fsencode(src))==1,'Unknown shard dispatcher')
+        include = include.replace(b'subninja '+os.fsencode(src),b'subninja '+os.fsencode(tmp/name))
+        project['project'](src,tmp/name,groups,held,validations=validations,r8=r8)
+    (tmp/'soong.ninja').write_bytes(include)
+    check(held and all(n in stamps or (n.endswith(b'.jar.d') and
+          n.replace(b'/dex/',b'/dex_depfile_verifier/') in held) for n in held),
+          'No verified completed validation groups')
+    # Only the previous split's extra goals may be retired. Keep actual
+    # validations unless their result is still present at its recorded time.
+    completed = set(stamps)
+    for path in stamps:
+        if path.endswith((b'.stamp',b'.timestamp',b'.ts',b'.depfile_verifier',b'.clippy',
+                          b'.check_elf_file',b'.abidiff')) and path not in held:
+            info = TAIL['regular'](path)
+            if not info or info.st_mtime_ns!=stamps[path]:
+                completed.discard(path)
+    outer['require_outputs'](tmp,validations-completed,completed=completed)
+    print('Attached checks',len(validations),'pending',len(validations-completed),flush=True)
+    return held
+
+
+def split(tmp, outer, frozen):
+    started = time.monotonic_ns()
+    since = int(json.loads(Path('../../reports/budget.json').read_text())['start_ms'])*10**6
+    stamps,rows = TAIL['records'](since)
+    installed = completed_image(stamps,rows)
+    base = [outer['NINJA'],*outer['FLAGS'],'-f']
+    goals = outer['STAGE_GOALS']
+    details = {}
+    original = plan([*base,str(outer['COMBINED'])],goals,tmp,details)
+    report(started,'original validation plan',original[3],original[2])
+    held = prepare(tmp,outer,since,stamps,details.keys()-stamps.keys())
+    report(started,'verified validation files',len(held))
+    derived = [*base,str(tmp/'all.ninja')]
+    for attempt in range(2):
+        actual = {}
+        argv = set()
+        def observe(event):
+            argv.update(REFERENCES.findall(event[6][0]))
+        expected = plan(derived,goals,tmp,actual,observe)
+        missing = TAIL['compare'](details,actual,stamps)
+        report(started,'validation actions',expected[3],expected[2],'displaced',len(missing))
+        if not missing:
+            break
+        check(attempt==0,'Unfinished validations would be lost')
+        outer['require_outputs'](tmp,missing)
+    check(installed in actual and LINK['SOURCE'] not in actual and len(actual)<len(details),
+          'Missing TEST final install or invalid image continuation')
+    reachable = outer['inputs'](derived,goals,all_paths=True)
+    protected = reachable|expected[0]|expected[1]|frozen|held|argv
+    report(started,'reachable',len(reachable),'protected',len(protected))
+    suffixes = outer['SCRATCH']+(b'.sdump',b'.lsdump',b'.flata',b'.srcszip')
+    paths = list(TAIL['scratch'](stamps,protected,since,suffixes))
+    report(started,'spent intermediates',len(paths),'bytes',sum(s.st_blocks*512 for _,s in paths))
+    extra = runpy.run_path(str(TOOLS/'linux-validation-inputs'))['select'](protected)
+    unique = {(s.st_dev,s.st_ino):s.st_blocks*512 for _,s in extra}
+    report(started,'unreachable source files',len(unique),'names',len(extra),'bytes',sum(unique.values()))
+    return derived,expected,paths+extra,held

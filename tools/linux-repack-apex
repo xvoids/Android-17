@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Repeat all APEX verification on the original platform bytes. No signing.
+set -euo pipefail
+umask 077
+tools=$(realpath "$(dirname "$0")")
+cd -- "$1"
+root=$PWD
+source mobile/env
+read -r payload <reports/q-payload-dir
+[[ $payload == "$root/run/q-payload.repacked" ]]
+(cd "$payload" && sha256sum -c apex.sha256)
+name=com.android.vndk.v29
+apex=$payload/$name.apex
+keys=("$root"/run/.vndk29-signing.????????)
+[[ ${#keys[@]} == 1 && -d ${keys[0]} ]]
+key=${keys[0]}/$name
+sha256sum --quiet -c - <<CHECK
+87c55ff1d59902da389f20db04d055e0dd7749aa1c3beab0d503d4893c0a8883  $key.pem
+9dc2fd70ead4839bf77ab02ee00ee577c901ec836ea11259d44a2ab59c0dc8d8  $key.pubkey
+4f6f9775e7e2690ff324d1321bc5b4604c22add447fb4cbb0b4097aa60c60ed2  $key.x509.pem
+CHECK
+tmp=$(mktemp -d "$payload/.verify.XXXXXXXX")
+trap 'rm -rf -- "$tmp"' EXIT
+cd "$tmp"
+export TMPDIR=$tmp
+zipalign -c 4096 "$apex"
+unzip -tq "$apex"
+unzip -p "$apex" apex_pubkey | cmp - "$key.pubkey"
+openssl x509 -in "$key.x509.pem" -outform DER >expected-cert.der
+unzip -p "$apex" META-INF/CERT.RSA | openssl pkcs7 -inform DER -print_certs | openssl x509 -outform DER | cmp - expected-cert.der
+apksigner verify --min-sdk-version 29 --verbose "$apex"
+unzip -p "$apex" apex_payload.img >payload.img
+python3 -B "$root/run/avbtool.py" verify_image --image payload.img --key "$key.pem"
+host=$root/run/apex-host/bin
+"$host/e2fsck" -fn payload.img
+"$host/debugfs" -R 'ea_list /lib/libc++.so' payload.img | grep -F 'u:object_r:system_lib_file:s0'
+"$host/debugfs" -R 'ea_list /apex_manifest.pb' payload.img | grep -F 'u:object_r:system_file:s0'
+aapt2 dump badging "$apex" >badging
+grep -F "package: name='$name' versionCode='1'" badging
+grep -Fx "minSdkVersion:'29'" badging
+grep -Fx "targetSdkVersion:'29'" badging
+[[ $(wc -l < "$payload/tree/SHA256SUMS") == 257 ]]
+"$tools/linux-apex-contents" "$root"

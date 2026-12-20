@@ -1,0 +1,187 @@
+"""Resume the final TEST packaging pass after collection of spent Ninja inputs."""
+import os
+from pathlib import Path
+import re
+import runpy
+import stat
+import time
+from k518_ninja_plan import plan
+
+TOOLS = Path(__file__).resolve().parent
+PROJECT = runpy.run_path(str(TOOLS/'linux-project-checkpoints'))
+LINK = runpy.run_path(str(TOOLS/'linux-link-images'))
+KATI = LINK['KATI']
+ROOTS = PROJECT['KATI']+PROJECT['SOONG']
+IMAGE = LINK['SOURCE']
+GSI = IMAGE.rsplit(b'/',1)[0]+b'/'
+SAFE = re.compile(rb'out/[a-zA-Z0-9_@./+~=-]+')
+
+
+def check(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+def report(start, *args):
+    print('TEST checkpoint', *args, 'duration_ms', (time.monotonic_ns()-start)//10**6, flush=True)
+
+
+def valid(name):
+    return name.startswith(ROOTS) and SAFE.fullmatch(name) and not set(name.split(b'/')) & {b'.',b'..',b''}
+
+
+def regular(name):
+    try:
+        info = os.lstat(name)
+    except FileNotFoundError:
+        return None
+    if (stat.S_ISREG(info.st_mode) and info.st_uid==os.getuid() and
+            os.path.realpath(name)==os.path.abspath(name)):
+        return info
+
+
+def records(since):
+    """Use only the last successful Android Ninja record, from this private run."""
+    log = Path('out/.ninja_log')
+    check(log.resolve()==log.absolute() and log.is_file(), 'Unsafe Ninja log')
+    rows = {}
+    with log.open('rb') as src:
+        check(src.readline().rstrip()==b'# ninja log v5','Unexpected Ninja log')
+        for line in src:
+            start,end,stamp,name,command = line.rstrip(b'\n').split(b'\t')
+            check(0<=int(start)<=int(end) and re.fullmatch(rb'[a-f0-9]{1,16}',command),
+                  'Incomplete Ninja record')
+            rows[name] = int(stamp)
+    return {n:s for n,s in rows.items() if s>=since}, rows
+
+
+def approval(stamps):
+    approved = set()
+    for name,stamp in stamps.items():
+        if not valid(name) or name.endswith(PROJECT['INDIRECT']) or name.startswith(GSI):
+            continue
+        if name.startswith(PROJECT['SOONG']) and not name.endswith(PROJECT['ARTIFACT']):
+            continue
+        info = regular(name)
+        if info and info.st_size and info.st_mtime_ns==stamp:
+            approved.add(name)
+    return approved
+
+
+def compare(original, projected, stamps):
+    # Every remaining edge keeps its complete inputs, outputs and command. A
+    # removed edge without a successful log record MUST be scheduled explicitly,
+    # including validations that would otherwise become unreachable.
+    added = projected.keys()-original.keys()
+    changed = {n for n in projected.keys()&original.keys() if projected[n]!=original[n]}
+    check(not added and not changed, 'Unexpected new or changed commands '+repr(sorted(added|changed)[:3]))
+    return original.keys()-projected.keys()-stamps.keys()
+
+
+def scratch(stamps, protected, since, suffixes):
+    # R8 and apexer write several files and Ninja records the newest mtime
+    # for the whole command. An older side output is eligible for disposal,
+    # never for use as a verified input on that basis.
+    secondary = (b'/proguard_dictionary', b'/proguard_configuration', b'.apex.unsigned')
+    for name in sorted(stamps.keys()-protected):
+        if (not name.startswith(b'out/soong/.intermediates/') or name.startswith(GSI) or not valid(name)
+                or not name.endswith(suffixes+secondary)):
+            continue
+        info = regular(name)
+        if (info and info.st_nlink==1 and info.st_blocks>=16 and
+                (info.st_mtime_ns==stamps[name] or
+                 name.endswith(secondary) and since<=info.st_mtime_ns<=stamps[name])):
+            yield name,info
+        # Clang's sidecar is scratch only if the corresponding object was
+        # logged, has gone, and neither file is needed by any remaining rule.
+        if name.endswith(b'.o') and not os.path.lexists(name):
+            side = name+b'.d'
+            if side not in protected and side not in stamps:
+                info = regular(side)
+                if (info and info.st_nlink==1 and info.st_blocks>=16 and
+                        since<=info.st_mtime_ns<=stamps[name]):
+                    yield side,info
+
+
+def prepare(tmp, outer, approved, staging):
+    held = set()
+    top = outer['COMBINED'].read_bytes()
+    main = outer['MAIN']
+    include = main.read_bytes()
+    for src,dst in ((main,tmp/'soong.ninja'), (KATI,tmp/KATI.name)):
+        check(top.count(os.fsencode(src))==1,'Unknown Ninja dispatcher')
+        top = top.replace(os.fsencode(src),os.fsencode(dst))
+    (tmp/'all.ninja').write_bytes(top)
+    project = PROJECT['project_manifest']
+    project(KATI,tmp/KATI.name,approved,held)
+    for name in outer['SHARDS']:
+        src = outer['OUT']/name
+        check(include.count(b'subninja '+os.fsencode(src))==1, 'Unknown shard dispatcher')
+        include = include.replace(b'subninja '+os.fsencode(src),b'subninja '+os.fsencode(tmp/name))
+        project(src,tmp/name,approved,held,staging=staging)
+    (tmp/'soong.ninja').write_bytes(include)
+    check(held and staging<=held and held<=approved|staging, 'Unverified completion boundary')
+    outer['require_outputs'](tmp,set())
+    return held
+
+
+def split(tmp, outer, since):
+    started = time.monotonic_ns()
+    stamps, all_rows = records(since)
+    staging = PROJECT['staging_inputs']()
+    check(staging, 'Missing completed TEST system staging tree')
+    # A filesystem writer was terminated before producing its first image.
+    # This file has no success record. Never touch the installed images.
+    check(not any(n in all_rows for n in (IMAGE,LINK['COPIED'],LINK['INSTALLED'])) and
+          not any(os.path.lexists(n) for n in (LINK['COPIED'],LINK['INSTALLED'])),
+          'Already completed system image')
+    if os.path.lexists(IMAGE):
+        old = regular(IMAGE)
+        check(old and old.st_nlink==1 and old.st_mtime_ns>=since, 'Unsafe incomplete system image')
+        os.unlink(IMAGE)
+        report(started,'discarded uncommitted system image bytes',old.st_blocks*512)
+    data = KATI.read_bytes()
+    linked = LINK['link_images'](data)
+    # Derive the plan with exactly the two verified copy substitutions.
+    # Use a private RAM manifest until the whole transition commits.
+    initial = tmp/'source.ninja'
+    initial.write_bytes(linked)
+    del linked,data
+    manifest = outer['COMBINED'].read_bytes()
+    check(manifest.count(os.fsencode(KATI))==1, 'Unknown Kati dispatcher')
+    (tmp/'former.ninja').write_bytes(manifest.replace(os.fsencode(KATI),os.fsencode(initial)))
+    base = [outer['NINJA'],*outer['FLAGS'],'-f']
+    full = [*base,str(tmp/'former.ninja')]
+    details = {}
+    original = plan(full,outer['GOALS'],tmp,details)
+    check(IMAGE in details and LINK['INSTALLED'] in details,'Expected an unfinished system image')
+    report(started,'original',original[3],original[2])
+    initial.unlink()
+    approved = approval(stamps)
+    held = prepare(tmp,outer,approved,staging)
+    kati = tmp/KATI.name
+    kati.write_bytes(LINK['link_images'](kati.read_bytes()))
+    report(started,'verified completed producers',len(held))
+    derived = [*base,str(tmp/'all.ninja')]
+    goals = outer['STAGE_GOALS']
+    for attempt in range(2):
+        actual = {}
+        expected = plan(derived,goals,tmp,actual)
+        missing = compare(details,actual,stamps)
+        report(started,'pending',expected[3],expected[2],'displaced',len(missing))
+        if not missing:
+            break
+        check(attempt==0,'Unfinished actions would be lost')
+        outer['require_outputs'](tmp,missing)
+    check(IMAGE in actual and LINK['INSTALLED'] in actual and len(actual)<len(details),
+          'No verified system image continuation')
+    reachable = outer['inputs'](derived,goals)
+    # Preserve every reachable input including depfile dependencies, the staged
+    # filesystem and every installed product. Only retire private build scratch.
+    protected = reachable|expected[0]|expected[1]|staging
+    keep = {n for n in held if n in protected or n.startswith(PROJECT['KATI'])}
+    suffixes = outer['SCRATCH']+(b'.sdump',b'.lsdump',b'.flata',b'.srcszip')
+    paths = list(scratch(stamps,protected,since,suffixes))
+    keep.update(held-{n for n,_ in paths})
+    report(started,'retained',len(keep),'releasable',len(paths),'bytes',sum(s.st_blocks*512 for n,s in paths))
+    return derived,expected,paths,keep

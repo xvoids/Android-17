@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""Fill absent Soong inputs without overwriting Git sources or TEST changes."""
+import hashlib
+import os
+from pathlib import Path
+import re
+import sys
+from k518_definitions import checked_selection, digest as path_digest
+
+root = Path(sys.argv[1]).resolve()
+reports = root/'reports'
+source = root/'definitions'
+tree = root/'run/platform17'
+if (tree.resolve()!=tree or source.resolve()!=source or
+        not (tree/'build/soong/soong_ui.bash').is_file()):
+    sys.exit('Invalid platform root')
+paths = checked_selection(reports/'inventory.tsv.gz')
+receipts = {}
+for row in (reports/'definitions.sha256').read_text().splitlines():
+    digest,name = row.split('  ',1)
+    if name not in paths or name in receipts or not re.fullmatch('[a-f0-9]{64}', digest):
+        sys.exit('Invalid definition receipt')
+    receipts[name] = digest
+if set(receipts)!=paths:
+    sys.exit('Incomplete definition receipt')
+required = {'framework-minus-apex-aconfig-java-defaults',
+            'use_libaidlvintf_gtest_helper_static','q-launched-dcla-enabled-apex-module'}
+found = {}
+added = 0
+with (reports/'module-merge.tsv').open('w') as log:
+    for name in sorted(paths):
+        src = source/name
+        dst = tree/name
+        if src.resolve()!=src or dst.parent.resolve()!=dst.parent or dst.is_symlink():
+            sys.exit('Unexpected link '+name)
+        with src.open('rb') as stream:
+            if hashlib.file_digest(stream,'sha256').hexdigest()!=receipts[name]:
+                sys.exit('Invalid definition '+name)
+        if not dst.exists():
+            dst.parent.mkdir(exist_ok=True,parents=True)
+            os.link(src,dst)
+            added += 1
+            status = 'linked'
+        else:
+            if not dst.is_file():
+                sys.exit('Unexpected directory '+name)
+            status = 'retained'
+        if name.endswith('.bp'):
+            for module in re.findall(r'^\s*name\s*:\s*"([^"]+)"',dst.read_text(errors='replace'),re.M):
+                if module in required:
+                    found[module] = name
+        print(status,name,sep='\t',file=log)
+for module in sorted(found):
+    print(module,found[module])
+print('added',added,'retained',len(paths)-added)
+if required-found.keys():
+    sys.exit('Missing module declarations '+repr(sorted(required-found.keys())))
+
+# Signatures for both API levels and extensions are input to prebuilt_apis.
+def file_hash(path):
+    with path.open('rb') as f:
+        return hashlib.file_digest(f,'sha256').hexdigest()
+
+
+for prefix,expected in [('soong-inputs','a74555bc0ad6137f77049219f1a9fbe3cee571f79177d802e69324bc0cbe473b'),
+                        ('gki','ea5dd46254c81a95dcb7b8e1e64f57e278f3547fafecd79e8dd54d264a3470d1'),
+                        ('sdk-api','966d17543f9df09a16f901c36168b8b85439c5c3b9da583f96e6267939cf2ae2'),
+                        ('platform-api','6381feaa519cf0798b33132dfc77b07e608a1f435cbb6822cb32a2156d8cd55d'),
+                        ('sdk-jars','ec8532171aca6e011269ff68a01ec554f69e805efd4f8879c3f1c17896706469')]:
+    api = {}
+    for row in (reports/(prefix+'.sha256')).read_text().splitlines():
+        sha,name = row.split('  ',1)
+        if name in api or not re.fullmatch('[a-f0-9]{64}',sha):
+            sys.exit('Bad SDK receipt')
+        api[name] = sha
+    if path_digest(api)!=expected:
+        sys.exit('Incomplete SDK API receipt')
+    added = 0
+    for name,sha in api.items():
+        src = root/prefix/name
+        dst = tree/name
+        if src.resolve()!=src or dst.parent.resolve()!=dst.parent or dst.is_symlink():
+            sys.exit('Unexpected SDK link '+name)
+        if file_hash(src)!=sha:
+            sys.exit('Bad SDK input '+name)
+        if dst.exists():
+            if file_hash(dst)!=sha:
+                sys.exit('Unexpected SDK conflict '+name)
+        else:
+            dst.parent.mkdir(exist_ok=True,parents=True)
+            os.link(src,dst)
+            added += 1
+    print(prefix,'added',added,'verified',len(api))
+
+# Preserve actual APFS symlink text. Check the link and its final regular target.
+import json
+links = json.loads((reports/'soong-links.json').read_text())
+targets = {}
+for line in (reports/'soong-links.sha256').read_text().splitlines():
+    sha,name = line.split('  ',1)
+    src = root/'soong-links'/name
+    dst = tree/name
+    if (src.resolve()!=src or dst.resolve()!=dst or not dst.is_relative_to(tree)
+            or not src.is_relative_to(root/'soong-links') or file_hash(src)!=sha):
+        sys.exit('Bad link input '+name)
+    if not dst.exists():
+        dst.parent.mkdir(exist_ok=True,parents=True)
+        os.link(src,dst)
+    if file_hash(dst)!=sha:
+        sys.exit('Unexpected link input '+name)
+    targets[name] = sha
+for name,link in links.items():
+    dst = tree/name
+    if (os.path.isabs(link) or not dst.is_relative_to(tree/'external/cronet')
+            or dst.parent.resolve()!=dst.parent or not (dst.parent/link).resolve().is_relative_to(tree/'external/cronet')):
+        sys.exit('Unexpected license link '+name)
+    if not dst.is_symlink():
+        dst.parent.mkdir(exist_ok=True,parents=True)
+        dst.symlink_to(link)
+    if os.readlink(dst)!=link:
+        sys.exit('License link conflict '+name)
+for name in Path(__file__).with_name('linux-soong-links.txt').read_text().splitlines():
+    dst = tree/name
+    target = str(dst.resolve(strict=True).relative_to(tree))
+    if target not in targets or file_hash(dst)!=targets[target]:
+        sys.exit('Unverified APFS input '+name)
+print('Verified APFS targets',len(targets),'links',len(links))

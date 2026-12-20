@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Run the pinned TEST target selection through the freshly built Linux Soong UI.
+set -euo pipefail
+umask 077
+tools=$(realpath "$(dirname "$0")")
+cd "${1:?expected work}"
+work=$PWD
+for step in bootstrap platform-tree policy; do
+    awk -v stage="$step" '$1==stage{ok=$6==0}END{exit !ok}' reports/budget.tsv
+done
+read -r payload <reports/q-payload-dir
+cd run/platform17
+cmp "$payload/com.android.vndk.v29.apex" device/tcn/k518/com.android.vndk.v29.apex
+export TOP=$PWD OUT_DIR=out TARGET_PRODUCT=aosp_arm TARGET_BUILD_VARIANT=userdebug TARGET_RELEASE=cp2a
+export SOONG_NINJA=ninja GOENV=off GOTELEMETRY=off GOTOOLCHAIN=local GOPROXY=off GOMAXPROCS=4
+export GOCACHE=$PWD/out/go-cache GOPATH=$PWD/out/go-path
+export HOME=$PWD/out/home TMPDIR=$PWD/out/tmp
+mkdir -p "$HOME" "$TMPDIR"
+# On retries the metrics collector in dumpvar mode stats all ten parts
+# if a previous main manifest exists. Release tmpfs again before Soong.
+runner=out/soong_ui
+label=platform-graph
+if [[ ${2:-} == --resume-ninja ]]; then
+    "$tools/linux-ninja-resume"
+    runner=out/soong_ui_resume
+    label=ninja-resume
+fi
+prior=0
+if [[ -f ../../shard-store.py && -s out/soong/build.aosp_arm.ninja ]]; then
+    /usr/bin/python3 -I "$tools/linux-shard-store" open
+    prior=1
+fi
+out/soong_ui --dumpvar-mode PLATFORM_SDK_VERSION | tee "$work/reports/platform-sdk.txt"
+if ((prior)) && [[ $label == platform-graph ]]; then /usr/bin/python3 -I "$tools/linux-shard-store" close; fi
+[[ $(cat "$work/reports/platform-sdk.txt") == 37 ]]
+if [[ -f ../../staged-graph.py ]]; then
+    "$tools/linux-soong-memory"
+    export SOONG_INCREMENTAL_ANALYSIS=false
+    # Limit intermediate C/C++ DWARF via the supported Soong flag.
+    # Retain userdebug, link checks, debug frames and the normal strip rules.
+    CLANG_DEFAULT_DEBUG_LEVEL=$("$tools/linux-arm-unwind")
+    export CLANG_DEFAULT_DEBUG_LEVEL
+    printf "$label\t%s\n" "$(date +%s%3N)" >>out/k518-stages.tsv
+    trap 'printf "end-%s\t%s\n" "$?" "$(date +%s%3N)" >>out/k518-stages.tsv; cp out/k518-stages.tsv "$work/reports/"' EXIT
+fi
+"$runner" --make-mode -j"${JOBS:-4}" systemimage vendorimage simg2img checkvintf apexd_host deapexer
+product=out/target/product/generic
+test -s "$product/system.img"
+test -s "$product/vendor.img"
+cmp "$payload/com.android.vndk.v29.apex" "$product/system/system_ext/apex/com.android.vndk.v29.apex"

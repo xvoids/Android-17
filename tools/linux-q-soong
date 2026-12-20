@@ -1,0 +1,226 @@
+#!/usr/bin/env bash
+# Build only Android Q's host graph generator. No platform or APEX outputs.
+set -euo pipefail
+umask 077
+[[ ($# == 1 || $# == 2 || ($# == 3 && ${2:-} == --dry-run)) && $(uname -sm) == 'Linux x86_64' ]] || { echo "Usage: $0 RUN [--strict-graph|--native-graph|--dry-run STAGE_NAME]" >&2; exit 2; }
+tools=$(realpath "$(dirname "$0")")
+cd "$1"
+root=$PWD
+out=$root/soong-linux
+mkdir -p "$out"
+cd "$out"
+export GOENV=off GOWORK=off GOPROXY=off GOTOOLCHAIN=local GOTELEMETRY=off
+export GOMAXPROCS=2 GOMEMLIMIT=512MiB GO111MODULE=off CGO_ENABLED=0 GOFLAGS=
+export GOPATH="$out/gopath" GOCACHE="$out/cache" TMPDIR="$out/tmp"
+mkdir -p "$TMPDIR"
+mode=${2:---build}
+case $mode in
+    --build|--strict-graph|--native-graph|--dry-run) ;;
+    *) echo "Invalid stage: $mode" >&2; exit 2 ;;
+esac
+build_generator() (
+go=${K518_HOST_GO:-/usr/bin/go}
+if [[ ! -x $go ]] || ! "$go" version 2>/dev/null | grep -q '^go version go.* linux/amd64$'; then
+    [[ -z ${K518_HOST_GO:-} ]] || { echo 'Invalid K518_HOST_GO' >&2; exit 2; }
+    go=$out/go/bin/go
+    if [[ ! -x $go ]]; then
+        curl -fsSL https://go.dev/dl/go1.26.12.linux-amd64.tar.gz -o go.tgz
+        echo '625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f  go.tgz' | sha256sum -c -
+        tar -xzf go.tgz
+    fi
+fi
+"$go" version
+echo "82a527faeb8cdc18f83451aed7d3a8f844568629462319044eb971757c79ec32  $root/tools/test-inputs/inventory" | sha256sum -c -
+sources=$GOPATH/src
+soong=$sources/android/soong
+extract() {
+    local project=$1 dest=$2 rev
+    shift 2
+    rev=$(awk -v path="$project" 'NR>=75 && NR<=82 && $1==path {print $3}' "$root/tools/test-inputs/inventory")
+    [[ $rev =~ ^[0-9a-f]{40}$ && $(git -C "$root/q-host/$project" rev-parse HEAD) == "$rev" ]]
+    echo "$project $rev"
+    mkdir -p "$dest"
+    git -C "$root/q-host/$project" archive "$rev" "$@" | tar -xf - -C "$dest"
+}
+extract build/soong "$soong"
+echo "609d2223fae5d3581c260d56b9f904c0d13ce2769d11d53e724e1c0a1b7410ad  $soong/java/hiddenapi_singleton.go" | sha256sum -c -
+cp "$tools/linux-q-sdk.go" "$soong/java/k518_q_sdk.go"
+extract build/blueprint "$sources/github.com/google/blueprint"
+extract external/golang-protobuf "$sources/github.com/golang/protobuf"
+extract art art build/art.go build/codegen.go build/makevars.go
+mkdir -p "$soong/art"
+cp art/build/*.go "$soong/art/"
+extract system/tools/hidl hidl build
+mkdir -p "$soong/hidl"
+cp hidl/build/*.go "$soong/hidl/"
+for name in llvm clang; do
+    extract "external/$name" "$name" soong
+    mkdir -p "$soong/$name"
+    for src in "$name"/soong/*.go; do
+        cmp "$src" "$root/q-targets/external/$src"
+        cp "$src" "$soong/$name/"
+    done
+done
+{
+    echo 'package main'
+    echo 'import ('
+    awk '/pkgPath:/ {split($0, parts, "\""); pkg=parts[2]} /pluginFor: \["soong_build"\]/ {print "_ \"" pkg "\""}' "$soong/Android.bp"
+    for plugin in art hidl llvm clang; do printf '_ "android/soong/%s"\n' "$plugin"; done
+    echo ')'
+} > "$soong/cmd/soong_build/k518_plugins.go"
+"$go" build -p 2 -gcflags='all=-l' -o "$out/soong_build.new" android/soong/cmd/soong_build
+"$out/soong_build.new" -h > help.log 2>&1
+grep -q -- '-soong_docs' help.log
+mv soong_build.new soong_build
+sha256sum soong_build | tee generator.sha256
+)
+if [[ $mode == --build ]]; then
+    build_generator
+    exit 0
+fi
+# The original graph is Darwin-only. Preserve strict mode separately from
+# the existing C/C++-only invocation in generate-native-vndk-graph.sh.
+sha256sum -c generator.sha256
+q=$root/base/MacBuild/experimental/vndk29
+(
+    cd "$q"
+    sha256sum -c - <<'HASH'
+beb093a0abc420b88cf7d515bfc89b80ddeb99c4151c6f9c87f36a33b31fe562  q-vndk29-blueprints.list
+00019c8b1e5a7f51ea4a6c4a29d30809baa200095d8548cc37e435ac33b411c6  q-vndk29-soong.variables.json
+c04bd5982af96475b5579189a3d362da6e43fadf5ddcd9531831f1725186605f  q-vndk29-build-targets.tsv
+HASH
+)
+command -v ninja
+if [[ $mode == --dry-run ]]; then
+    [[ ${3:-} =~ ^(strict|native)-graph\.[[:alnum:]]{8}$ ]] || exit 2
+    stage=$out/$3
+    [[ -s $stage/graph.ninja && -s $stage/targets.txt ]]
+    # Keep a separate view of prebuilts. The graph source tree points at
+    # q-targets, whose ARM runtime outputs must survive later graph probes.
+    view=$(mktemp -d "$stage/dry-source.XXXXXXXX")
+    for item in "$out/source-$3/"*; do
+        [[ ${item##*/} == prebuilts ]] || ln -s "$item" "$view/"
+    done
+    cd "$view"
+    mkdir prebuilts
+    for item in "$root/q-targets/prebuilts/"*; do
+        [[ ${item##*/} == clang ]] || ln -s "$item" prebuilts/
+    done
+    if [[ -x $root/q-versioner/versioner ]]; then
+        mkdir -p prebuilts/clang-tools/linux-x86/bin
+        ln -s "$root/q-versioner/versioner" prebuilts/clang-tools/linux-x86/bin/
+    fi
+    snap=$(dirname "$root")/snapshot
+    xz=prebuilts/build-tools/linux-x86/bin/xz
+    if [[ -x $snap/$xz ]]; then
+        (cd "$snap" && grep -F "  $xz" ../reports/snapshot.sha256 | sha256sum -c -)
+        "$snap/$xz" --version
+        ln -s "$snap/prebuilts/build-tools" prebuilts/
+    fi
+    prefix=prebuilts/clang/host/linux-x86/clang-r353983c1
+    mkdir -p "$prefix"
+    ln -s "$root/q-targets/$prefix/lib64" "$prefix/"
+    # Same legacy slot as the pinned port's native staging recipe. Report
+    # the real compiler version explicitly. This check never invokes a build.
+    llvm="$(dirname "$root")/clang-r584948b"
+    if [[ -x $llvm/bin/clang++ ]]; then
+        "$llvm/bin/clang++" --version
+        ln -s "$llvm/bin" "$prefix/"
+    fi
+    mapfile -t targets < <(awk -F '\t' -v root="$stage" '$3=="soong"{print root"/"$2}' "$q/q-vndk29-build-targets.tsv")
+    [[ ${#targets[@]} == 248 ]]
+    # Bound Ninja's address space, including its loaded graph. Never build.
+    ulimit -v 1887436
+    ninja -n -j2 -f "$stage/graph.ninja" "${targets[@]}" 2>&1 | tee "$stage/dry.log"
+    exit 0
+fi
+# The Linux host variant of libcompiler_rt needs two static libraries
+# from Android 10's external/libunwind, distinct from libunwind_llvm.
+unwind=689a2af196d2de66803f91dd224e423252d7f171
+if [[ ! -e unwind ]]; then
+    staged=$(mktemp -d "$out/tmp/unwind.XXXXXXXX")
+    git init -q "$staged"
+    "$tools/linux-fetch-revision" "$staged" https://github.com/msft-mirror-aosp/platform.external.libunwind.git "$unwind"
+    git -C "$staged" checkout -q --detach "$unwind"
+    mv "$staged" unwind
+fi
+[[ $(git -C unwind rev-parse HEAD) == "$unwind" && -z $(git -C unwind status --porcelain) ]]
+echo "external/libunwind $unwind"
+stage=$(mktemp -d "$out/${mode#--}.XXXXXXXX")
+echo "graph destination $stage (source $out/source-${stage##*/})"
+exec > >(tee "$stage/build.log") 2>&1
+# Recreate just the path components needed for Bionic's relative symlink.
+# All original projects and q-targets stay untouched.
+src=$out/source-${stage##*/}
+mkdir -p "$src"/{bionic/libc,build,external}
+for d in . build bionic bionic/libc external; do
+    for target in "$root/q-targets/$d/"*; do
+        dest=$src/$d/${target##*/}
+        [[ -d $dest ]] && continue
+        if [[ $d == bionic/libc && ${target##*/} == fs_config_generator.py ]]; then
+            [[ $(readlink "$target") == ../../build/tools/fs_config/fs_config_generator.py ]]
+            ln -s ../../build/tools/fs_config/fs_config_generator.py "$dest"
+        else
+            ln -s "$target" "$dest"
+        fi
+    done
+done
+ln -s "$out/unwind" "$src/external/libunwind"
+ln -s "$root/q-fs/build/tools" "$src/build/tools"
+echo "b7b0fa30781e54d3b4ea630d967680bde6a60f7606561d056bcd817a8f6136ec  $src/bionic/libc/fs_config_generator.py" | sha256sum -c -
+list=$stage/blueprints.list
+cat "$q/q-vndk29-blueprints.list" > "$list"
+echo 'external/libunwind/Android.bp' >> "$list"
+if [[ $mode == --strict-graph ]]; then
+    "$tools/linux-q-sdk" "$root/.." "$src/k518-q-sdk"
+    cp "$src/k518-q-sdk/api29.tsv" "$root/../reports/q-sdk-dex.tsv"
+    echo 'k518-q-sdk/Android.bp' >> "$list"
+fi
+jq -e 'select(.HostArch == "arm64" and .DeviceArch == "arm" and .Platform_vndk_version == "29" and .Allow_missing_dependencies != true) | .HostArch="x86_64" | .Pdk=true' "$q/q-vndk29-soong.variables.json" > "$stage/soong.variables"
+ln "$out/soong_build" "$stage/soong_build"
+cd "$src"
+while read -r bp; do [[ -s $bp ]] || { echo "Missing: $bp"; exit 1; };done < "$list"
+export GOMEMLIMIT=900MiB
+unset UNSAFE_DISABLE_HIDDENAPI_FLAGS ALLOW_MISSING_DEPENDENCIES
+cmd=("$stage/soong_build" -l "$list" -b "$stage" -globFile "$stage/globs.ninja" -o "$stage/graph.ninja" Android.bp)
+if [[ $mode == --native-graph ]]; then
+    echo 'Isolated Q C/C++ graph only. No Java hidden API outputs or platform validation.'
+    UNSAFE_DISABLE_HIDDENAPI_FLAGS=true "${cmd[@]}"
+else
+    "${cmd[@]}"
+    for scope in public system test core-platform; do
+        grep -Fq -- "--$scope-stub-classpath=k518-q-sdk/$scope-dex.jar" "$stage/graph.ninja"
+    done
+fi
+ninja -f "$stage/graph.ninja" -t targets all > "$stage/targets.txt"
+grep -q '/android_arm_armv7-a-neon_vendor_shared/libc++.so:' "$stage/targets.txt"
+awk -F '\t' -v root="$stage" '
+    NR==FNR { if ($3=="soong") wanted[root"/"$2]=1; next }
+    { split($1,f,":"); if (f[1] in wanted) { delete wanted[f[1]]; found++ } }
+    END {
+        print found " of 248 Soong targets found. No ARM compilation or APEX packaging."
+        for (t in wanted) print "Missing target: " t
+        if (length(wanted) || found!=248) exit 1
+    }
+' "$q/q-vndk29-build-targets.tsv" "$stage/targets.txt"
+wc -lc "$stage/graph.ninja" "$stage/targets.txt"
+sha256sum "$stage/graph.ninja"
+if [[ $mode == --strict-graph ]]; then
+    # This isolated graph is only a validation target. Retain the native
+    # graph for VNDK compilation and never follow its sibling's source links.
+    name=${stage##*/}
+    [[ $name =~ ^strict-graph\.[[:alnum:]]{8}$ &&
+       $stage == "$out/$name" && $src == "$out/source-$name" &&
+       $(realpath -e "$stage") == "$stage" && $(realpath -e "$src") == "$src" &&
+       -d $stage && -d $src && ! -L $stage && ! -L $src ]]
+    cd "$stage"
+    [[ -s graph.ninja && ! -L graph.ninja && -s targets.txt && ! -L targets.txt ]]
+    sha256sum graph.ninja targets.txt >q-strict.sha256
+    sha256sum -c q-strict.sha256
+    mv -T q-strict.sha256 "$root/../reports/q-strict.sha256"
+    cd "$out"
+    before=$(df -B1 --output=avail . | tail -1)
+    rm -rf --one-file-system -- "$src" "$stage"
+    after=$(df -B1 --output=avail . | tail -1)
+    echo "Verified strict graph retired, free_delta=$((after-before))"
+fi

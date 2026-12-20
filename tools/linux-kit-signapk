@@ -1,0 +1,414 @@
+#!/usr/bin/env python3
+"""Read pinned SDK tools, API signatures and Microdroid inputs, fetching only needed segments after retirement."""
+from pathlib import Path
+import hashlib
+import json
+import stat
+import subprocess
+import sys
+import time
+import pyfsapfs
+from k518_dmg import PIN, Partition, stamp
+
+root = Path(sys.argv[1]).resolve()
+parts = root/'parts'
+reports = root/'reports'
+manifest = (root/'platform.sha256').read_bytes()
+if hashlib.sha256(manifest).hexdigest()!=PIN or parts.is_symlink():
+    sys.exit('Unexpected source manifest or directory')
+hashes = {name:digest for digest,name in map(str.split,manifest.decode().splitlines())}
+receipt = json.loads((reports/'verified-kit.json').read_text())
+
+
+class VerifiedSegments(Partition):
+    def __init__(self):
+        self.seen = {}
+        self.assets = None
+        self.limit = 16
+        self.downloaded = {}
+        self.load_table(parts)
+
+    def segment(self, n):
+        path = super().segment(n)
+        digest = hashes[path.name]
+        if path.name in self.seen:
+            if stamp(path)!=self.seen[path.name]:
+                raise ValueError('Segment changed')
+            if path.name in self.downloaded:
+                self.downloaded[path.name] = self.downloaded.pop(path.name)
+            return path
+        if receipt[path.name][0]!=digest:
+            raise ValueError('Unverified original segment')
+        start = time.monotonic()
+        if path.is_symlink():
+            raise ValueError('Bad path')
+        if not path.exists():
+            # Bound only fresh recovery downloads. Never discard initial kit files.
+            while len(self.downloaded)>=self.limit:
+                old = next(iter(self.downloaded))
+                prev = parts/old
+                if stamp(prev)!=self.downloaded.pop(old) or prev.stat().st_nlink!=1:
+                    sys.exit('Changed downloaded segment')
+                prev.unlink()
+                del self.seen[old]
+            if self.assets is None:
+                data = subprocess.check_output(['gh','api','repos/xvoids/Android-17/releases/tags/k518-source-kit-c02-lzma'])
+                self.assets = {a['name']:a for a in json.loads(data)['assets']}
+            asset = self.assets[path.name]
+            if asset['digest']!='sha256:'+digest or asset['state']!='uploaded':
+                raise ValueError('Bad asset')
+            tmp = path.with_suffix('.restoring')
+            if tmp.is_symlink():
+                raise ValueError('Bad temporary path')
+            for attempt in range(9):
+                with tmp.open('wb') as f:
+                    proc = subprocess.run(['gh','api','-H','Accept: application/octet-stream',
+                                           'repos/xvoids/Android-17/releases/assets/'+str(asset['id'])],stdout=f)
+                if proc.returncode==0:
+                    with tmp.open('rb') as f:
+                        if hashlib.file_digest(f,'sha256').hexdigest()==digest:
+                            break
+                print('Failed segment attempt',path.name,attempt+1,tmp.stat().st_size,flush=True)
+                if attempt<8:
+                    time.sleep(min(60, 2**attempt))
+            else:
+                raise ValueError('Segment download or validation failed '+path.name)
+            tmp.replace(path)
+            self.downloaded[path.name] = stamp(path)
+            elapsed = round(time.monotonic()-start,3)
+            with (reports/'restored.tsv').open('a') as log:
+                print(path.name,path.stat().st_size,elapsed,digest,sep='\t',file=log)
+            print('restored',path.name,path.stat().st_size,elapsed,flush=True)
+        elif stamp(path)!=receipt[path.name][1]:
+            with path.open('rb') as f:
+                if hashlib.file_digest(f,'sha256').hexdigest()!=digest:
+                    raise ValueError('Bad local segment')
+        self.seen[path.name]=stamp(path)
+        return path
+
+
+def extract_group(partition, prefix):
+    import gzip
+    from k518_definitions import digest
+    extra = Path(__file__).with_name('linux-soong-inputs.txt')
+    selected = set(extra.read_text().splitlines()) if prefix=='soong-inputs' else set()
+    sdk = prefix == 'sdk-api'
+    paths = {}
+    gki = {f'kernel/prebuilts/{v}/{a}/kernel-{v}'
+           for v in ('6.6','6.12') for a in ('arm64','x86_64')}
+    with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
+        for line in stream:
+            kind,size,name = line.rstrip('\n').split('\t')
+            if kind=='symlink':
+                continue
+            if prefix=='soong-inputs':
+                if name in selected:
+                    paths[name] = int(size)
+            elif prefix=='gki':
+                if name in gki:
+                    paths[name] = int(size)
+            elif name.startswith('prebuilts/sdk/')==sdk and name.endswith('.txt') and name.rpartition('/')[0].endswith('/api'):
+                paths[name] = int(size)
+    expected = ('966d17543f9df09a16f901c36168b8b85439c5c3b9da583f96e6267939cf2ae2' if sdk else
+                '6381feaa519cf0798b33132dfc77b07e608a1f435cbb6822cb32a2156d8cd55d')
+    if prefix=='gki':
+        expected = 'ea5dd46254c81a95dcb7b8e1e64f57e278f3547fafecd79e8dd54d264a3470d1'
+    if prefix=='soong-inputs':
+        expected = 'a74555bc0ad6137f77049219f1a9fbe3cee571f79177d802e69324bc0cbe473b'
+    if digest(paths)!=expected:
+        sys.exit('Unexpected TEST input inventory')
+    dest = root/prefix
+    done = {}
+    checkpoint = reports/'soong-inputs.checkpoint'
+    if prefix=='soong-inputs' and checkpoint.is_file():
+        for row in checkpoint.read_text().splitlines():
+            sha,name = row.split('  ',1)
+            done[name] = sha
+    container = pyfsapfs.open_file_object(partition)
+    volume, = container.volumes
+    with (reports/(prefix+'.sha256.tmp')).open('w') as sums:
+        for i,name in enumerate(sorted(paths),1):
+            target = dest/name
+            if target.resolve()!=target:
+                sys.exit('Unsafe destination')
+            if name in done:
+                with target.open('rb') as stream:
+                    if target.stat().st_size!=paths[name] or hashlib.file_digest(stream,'sha256').hexdigest()!=done[name]:
+                        sys.exit('Invalid resumed input '+name)
+                print(done[name],name,sep='  ',file=sums,flush=True)
+                continue
+            entry = volume.get_file_entry_by_path('/platform/'+name)
+            if (not entry or entry.name!=target.name or not stat.S_ISREG(entry.file_mode)
+                    or entry.size!=paths[name]):
+                sys.exit('Bad APFS entry '+name)
+            data = entry.read(entry.size) if entry.size else b''
+            if len(data)!=entry.size or (target.exists() and target.read_bytes()!=data):
+                sys.exit('Mismatched input '+name)
+            if not target.exists():
+                target.parent.mkdir(parents=True,exist_ok=True)
+                with target.open('xb') as f:
+                    f.write(data)
+                if entry.file_mode & 0o111:
+                    target.chmod(0o755)
+                elif sdk and stat.S_IMODE(entry.file_mode)==0o644:
+                    target.chmod(0o644)
+            print(hashlib.sha256(data).hexdigest(),name,sep='  ',file=sums,flush=True)
+            if i%500==0:
+                print('SDK API',i,flush=True)
+    (reports/(prefix+'.sha256.tmp')).replace(reports/(prefix+'.sha256'))
+    print(prefix,'files',len(paths),sum(paths.values()),flush=True)
+
+
+def link_inputs(partition):
+    import os
+    listing = Path(__file__).with_name('linux-soong-links.txt').read_bytes()
+    if hashlib.sha256(listing).hexdigest()!='7d578eab5e7cdfbbe3764698107b76fbc601fc996ef5bdd7b8463b6b43c58bf6':
+        sys.exit('Unknown APFS link selection')
+    container = pyfsapfs.open_file_object(partition)
+    volume, = container.volumes
+    base = root/'soong-links'
+    hashes = {}
+    links = {}
+    def fetch(name,trail=()):
+        if name in trail or len(trail)>12:
+            sys.exit('APFS link cycle')
+        if name in hashes or name in links:
+            return
+        path = base/name
+        if not path.is_relative_to(base) or path.resolve()!=path:
+            sys.exit('Unexpected destination '+name)
+        entry = volume.get_file_entry_by_path('/platform/'+name)
+        if not entry or entry.name!=path.name:
+            sys.exit('Missing APFS entry '+name)
+        if stat.S_ISLNK(entry.file_mode):
+            link = entry.symbolic_link_target
+            target = Path(os.path.normpath(path.parent/link))
+            if os.path.isabs(link) or not target.is_relative_to(base/'external/cronet'):
+                sys.exit('Unexpected license target '+name)
+            fetch(str(target.relative_to(base)),trail+(name,))
+            links[name] = link
+            return
+        if not stat.S_ISREG(entry.file_mode) or entry.size>32*1024*1024:
+            sys.exit('Unexpected APFS file '+name)
+        data = entry.read(entry.size) if entry.size else b''
+        if len(data)!=entry.size or (path.exists() and path.read_bytes()!=data):
+            sys.exit('Unexpected APFS data '+name)
+        if not path.exists():
+            path.parent.mkdir(parents=True,exist_ok=True)
+            with path.open('xb') as f:
+                f.write(data)
+        hashes[name] = hashlib.sha256(data).hexdigest()
+    for name in listing.decode().splitlines():
+        fetch(name)
+    (reports/'soong-links.sha256').write_text(''.join(f'{sha}  {name}\n' for name,sha in sorted(hashes.items())))
+    (reports/'soong-links.json').write_text(json.dumps(links,sort_keys=True))
+    print('APFS link targets',len(hashes),'symlinks',len(links))
+
+
+class MemorySegment:
+    """The APFS reader only issues synchronous, seek-before-read requests."""
+    def __init__(self,data):
+        from io import BytesIO
+        self.stream = BytesIO(data)
+
+    def open(self,mode):
+        from contextlib import nullcontext
+        if mode!='rb':
+            raise ValueError('Read only')
+        return nullcontext(self.stream)
+
+
+class HeaderReader(VerifiedSegments):
+    """Use RAM for restored segments while preserving any complete original kit."""
+    def __init__(self):
+        import csv
+        import os
+        self.cached = None
+        self.ram = {}
+        self.disk = set()
+        if not all((parts/p).is_file() for p in hashes):
+            with (reports/'budget.tsv').open() as stream:
+                stages = {r['stage']:r for r in csv.DictReader(stream,delimiter='\t')}
+            if stages.get('retire-kit',{}).get('exit')!='0':
+                sys.exit('Expected verified retirement or complete kit')
+            maximum = Path('/sys/fs/cgroup/memory.max')
+            if maximum.exists():
+                cap = maximum.read_text().strip()
+                if cap!='max' and int(cap)<28*(1<<30):
+                    sys.exit('Use a full kit or provide at least 28 GiB memory')
+            if os.getenv('K518_SEGMENT_FDS'):
+                from k518_segment_cache import complete
+                self.cached = complete(root)
+                self.load_table(parts)
+                return
+            restored = reports/'restored.tsv'
+            recorded = {row[0]:row[-1] for row in csv.reader(restored.read_text().splitlines(),delimiter='\t')} if restored.exists() else {}
+            for name in sorted(hashes):
+                path = parts/name
+                if path.exists():
+                    if (recorded.get(name)!=hashes[name] and
+                            receipt[name] != [hashes[name], stamp(path)]):
+                        sys.exit('Unknown recovery segment '+name)
+                    self.place(path)
+        else:
+            self.disk.update(hashes)
+        print('Initial segments on disk',len(self.disk),'in memory',len(self.ram),flush=True)
+        super().__init__()
+
+    def place(self,path):
+        state = stamp(path)
+        data = path.read_bytes()
+        if (hashlib.sha256(data).hexdigest()!=hashes[path.name] or
+                stamp(path)!=state or path.stat().st_nlink!=1):
+            sys.exit('Bad recovered segment '+path.name)
+        self.ram[path.name] = MemorySegment(data)
+        path.unlink()
+        return self.ram[path.name]
+
+    def segment(self,n):
+        if self.cached:
+            return self.cached[n]
+        name = Partition.segment(self,n).name
+        if name in self.ram:
+            return self.ram[name]
+        path = super().segment(n)
+        self.downloaded.pop(name,None)
+        if name in self.disk:
+            return path
+        return self.place(path)
+
+
+def wear_inputs(partition,volume=None):
+    import gzip
+    import os
+    import zipfile
+    if volume is None:
+        container = pyfsapfs.open_file_object(partition)
+        volume, = container.volumes
+    tree = root/'run/platform17'
+    base = 'prebuilts/sdk/opt/wear'
+    overlay = 'packages/services/display_safety/service/ivi/rro/'
+    toolkit = 'packages/services/display_safety/service/ds-toolkit/'
+    selected = {}
+    groups = (base+'/',overlay,toolkit,'packages/services/display_safety/utils/gauge-test/src/',
+              'packages/modules/NpuManager/')
+    with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
+        for line in stream:
+            kind,size,name = line.rstrip('\n').split('\t')
+            if kind=='symlink':
+                continue
+            nested_sdk = name.startswith('prebuilts/sdk/') and name.endswith('.jar') and name.count('/')>4
+            if (name.startswith(groups) or nested_sdk) and not (tree/name).exists():
+                if name.startswith(('packages/modules/NpuManager/tests/cts/DelegateApp/assets/','packages/modules/NpuManager/tests/cts/DelegateApp/res/')):
+                    # Loaded by the indexed resources pass, possibly not merged yet.
+                    continue
+                selected[name] = int(size)
+    entry = volume.get_file_entry_by_path('/platform/'+base+'/latest')
+    if not entry or not stat.S_ISLNK(entry.file_mode):
+        sys.exit('Expected Wear SDK link')
+    link = entry.symbolic_link_target
+    import re
+    if not re.fullmatch(r'[0-9]+\.[0-9]+/?',link):
+        sys.exit('Unexpected Wear target '+link)
+    dest = tree/base/'latest'
+    print('Wear SDK target',link,'selected',len(selected),sum(selected.values()),flush=True)
+    with (reports/'wear.sha256').open('a') as sums:
+        for name,size in sorted(selected.items()):
+            path = tree/name
+            if path.resolve()!=path:
+                sys.exit('Bad Wear path')
+            source = volume.get_file_entry_by_path('/platform/'+name)
+            if (not source or not stat.S_ISREG(source.file_mode) or
+                    source.name!=path.name or size!=source.size):
+                sys.exit('Unexpected APFS file '+name)
+            data = source.read(size) if size else b''
+            if len(data)!=size:
+                sys.exit('Short read '+name)
+            path.parent.mkdir(parents=True,exist_ok=True)
+            with path.open('xb') as f:
+                f.write(data)
+            print(hashlib.sha256(data).hexdigest(),name,sep='  ',file=sums,flush=True)
+    if dest.parent.resolve()!=dest.parent:
+        sys.exit('Unsafe SDK tree')
+    if not dest.is_symlink():
+        dest.symlink_to(link)
+    if os.readlink(dest)!=link:
+        sys.exit('Conflicting SDK link')
+    with zipfile.ZipFile(dest/'public/wear-sdk.jar') as jar:
+        if jar.testzip() is not None:
+            sys.exit('Bad Wear SDK archive')
+    if (reports/'wear.sha256').stat().st_size:
+        subprocess.run(['sha256sum','-c','--quiet',reports/'wear.sha256'],cwd=tree,check=True)
+    import json
+    template = tree/toolkit/'res/ds-multi-cvd-config-template.json'
+    if template.stat().st_size!=1733 or not json.loads(template.read_bytes()):
+        sys.exit('Incomplete display safety template')
+    print('Verified display safety template',template.stat().st_size)
+    from xml.etree import ElementTree
+    layout = tree/'packages/modules/NpuManager/tests/cts/SapiApp/res/layout/activity_main.xml'
+    if layout.stat().st_size!=396:
+        sys.exit('Unexpected SapiApp layout')
+    ElementTree.parse(layout)
+    print('Verified SapiApp layout')
+    jars = list((tree/'prebuilts/sdk/extensions').rglob('*.jar'))
+    if len(jars)!=983 or sum(j.stat().st_size for j in jars)!=56981142:
+        sys.exit('Incomplete SDK extension jars')
+    for jar in jars:
+        with zipfile.ZipFile(jar) as archive:
+            if archive.testzip() is not None:
+                sys.exit('Invalid SDK extension archive '+str(jar))
+    print('Verified SDK extension jars',len(jars))
+    (reports/'wear-target.txt').write_text(link+'\n')
+
+
+if sys.argv[2:]==['--restore-graph']:
+    import runpy
+    runpy.run_path(str(Path(__file__).with_name('linux-kit-stage')),
+                   init_globals={'verified_reader':HeaderReader,'restore_selection':restore_selection})
+    sys.exit(0)
+if sys.argv[2:]==['--wear']:
+    wear_inputs(HeaderReader())
+    sys.exit(0)
+if sys.argv[2:] in (['--headers'],['--declared'],['--resources'],['--npu']):
+    import runpy
+    stage = runpy.run_path(str(Path(__file__).with_name('linux-kit-stage')),init_globals={'verified_reader': HeaderReader})
+    if sys.argv[2:]==['--declared']:
+        wear_inputs(stage['partition'],stage['volume'])
+    sys.exit(0)
+if sys.argv[2:]==['--links']:
+    link_inputs(VerifiedSegments())
+    sys.exit(0)
+if sys.argv[2:]==['--soong-inputs']:
+    extract_group(VerifiedSegments(), 'soong-inputs')
+    sys.exit(0)
+if sys.argv[2:]==['--gki']:
+    extract_group(VerifiedSegments(), 'gki')
+    sys.exit(0)
+if sys.argv[2:] in (['--api'],['--platform-api']):
+    extract_group(VerifiedSegments(), 'sdk-api' if sys.argv[2]=='--api' else 'platform-api')
+    sys.exit(0)
+if sys.argv[2:]:
+    sys.exit('Unexpected arguments')
+
+
+out = root/'run/apex-sdk'
+out.mkdir(exist_ok=True)
+partition = VerifiedSegments()
+container = pyfsapfs.open_file_object(partition)
+volume, = container.volumes
+for name,size in [('lib/signapk.jar',3379107),('linux/lib64/libconscrypt_openjdk_jni.so',7754504)]:
+    entry = volume.get_file_entry_by_path('/platform/prebuilts/sdk/tools/'+name)
+    dest = out/Path(name).name
+    if not entry or entry.name!=dest.name or entry.size!=size or not stat.S_ISREG(entry.file_mode):
+        sys.exit('Unexpected SDK entry '+name)
+    data = entry.read(size)
+    if len(data)!=size or dest.is_symlink() or (dest.exists() and dest.read_bytes()!=data):
+        sys.exit('Unexpected file '+name)
+    dest.write_bytes(data)
+    print(hashlib.sha256(data).hexdigest(),dest.name,flush=True)
+pinned = {'signapk.jar':'bc6ee265e68fb2f2be8e05fa74d988d2193c08871cf0739a0deca84f1fd947ad',
+          'libconscrypt_openjdk_jni.so':'d7fd7dc211ccda7ba2af319f55d2b00d3a68f7fa2cc332eefdfea127d490f385'}
+for name,digest in pinned.items():
+    if hashlib.sha256((out/name).read_bytes()).hexdigest()!=digest:
+        sys.exit('SDK digest mismatch '+name)
+(out/'SHA256SUMS').write_text(''.join(f'{v}  {k}\n' for k,v in pinned.items()))

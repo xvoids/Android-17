@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""Measure omitted build descriptions, headers and bootstrap inputs without extracting APFS."""
+from collections import Counter
+import gzip
+from pathlib import Path
+import stat
+import sys
+import time
+import unicodedata
+import pyfsapfs
+from k518_dmg import Partition
+
+start = time.monotonic()
+work = Path(sys.argv[1])
+reports = work/'reports'
+partition = Partition(work/'parts')
+container = pyfsapfs.open_file_object(partition)
+volume, = container.volumes
+known = {line.split('\t')[2].strip() for line in (reports/'graph-resolved.tsv').read_text().splitlines()}
+known.update(line.split('\t')[0] for line in (reports/'linux-host-files.tsv').read_text().splitlines())
+totals, counts = Counter(), Counter()
+build = ('build/', 'bootstrap.bash','prebuilts/build-tools/common/')
+headers = ('.h','.hh','.hpp','.hxx','.inc','.inl','.def')
+n = 0
+
+
+def visit(folder, base):
+    global n
+    for entry in folder.sub_file_entries:
+        name = unicodedata.normalize('NFC',entry.name)
+        if name in ('.','..') or any(c in name for c in '/\n\t'):
+            sys.exit('Unexpected APFS name')
+        path = base + name
+        mode = entry.file_mode
+        if stat.S_ISDIR(mode):
+            visit(entry,path+'/')
+            continue
+        if path in known:
+            group = 'listed'
+        elif stat.S_ISLNK(mode):
+            group = 'symlink'
+        elif name.endswith(('.bp','.mk')):
+            group = 'descriptions'
+        elif path.startswith(build):
+            group = 'bootstrap'
+        elif name.endswith(headers):
+            group = 'headers'
+        else:
+            group = 'other'
+        size = entry.size if stat.S_ISREG(mode) else 0
+        counts[group] += 1
+        totals[group] += size
+        print(group, size, path, sep='\t', file=log)
+        n += 1
+        if n%50000 == 0:
+            print(n, totals.total(), round(time.monotonic()-start,3),flush=True)
+
+
+with gzip.open(reports/'inventory.tsv.gz','wt',compresslevel=1) as log:
+    visit(volume.get_file_entry_by_path('/platform'),'')
+print('files',counts,'bytes',totals,'seconds',round(time.monotonic()-start,3))

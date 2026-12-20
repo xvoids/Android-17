@@ -1,0 +1,232 @@
+#!/usr/bin/env bash
+# Resume only a verified compact checkpoint with an intact export.
+set -euo pipefail
+work=${1:?expected work}
+tree=$work/run/platform17
+log=$work/reports
+[[ $(realpath -e "$tree") == "$tree" && $(realpath -e "$log") == "$log" ]]
+[[ ! -e $work-kit && ! -L $work-kit ]]
+for dir in "$work-components" "$work-results"; do
+    [[ $(realpath -e "$dir") == "$dir" && -f $dir/SHA256SUMS ]]
+    (cd "$dir"; sha256sum --quiet -c SHA256SUMS)
+    cmp "$dir/reports/linux/build-script.commit" "$log/build-script.commit"
+done
+cmp "$work-results/reports/linux/budget.tsv" "$log/budget.tsv"
+cmp "$work-results/reports/linux/images.log" "$log/images.log"
+cmp "$work-results/reports/linux/k518-stages.tsv" "$tree/out/k518-stages.tsv"
+# Retry packaging without rebuilding the platform or overwriting system.img.
+if awk '$1=="images"{ok=$6=="0"} END{exit !ok}' "$log/budget.tsv"; then
+    failed=$(awk 'NR>1 {code[$1]=$6; pos[$1]=NR; why[$1]=$12}
+        END {
+            if (!(code["q-graph"]=="0" && code["system-host"]=="0" &&
+                code["system-image"]=="0" && code["save"]=="0" && pos["save"]==NR &&
+                pos["q-graph"]<pos["images"] && pos["images"]<pos["system-host"] &&
+                pos["system-host"]<pos["system-image"] && pos["system-image"]<pos["vendor-prefix"])) exit 1
+            if (code["vendor-prefix"]=="1" && pos["vendor-prefix"]==NR-1) print "vendor-prefix"
+            else if (code["vendor-prefix"]=="0" && pos["vendor-prefix"]<pos["check-images"]) {
+                if (code["check-images"]~/^[1-9][0-9]*$/ && why["check-images"]=="command" && pos["check-images"]==NR-1) print "check-images"
+                else if (code["check-images"]=="0" && code["final-kit"]~/^[1-9][0-9]*$/ && why["final-kit"]=="command" &&
+                         pos["check-images"]<pos["final-kit"] && pos["final-kit"]==NR-1) print "final-kit"
+                else exit 1
+            } else exit 1
+        }' "$log/budget.tsv")
+    [[ ! -e $log/shard-store.active ]]
+    case $(tail -2 "$tree/out/k518-stages.tsv" | cut -f1) in
+        $'platform-ninja\nend-0') ;;
+        $'metrics-resume\nend-0') cmp "$log/soong-disk-metrics.pb" "$work-results/reports/linux/soong-disk-metrics.pb" ;;
+        *) exit 1 ;;
+    esac
+    for stage in system-host system-image vendor-prefix; do
+        cmp "$log/$stage.log" "$work-results/reports/linux/$stage.log"
+    done
+    if [[ $failed == vendor-prefix ]]; then
+        grep -Fxq 'vendor1-prefix: conflicting existing output' "$log/vendor-prefix.log"
+    else
+        for file in check-images.log VINTF.txt "$failed.log"; do
+            cmp "$log/$file" "$work-results/reports/linux/$file"
+        done
+        vendor=$work/run/test-images/vendor1-prefix.img
+        [[ $(realpath -e "$vendor") == "$vendor" && $(stat -c %s "$vendor") == 234881024 ]]
+        cmp "$vendor" "$work-results/components/android17/vendor1-prefix.img"
+        hash=$(awk '$2=="test-images/vendor1-prefix.img"{digest=$1} END{print digest}' "$log/vendor-prefix.log")
+        [[ $hash =~ ^[0-9a-f]{64}$ ]]
+        printf '%s  %s\n' "$hash" "$vendor" | sha256sum -c -
+    fi
+    (cd "$work/system-host"; sha256sum --quiet -c SHA256SUMS)
+    packed=$work/run/test-images/system.img
+    [[ $(stat -c %s "$packed") == 973078528 ]]
+    for file in "$tree/out/target/product/generic/system.img" "$packed"; do
+        [[ -s $file && -f $file && $(realpath -e "$file") == "$file" ]]
+        hash=$(awk -v file="$file" '$2==file{digest=$1} END{print digest}' "$log/system-image.log")
+        [[ $hash =~ ^[[:xdigit:]]{64}$ ]]
+        printf '%s  %s\n' "$hash" "$file" | sha256sum -c -
+    done
+    "$work/system-host/bin/fsck.erofs" --extract "$packed"
+    exit 0
+fi
+camera=frameworks/native/data/etc/android.hardware.camera.external.xml
+abi=prebuilts/clang-tools/linux-x86/bin/header-abi-dumper
+if [[ $(tail -2 "$tree/out/k518-stages.tsv" | head -1 | cut -f1) == platform-ninja ]] &&
+   awk '$1=="images"{disk=$6==125 && $12=="disk-limit"} END{exit !disk}' "$log/budget.tsv"; then
+    [[ ! -e $log/shard-store.active && -s $tree/out/target/product/generic/vendor.img ]]
+    cmp "$tree/out/error.log" "$work-results/reports/platform17/error.log"
+    cmp "$work/shard-store.py" "$(dirname "$0")/linux-shard-store"
+    if [[ -e $work-results/components/android17/vendor1-prefix.img ]]; then
+        cmp "$work-results/components/android17/vendor1-prefix.img" "$work/run/test-images/vendor1-prefix.img"
+        if grep -q '^Verified TEST vendor entries 20$' "$log/vendor-prefix.log"; then
+            tools=$(dirname "$0")
+            for file in .ninja_log .ninja_deps combined-aosp_arm.ninja build-aosp_arm.ninja build-aosp_arm-package.ninja soong/build.aosp_arm.ninja; do
+                [[ -s $tree/out/$file && -f $tree/out/$file && ! -L $tree/out/$file ]]
+            done
+            cmp "$tree/out/soong/soong.aosp_arm.variables" "$work-results/reports/platform17/soong.aosp_arm.variables"
+            cmp "$log/included-sources.sha256" "$work-results/reports/linux/included-sources.sha256"
+            (cd "$tree"; sha256sum --quiet -c "$log/included-sources.sha256")
+            "$tools/linux-recover-shards" "$work" --verify-closed
+        fi
+    fi
+elif [[ $(tail -2 "$tree/out/k518-stages.tsv" | cut -f1) == $'platform-ninja\nend-2' ]]; then
+    for file in stage-inputs.sha256 compact-outputs.log platform-sdk.txt; do
+        cmp "$log/$file" "$work-results/reports/linux/$file"
+    done
+    cmp "$work/shard-store.py" "$(dirname "$0")/linux-shard-store"
+    "$(dirname "$0")/linux-finalize-metrics" "$work" --verify
+    "$(dirname "$0")/linux-recover-shards" "$work" --verify-closed
+elif grep -Fq 'could not resolve android.icu.text.Bidi' "$tree/out/error.log"; then
+    [[ $(tail -3 "$tree/out/k518-stages.tsv" | cut -f1) == $'ninja-host\nninja-vendor\nend-1' ]]
+    [[ ! -e $log/shard-store.active ]]
+    if [[ -e $log/rebuild-authorized ]]; then
+        cmp "$log/rebuild-plan.json" "$work-results/reports/linux/rebuild-plan.json"
+        cmp "$log/rebuild-authorized" "$work-results/reports/linux/rebuild-authorized"
+        [[ $(cat "$log/rebuild-authorized") == $(sha256sum "$log/images.log" | cut -d' ' -f1) ]]
+        awk '$1=="restore-graph"{rc=$6} END{exit !(rc>0)}' "$log/budget.tsv"
+    else
+    cmp "$tree/out/error.log" "$work-results/reports/platform17/error.log"
+    cmp "$tree/out/soong/soong.aosp_arm.variables" "$work-results/reports/platform17/soong.aosp_arm.variables"
+    cmp "$work/shard-store.py" "$(dirname "$0")/linux-shard-store"
+    for input in snapshot header-inputs declared-inputs soong-inputs sdk-jars wear abi-dumps;do
+        cmp "$log/$input.sha256" "$work-results/reports/linux/$input.sha256"
+    done
+    group=i18n.module.intra.core.api.stubs.source
+    for variant in everything exportable; do
+        jar=$tree/out/soong/.intermediates/external/icu/android_icu4j/$group/android_common/$variant/$group-stubs.srcjar
+        [[ $(unzip -Z1 "$jar") == $'META-INF/\nMETA-INF/MANIFEST.MF' ]]
+    done
+    fi
+elif [[ $(tail -2 "$tree/out/k518-stages.tsv" | cut -f1) == $'platform-ninja\nend-1' ]] &&
+     grep -q '^FAILED: ' "$tree/out/error.log"; then
+    # A failed action in the final Ninja pass may be retried after fixing
+    # its inputs. Use the exported logs and graph, not a list of old errors.
+    awk '$1=="images"{failed=$6==1 && $12=="command"} END{exit !failed}' "$log/budget.tsv"
+    cmp "$log/included-sources.sha256" "$work-results/reports/linux/included-sources.sha256"
+    [[ -s $tree/out/combined-aosp_arm.ninja && -s $tree/out/soong/build.aosp_arm.ninja ]]
+    "$(dirname "$0")/linux-recover-shards" "$work" --verify-closed
+    [[ ! -e $log/shard-store.active && -s $tree/out/.ninja_log && -s $tree/out/.ninja_deps ]]
+    cmp "$tree/out/error.log" "$work-results/reports/platform17/error.log"
+    cmp "$tree/out/soong/soong.aosp_arm.variables" "$work-results/reports/platform17/soong.aosp_arm.variables"
+    cmp "$work/shard-store.py" "$(dirname "$0")/linux-shard-store"
+    (cd "$tree"; sha256sum --quiet -c "$log/included-sources.sha256")
+elif grep -Fq 'ninja: output file missing after successful execution:' "$tree/out/error.log" &&
+     grep -Fq '/aconfig_storage_metadata.d' "$tree/out/error.log"; then
+    [[ $(tail -3 "$tree/out/k518-stages.tsv" | cut -f1) == $'ninja-host\nninja-vendor\nend-1' ]]
+    [[ ! -e $log/shard-store.active && -s $tree/out/.ninja_deps ]]
+    cmp "$tree/out/error.log" "$work-results/reports/platform17/error.log"
+    cmp "$tree/out/soong/soong.aosp_arm.variables" "$work-results/reports/platform17/soong.aosp_arm.variables"
+    cmp "$work/shard-store.py" "$(dirname "$0")/linux-shard-store"
+    (cd "$tree";sha256sum --quiet -c "$log/included-sources.sha256")
+elif grep -Fq 'tools/src/system/core/init/host_builtin_map.py: Permission denied' "$tree/out/error.log" ||
+     grep -Fq "'dlmalloc.c' file not found" "$tree/out/error.log"; then
+    [[ $(tail -3 "$tree/out/k518-stages.tsv" | cut -f1) == $'ninja-host\nninja-vendor\nend-1' ]]
+    [[ ! -e $log/shard-store.active ]]
+    if grep -Fq "'dlmalloc.c' file not found" "$tree/out/error.log"; then
+        grep -Fq -- '-Iexternal/dlmalloc ' "$tree/out/error.log"
+        [[ ! -e $tree/external/dlmalloc/dlmalloc.c ]]
+    else
+        [[ ! -x $tree/system/core/init/host_builtin_map.py ]]
+    fi
+    cmp "$tree/out/error.log" "$work-results/reports/platform17/error.log"
+    cmp "$tree/out/soong/soong.aosp_arm.variables" "$work-results/reports/platform17/soong.aosp_arm.variables"
+    cmp "$work/shard-store.py" "$(dirname "$0")/linux-shard-store"
+    (cd "$tree";sha256sum --quiet -c "$log/included-sources.sha256")
+elif grep -Fq "FileNotFoundException: $tree/external/kotlinc/lib/kotlinx-coroutines-core-jvm.jar " "$tree/out/error.log"; then
+    [[ $(tail -3 "$tree/out/k518-stages.tsv" | cut -f1) == $'ninja-host\nninja-vendor\nend-1' ]]
+    [[ ! -e $tree/external/kotlinc/lib/kotlinx-coroutines-core-jvm.jar && ! -e $log/shard-store.active ]]
+    cmp "$tree/out/error.log" "$work-results/reports/platform17/error.log"
+    cmp "$tree/out/soong/soong.aosp_arm.variables" "$work-results/reports/platform17/soong.aosp_arm.variables"
+    cmp "$work/shard-store.py" "$(dirname "$0")/linux-shard-store"
+    (cd "$tree";sha256sum --quiet -c "$log/included-sources.sha256")
+elif [[ -f $tree/out/error.log ]] && grep -Eq "'(src/gtest-assertion-result.cc|pcre2_jit_match.c|[.][.]/src/pcre2[.]h[.]generic)' file not found" "$tree/out/error.log"; then
+    [[ $(tail -2 "$tree/out/k518-stages.tsv" | cut -f1) == $'ninja-host\nend-1' ]]
+    grep -q $'^graph-retire\t' "$tree/out/k518-stages.tsv"
+    grep -Eq '^staged-graph files=[1-9]' "$log/images.log"
+    cmp "$tree/out/error.log" "$work-results/reports/platform17/error.log"
+    cmp "$tree/out/soong/soong.aosp_arm.variables" "$work-results/reports/platform17/soong.aosp_arm.variables"
+    cmp "$work/shard-store.py" "$(dirname "$0")/linux-shard-store"
+    [[ -s $tree/out/.ninja_log && -s $tree/out/combined-aosp_arm.ninja && ! -e $log/shard-store.active ]]
+    if grep -Fq "'../src/pcre2.h.generic' file not found" "$tree/out/error.log"; then
+        [[ ! -e $tree/external/pcre/src/pcre2.h.generic ]]
+    elif grep -Fq "'pcre2_jit_match.c' file not found" "$tree/out/error.log"; then
+        [[ ! -e $tree/external/pcre/src/pcre2_jit_match.c ]]
+    else
+        [[ ! -e $tree/external/googletest/googletest/src/gtest-assertion-result.cc ]]
+    fi
+elif grep -Fq "ninja: '$abi', needed by" "$tree/out/error.log"; then
+    [[ ! -e $tree/$abi && ! -e $log/shard-store.active ]]
+    [[ $(tail -4 "$tree/out/k518-stages.tsv" | cut -f1) == $'platform-graph\ngraph-retire\nplatform-ninja\nend-1' ]]
+    tail -12 "$log/images.log" | grep -Fq 'staged-graph skipped released_bytes=0 Ninja probe failed'
+    cmp "$tree/out/error.log" "$work-results/reports/platform17/error.log"
+    cmp "$work/shard-store.py" "$(dirname "$0")/linux-shard-store"
+elif grep -Fq "ninja: '$camera', needed by" "$tree/out/error.log"; then
+    [[ ! -e $tree/$camera && ! -e $log/shard-store.active ]]
+    [[ $(tail -4 "$tree/out/k518-stages.tsv" | cut -f1) == $'platform-graph\ngraph-retire\nplatform-ninja\nend-1' ]]
+    grep -Fq 'staged-graph skipped released_bytes=0 Ninja probe failed' "$log/images.log"
+    cmp "$tree/out/error.log" "$work-results/reports/platform17/error.log"
+    cmp "$work/shard-store.py" "$(dirname "$0")/linux-shard-store"
+else
+    awk -F '\t' 'NR%2 ? $1!="platform-graph" : $1!~/^end-[01]$/ {bad=1} END{exit bad || !NR || NR%2}' "$tree/out/k518-stages.tsv"
+if awk '$1=="images"{disk=$6==125 && $12=="disk-limit"} END{exit !disk}' "$log/budget.tsv"; then
+    [[ ! -e $work/shard-store.py && ! -e $tree/out/soong/build.aosp_arm.ninja ]]
+    grep -Fq 'Verified recovery prebuilt_res files 510' "$log/sources.log"
+    grep -Fq 'Got signal: terminated' "$log/images.log"
+elif awk '$1=="images"{metrics=$6==2} END{exit !metrics}' "$log/budget.tsv"; then
+    [[ ! -e $log/shard-store.active && -s $tree/out/soong/build.aosp_arm.ninja ]]
+    grep -Fq 'panic: Could not open out/soong/build.aosp_arm.0.ninja due to stat' "$log/images.log"
+    grep -Fq 'Verified Kati Java inputs 315 ' "$log/sources.log"
+    cmp "$work/shard-store.py" "$(dirname "$0")/linux-shard-store"
+elif grep -Fq 'HOST module assemble_cvd requires non-existent HOST module: extract-ikconfig' "$tree/out/error.log"; then
+    [[ ! -e $log/shard-store.active && ! -e $tree/device/google/cuttlefish_prebuilts/Android.bp ]]
+    grep -Fq 'Verified Kati Java inputs 315 ' "$log/sources.log"
+    cmp "$work/shard-store.py" "$(dirname "$0")/linux-shard-store"
+    cmp "$tree/out/error.log" "$work-results/reports/platform17/error.log"
+elif grep -Fq 'AngleIntegrationTestCommon: Installable device module must have LOCAL_SOONG_DEX_JAR set' "$tree/out/error.log"; then
+    [[ ! -e $log/shard-store.active && -s $tree/out/soong/Android-aosp_arm.mk ]]
+    ! grep -Fq 'Verified Kati Java inputs' "$log/sources.log" || exit 1
+    cmp "$work/shard-store.py" "$(dirname "$0")/linux-shard-store"
+    cmp "$tree/out/error.log" "$work-results/reports/platform17/error.log"
+elif grep -Fq 'translateAndroidMkModule for module recovery-resources-common-hdpi' "$tree/out/error.log"; then
+    grep -Fq 'translateAndroidMkModule for module recovery-resources-common-hdpi' "$log/images.log"
+    [[ ! -e $tree/bootable/recovery/res-hdpi/images ]]
+elif grep -Fxq Killed "$tree/out/error.log"; then
+    grep -Fxq Killed "$log/images.log"
+    grep -Fq 'Outputs: out/soong/build.aosp_arm.ninja' "$tree/out/error.log"
+    grep -Fq 'Verified car-frameworks-service-module Java sources 10' "$log/sources.log"
+    # Allow a single retry from the original unbounded Go generator.
+    (cd "$tree"; echo 'fa57972b284800393e78b9b452604c28576350e63ce0d8f3dd1fd93b66fb9faf  build/soong/cmd/soong_build/main.go' | sha256sum -c -)
+else
+    [[ ! -e $tree/frameworks/opt/car/services/updatableServices/src ]]
+    grep -Fq 'Dependency "car-frameworks-service-module" had nil builtFile' "$tree/out/error.log"
+    grep -Fq 'Dependency "car-frameworks-service-module" had nil builtFile' "$log/images.log"
+fi
+fi
+cmp "$work/staged-graph.py" "$(dirname "$0")/linux-staged-graph"
+receipt=$work-results/reports/linux/bootstrap.log
+if [[ -f $work-results/reports/linux/shard-prepare.log ]]; then
+    receipt=$work-results/reports/linux/shard-prepare.log
+fi
+sha=$(awk -v path="$tree/out/soong_ui" '$2==path {print $1}' "$receipt")
+[[ $sha =~ ^[0-9a-f]{64}$ ]]
+echo "$sha  $tree/out/soong_ui" | sha256sum -c -
+awk -F '\t' 'NR>1 {code[$1]=$6; reason[$1]=$12}
+    END {exit !((((code["images"]=="1" || code["images"]=="2") && reason["images"]=="command") ||
+         (code["images"]=="125" && reason["images"]=="disk-limit")) &&
+        code["coverage"]=="0" && code["dedupe-inputs"]=="0" && code["save"]=="0" &&
+        code["policy"]=="0" && code["apex-contents"]=="0" && "q-graph" in code)}' "$log/budget.tsv"

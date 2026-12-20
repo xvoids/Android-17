@@ -1,0 +1,54 @@
+#!/usr/bin/python3 -I
+"""An R8 verifier still runs against its own unchanged original depfile."""
+from pathlib import Path
+import os
+import runpy
+import tempfile
+import time
+
+tools = Path(__file__).resolve().parents[1]
+dex = runpy.run_path(str(tools/'linux-validation-dex'))
+project = runpy.run_path(str(tools/'linux-project-validations'))['project']
+
+with tempfile.TemporaryDirectory() as folder:
+    os.chdir(folder)
+    base = dex['ROOT']+b'lib/java/android_common'
+    jar = base+b'/dex/test.jar'
+    dep = base+b'/dex_depfile_verifier/test.jar.d'
+    check = dep[:-2]+dex['SUFFIX']
+    other = jar+b'.d'
+    for name in (dep,other):
+        path = Path(os.fsdecode(name))
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b'classes.dex: inputs.jar\n')
+    files = [base+suffix for suffix in dex['REPORTS']]+[dep]
+    stamp = time.time_ns()+1000000000
+    log = Path('out/.ninja_log')
+    header = b'# ninja log v5\n'
+    records = b''.join(b'0\t1\t%d\t%s\tff\n'%(stamp,name) for name in [jar,*files])
+    log.write_bytes(header+records)
+    r8 = (b'build '+jar+b' | '+b' '.join(files)+b': $\n    g.java.r8 current.jar |@ '+check+
+          b'\n    outDepfile = '+dep+b'\n')
+    verifier = b'build '+check+b': g.android.DepfileVerifierRule '+dep+b' contents\n'
+    src = Path('build.aosp_arm.2.ninja')
+    dest = Path('derived')
+    src.write_bytes(r8+verifier)
+    held,mandatory = set(),set()
+    cb = dex['index'](0,{check})
+    project(src,dest,{},held,validations=mandatory,r8=cb)
+    assert held=={dep,other} and mandatory=={check}
+    assert dest.read_bytes()==verifier and not os.path.lexists(jar)
+    assert not dex['index'](0,set())(r8,jar)
+    assert not dex['index'](stamp+1,{check})(r8,jar)
+    assert not cb(r8.replace(b'g.java.r8',b'other'),jar)
+    assert not cb(r8.replace(check,b'check'),jar)
+    assert not cb(r8.replace(b' |@ ',b' |@ extra '),jar)
+    assert not cb(r8.replace(b'outDepfile',b'invalid'),jar)
+    log.write_bytes(header+records+b'2\t3\t%d\t%s\tfe\n'%(stamp,dep))
+    assert not dex['index'](0,{check})(r8,jar)
+    Path(os.fsdecode(other)).write_bytes(b'different\n')
+    assert not cb(r8,jar)
+    os.unlink(other)
+    os.symlink(os.path.abspath(dep),other)
+    assert not cb(r8,jar)
+print('Verified R8 sidecars, command identity and mandatory depfile checks')

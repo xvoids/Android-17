@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Apply only to the extracted probe. Confirm Linux and Android links use thin archives.
+set -euo pipefail
+root=$(realpath "${1:?expected workspace}")
+tools=$(realpath "$(dirname "$0")")
+llvm=$root/clang-r584948b/bin
+input=$root/run/base/MacBuild/darwin-link-thin.patch
+echo "d0c310e2fe5c979362996b778f85cf8980ddd973c508f3a235255ff35c34f19d  $input" | sha256sum -c -
+out=$(mktemp -d "$root/thin.XXXXXXXX")
+cd "$out"
+cp -R "$root/soong-probe/build" .
+sed 's/ctx.Config().BuildOS == android.Darwin/ctx.Config().BuildOS == android.Linux/' "$input" >linux-link-thin.patch
+git apply --no-index --check linux-link-thin.patch
+git apply --no-index linux-link-thin.patch
+git apply --no-index --reverse --check linux-link-thin.patch
+grep -Fq 'ctx.Config().BuildOS == android.Linux &&' build/soong/cc/library.go
+printf 'int test_lib(int n) { return n+17; }\n' >lib.c
+printf 'extern int test_lib(int); int test_call(void) { return test_lib(25); }\n' >caller.c
+for arch in linux_x86_64 android_arm; do
+    triple=x86_64-linux-gnu
+    if [[ $arch == android_arm ]]; then triple=armv7a-linux-androideabi29; fi
+    mkdir -p "$arch/thin-link"
+    (
+        cd "$arch"
+        "$llvm/clang" --target="$triple" -fPIC -c ../lib.c ../caller.c
+        "$llvm/llvm-ar" rcsT --format=gnu thin-link/libtest.a lib.o
+        "$llvm/llvm-ar" rcs --format=gnu libtest.a lib.o
+        for archive in thin-link/libtest.a libtest.a; do
+            "$llvm/ld.lld" -shared --no-undefined caller.o "$archive" -o "$archive.so"
+        done
+        cmp libtest.a.so thin-link/libtest.a.so
+        file libtest.a.so
+        stat -c '%s %n' libtest.a thin-link/libtest.a
+    )
+done
+"$tools/linux-graph-budget" "$root/run" --thin-dir "$out" >"$root/reports/thin.json"
+cp linux-link-thin.patch "$root/reports/"
+echo 'Soong patch applied to probe only. Standalone LLVM links agree.'

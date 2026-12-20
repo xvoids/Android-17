@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Check Linux TEST host and GitHub inputs before installing local tools."""
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def command(*args):
+    # Never relay stderr, headers or authentication details into the report.
+    try:
+        p = subprocess.run(args, capture_output=True, timeout=60, check=True)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise RuntimeError(f"{args[0]} failed ({type(exc).__name__})") from None
+    return p.stdout.decode().strip()
+
+
+def check(work, repo, log):
+    info = platform.freedesktop_os_release()
+    log(f"os={info['ID']} {info['VERSION_ID']} arch={platform.machine()}")
+    require((info['ID'], info['VERSION_ID'], platform.system(), platform.machine()) ==
+            ('debian', '13', 'Linux', 'x86_64'), 'Debian 13 amd64 required')
+    log(f"cpu_available={len(os.sched_getaffinity(0))}")
+    for key in ('cpu.max', 'memory.max'):
+        f = Path('/sys/fs/cgroup') / key
+        log(f"{key}={f.read_text().strip() if f.is_file() else 'unknown'}")
+    disk = shutil.disk_usage(work)
+    log(f"disk_total_bytes={disk.total} disk_free_bytes={disk.free} budget_gib={int(os.getenv('K518_BUDGET_GIB', '45'))}")
+    require(disk.free > 3 * (1 << 30), 'At least 3 GiB free reserve required')
+    require(sys.implementation.name == 'cpython' and sys.version_info[:2] == (3, 12),
+            'CPython 3.12 required for APFS wheel')
+    log(f"python={platform.python_version()}")
+    llvm = '/usr/lib/x86_64-linux-gnu/libLLVM.so.19.1'
+    require(command('sha256sum', llvm).split()[0] ==
+            '3523f50f635d2a1ea47518a392451f2854b92823ceaf1345fb806099dd1a3b8a',
+            'Expected Debian libllvm19 19.1.7-3+b1')
+    command(sys.executable, '-m', 'pip', '--version')
+    native = work/'native-tools'
+    if all(os.access(native / f, os.X_OK) for f in ('cmake/data/bin/cmake', 'bin/ninja')):
+        os.environ['PATH'] = f"{native}/cmake/data/bin:{native}/bin:" + os.environ['PATH']
+    tools = ('bash gh git curl cmake ninja zstd perl shasum jq file unzip flock dpkg dpkg-deb '
+             'gcc g++ cc make patch openssl tar gzip xz awk sed grep find sort xargs sha256sum '
+             'sha1sum realpath readelf nm ar strip objcopy cmp diff od stat install nproc').split()
+    if os.getenv('K518_STAGED') == '1':
+        tools.append('hardlink')
+        shm = Path('/dev/shm')
+        require(any(row.split()[1:3] == [str(shm),'tmpfs']
+                    for row in Path('/proc/mounts').read_text().splitlines()),
+                'Expected /dev/shm tmpfs')
+        require(shutil.disk_usage(shm).free >= 6*(1<<30), 'Need 6 GiB free in /dev/shm for Ninja')
+        require(os.access(shm,os.W_OK), 'Need writable /dev/shm for Ninja')
+        with tempfile.TemporaryFile(dir=shm) as probe:
+            probe.write(b'K518')
+            probe.flush()
+        log('ninja_tmpfs=OK')
+    missing = [tool for tool in tools if not shutil.which(tool)]
+    require(not missing, 'Missing commands: ' + ' '.join(missing))
+    require(command('dpkg', '--print-architecture') == 'amd64', 'amd64 packages required')
+    require(command('bash', '-c', 'echo "$BASH_VERSINFO"') == '5', 'Bash 5 required')
+    require(command('cmake', '--version').splitlines()[0] == 'cmake version 3.31.6', 'CMake 3.31.6 required')
+    require(re.match(r'^1\.11\.', command('ninja', '--version')), 'Ninja 1.11 required')
+    jre = Path('/usr/lib/jvm/java-21-openjdk-amd64')
+    require((jre/'lib/modules').is_file() and command(str(jre/'bin/java'), '--version').startswith('openjdk 21.'),
+            'Debian OpenJDK 21 JRE required')
+    with tempfile.TemporaryDirectory(dir=work) as path:
+        root = Path(path)
+        (root/'Case').touch()
+        require(not (root/'case').exists(), 'Case-sensitive filesystem required')
+        try:
+            os.link(root/'Case', root/'hardlink')
+            require((root/'hardlink').samefile(root/'Case'), 'WORK must support hard links')
+            (root/'symlink').symlink_to('Case')
+            require((root/'symlink').samefile(root/'Case'), 'WORK must support symbolic links')
+        except OSError:
+            raise RuntimeError('WORK must support hard links and symbolic links') from None
+        log('filesystem_links=OK')
+        src = root/'probe.c'
+        src.write_text('#include <openssl/ssl.h>\nint main(void){return OPENSSL_init_ssl(0,0)!=1;}\n')
+        try:
+            command('cc', str(src), '-o', str(root/'probe'), '-lssl', '-lcrypto')
+            command(str(root/'probe'))
+        except RuntimeError:
+            raise RuntimeError('Check build-essential, libssl-dev and execution permission in WORK') from None
+    log('host_tools=OK')
+    revision = command('git', '-C', str(repo), 'rev-parse', '--verify', 'HEAD')
+    require(re.fullmatch('[a-f0-9]{40}', revision), 'Invalid checkout SHA')
+    log(f'checkout_sha={revision}')
+    for name in ('Android-17', 'Android-17_Priv', 'Tablet_client', 'UART-PTY-Bridge'):
+        log(f'checking=xvoids/{name}')
+        sha = command('gh', 'api', '--hostname', 'github.com', f'repos/xvoids/{name}/commits/main', '--jq', '.sha')
+        require(re.fullmatch('[a-f0-9]{40}', sha), f'Invalid main SHA for {name}')
+        log(f'{name}_main={sha}')
+    tag = 'k518-source-kit-c02-lzma'
+    log(f'checking=Android-17/releases/{tag}')
+    release = command('gh', 'api', '--hostname', 'github.com',
+                      f'repos/xvoids/Android-17/releases/tags/{tag}', '--jq',
+                      'select(.draft==false and any(.assets[]; .id==875207525 and .state=="uploaded"))|.tag_name')
+    require(release == tag, 'Missing published TEST source kit or checksum asset')
+    log(f'release={tag} metadata=OK')
+
+
+if __name__ == '__main__':
+    os.umask(0o077)
+    if len(sys.argv) != 2:
+        sys.exit('Usage: linux-preflight WORK')
+    work = Path(sys.argv[1]).resolve()
+    repo = Path(__file__).resolve().parents[1]
+    if (not Path(sys.argv[1]).is_absolute() or work == Path('/') or work.is_relative_to(repo)
+            or not re.fullmatch(r'[a-zA-Z0-9_./+-]+', str(work))):
+        sys.exit('Use a simple absolute WORK path outside the repository')
+    reports = work/'reports'
+    if reports.is_symlink():
+        sys.exit('Refusing symlinked reports directory')
+    reports.mkdir(parents=True, exist_ok=True)
+    start = time.monotonic_ns()
+    with tempfile.NamedTemporaryFile(mode='w', dir=reports, delete=False) as report:
+        def log(line):
+            print(line, flush=True)
+            print(line, file=report, flush=True)
+        status = 0
+        try:
+            check(work, repo, log)
+        except RuntimeError as err:
+            log(f'ERROR: {err}')
+            status = 1
+        except (OSError, ValueError, KeyError) as err:
+            log(f'ERROR: preflight {type(err).__name__}')
+            status = 1
+        log('status=' + ('FAILED' if status else 'OK'))
+        log(f'duration_ms={(time.monotonic_ns()-start)//1000000}')
+    os.replace(report.name, reports/'preflight.txt')
+    sys.exit(status)

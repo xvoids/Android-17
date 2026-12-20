@@ -1,0 +1,366 @@
+#!/usr/bin/env python3
+"""Stage and restore the K518 Android build before repacking. No OTA assets."""
+import argparse
+import csv
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+
+TOOLS = Path(__file__).resolve().parent
+cache = runpy.run_path(str(TOOLS/'linux-component-cache'))
+require, regular, file_hash, digest = (cache[k] for k in ('require','regular','file_hash','digest'))
+PLATFORM = 'run/platform17/'
+PRODUCT = PLATFORM+'out/target/product/generic/'
+HOST = PLATFORM+'out/host/linux-x86/'
+DEVICE = 'device/tcn/k518/'
+APEX = 'com.android.vndk.v29.apex'
+PAYLOAD = 'run/q-payload.repacked/'
+PART = 'android-base'
+LIMIT = 2_000_000_000
+EXPANDED = 4 << 30
+BOARD = ('test-tablet/mng-commit','test-tablet/tabletSetup','test-tablet/qw1-setup-verifier.jar',
+         'test-tablet/qw1-tablet.rc','test-tablet/tablet-package.json','test-mng-trust/SHA256SUMS',
+         'manager/android17-mng.rc','bootlog/mng-k518-boot-trace.rc',APEX)
+TZ = ('apex/manifest.json','output_data/iana/tzdata','output_data/android/tzlookup.xml',
+      'output_data/version/tz_version','output_data/versioned/8/version/tz_version',
+      'output_data/versioned/9/version/tz_version','output_data/icu_overlay/metaZones.res',
+      'output_data/icu_overlay/timezoneTypes.res','output_data/icu_overlay/windowsZones.res',
+      'output_data/icu_overlay/zoneinfo64.res')
+IMAGES = [PRODUCT+s+'.img' for s in ('system','vendor')]
+
+
+def members():
+    vendor = subprocess.check_output([sys.executable,'-B',TOOLS/'linux-check-vendor','--list'],
+                                     text=True).splitlines()
+    require(len(set(vendor)) == 20, 'Unexpected TEST vendor reference list')
+    names = IMAGES + [PRODUCT+'vendor/'+p for p in vendor]
+    names += [HOST+p for p in ('bin/simg2img','bin/checkvintf','bin/apexd_host','bin/deapexer',
+                               'lib64/libsqlite.so','lib64/libicui18n-host.so',
+                               'lib64/libicuuc-host.so','lib64/libc++.so',
+                               'com.android.i18n/etc/icu/icudt78l.dat')]
+    names += [PLATFORM+'system/timezone/'+p for p in TZ]
+    names += [PLATFORM+'build/make/tools/post_process_props.py',
+              PLATFORM+'packages/modules/Connectivity/bpf/loader/NetBpfLoad.cpp',
+              'reports/platform-sdk.txt','reports/platform-images.sha256',
+              'reports/test-board.sha256','reports/timezone.sha256',
+              PAYLOAD+APEX,PAYLOAD+'apex.sha256',PAYLOAD+'tree/SHA256SUMS','run/avbtool.py']
+    return sorted(names)
+
+
+def key(root, export=False):
+    """Bind the compiled platform to inputs that exist before restoring the first byte."""
+    reports = root/'reports'
+    inputs = reports/'inputs' if export else root/'run/reports'
+    archive = reports if export else root/'run'
+    config = reports/'kernel.config' if export else root/'run/out/.config'
+    values = ['aosp_arm/cp2a/userdebug/37/5.10.275-k518-ro', file_hash(config),
+              file_hash(archive/'platform.sha256'), file_hash(inputs/'TEST-inputs.sha256'),
+              sorted(regular(inputs/'TEST-inputs.txt').read_text().splitlines())]
+    paths = set()
+    for pattern in ('linux-platform-*','linux-overlay*','linux-kit-*','linux-q-*','linux-abi-*',
+                    'linux-soong-*','linux-icu-*','linux-client-*','linux-shard-*','k518_*.py',
+                    'linux-apex-*','linux-test-board','linux-timezone','linux-arm-unwind',
+                    'linux-thin-probe','linux-mng-probe','linux-vndk-inputs','linux-header-merge',
+                    'linux-included-sources','linux-bindgen-clang','linux-source-kit','test-linux'):
+        paths.update(TOOLS.glob(pattern))
+    paths.discard(TOOLS/'linux-q-cache')
+    values += [(p.name,file_hash(p)) for p in sorted(paths)]
+    return digest(json.dumps(values,separators=(',',':')).encode())
+
+
+def overlay_files(report):
+    records = [s for s in regular(report).read_text().splitlines()
+               if re.fullmatch(r'[0-9a-f]{64} [A-Za-z0-9_./+-]+',s)]
+    require(len(records)==30 and len({s[65:] for s in records})==30, 'Invalid overlay file receipt')
+    return digest('\n'.join(sorted(records)).encode())
+
+
+def emit(name, start, *values):
+    print(name, 'duration_ms', (time.monotonic_ns()-start)//10**6, *values, flush=True)
+
+
+def state(logs):
+    # Older controllers wrote their final sample in place.
+    for attempt in range(3):
+        try:
+            return json.loads(regular(logs/'monitor.json').read_text())
+        except json.JSONDecodeError:
+            if attempt==2:
+                raise
+            time.sleep(.2)
+
+
+def stream_copy(src, dst):
+    h = hashlib.sha256()
+    while data := src.read(1 << 20):
+        h.update(data)
+        dst.write(data)
+    return h.hexdigest()
+
+
+def capture(work, ram, commit):
+    """Copy the exact pre-overlay subset, closing every WORK fd before normal cleanup."""
+    log = work/'reports'
+    payload = Path(regular(log/'q-payload-dir').read_text().strip())
+    require(payload.parent == work/'run' and re.fullmatch(r'q-payload\.[A-Za-z0-9]{8}',payload.name),
+            'Unexpected APEX tree')
+    meta = dict(producer=commit,key=key(work),overlay=overlay_files(log/'extract-overlay.log'),
+                board={p:file_hash(work/PLATFORM/DEVICE/p) for p in BOARD},files={})
+    for name in members():
+        src = work/name
+        if name.startswith(PAYLOAD):
+            src = payload/name[len(PAYLOAD):]
+        if name == 'run/avbtool.py':
+            src = work/'snapshot/external/avb/avbtool.py'
+        size = regular(src).stat().st_size
+        require(0 < size and ram.tell()+size <= EXPANDED, 'Unexpected base size '+name)
+        with src.open('rb') as f:
+            start = ram.tell()
+            sha = stream_copy(f,ram)
+            require(ram.tell()-start == size, 'Changed size '+name)
+        meta['files'][name] = [sha,size]
+    return meta
+
+
+def pack(ram, meta, target):
+    ram.seek(0)
+    with zipfile.ZipFile(target,'x',zipfile.ZIP_DEFLATED,compresslevel=2) as archive:
+        archive.writestr('metadata.json',json.dumps(meta,sort_keys=True).encode())
+        for name,(expected,size) in sorted(meta['files'].items()):
+            h = hashlib.sha256()
+            with archive.open(name,'w',force_zip64=True) as f:
+                while size:
+                    chunk = ram.read(min(1<<20,size))
+                    require(chunk, 'Truncated base data')
+                    h.update(chunk)
+                    f.write(chunk)
+                    size -= len(chunk)
+            require(h.hexdigest()==expected,'Staged base mismatch '+name)
+        require(not ram.read(1),'Unexpected base data')
+    require(0 < target.stat().st_size < LIMIT, 'Base exceeds the GitHub asset limit')
+
+
+def watch(work, background):
+    logs = Path(str(work)+'-control')
+    d = state(logs)
+    require(d['valid'] and 'exit' not in d and d['max_free'] < 50_000_000_000,
+            'Expected an active clean build under 50 GB')
+    require(logs.resolve()==logs and logs.stat().st_uid==os.getuid() and logs.stat().st_mode&0o777==0o700,
+            'Expected a private controller directory')
+    target = logs/(PART+'.zip')
+    require(not os.path.lexists(target), 'Existing base archive')
+    if background:
+        with (logs/'base.log').open('x') as out, open(os.devnull,'rb') as null:
+            pid = os.fork()
+            if pid:
+                print('Base collector started, pid',pid,logs/'base.log')
+                return
+            os.setsid()
+            os.dup2(null.fileno(),0)
+            os.dup2(out.fileno(),1)
+            os.dup2(out.fileno(),2)
+    print('Watching',work,'pid',os.getpid(),d['commit'],flush=True)
+    while True:
+        current = state(logs)
+        require(current['valid'] and current['start_ms']==d['start_ms'] and 'exit' not in current,
+                'Controller stopped before platform handoff')
+        ledger = work/'reports/budget.tsv'
+        if ledger.exists():
+            with ledger.open() as f:
+                done = {r['stage']:r['exit'] for r in csv.DictReader(f,delimiter='\t')}
+            if done.get('retire-platform')=='0' and done.get('images')=='0':
+                break
+        time.sleep(2)
+    t = time.monotonic_ns()
+    with os.fdopen(os.memfd_create('K518-prepack'),'w+b') as ram:
+        meta = capture(work,ram,d.get('initial_commit',d['commit']))
+        if d.get('continued'):
+            meta['resumed_with'] = regular(work/'reports/resumed-with.txt').read_text().splitlines()
+            require(meta['resumed_with'][-1]==d['commit'],'Unexpected packaging revision')
+        emit('Captured private base in RAM',t,'bytes',ram.tell(),'files',len(meta['files']))
+        while 'exit' not in (current:=state(logs)):
+            time.sleep(2)
+        require(current['valid'] and current['start_ms']==d['start_ms'] and current['exit']==0
+                and not work.exists(), 'No complete cold kit. Discarding staged bytes')
+        t = time.monotonic_ns()
+        with tempfile.TemporaryDirectory(dir=logs) as tmp:
+            archive = Path(tmp)/target.name
+            pack(ram,meta,archive)
+            os.link(archive,target)
+        emit('Packed',t,target.name,target.stat().st_size,file_hash(target))
+
+
+def validate(meta, producer, recipe):
+    require(meta['producer']==producer and meta['key']==recipe, 'Incompatible Android base, use compact or cached')
+    files = meta['files']
+    require(sorted(files)==members() and set(meta['board'])==set(BOARD), 'Unexpected base members')
+    require(all(re.fullmatch('[a-f0-9]{64}',sha) and 0<size<=EXPANDED for sha,size in files.values())
+            and sum(v[1] for v in files.values())<=EXPANDED, 'Invalid base manifest')
+    require(meta['board'][APEX]==files[PAYLOAD+APEX][0], 'Inconsistent APEX')
+
+
+def unpack(path, producer, recipe, dest=None):
+    """Use only allowlisted paths. Never honor ZIP modes, symlinks or path names."""
+    with zipfile.ZipFile(regular(path)) as z:
+        names = members()
+        require(z.namelist()==['metadata.json']+names and z.getinfo('metadata.json').file_size < 32768,
+                'Invalid base file list')
+        meta = json.loads(z.read('metadata.json'))
+        validate(meta,producer,recipe)
+        for name in names:
+            sha,size = meta['files'][name]
+            require(z.getinfo(name).file_size==size,'Wrong length '+name)
+            if dest is not None:
+                target = dest/name
+                require(target.resolve()==target,'Unsafe output '+name)
+                target.parent.mkdir(parents=True,exist_ok=True)
+                with z.open(name) as src,target.open('xb') as f:
+                    require(stream_copy(src,f)==sha,'Bad extracted hash '+name)
+                if name.startswith(HOST+'bin/'):
+                    target.chmod(0o700)
+            else:
+                with z.open(name) as src:
+                    require(hashlib.file_digest(src,'sha256').hexdigest()==sha,'Bad staged hash '+name)
+        return meta
+
+
+def for_release(work, results, producer):
+    report = results/'reports/linux'
+    archive = Path(str(work)+'-control')/(PART+'.zip')
+    require(0 < regular(archive).stat().st_size < LIMIT, 'Invalid base size')
+    recipe = key(results,True)
+    if producer==cache['FIRST']:
+        require(recipe=='272dd289f374ba15795fd049b193a1c13a3143ab9a3f17f9239876c0abde48cd',
+                'Changed platform inputs since the first clean build')
+    meta = unpack(archive,producer,recipe)
+    resumed = report/'resumed-with.txt'
+    require(meta.get('resumed_with',[])==(regular(resumed).read_text().splitlines() if resumed.exists() else []),
+            'Mismatched continuation history')
+    with regular(report/'budget.tsv').open() as f:
+        stages = {r['stage']:r['exit'] for r in csv.DictReader(f,delimiter='\t')}
+    checks = ('boot client mng q-graph-native q-libs q-shared-link q-compile q-payload q-pack '
+              'apex-contents q-graph policy test-board timezone images retire-platform '
+              'system-image vendor-prefix check-images final-kit save')
+    require(all(stages.get(s)=='0' for s in checks.split()), 'Incomplete producer checks')
+    for log,line in (('q-payload.log','Missing Soong libraries 0 of 248'),
+                     ('apex-contents.log','Verified 257 files including 251 libraries in ext4'),
+                     ('vendor-prefix.log','Verified TEST vendor entries 20'),
+                     ('VINTF.txt','Combined CIL compiled with neverallow checks, mapping=202604, policyvers=30')):
+        require(line in regular(report/log).read_text().splitlines(),'Missing producer receipt '+log)
+    files = meta['files']
+    for name in ('platform-sdk.txt','platform-images.sha256','test-board.sha256','timezone.sha256'):
+        require(file_hash(report/name)==files['reports/'+name][0], 'Changed platform receipt '+name)
+    require(regular(report/'platform-images.sha256').read_text().splitlines()==
+            [files[name][0]+'  '+name for name in IMAGES], 'Platform image digest mismatch')
+    require(overlay_files(report/'extract-overlay.log')==meta['overlay'], 'Changed overlay receipt')
+    for member,original in ((APEX,APEX),('apex.sha256','apex.sha256'),('tree/SHA256SUMS','vndk29-payload/SHA256SUMS')):
+        require(file_hash(results/'components'/original)==files[PAYLOAD+member][0], 'Wrong APEX '+member)
+    pin = dict(key=recipe,sha256=file_hash(archive),size=archive.stat().st_size,
+               manifest=digest(json.dumps(meta,sort_keys=True).encode()))
+    return archive,pin
+
+
+def download(meta,pin,dest):
+    if 'data_files' in meta:
+        require(0 < pin['size'] < LIMIT,'Invalid base size')
+        return cache['data_transport']()['download'](meta['data_files'],PART,pin,dest)
+    asset, = [a for a in meta['assets'] if a['name']==PART+'.zip']
+    require(asset['state']=='uploaded' and 0<asset['size']==pin['size']<LIMIT and
+            asset['digest']=='sha256:'+pin['sha256'], 'Unexpected base release metadata')
+    endpoint = cache['API']+'/releases/assets/'+str(int(asset['id']))
+    for attempt in range(3):
+        try:
+            with dest.open('wb') as f:
+                subprocess.run(['gh','api',endpoint,'-H','Accept: application/octet-stream'],
+                               stdout=f,check=True,timeout=900)
+            require(dest.stat().st_size==pin['size'] and file_hash(dest)==pin['sha256'],
+                    'Base archive digest mismatch')
+            return
+        except (ValueError,subprocess.SubprocessError):
+            if attempt==2:
+                raise
+            time.sleep(2**attempt)
+
+
+def read_pin(work):
+    index = json.loads(regular(cache['PIN']).read_text())
+    pin = index['parts'][PART]
+    require(pin['key']==key(work), 'Android sources or recipes changed. Run cached or compact')
+    return index,pin
+
+
+def restore(work):
+    t = time.monotonic_ns()
+    index,pin = read_pin(work)
+    with tempfile.TemporaryDirectory(dir=work) as tmp:
+        path = Path(tmp)/'download.zip'
+        download(cache['release'](index['tag'],index.get('data_commit')),pin,path)
+        emit('Downloaded Android base',t,'bytes',pin['size'])
+        t = time.monotonic_ns()
+        meta = unpack(path,index['producer'],pin['key'],work)
+    require(pin['manifest']==digest(json.dumps(meta,sort_keys=True).encode()),'Unexpected base manifest')
+    require(regular(work/'reports/platform-sdk.txt').read_text().strip()=='37','Unexpected Android SDK')
+    shutil.copyfile(regular(work/'run/platform.sha256'),work/'platform.sha256')
+    (work/'reports/q-payload-dir').write_text(str(work/PAYLOAD)+'\n')
+    with (work/'reports/component-cache.bytes').open('a') as f:
+        print(pin['size'],PART+'.zip',file=f)
+    record = dict(tag=index['tag'],sha256=pin['sha256'],metadata=meta)
+    with (work/'reports/base-cache.json').open('x') as f:
+        json.dump(record,f,sort_keys=True,indent=2)
+        f.write('\n')
+    emit('Restored verified Android base',t,index['tag'],'producer',index['producer'])
+
+
+def verify(work, bind=False):
+    index,pin = read_pin(work)
+    record = json.loads(regular(work/'reports/base-cache.json').read_text())
+    meta = record['metadata']
+    require(record['tag']==index['tag'] and record['sha256']==pin['sha256'] and
+            digest(json.dumps(meta,sort_keys=True).encode())==pin['manifest'],'Base receipt mismatch')
+    validate(meta,index['producer'],pin['key'])
+    require(regular(work/'reports/q-payload-dir').read_text().strip()==str(work/PAYLOAD) and
+            overlay_files(work/'reports/extract-overlay.log')==meta['overlay'],'Overlay mismatch')
+    for name,(sha,size) in meta['files'].items():
+        path = work/name
+        require(regular(path).stat().st_size==size and file_hash(path)==sha,'Changed base file '+name)
+    probe = Path(regular(work/'reports/overlay-dir').read_text().strip())
+    require(probe.parent==work and re.fullmatch(r'overlay\.[A-Za-z0-9]{8}',probe.name),'Bad overlay directory')
+    for name,sha in meta['board'].items():
+        src = probe/'tree'/DEVICE/name
+        dest = work/PLATFORM/DEVICE/name
+        require(file_hash(src)==sha,'Changed device input '+name)
+        if bind:
+            require(dest.resolve()==dest,'Unsafe device path')
+            dest.parent.mkdir(parents=True,exist_ok=True)
+            with src.open('rb') as f,dest.open('xb') as out:
+                shutil.copyfileobj(f,out)
+        require(file_hash(dest)==sha,'Device copy mismatch '+name)
+    print('Verified Android base, vendor references, overlay, APEX and TEST device inputs')
+
+
+if __name__ == '__main__':
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('action',choices=['watch','restore','bind','verify'])
+    parser.add_argument('work',type=Path)
+    parser.add_argument('--background',action='store_true')
+    args = parser.parse_args()
+    require(args.work.is_absolute() and args.work.resolve()==args.work and args.work.parent!=Path('/'),
+            'Expected an absolute physical work path')
+    if args.action=='watch':
+        watch(args.work,args.background)
+    elif args.background:
+        parser.error('Only watch supports background mode')
+    elif args.action=='restore':
+        restore(args.work)
+    else:
+        verify(args.work,args.action=='bind')

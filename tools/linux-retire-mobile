@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Retire only the private mobile toolchain after verifying exported client and bridge."""
+import csv
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import time
+
+root = Path(sys.argv[1]).resolve()
+saved = root.with_name(root.name+'-results')
+start = time.monotonic_ns()
+before = shutil.disk_usage(root).free
+if saved.resolve()!=saved or not saved.is_dir():
+    sys.exit('Missing verified export')
+with (root/'reports/budget.tsv').open() as stream:
+    stages = {row['stage']: row for row in csv.DictReader(stream,delimiter='\t')}
+for key in ('mobile-host','client','mng','runtime','save'):
+    if key not in stages or stages[key]['exit']!='0':
+        sys.exit('Missing successful stage '+key)
+    if key!='save' and int(stages[key]['end_ms'])>int(stages['save']['start_ms']):
+        sys.exit('Export current results first')
+subprocess.run(['sha256sum','-c','--quiet','SHA256SUMS'],cwd=saved,check=True)
+client = Path([s.split('=',1)[1] for s in (root/'reports/client.log').read_text().splitlines()
+               if s.startswith('K518_SOURCE_TABLET_CLIENT_DIR=')][-1])
+if client.parent!=root/'run' or client.resolve()!=client:
+    sys.exit('Unexpected client directory')
+for name in ['tabletSetup','qw1-setup-verifier.jar']:
+    subprocess.run(['cmp',client/name,saved/'components'/name],check=True)
+subprocess.run(['cmp',root/'mobile/archives.sha256',saved/'reports/archives.sha256'],check=True)
+for name in ('qw1-uart-guardian','qw1-uart-cutover','classes.dex'):
+    if not (saved/'components'/name).is_file():
+        sys.exit('Missing component '+name)
+targets = [root/'mobile'/name for name in ('sdk','jdk17')]
+if any(t.resolve()!=t or not t.is_dir() or t.is_mount() or t.is_symlink() for t in targets):
+    sys.exit('Unexpected mobile tree')
+for t in targets:
+    shutil.rmtree(t)
+print('retire-mobile duration_ms',(time.monotonic_ns()-start)//1000000,
+      'free_delta',shutil.disk_usage(root).free-before,flush=True)

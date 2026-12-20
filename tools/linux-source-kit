@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""Resume the exact 40 TEST source-kit segments, with bounded parallelism."""
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+
+from k518_dmg import PIN, stamp
+repo = 'repos/xvoids/Android-17/releases/'
+work = Path(sys.argv[1])
+parts = work / 'parts'
+if parts.is_symlink():
+    raise ValueError(parts)
+parts.mkdir(exist_ok=True)
+reports = work / 'reports'
+manifest = work / 'platform.sha256'
+ATTEMPTS = 9
+
+
+def retry(label, fetch):
+    for attempt in range(1, ATTEMPTS+1):
+        try:
+            return fetch()
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, ValueError) as error:
+            if attempt == ATTEMPTS:
+                raise
+            delay = min(60, 2 ** (attempt-1))
+            print(f'{label}: attempt {attempt}/{ATTEMPTS} failed ({error}), retry in {delay}s',
+                  file=sys.stderr, flush=True)
+            time.sleep(delay)
+
+
+def verified(stream, digest, size):
+    stream.seek(0)
+    return (os.fstat(stream.fileno()).st_size == size and
+            hashlib.file_digest(stream, 'sha256').hexdigest() == digest)
+
+
+def transfer(asset, dest, digest, size):
+    start = time.monotonic_ns()
+    if dest.is_symlink():
+        raise ValueError(dest)
+    state = 'verified'
+    if dest.exists():
+        with dest.open('rb') as current:
+            if not verified(current, digest, size):
+                sys.exit(f'Checksum failed: {dest}. Isolate the damaged segment and retry.')
+    else:
+        state = 'downloaded'
+
+        def download():
+            # Each attempt owns its temporary file. Publish only verified bytes,
+            # without overwriting an existing file or following a stale link.
+            with tempfile.NamedTemporaryFile(dir=dest.parent, prefix=dest.name+'.partial.') as out:
+                subprocess.run(['gh','api','-H','Accept: application/octet-stream',
+                                repo + 'assets/' + str(asset)], stdout=out, check=True, timeout=900)
+                if not verified(out, digest, size):
+                    raise ValueError('size or SHA-256 mismatch')
+                os.link(out.name, dest)
+
+        retry(dest.name, download)
+    elapsed = (time.monotonic_ns()-start)//1000000
+    line = f'{dest.name}\t{state}\t{size}\t{elapsed}\t{digest}'
+    with (reports/'segments.tsv').open('a') as log:
+        print(line, file=log)
+    print(line, flush=True)
+    return dest.name, [digest, stamp(dest)]
+
+
+def release_jobs():
+    release = json.loads(subprocess.check_output(
+        ['gh','api',repo+'tags/k518-source-kit-c02-lzma'], timeout=90))
+    try:
+        assets = {a['name']:a for a in release['assets'] if a['state']=='uploaded'}
+        jobs = []
+        for digest, name in rows:
+            a = assets[name]
+            if (release['draft'] is not False or a['digest'] != 'sha256:'+digest or
+                    type(a['id']) is not int or type(a['size']) is not int or a['size'] <= 0):
+                raise ValueError('Release mismatch: '+name)
+            jobs.append((a['id'], parts/name, digest, a['size']))
+    except (KeyError, TypeError) as error:
+        raise ValueError('Incomplete release metadata') from error
+    if len(jobs)!=40 or sum(job[-1] for job in jobs)!=21085945415:
+        raise ValueError('Unexpected TEST release')
+    return jobs
+
+
+transfer(875207525, manifest, PIN, 3472)
+rows = [line.split() for line in manifest.read_text().splitlines()]
+jobs = retry('release metadata', release_jobs)
+with ThreadPoolExecutor(max_workers=4) as pool:
+    receipts = dict(pool.map(lambda job: transfer(*job), jobs))
+temp = reports/'verified-kit.json.tmp'
+temp.write_text(json.dumps(receipts, indent=2))
+temp.replace(reports/'verified-kit.json')

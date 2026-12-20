@@ -1,0 +1,155 @@
+#!/usr/bin/env bash
+# Linux counterpart of TEST MacBuild/pack-test-kit (system only) and pack-system.
+# VINTF, vendor and validation of the complete kit remain separate steps.
+set -euo pipefail
+umask 077
+export LC_ALL=C
+
+fail() { echo "linux-system-image: $*" >&2; exit 1; }
+regular() {
+    [[ -f $1 && -s $1 && ! -L $1 ]] || fail "Missing or invalid file $1"
+}
+verify() {
+    regular "$2"
+    printf '%s  %s\n' "$1" "$2" | sha256sum --quiet -c -
+}
+dump_file() {
+    # debugfs may return success for a failed command. Require a fresh dump.
+    [[ ! -e $2 && ! -L $2 ]] || fail "Existing dump $2"
+    "$debugfs" -R "dump $1 $2" "$raw"
+    regular "$2"
+}
+device_matrix() {
+    local old='<sepolicy-version>31.0</sepolicy-version>'
+    local new='<sepolicy-version>29.0</sepolicy-version>'
+    if grep -Fq "$new" "$1"; then
+        cp "$1" "$2"
+    else
+        [[ $(grep -Fc "$old" "$1") == 1 ]] || fail 'Unexpected device matrix'
+        awk -v old="$old" -v new="$new" '
+            index($0, old) {print substr($0,1,index($0,old)-1) new substr($0,index($0,old)+length(old))}
+            {print}
+        ' "$1" >"$2"
+    fi
+    grep -Fq "$new" "$2"
+}
+
+[[ $# == 1 && $(uname -sm) == 'Linux x86_64' ]] || { echo "Usage: $0 WORK" >&2; exit 2; }
+root=$(realpath -e -- "$1")
+[[ $root =~ ^/[a-zA-Z0-9_./+-]+$ ]] || fail 'Unexpected WORK path'
+run=$root/run
+platform=$run/platform17
+src=$platform/out/target/product/generic/system.img
+regular "$src"
+out=$run/test-images
+[[ $(realpath -m "$out") == "$out" && ! -e $out/system.img && ! -L $out/system.img ]] ||
+    fail 'Expected a separate new system.img under run/test-images'
+read -r probe <"$root/reports/overlay-dir"
+read -r objects <"$root/reports/mng-objects"
+read -r payload <"$root/reports/q-payload-dir"
+[[ ${probe%/*} == "$root" && ${probe##*/} =~ ^overlay\.[[:alnum:]]{8}$ &&
+   ${objects%/*} == "$probe" && ${objects##*/} =~ ^objects\.[[:alnum:]]{8}$ &&
+   ${payload%/*} == "$run" && ${payload##*/} =~ ^q-payload\.[[:alnum:]]{8}$ ]] || fail 'Bad stage records'
+for path in "$objects" "$payload" "$probe/stage/port" "$run/radio"; do
+    [[ $(realpath -e "$path") == "$path" ]] || fail "Unexpected stage path $path"
+done
+port=$probe/stage/port
+radio=$run/radio
+bin=$root/system-host/bin
+debugfs=$bin/debugfs
+(cd "$root/system-host" && sha256sum --quiet -c SHA256SUMS)
+for tool in ext4tar overlay-tar mkfs.erofs fsck.erofs debugfs; do
+    [[ -x $bin/$tool ]] || fail "Missing $tool"
+done
+verify deb37b9515718738f369dfe0546a50a74fdd7d5837046adac272ef6a3381ccee "$root/system-host/usr/sbin/debugfs"
+mng=$platform/device/tcn/k518/test-tablet/mng-commit
+regular "$mng"
+[[ $(cat "$mng") == c16db4e2af34b27afdffe38fe3bea816c13ba2d2 ]] || fail 'Unknown MNG revision'
+cmp "$mng" "$probe/tree/device/tcn/k518/test-tablet/mng-commit"
+verify ecbe55b04072673058e95980f881796d38a405f661275a987fc21ea6fe77848e "$port/profile/SHA256SUMS"
+(cd "$port/profile" && sha256sum --quiet -c SHA256SUMS)
+verify 808515a5239e92f41baa61d288effe49d0e3eb7593478188cb6266acdacc0127 "$port/MacBuild/pack-system"
+verify 98f30928d94b0b2b157057fcd74aa030d35544e5b8cef0bac6be4773d040c644 "$port/MacBuild/mng-r18-policy-cil.patch"
+verify c7fe9e7a9ae97144873b03f4861c47298627f8d42f78319968c989c407e48f4e "$port/test-inputs/plat_file_contexts"
+verify a711cca87f79d0438cb036a3549a044a1e2a2925e5f5f25d69c8926a5e8e294a "$objects/classes/classes.dex"
+verify c4af9e455ba4ab11dcf5d1ad0c4e8959b0d3c4eb98509e21963ff0fc14c9bdd6 "$port/system/compatibility_matrix.k518-legacy.xml"
+verify 0a215f285cea2b15a394b6bc5472da11e81052b8edcc0a77237804c76e55d3ff "$port/system/k518-vndk29.xml"
+verify 9c64e079815a333a3f7b731be7cc0be65206ebc883891659dc8ff5ed36a5e2f5 "$radio/rtw88/rtw8723d_fw.bin"
+[[ $(git -C "$run/radio-src" rev-parse HEAD) == f1dd7c3a5b87478ab23c3dbb1f8f0d6b82f3f71c ]]
+for module in "$radio"/{rtw_core,rtw_8723d,rtw_8723x,rtw_sdio,rtw_8723ds}.ko; do
+    regular "$module"
+    cmp "$module" "$run/radio-src/${module##*/}"
+    readelf -h "$module" | grep -E 'Machine: +ARM$'
+    sha256sum "$module"
+done
+apex=$payload/com.android.vndk.v29.apex
+regular "$apex"
+[[ $(cat "$payload/apex.sha256") =~ ^[0-9a-f]{64}'  com.android.vndk.v29.apex'$ ]]
+(cd "$payload" && sha256sum -c apex.sha256)
+cmp "$apex" "$platform/device/tcn/k518/com.android.vndk.v29.apex"
+
+mkdir -p "$out"
+tmp=$(mktemp -d "$out/.system.XXXXXXXX")
+trap 'rm -rf -- "$tmp"' EXIT
+cd "$tmp"
+export TMPDIR=$tmp
+# profile/dex installs the fetcher in the overlay. Keep the verified stage immutable.
+mkdir system
+for name in k518-mng-version firmware fetch.sh k518-mng-bridge.zip k518-mng-bridge.zip.sig \
+            agent k518-wifi.rc plat_sepolicy_and_mapping.sha256 system_ext_property_contexts; do
+    cmp "$port/profile/$name" "$port/system/$name"
+    cp "$port/system/$name" system/
+done
+cp "$port/system/"{compatibility_matrix.k518-legacy.xml,k518-vndk29.xml} system/
+install -m 0644 "$objects/classes/classes.dex" system/ota.dex
+
+sha256sum "$src" >source.sha256
+cat source.sha256
+raw=$src
+if [[ $(od -An -tx1 -N4 "$src" | tr -d '[:space:]') == 3aff26ed ]]; then
+    raw=$tmp/raw.img
+    "$platform/out/host/linux-x86/bin/simg2img" "$src" "$raw"
+    regular "$raw"
+fi
+[[ $(od -An -tx1 -j1080 -N2 "$raw" | tr -d '[:space:]') == 53ef ]] || fail 'Expected ext4 system image'
+# Use real paths in the system-as-root tree, matching the overlay-tar members.
+dump_file /system/etc/selinux/plat_sepolicy.cil base.cil
+verify e7faa00663db62c1b8dc7f26f870aea1eeffb50a0a41c344358c65461126a87c base.cil
+patch --batch --fuzz=0 -p0 <"$port/MacBuild/mng-r18-policy-cil.patch"
+verify 49e18d85f62fd69416a2927d9eb756eb086bf4f674788690a43859d38829e6e1 base.cil
+cat "$port/profile/extra.cil" >>base.cil
+verify b8577f6a92410382b536136e788805c5c2d128bdc48bdfc524a4ab2fea0025c8 base.cil
+dump_file /system/etc/selinux/plat_file_contexts base.contexts
+verify bc6f2ee366442c84221049130b8052578f1d9873cfac8d40f90efacd76521d96 base.contexts
+lock='/data/tabletSetup\.lock u:object_r:qw1_tablet_setup_lock:s0'
+if grep -Fxq "$lock" base.contexts; then fail 'Unexpected setup lock context'; fi
+printf '%s\n' "$lock" >>base.contexts
+verify 81b17bf6d724f4d065366fbb38ca6cb7b1befa78abf24684610c9b3dbdd57cbe base.contexts
+# TEST replaces the intermediate contexts with its pinned complete file.
+cp "$port/test-inputs/plat_file_contexts" test.contexts
+grep -Fxq "$lock" test.contexts
+grep -Fxq '/dev/socket/k518_ota -s u:object_r:k518_mng_ota_socket:s0' test.contexts
+dump_file /system/system_ext/apex/com.android.vndk.v29.apex platform.apex
+cmp "$apex" platform.apex
+dump_file /system/etc/vintf/compatibility_matrix.device.xml base.matrix
+device_matrix base.matrix device.matrix
+
+"$bin/ext4tar" "$raw" |
+    "$bin/overlay-tar" "$radio" "$tmp/system" "$tmp/base.cil" "$tmp/test.contexts" "$apex" "$tmp/device.matrix" |
+    "$bin/mkfs.erofs" --quiet --tar=f -b4096 -zlz4hc,9 -T "${SOURCE_DATE_EPOCH:-1796072400}" \
+        -U 8ca70395-f432-4fe7-ad5a-8fbdce37b911 "$tmp/system.img"
+sha256sum --quiet -c source.sha256
+regular system.img
+limit=973078528
+bytes=$(stat -c %s system.img)
+(( bytes <= limit )) || fail "system.img exceeds 928 MiB ($bytes bytes)"
+echo "EROFS bytes before padding: $bytes"
+truncate -s "$limit" system.img
+[[ $(stat -c %s system.img) == "$limit" ]]
+"$bin/fsck.erofs" --extract system.img
+chmod 0644 system.img
+sha256sum system.img >system.sha256
+# A hard link publishes a fully verified file without replacing an earlier one.
+ln -T system.img "$out/system.img"
+(cd "$out" && sha256sum -c "$tmp/system.sha256")
+sha256sum "$out/system.img"

@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Measure TEST platform inputs directly from verified APFS segments, without a mount."""
+
+import hashlib
+from pathlib import Path
+import stat
+import sys
+import time
+import pyfsapfs
+from k518_dmg import Partition
+
+start = time.monotonic()
+work = Path(sys.argv[1])
+reports = work / 'reports'
+p = Partition(work / 'parts')
+container = pyfsapfs.open_file_object(p)
+volume, = container.volumes
+if volume.name != 'K518SourceTest':
+    sys.exit('Unexpected APFS volume')
+print('volume', volume.name, 'partition bytes', p.size,
+      'non-zero-run span', sum(n for kind,n,_,_ in p.runs if kind != 2), flush=True)
+
+
+def lookup(path):
+    return volume.get_file_entry_by_path('/platform/' + path)
+
+
+projects = ['external/chromium-webview','external/cronet','packages/modules/NpuManager',
+            'prebuilts/jdk/jdk21','prebuilts/rust-toolchain/linux-x86','prebuilts/sdk',
+            'packages/services/display_safety']
+projects += [f'kernel/prebuilts/{ver}/{arch}' for ver in ('6.12','6.6') for arch in ('arm64','x86_64')]
+hosts = ['build/soong/soong_ui.bash','build/envsetup.sh','prebuilts/go/linux-x86/bin/go',
+         'prebuilts/jdk/jdk21/linux-x86/bin/java','prebuilts/build-tools/linux-x86/bin/ninja',
+         'prebuilts/clang/host/linux-x86','prebuilts/rust-toolchain/linux-x86']
+with (reports/'kit-paths.tsv').open('w') as log:
+    for path in dict.fromkeys(projects + hosts):
+        entry = lookup(path)
+        status = 'absent'
+        if entry is not None:
+            status = 'directory' if stat.S_ISDIR(entry.file_mode) else 'file'
+            if stat.S_ISLNK(entry.file_mode):
+                status = 'link'
+            elif stat.S_ISREG(entry.file_mode):
+                status += ':' + entry.read(4).hex()
+        print(path, status, sep='\t', file=log, flush=True)
+        print(path, status, flush=True)
+
+# Compare the five Soong files with the actual TEST kit before making any change.
+target = work/'soong-probe'
+for path in ('cc/builder.go','cc/library.go','cc/prebuilt.go','cc/cc_test.go','apex/apex_test.go'):
+    key = 'build/soong/'+path
+    entry = lookup(key)
+    if entry is None or not stat.S_ISREG(entry.file_mode):
+        sys.exit('Missing '+key)
+    output = target/key
+    output.parent.mkdir(exist_ok=True, parents=True)
+    data = entry.read(entry.size)
+    if len(data) != entry.size:
+        sys.exit('Truncated '+key)
+    output.write_bytes(data)
+    print(hashlib.sha256(data).hexdigest(), key, flush=True)
+print('catalog_seconds',round(time.monotonic()-start,3),flush=True)

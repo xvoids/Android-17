@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""Retire only the pinned 40 local downloads after verified private export."""
+from pathlib import Path
+import csv
+import hashlib
+import shutil
+import subprocess
+import sys
+from k518_dmg import check_receipt
+
+root = Path(sys.argv[1]).resolve()
+saved = root.with_name(root.name+'-results')
+parts = root/'parts'
+if saved.is_symlink() or parts.is_symlink() or saved.resolve().is_relative_to(root):
+    sys.exit('Unsafe root')
+with (root/'reports/budget.tsv').open() as stream:
+    stages = {row['stage']: row for row in csv.DictReader(stream,delimiter='\t')}
+for key in ('kit','inventory','definitions','sdk-api','platform-api','gki','soong-inputs','link-inputs','stage','gcc-stage','check','q-sdk','save'):
+    if key not in stages or stages[key]['exit']!='0':
+        sys.exit('Missing successful stage '+key)
+    if key!='save' and int(stages[key]['end_ms'])>int(stages['save']['start_ms']):
+        sys.exit('Save current results first')
+subprocess.run(['sha256sum','-c','--quiet','SHA256SUMS'],cwd=saved,check=True)
+for path in ('verified-kit.json','snapshot.sha256','definitions.sha256','sdk-api.sha256','platform-api.sha256','gki.sha256','soong-inputs.sha256','soong-links.sha256','soong-links.json','gcc.sha256','inventory.tsv.gz','missing-host-links.txt','downloads.tsv'):
+    hashes = []
+    for base in (root/'reports',saved/'reports/linux'):
+        with (base/path).open('rb') as f:
+            hashes.append(hashlib.file_digest(f,'sha256').digest())
+    if hashes[0]!=hashes[1]:
+        sys.exit('Saved reports differ: '+path)
+if (root/'reports/missing-host-links.txt').stat().st_size:
+    sys.exit('Unresolved links')
+for folder, sums in ((root/'definitions',root/'reports/definitions.sha256'),
+                     (root/'platform-api',root/'reports/platform-api.sha256'),
+                     (root/'soong-inputs',root/'reports/soong-inputs.sha256'),
+                     (root/'soong-links',root/'reports/soong-links.sha256'),
+                     (root/'gki',root/'reports/gki.sha256'),
+                     (root/'sdk-api',root/'reports/sdk-api.sha256'),
+                     (root/'run/apex-sdk',root/'run/apex-sdk/SHA256SUMS')):
+    if folder.resolve()!=folder or sums.is_symlink():
+        sys.exit('Unsafe receipt path')
+    subprocess.run(['sha256sum','-c','--quiet',sums],cwd=folder,check=True)
+check_receipt(parts)
+files=[parts/line.split()[1] for line in (root/'platform.sha256').read_text().splitlines()]
+if len(files)!=40 or any(p.parent!=parts or p.stat().st_nlink!=1 for p in files):
+    sys.exit('Unexpected segment paths')
+before=shutil.disk_usage(parts).free
+count=sum(p.stat().st_size for p in files)
+from k518_sdk_jars import extract
+extract(root,retire=True)
+print('retired_bytes',count-sum(p.stat().st_size for p in files if p.exists()),'free_delta',shutil.disk_usage(parts).free-before)

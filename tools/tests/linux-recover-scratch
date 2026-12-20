@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Verify crash recovery honors ledger identity, preserves build files and supports retry."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+os.umask(0o077)
+tools = Path(__file__).resolve().parents[1]
+start = time.monotonic_ns()
+with tempfile.TemporaryDirectory() as d:
+    work = Path(d)
+    top = work/'run/platform17'
+    out = top/'out'
+    reports = work/'reports'
+    reports.mkdir()
+    (out/'soong').mkdir(parents=True)
+    for name in ('linux-live-outputs','k518_ram_outputs.py','k518_ninja_plan.py'):
+        shutil.copyfile(tools/name,work/'run'/name)
+    for name in ('.ninja_log','.ninja_deps','combined-aosp_arm.ninja','build-aosp_arm.ninja',
+                 'build-aosp_arm-package.ninja','soong/build.aosp_arm.ninja','soong/soong.aosp_arm.variables'):
+        (out/name).write_text('recorded')
+    (out/'last_kati_suffix').write_text('-aosp_arm')
+    (out/'k518-stages.tsv').write_text('platform-ninja\t1\n')
+    path = Path('out/soong/.intermediates/lib/test.rlib')
+    src = top/path
+    src.parent.mkdir(parents=True)
+    path2 = path.with_suffix('.sdump')
+    folder = 'k518-data-123abc56'
+    ledger = out/'.k518-scratch'
+    ledger.write_text(''.join(json.dumps(row)+'\n' for row in
+                       ([folder,1,1],[str(path),[1]*6],[str(path2),[1]*6])))
+    def target(p):
+        return Path('/dev/shm')/folder/hashlib.sha256(os.fsencode(p)).hexdigest()/p.name
+    src.symlink_to(target(path))
+    (top/path2).symlink_to(work/'untouched')
+    def test(expect):
+        result = subprocess.run([tools/'linux-recover-scratch',work],capture_output=True)
+        assert (result.returncode==0)==expect, result.stderr
+    test(False)
+    assert src.is_symlink() and (top/path2).is_symlink()
+    (top/path2).unlink()
+    (top/path2).write_bytes(b'preserved')
+    test(True)
+    assert not src.is_symlink() and not ledger.exists() and (top/path2).read_bytes()==b'preserved'
+    # Optional originals from an interrupted run exercise the pinned monitor
+    # versions without requiring repository history in a fresh checkout.
+    monitor = work/'run/linux-live-outputs'
+    for policy in sys.argv[1:]:
+        shutil.copyfile(policy,monitor)
+        test(True)
+    with monitor.open('ab') as stream:
+        stream.write(b'# changed\n')
+    test(False)
+    shutil.copyfile(tools/'linux-live-outputs', monitor)
+    test(True)
+    (out/'.ninja_deps').write_text('changed')
+    test(False)
+print('Verified interrupted scratch recovery duration_ms',(time.monotonic_ns()-start)//10**6)

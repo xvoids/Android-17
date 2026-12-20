@@ -1,0 +1,33 @@
+#!/usr/bin/env python3
+"""Check all 30 fresh GitHub paths against the kit before applying TEST patches."""
+import json
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import tempfile
+import time
+
+tools = Path(__file__).resolve().parent
+cache = runpy.run_path(str(tools/'linux-base-cache'))
+work, tree = map(Path,sys.argv[1:])
+index,pin = cache['read_pin'](work)
+meta = json.loads(cache['regular'](work/'reports/base-cache.json').read_text())['metadata']
+cache['require'](cache['digest'](json.dumps(meta,sort_keys=True).encode())==pin['manifest'],
+                 'Unverified overlay manifest')
+for attempt in range(3):
+    with tempfile.TemporaryDirectory(dir=tree.parent) as tmp:
+        probe = Path(tmp)/'tree'
+        try:
+            subprocess.run([tools/'linux-overlay-probe',work/'run',probe],check=True)
+        except subprocess.CalledProcessError:
+            if attempt==2:
+                raise
+            time.sleep(2**attempt)
+            continue
+        lines = [cache['file_hash'](p)+' '+str(p.relative_to(probe)) for p in probe.rglob('*') if p.is_file()]
+        cache['require'](len(lines)==30 and cache['digest']('\n'.join(sorted(lines)).encode())==meta['overlay'],
+                         'Mismatched AOSP overlay inputs')
+        print(*sorted(lines),sep='\n')
+        probe.rename(tree)
+        break

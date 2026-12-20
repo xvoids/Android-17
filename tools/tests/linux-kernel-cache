@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Check kernel reuse against exported TEST files, without invoking Kbuild."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+if len(sys.argv) not in (2, 3):
+    sys.exit('Usage: tests/linux-kernel-cache WORK-results [NORMALIZED_RADIO_SYMVERS]')
+start = time.monotonic_ns()
+tools = Path(__file__).resolve().parents[1]
+src = Path(sys.argv[1]).resolve(strict=True)
+table = Path(sys.argv[2]) if len(sys.argv) == 3 else src/'reports/radio.symvers'
+with tempfile.TemporaryDirectory() as tmp:
+    work = Path(tmp).resolve()
+    run, cache = work/'run', work/'cache'
+    modules = run/'tmp/boot.ABC12345/modules'
+    for path in (run/'out/include/config', run/'radio-src', modules,
+                 cache/'reports', cache/'components/board', cache/'components/radio'):
+        path.mkdir(parents=True)
+    for name in ('reports/Module.symvers', 'reports/kernel.config', 'components/zImage'):
+        shutil.copyfile(src/name, cache/name)
+    for group in ('board', 'radio'):
+        for path in (src/'components'/group).glob('*.ko'):
+            shutil.copyfile(path, cache/path.relative_to(src))
+    shutil.copyfile(table, cache/'reports/radio.symvers')
+
+    def restore(*args, reject='', source=cache):
+        test = subprocess.run([tools/'linux-kernel-cache', run, *args], text=True,
+                              env=dict(os.environ, K518_KERNEL_CACHE=str(source)),
+                              capture_output=True)
+        if reject:
+            assert test.returncode and reject in test.stderr, test
+        else:
+            test.check_returncode()
+            print(test.stdout.strip())
+
+    restore('kernel', source=run, reject='expected a cache inside WORK')
+    (run/'out/.config').write_bytes(b'wrong')
+    restore('kernel', reject='configuration mismatch')
+    shutil.copyfile(src/'reports/kernel.config', run/'out/.config')
+    release = run/'out/include/config/kernel.release'
+    release.write_text('5.10.275-other\n')
+    restore('kernel', reject='release mismatch')
+    release.write_text('5.10.275-k518-ro\n')
+    with (cache/'components/zImage').open('r+b') as kernel:
+        kernel.seek(36)
+        magic = kernel.read(4)
+        kernel.seek(36)
+        kernel.write(b'bad!')
+        kernel.flush()
+        restore('kernel', reject='invalid ARM zImage')
+        kernel.seek(36)
+        kernel.write(magic)
+    restore('kernel')
+    restore('kernel', reject='output conflict')
+    assert (run/'out/arch/arm/boot/zImage').read_bytes() == (src/'components/zImage').read_bytes()
+    assert (run/'out/Module.symvers').read_bytes() == (src/'reports/Module.symvers').read_bytes()
+    rows = table.read_bytes()
+    (cache/'reports/radio.symvers').write_bytes(b'0x00000000'+rows[10:])
+    restore('radio', reject='radio Kbuild CRC mismatch')
+    assert not list((run/'radio-src').iterdir())
+    (cache/'reports/radio.symvers').write_bytes(rows)
+    restore('radio')
+    subprocess.run([tools/'linux-radio-symvers', run, work/'normalized'], check=True)
+    assert (work/'normalized').read_bytes() == rows
+    member = cache/'components/board/goodix.ko'
+    member.unlink()
+    member.symlink_to(src/'components/board/goodix.ko')
+    restore('board', modules, reject='unsafe or invalid input')
+    member.unlink()
+    shutil.copyfile(src/'components/board/es8323.ko', member)
+    restore('board', modules, reject='wrong ARM module')
+    assert not list(modules.iterdir())
+    shutil.copyfile(src/'components/board/goodix.ko', member)
+    restore('board', modules)
+    for source, target in [('radio', run/'radio-src'), ('board', modules)]:
+        for path in (src/'components'/source).glob('*.ko'):
+            assert path.read_bytes() == (target/path.name).read_bytes()
+            assert not (cache/path.relative_to(src)).samefile(target/path.name)
+print('PASS TEST kernel cache and refusal cases duration_ms', (time.monotonic_ns()-start)//1000000)

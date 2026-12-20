@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+"""Compact mode only. Run under the build lock after moving the verified export."""
+import csv
+import hashlib
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+
+def require(ok, message):
+    if not ok:
+        sys.exit(message)
+
+
+def digest(path):
+    require(path.is_file() and path.resolve() == path and path.stat().st_size,
+            f"Missing or unsafe file {path}")
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def retire(root):
+    run = root / "run"
+    reports = root / "reports"
+    saved = root.with_name(root.name + "-components")
+    for path in (root, run, reports, saved):
+        require(path.resolve() == path and path.is_dir(), f"Unsafe work directory {path}")
+
+    # The first export contains budget.tsv through 'save'. Later retirement
+    # steps must belong to this same execution, including a resumed qcompile.
+    receipt = saved / "reports/linux/budget.tsv"
+    log = reports / "budget.tsv"
+    require(log.resolve() == log and receipt.resolve() == receipt, "Unsafe budget receipt")
+    require(log.read_bytes().startswith(receipt.read_bytes()), "Unrelated component export")
+    with log.open() as stream:
+        stages = {row["stage"]: row for row in csv.DictReader(stream, delimiter="\t")}
+    with receipt.open() as stream:
+        export = list(csv.DictReader(stream, delimiter="\t"))
+    require(export and export[-1] == stages.get("save"), "Stale component export")
+    for key in ("host", "inputs", "boot", "runtime", "q-compile", "q-payload", "q-pack",
+                "apex-contents", "policy", "save", "retire-q-objects", "retire-build"):
+        row = stages.get(key, {})
+        require(row.get("exit") == "0", "Missing successful stage " + key)
+        if key.startswith("retire-"):
+            require(int(row["start_ms"]) >= int(stages["save"]["end_ms"]), "Stale " + key)
+        elif key != "save":
+            require(int(row["end_ms"]) <= int(stages["save"]["start_ms"]), "Re-export " + key)
+
+    require((saved / "SHA256SUMS").resolve() == saved / "SHA256SUMS", "Unsafe export manifest")
+    subprocess.run(["sha256sum", "--quiet", "-c", "SHA256SUMS"], cwd=saved, check=True)
+    records = {name: sha for sha, name in
+               (line.split("  ", 1) for line in (saved / "SHA256SUMS").read_text().splitlines())}
+
+    def match(source, copy):
+        require(digest(source) == records.get("./" + copy) == digest(saved / copy),
+                "Mismatched component " + copy)
+
+    require(digest(receipt) == records.get("./reports/linux/budget.tsv"), "Untracked receipt")
+    for name in ("q-payload-dir", "native-dir"):
+        match(reports / name, "reports/linux/" + name)
+    payload = Path((reports / "q-payload-dir").read_text().strip())
+    require(payload.parent == run and re.fullmatch(r"q-payload\.[A-Za-z0-9]{8}", payload.name),
+            "Unexpected payload directory")
+    for name in ("com.android.vndk.v29.apex", "apex.sha256"):
+        match(payload / name, "components/" + name)
+    match(payload / "tree/SHA256SUMS", "components/vndk29-payload/SHA256SUMS")
+    for folder, sums in ((payload, "apex.sha256"), (payload / "tree", "SHA256SUMS")):
+        subprocess.run(["sha256sum", "--quiet", "-c", sums], cwd=folder, check=True)
+    match(run / "reports/TEST-inputs.txt", "reports/inputs/TEST-inputs.txt")
+    match(run / "out/.config", "reports/kernel.config")
+    match(run / "out/Module.symvers", "reports/Module.symvers")
+    match(run / "out/arch/arm/boot/zImage", "components/zImage")
+    require((run / "out/include/config/kernel.release").read_text().strip() == "5.10.275-k518-ro",
+            "Wrong kernel")
+    for name in ("boot.img", "resource.img", "recovery.img"):
+        match(run / "boot-subset" / name, "boot-subset/" + name)
+    runtime = run / "q-targets/k518-runtime-arm"
+    clang = run / "q-targets/prebuilts/clang/host/linux-x86/clang-r353983c1/lib64/clang/9.0.3/lib/linux"
+    for folder, name in ((runtime, "builtins"), (runtime, "scudo_minimal"), (clang, "ubsan_minimal")):
+        archive = f"libclang_rt.{name}-arm-android.a"
+        match(folder / archive, "components/" + archive)
+    require(digest(run / "tools/test-inputs/inventory") ==
+            "82a527faeb8cdc18f83451aed7d3a8f844568629462319044eb971757c79ec32",
+            "Unexpected Q inventory")
+
+    # Keep all files consumed by linux-save-results, linux-download-report,
+    # check-images and platform17. Never follow links to snapshot or platform.
+    directories = [
+        "tools/test-inputs/db", "tools/test-inputs/probe-ndk", "tools/test-inputs/probe-gcc",
+        "q-targets/prebuilts/ndk", "q-targets/prebuilts/gcc", "q-targets/build",
+        "q-targets/test", "q-targets/k518-hidl-host", "q-targets/libnativehelper",
+        "q-host", "q-rt", "q-gcc", "q-fs", "soong-linux/gopath", "soong-linux/unwind",
+    ]
+    directories.extend("out/" + name for name in (
+        "drivers", "net", "fs", "crypto", "block", "kernel", "security", "sound",
+        "mm", "lib", "ipc", "certs", "init", "virt", "usr"))
+    files = ["out/vmlinux", "out/vmlinux.o", "out/vmlinux.a", "out/System.map", "linux-source.tar.zst"]
+    graph = (reports/"native-dir").read_text().strip()
+    require(re.fullmatch(r"native-graph\.[A-Za-z0-9]{8}", graph), "Unexpected Q graph")
+    # Keep graph.ninja, targets.txt, the Ninja log and the checked bionic
+    # sample for the final export. No Q compile runs after this checkpoint.
+    base = "soong-linux/" + graph
+    files.append(base + "/compile.ninja")
+    directories.extend(base + "/.intermediates/" + project
+                       for project in ("hardware", "external", "frameworks", "system"))
+    # Only retire the cross-compiler internals after matching the package list.
+    # Keep host-deb/usr/bin (xmllint), archives for download accounting, JDK,
+    # native-tools and apex-host for platform checks and final packaging.
+    match(root / "host-deb/debian.sha256", "reports/debian.sha256")
+    cross = []
+    if digest(root / "host-deb/debian.sha256") == (
+            "052f4b42ffebdd12b0c8cc06852f4ca69c7af06c6a635b74a26fe0d7b4d91935"):
+        cross = [root / "host-deb/usr" / name for name in (
+            "lib/gcc-cross/arm-linux-gnueabihf/14", "libexec/gcc-cross/arm-linux-gnueabihf/14",
+            "arm-linux-gnueabihf/include", "arm-linux-gnueabihf/lib")]
+    # The kernel, standalone Q compiler and Go distribution are no longer
+    # needed. Keep measured transfer sizes even when these files are retired.
+    match(reports / "downloads.tsv", "reports/linux/downloads.tsv")
+    match(run / "linux.sha256", "reports/linux.sha256")
+    subprocess.run(["sha256sum", "--quiet", "-c", "../linux.sha256"],
+                   cwd=run / "parts", check=True)
+    downloads = []
+    for line in (reports / "downloads.tsv").read_text().splitlines():
+        key, size = line.split("\t")
+        group, name = key.split("/", 1)
+        if group not in ("kernel", "clang", "go"):
+            continue
+        require(re.fullmatch(r"run/parts/linux-source\.tar\.zst\.part[0-9]{3}|run/soong-linux/go\.tgz|clang-r584948b/(?:bin|lib(?:/x86_64-unknown-linux-gnu)?)/[a-zA-Z0-9.+_-]+", name)
+                and Path(name).name not in (".", ".."), "Unexpected tool download")
+        path = root / name
+        require(path.resolve() == path and path.is_file() and path.stat().st_size == int(size),
+                "Changed tool download " + name)
+        downloads.append(path)
+    targets = []
+    mounts = [Path(row.split()[4]) for row in Path("/proc/self/mountinfo").read_text().splitlines()]
+    regular = [run / name for name in files] + downloads
+    for path in [run / name for name in directories] + regular + cross:
+        require(path.resolve() == path and not path.is_symlink(), f"Unsafe target {path}")
+        if not path.exists():
+            continue
+        require(path.is_file() if path in regular else path.is_dir(), f"Unexpected type {path}")
+        require(not any(m.is_relative_to(path) for m in mounts), f"Mounted target {path}")
+        targets.append(path)
+    require(shutil.rmtree.avoids_symlink_attacks, "Safe directory removal unavailable")
+    before = shutil.disk_usage(root).free
+    for target in targets:
+        previous = shutil.disk_usage(root).free
+        if target.is_dir():
+            shutil.rmtree(target)
+        else:
+            target.unlink()
+        print(target.relative_to(root), "free_delta", shutil.disk_usage(root).free - previous, flush=True)
+    print("retired Q inputs and Kbuild intermediates", len(targets),
+          "free_delta", shutil.disk_usage(root).free - before)
+
+
+if __name__ == "__main__":
+    require(len(sys.argv) == 2, "Usage: linux-retire-q-tree WORK")
+    retire(Path(sys.argv[1]).absolute())

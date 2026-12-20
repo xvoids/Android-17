@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Stage only an exact 251-file ARM payload. No signing or device deployment.
+set -euo pipefail
+umask 077
+cd "${1:?expected work}"
+root=$PWD/run
+read -r graph <reports/native-dir
+[[ $graph =~ ^native-graph\.[A-Za-z0-9]{8}$ ]]
+out=$root/soong-linux/$graph
+q=$root/base/MacBuild/experimental/vndk29
+tools=$root/apex-tools
+manifest=$q/q-vndk29-build-targets.tsv
+echo "a18059025d5ad7c50811fe4916e6fe862c8bdb7191a084d69686bdb82a5c4635  $q/stage-vndk29-payload.sh" | sha256sum -c -
+echo "c04bd5982af96475b5579189a3d362da6e43fadf5ddcd9531831f1725186605f  $manifest" | sha256sum -c -
+(cd "$root/q-shared" && sha256sum -c payload.sha256)
+awk -F '\t' '$3=="soong"{print $2}' "$manifest" >reports/soong-libraries.txt
+[[ $(wc -l <reports/soong-libraries.txt) == 248 ]]
+: >reports/missing-libraries.txt
+while read -r path; do
+    if [[ ! -s $out/$path ]]; then echo "$path" >>reports/missing-libraries.txt; fi
+done <reports/soong-libraries.txt
+echo "Missing Soong libraries $(wc -l <reports/missing-libraries.txt) of 248"
+[[ ! -s reports/missing-libraries.txt ]] || exit 3
+awk '$1=="q-compile"{ok=$6==0}END{exit !ok}' reports/budget.tsv
+stage=$(mktemp -d "$root/q-payload.XXXXXXXX")
+bash "$q/stage-vndk29-payload.sh" "$q/q-vndk29-payload-metadata.json" "$out" "$tools/bin/conv_apex_manifest" "$stage/tree" "$manifest" "$root/q-shared/payload"
+cmp "$tools/apex_manifest.pb" "$stage/tree/apex_manifest.pb"
+(cd "$stage/tree" && sha256sum lib/*.so etc/* apex_manifest.pb >SHA256SUMS && sha256sum --quiet -c SHA256SUMS)
+printf '%s\n' "$stage" >reports/q-payload-dir
+echo 'Staged 251 ARM libraries. No signed APEX yet.'

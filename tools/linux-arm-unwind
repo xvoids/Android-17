@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+"""Check the compact Clang debug level against bionic ARM unwind directives."""
+from pathlib import Path
+import os
+import subprocess
+import sys
+import tempfile
+import time
+
+start = time.monotonic_ns()
+tree = Path.cwd()
+clang = tree/'prebuilts/clang/host/linux-x86/clang-r584948b/bin/clang++'
+config = (tree/'build/soong/cc/config/global.go').read_text()
+level = 'debug_level_1'
+flag = '-g1'
+if ('case "'+level+'":\n\t\t\tflags = append(flags, "'+flag+'")') not in config:
+    sys.exit('Unexpected Soong C/C++ debug flags')
+with tempfile.TemporaryDirectory() as folder:
+    target = Path(folder)/'unwind.o'
+    subprocess.run([clang, '-target', 'armv7a-linux-androideabi37', '-mthumb', '-Os',
+                    '-ffreestanding', '-fomit-frame-pointer', '-funwind-tables', flag,
+                    '-Ibionic/libc/platform', '-c', '-x', 'c++', '-', '-o', target],
+                   input=b'#include <bionic/macros.h>\nvoid stop_unwind() { BIONIC_STOP_UNWIND; }\n',
+                   check=True)
+    data = target.read_bytes()
+    sections = subprocess.check_output(['readelf', '-SW', target], env=dict(os.environ, LC_ALL='C'))
+    if (data[:6] != b'\x7fELF\x01\x01' or data[18:20] != b'\x28\x00'
+            or not all(name in sections for name in (b'.debug_frame ', b'.debug_line '))):
+        sys.exit('Expected ARM32 with debug frame and line information')
+print('Verified bionic ARM unwind', flag, 'duration_ms', (time.monotonic_ns()-start)//1000000,
+      file=sys.stderr)
+print(level)

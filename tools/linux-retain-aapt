@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Keep the two pinned media verification tools after retiring the NDK.
+set -euo pipefail
+umask 077
+cd "${1:?WORK}/mobile"
+src=sdk/build-tools/35.0.1
+mkdir -p verify/lib64
+for file in aapt lib64/libc++.so;do
+    [[ -f $src/$file && ! -L $src/$file && ! -L verify/$file ]]
+    if [[ ! -e verify/$file ]];then ln "$src/$file" "verify/$file";fi
+    cmp "$src/$file" "verify/$file"
+done
+cd verify
+sha256sum -c - <<'SUMS'
+393c4c87f675f9555c50921fb53be1f3893cacd29f2270c4863e2e3f99583c39  aapt
+71c9f5d2e9d6e3e1875340c20a2f6b750c2c7f54f730f5fb7f1fd1d0877c8d6f  lib64/libc++.so
+SUMS
+./aapt version

@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Build the Android 17 Soong entry point, separate from the Q graph.
+set -euo pipefail
+umask 077
+tools=$(realpath "$(dirname "$0")")
+cd "${1:?expected work}"
+work=$PWD
+export manifest=$work/run/base/macbuild-reduced.xml
+echo "ceb2fba375f4e6d4a55dd2c608584374077238cc84ded75ae600ee727c7bd2a1  $manifest" | sha256sum -c -
+mkdir -p run/platform17
+cd run/platform17
+export top=$PWD
+python3 - "$manifest" <<'PY' > "$work/reports/bootstrap.tsv"
+from xml.etree import ElementTree as ET
+import sys
+entries = {e.attrib['path']: e.attrib for e in ET.parse(sys.argv[1]).iter('project') if 'path' in e.attrib}
+for name in ['build/soong','build/blueprint','build/make','build/release','external/go-cmp','external/golang-protobuf','external/pogreb','external/starlark-go']:
+    row = entries[name]
+    repo = ('aosp-mirror-neo/'+row['name'].replace('/','_') if name in ['build/release','external/pogreb']
+            else 'msft-mirror-aosp/'+row['name'].replace('/','.'))
+    print(name,row['revision'],repo,sep='\t')
+PY
+export K518_FETCH="$tools/linux-fetch-revision"
+xargs -P4 -n3 bash -ec '
+    if [[ ! -d $1/.git ]]; then
+        dir=$(mktemp -d "$top/.checkout.XXXXXXXX")
+        git init -q "$dir"
+        "$K518_FETCH" "$dir" "https://github.com/$3.git" "$2"
+        git -C "$dir" checkout -q --detach "$2"
+        mkdir -p "$(dirname "$1")"
+        mv -T "$dir" "$1"
+    fi
+    [[ $(git -C "$1" rev-parse HEAD) == "$2" ]]
+    echo "$1 $2"
+' _ <"$work/reports/bootstrap.tsv"
+for f in CleanSpec.mk buildspec.mk.default core envsetup.sh target tools;do ln -sfn "make/$f" "build/$f";done
+ln -sfn build/soong/root.bp Android.bp
+ln -sfn build/soong/bootstrap.bash bootstrap.bash
+# The module finder does not traverse a top-level prebuilts symlink.
+if [[ -L prebuilts ]]; then
+    [[ $(readlink prebuilts) == "$work/snapshot/prebuilts" ]]
+    unlink prebuilts
+fi
+mkdir -p prebuilts
+cp -aln "$work/snapshot/prebuilts/." prebuilts/
+patch=$work/reports/linux-link-thin.patch
+if ! git apply --no-index --reverse --check "$patch" 2>/dev/null;then
+    git apply --no-index --check "$patch"
+    git apply --no-index "$patch"
+fi
+git apply --no-index --reverse --check "$patch"
+dex=$work/run/base/MacBuild/soong-dex-import-preopt.patch
+if ! git -C build/soong apply --reverse --check "$dex" 2>/dev/null; then
+    git -C build/soong apply --check "$dex"
+    git -C build/soong apply "$dex"
+fi
+git -C build/soong apply --reverse --check "$dex"
+if [[ ${K518_STAGED:-} == 1 ]]; then
+    "$tools/linux-staged-hook"
+    "$tools/linux-shard-prepare" "$work"
+fi
+export GOROOT=$top/prebuilts/go/linux-x86
+export GOENV=off GOTELEMETRY=off GOTOOLCHAIN=local GOPROXY=off GOMAXPROCS=4
+export GOCACHE=$top/out/go-cache GOPATH=$top/out/go-path
+mkdir -p "$GOCACHE" "$GOPATH"
+cd build/soong
+for pair in soong_ui:cmd/soong_ui .path_interposer:cmd/path_interposer mk2rbc:mk2rbc/mk2rbc release-config:cmd/release_config/release_config;do
+    "$GOROOT/bin/go" build -p 4 -o "$top/out/${pair%:*}" "./${pair#*:}"
+    sha256sum "$top/out/${pair%:*}"
+done
+cd "$top/build/make/tools/rbcrun"
+"$GOROOT/bin/go" build -p 4 -o "$top/out/rbcrun" ./rbcrun
+sha256sum "$top/out/rbcrun"

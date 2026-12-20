@@ -1,0 +1,615 @@
+#!/usr/bin/env python3
+"""Recover literal Blueprint src paths from corresponding pinned GitHub projects."""
+import concurrent.futures
+import gzip
+import hashlib
+from pathlib import Path
+import re
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+
+root = Path(sys.argv[1]).resolve()
+tree = root/'run/platform17'
+reports = root/'reports'
+manifest = (root/'run/base/default.xml').read_bytes()
+if hashlib.sha256(manifest).hexdigest() != '9a6418a8ce9312da1c8c48496e782f50cfcf89d30876e6d4fdd2b17bd6ba5672':
+    sys.exit('Unknown platform')
+projects = {p.get('path',p.get('name')):p for p in ET.fromstring(manifest).iter('project')}
+# The host Java 8 boot class path is constructed by Soong, outside Blueprint.
+boot_jars = {'prebuilts/jdk/jdk8/linux-x86/jre/lib/jce.jar':'16eb259b604def6ab246152bde7601c76582895d',
+             'prebuilts/jdk/jdk8/linux-x86/jre/lib/rt.jar':'cf81d9945ac61c957c0d562f1ff92dc4879bfda0'}
+icu_data = 'external/icu/icu4c/source/stubdata/icudt78l.dat'
+# The nanopb rule computes the options file from the proto basename.
+sap_options = 'hardware/ril/librilutils/proto/sap-api.options'
+paths = set(boot_jars) | {icu_data,sap_options}
+# cp2a expands sqlite-autoconf-%s via RELEASE_PACKAGE_LIBSQLITE3.
+variables = tree/'out/soong/soong.aosp_arm.variables'
+if variables.is_file():
+    import json
+    selected = json.loads(variables.read_text()).get('BuildFlags',{}).get('RELEASE_PACKAGE_LIBSQLITE3')
+    if selected and selected!='3500600':
+        sys.exit('Unexpected cp2a SQLite release '+selected)
+sqlite = 'external/sqlite/dist/sqlite-autoconf-3500600/sqlite3.c'
+srtp = 'external/libsrtp2/exported_include/srtp2'
+srtp_header = 'external/libsrtp2/include/srtp.h'
+omx_header = 'frameworks/native/headers/media_plugin/media/openmax/OMX_Core.h'
+paths.update((sqlite,srtp,srtp_header,omx_header))
+# Both hostapd and wpa_supplicant refer to shared sources via relative links.
+asio = 'external/parameter-framework/asio'
+paths.add(asio)
+# Additional directories with ordinary source files identified by include-report.
+# A failed images run can expose computed paths absent from the literals.
+# Only add ordinary inventory entries from the pinned manifest.
+error_log = tree/'out/error.log'
+diagnostics = set()
+if error_log.is_file() and error_log.resolve()==error_log:
+    for line in error_log.read_text(errors='replace').splitlines():
+        m = re.search(r'\bsource path "([\w./+@!()-]+)" does not exist$',line)
+        if not m:
+            continue
+        path = Path(m.group(1))
+        if path.is_absolute() or '..' in path.parts or '.git' in path.parts:
+            continue
+        if any(str(parent) in projects for parent in path.parents):
+            diagnostics.add(str(path))
+            paths.update(str(p) for p in path.parents if p!=Path('.'))
+            paths.add(str(path))
+camera_external = 'frameworks/native/data/etc/android.hardware.camera.external.xml'
+paths.add(camera_external)
+paths.add('frameworks/base/api/docs')
+media = 'packages/providers/MediaProvider'
+media_links = {'tests/main_res': 'res', 'tests/photopicker_res': 'photopicker/res'}
+paths.update(media+'/'+name for name in media_links)
+health = 'packages/modules/HealthFitness/testapps/toolbox'
+paths.add(health+'/tests/res')
+recovery_dirs = ['bootable/recovery/res-'+dpi+'/images'
+                 for dpi in ('mdpi','hdpi','xhdpi','xxhdpi','xxxhdpi')]
+resources = {
+    *recovery_dirs,
+    'frameworks/opt/car/services/updatableServices/src',
+    health+'/res',
+    'frameworks/base/docs/html',
+    'prebuilts/r8/tests/samples/HelloActivityWithR8',
+    'frameworks/base/services/tests/apexsystemservices',
+    'frameworks/base/services/tests/wmtests/src',
+    'cts/backported_fixes/approved',
+    'external/sqlite/dist/sqlite-autoconf-3500600',
+    'bionic/libstdc++/include',
+    'cts/hostsidetests/settings/app/DeviceOwnerApp/src',
+    'cts/tests/inputmethod/installtests/src',
+    'cts/tests/inputmethod/tests32/src',
+    'external/scudo/standalone/tools',
+    'external/tensorflow/tensorflow/lite/delegates/nnapi/java/src/main/native',
+    'external/tpm2-tss/src/tss2-mu',
+    'external/tpm2-tss/src/tss2-rc',
+    'external/tpm2-tss/src/tss2-sys/api',
+    'hardware/st/nfc/1.0/adaptation',
+    'external/parameter-framework/asio-1.10.6/include',
+    'external/wpa_supplicant_8/src','packages/services/DeviceAsWebcam/tests'}
+# Remember partial directories across retries. A single recovered file does
+# not mean the other headers in that directory were also available.
+selection = reports/'header-selection.txt'
+headers = set(selection.read_text().splitlines()) if selection.is_file() else set()
+source_links = set()
+location_patterns = {}
+for bp in tree.rglob('*.bp'):
+    relative = bp.relative_to(tree)
+    if relative.parts[0]=='out' or '.git' in relative.parts or bp.resolve()!=bp or not bp.is_file():
+        continue
+    body = bp.read_text(errors='replace')
+    for name in re.findall(r'"([\w./+@!()-]+\.(?:c|cpp|cc|S|java|aidl|rs|kt))"',body):
+        source_links.add(str(relative.parent/name))
+    # Explicit genrule labels. Leave unrestricted whole-project globs
+    # to the full APFS path rather than silently fetching all CTS media.
+    masks = set(re.findall(r'\$\(locations? ([\w./+@*-]*\*[\w./+@*-]*)\)',body))
+    for srcs in re.findall(r'^\s*srcs:\s*\[([^\]]+)\]',body,re.M):
+        masks.update(re.findall(r'"([\w./+@*-]*\*[\w./+@*-]*\.rs)"',srcs))
+    # Python tests and binaries default to <module name>.py.
+    for block in re.findall(r'^python_(?:test|binary)(?:_host)?\s*\{(.*?)^\}',body,re.M|re.S):
+        if '.py' in block and not re.search(r'^\s*main:',block,re.M):
+            for name in re.findall(r'^\s*name:\s*"([\w.+-]+)"',block,re.M):
+                paths.add(str(relative.parent/(name+'.py')))
+    # Without the Java sources the SDK implementation has no dex jar.
+    for block in re.findall(r'^java_sdk_library\s*\{(.*?)^\}',body,re.M|re.S):
+        for group in re.findall(r'^\s*srcs\s*:\s*\[([^\]]+)\]',block,re.M):
+            masks.update(re.findall(r'"([\w./+@*-]*\*[\w./+@*-]*\.java)"',group))
+    for name in masks:
+        if name=='**/*' or name.startswith('/') or '..' in name.split('/'):
+            continue
+        full = str(relative.parent/name)
+        prefix = full.split('*',1)[0].rpartition('/')[0]
+        pattern = re.escape(full).replace(r'\*\*/','(?:.*/)?').replace(r'\*','[^/]*')
+        location_patterns.setdefault(prefix,set()).add(re.compile(pattern))
+    for name in re.findall(r'^\s*(?!name:)[a-zA-Z_][a-zA-Z_0-9]*:\s*"([\w./+@!()-]+)"',body,re.M):
+        paths.add(str(relative.parent/name))
+    for name in re.findall(r'"([\w./+@!()-]*@[\w./+@!()-]+)"',body):
+        paths.add(str(relative.parent/name))
+    for group in re.findall(r'^(?:filegroup|[a-z_]*genrule|gensrcs)\s*\{(.*?)^\}',body,re.M|re.S):
+        for items in re.findall(r'^\s*(?:srcs|tool_files):\s*\[([^\]]+)\]',group,re.M):
+            for name in re.findall(r'"([\w./+@!()-]+)"',items):
+                paths.add(str(relative.parent/name))
+    for items in re.findall(r'^\s*(?:license_text|data|export_include_dirs|local_include_dirs):\s*\[([^\]]+)\]',body,re.M):
+        for name in re.findall(r'"([\w./+@!()-]+)"',re.sub(r'//.*','',items)):
+            paths.add(str(relative.parent/name))
+    for group in re.findall(r'^droiddoc_exported_dir\s*\{(.*?)^\}',body,re.M|re.S):
+        for name in re.findall(r'^\s*path:\s*"([\w./+@!()-]+)"',group,re.M):
+            directory = relative.parent/name
+            if not (tree/directory).is_dir():
+                resources.add(str(directory))
+    if 'runtime_resource_overlay {' in body:
+        resources.add(str(relative.parent/'res'))
+        for items in re.findall(r'^\s*resource_dirs:\s*\[([^\]]+)\]',body,re.M):
+            for name in re.findall(r'"([\w./+@!()-]+)"',items):
+                resources.add(str(relative.parent/name))
+    for group in re.findall(r'^cc_library_headers\s*\{(.*?)^\}',body,re.M|re.S):
+        for items in re.findall(r'^\s*export_include_dirs:\s*\[([^\]]+)\]',group,re.M):
+            for name in re.findall(r'"([\w./+@!()-]+)"',re.sub(r'//.*','',items)):
+                directory = relative.parent/name
+                if not (tree/directory).is_dir():
+                    headers.add(str(directory))
+    # Test fixtures are restricted to original projects in the pinned AOSP manifest.
+    for group in re.findall(r'^android_app_certificate\s*\{(.*?)^\}',body,re.M|re.S):
+        for name in re.findall(r'^\s*certificate:\s*"([\w./+@!()-]+)"',group,re.M):
+            for suffix in ('.x509.pem','.pk8'):
+                paths.add(str(relative.parent/(name+suffix)))
+selection.write_text(''.join(name+'\n' for name in sorted(headers)))
+files = {}
+links = set()
+sizes = {}
+with gzip.open(reports/'inventory.tsv.gz','rt') as stream:
+    for row in stream:
+        category,size,path = row.rstrip('\n').split('\t')
+        if category!='symlink':
+            sizes[path] = int(size)
+            if path in diagnostics:
+                paths.add(path)
+        elif (path in paths or path in source_links or ('/include/' in path and '.' not in path.rsplit('/',1)[1]) or path.endswith(('.h','.hh','.hpp','.hxx','.inc'))) and not (tree/path).exists():
+            links.add(path)
+        # The TEST cp2a release flag selects this directory through a Blueprint expression.
+        if path.startswith('toolchain/pgo-profiles/sampling/15119254-next/') and path.endswith('.afdo'):
+            paths.add(path)
+        # Room schema assets are directory-valued inputs to android_library.
+        if '/schemas/' in path and path.endswith('.json'):
+            paths.add(path)
+        if path.rpartition('/')[0]=='frameworks/base/docs':
+            paths.add(path)
+        # APEX modules can resolve these defaults without explicit src fields.
+        if path.endswith(('_contexts','/apex_manifest.json','/last_current.txt','/last_removed.txt')) or (
+                path.startswith('cts/') and '/arm/' in path and path.endswith('.apex')):
+            paths.add(path)
+        # RSTest genrules consume recursive source globs and the script API.
+        if path.startswith(('frameworks/rs/','frameworks/compile/','cts/tests/')) and path.endswith(('.rscript','.rsh')):
+            paths.add(path)
+        parent = path.rpartition('/')[0]
+        while parent:
+            if parent in location_patterns and any(rx.fullmatch(path) for rx in location_patterns[parent]):
+                paths.add(path)
+                break
+            if parent in resources or (category=='headers' and parent in headers):
+                paths.add(path)
+                break
+            parent = parent.rpartition('/')[0]
+        if path in paths and category!='symlink' and not (tree/path).exists():
+            files[path] = int(size)
+
+
+import k518_kati_inputs
+kati_names = k518_kati_inputs.select(sizes)
+for name in sorted(kati_names):
+    if not (tree/name).exists():
+        files[name] = sizes[name]
+
+# Linux host runtime paths are computed in clangprebuilts.go and
+# are not inventoried by the Mac kit. IDs from 7f0f6b2368ece64291856c2b9dcb909f3c87a8d5.
+clang_lib = 'prebuilts/clang/host/linux-x86/clang-r584948b/lib/x86_64-unknown-linux-gnu/'
+runtime = {
+    clang_lib+'libc++.a': (3317768, 'aa7e0d3c3c750cf113eeb48c60f25e88d2e0180a'),
+    clang_lib+'libc++abi.a': (855706, '8eee62e1b147d57a96745103c79fc21f41a12239'),
+    clang_lib+'libc++experimental.a': (502648, '95062e98a915545015b09177c7016d91e6235d56'),
+    clang_lib+'libsimpleperf_readelf.a': (33957918, '6d756f3cbc4b1b474b09ddbb86d035ec7d82ea7c'),
+    clang_lib+'libunwind.a': (133330, '8881ff342a24ddb15933aeb745593076d631b54c'),
+    clang_lib+'libunwind.so': (59816, 'd3d7ba62bb9b75baa6d3f335fac3208ecc8f5215'),
+}
+clang_bin = 'prebuilts/clang/host/linux-x86/clang-r584948b/bin/'
+llvm = {
+    clang_bin+'llvm-dwarfdump': (14752096, '6472088df8b260a4ebb0ce8c80d54037cfda3597'),
+    clang_bin+'llvm-objcopy': (5384856, '1facfabc03ee3bc15bb50fc9dc1d8c7646648101'),
+    clang_bin+'llvm-objdump': (19821048, '6299b9d66d45b98d475615ebc405f775107836bc'),
+    clang_bin+'llvm-readobj': (6818576, 'b757a4f753f225cc5b6dc92c0ec64690a8a5100c'),
+    clang_bin+'llvm-strings': (568760, 'e67d5b634ff36f35cf45c7220fcd5e5fbc4bb8a3'),
+    clang_bin+'llvm-symbolizer': (5593384, 'cb45ff85c1b6ca417ecc9bbd2ad860c0211e44d6'),
+}
+clang_root = 'prebuilts/clang/host/linux-x86/clang-r584948b/lib/'
+runtime.update({
+    clang_root+'i686-w64-windows-gnu/libc++.a': (3262236, '77f3158c672d99c4ab4b8a30f36113c121e3a830'),
+    clang_root+'i686-w64-windows-gnu/libc++abi.a': (635952, '1937d3de8d0efb9e0c1cdeb027fc94477980048f'),
+    clang_root+'x86_64-w64-windows-gnu/libc++.a': (3707434, 'a758056356737cad7885fbcbcc9ec244e603dd6e'),
+    clang_root+'x86_64-w64-windows-gnu/libc++abi.a': (819942, 'aba5ab692cf149905a463827efa4632bdebf1d1e'),
+    clang_root+'x86_64-w64-windows-gnu/libsimpleperf_readelf.a': (28736552, 'd37d2e1b8088fd3c836540c15e6a69bdf2211791'),
+    clang_root+'i386-unknown-linux-gnu/libc++.a': (2686150, '434a3be67cf9e4e269f42267581dcc37e5b75a07'),
+    clang_root+'i386-unknown-linux-gnu/libc++.so': (1713544, '4dd3472f87ee95aac5489ddf87ace5ebd8f815b3'),
+    clang_root+'i386-unknown-linux-gnu/libc++abi.a': (647172, 'b8d214801aeb047ba55475b9740bb3aeaad90e18'),
+    clang_root+'i386-unknown-linux-gnu/libc++abi.so': (409080, 'e55c48334250476fec5d26e566e935e90c66b19f'),
+    clang_root+'i386-unknown-linux-gnu/libc++experimental.a': (428220, '0475ad3c62e9a55f524a15e578d2cde0fd3da01f'),
+    clang_root+'i386-unknown-linux-gnu/libunwind.a': (96338, '9fb0631101fc0aaae5ba25c55dffe877fb43303b'),
+    clang_root+'i386-unknown-linux-gnu/libunwind.so': (60464, 'b043ecc246521428a30347211e0ab41bd3e49f36'),
+    clang_root+'libLLVM.so': (134186952, 'be23347e9b2992d74ee4ed073d45159e237c1a22'),
+    clang_root+'libclang-cpp.so': (161036312, '148d22f64ea69f6f9fb0773035375dda6c9b6d65'),
+})
+runtime.update(llvm)
+for path,(size,oid) in runtime.items():
+    if not (tree/path).exists():
+        files[path] = size
+
+
+# The Linux host assemble_cvd module requires these two Blueprint files
+# and their inputs, not the unrelated emulator kernel archives.
+cvd = 'device/google/cuttlefish_prebuilts'
+cvd_table = Path(__file__).with_name('linux-cvd-inputs.tsv').read_bytes()
+if (projects[cvd].get('revision')!='36f427b7c46682cfcdb2e61eee6893acbfb2a606' or
+        hashlib.sha256(cvd_table).hexdigest()!='3552fbd0054a455e5c7339e349add250f8d7fc65e0cdb2fc08e8b53120de171a'):
+    sys.exit('Unknown Cuttlefish host inputs')
+cvd_blobs = {}
+for row in cvd_table.decode().splitlines():
+    oid,mode,size,rel = row.split('\t')
+    name = cvd+'/'+rel
+    cvd_blobs[name] = (oid,int(mode,8)&0o777)
+    if not (tree/name).exists():
+        files[name] = int(size)
+
+requested = sorted(diagnostics.intersection(files))
+(reports/'soong-requested.txt').write_text(''.join(n+'\n' for n in requested))
+print('Soong log inputs in inventory',len(requested),flush=True)
+
+
+def restore(item):
+    path,size = item
+    target = tree/path
+    if not target.is_relative_to(tree) or target.resolve()!=target:
+        sys.exit('Bad source path '+path)
+    prefix = next((str(p) for p in Path(path).parents if str(p) in projects),None)
+    if prefix is None:
+        return None
+    project = projects[prefix]
+    rev = project.get('revision')
+    name = project.get('name')
+    mirrors = ['msft-mirror-aosp/'+name.replace('/','.'),
+               'aosp-mirror-neo/'+name.replace('/','_')]
+    if prefix=='packages/modules/HealthFitness':
+        mirrors.reverse()
+    for mirror in mirrors:
+        url = f'https://raw.githubusercontent.com/{mirror}/{rev}/{path[len(prefix)+1:]}'
+        proc = subprocess.run(['curl','-fsL','--retry','1','--max-time','60',url],stdout=subprocess.PIPE)
+        if proc.returncode or len(proc.stdout)!=size:
+            continue
+        data = proc.stdout
+        if path in cvd_blobs and hashlib.sha1(f'blob {size}\0'.encode()+data).hexdigest()!=cvd_blobs[path][0]:
+            sys.exit('Unexpected Cuttlefish input '+path)
+        if path in runtime and hashlib.sha1(f'blob {size}\0'.encode()+data).hexdigest()!=runtime[path][1]:
+            sys.exit('Unexpected Clang runtime '+path)
+        if path=='hardware/nxp/secure_element/frameworks/sems/com.nxp.sems.xml':
+            if hashlib.sha1(b'blob 775\0'+data).hexdigest()!='62ef22588fb0f1e7c272c2d2613f7978fc0058a1':
+                sys.exit('Unexpected NXP source')
+        target.parent.mkdir(exist_ok=True,parents=True)
+        with target.open('xb') as f:
+            f.write(data)
+        if path in cvd_blobs:
+            target.chmod(cvd_blobs[path][1])
+        if path in llvm:
+            target.chmod(0o755)
+        return hashlib.sha256(data).hexdigest()+'  '+path
+    return None
+
+
+# GitHub raw returns the link text for mode 120000. Accept only a
+# relative path to an inventoried regular file within the same project.
+import os
+for path in sorted(links):
+    prefix = next((str(p) for p in Path(path).parents if str(p) in projects),None)
+    if prefix is None:
+        continue
+    project = projects[prefix]
+    rev = project.get('revision')
+    name = project.get('name')
+    for mirror in ('aosp-mirror-neo/'+name.replace('/','_'),
+                   'msft-mirror-aosp/'+name.replace('/','.')):
+        url = f'https://raw.githubusercontent.com/{mirror}/{rev}/{path[len(prefix)+1:]}'
+        proc = subprocess.run(['curl','-fsL','--retry','1','--max-time','60',url],stdout=subprocess.PIPE)
+        if proc.returncode or not re.fullmatch(rb'[A-Za-z0-9._+/-]+',proc.stdout):
+            continue
+        link = proc.stdout.decode()
+        dest = tree/path
+        source = Path(os.path.normpath(dest.parent/link))
+        # Before the shared directory is restored below, its alias may
+        # still be a sparse directory. Check against the canonical input.
+        if prefix=='external/wpa_supplicant_8' and source.parent==tree/prefix/'wpa_supplicant/src/common':
+            source = tree/prefix/'src/common'/source.name
+        if (os.path.isabs(link) or dest.parent.resolve()!=dest.parent or
+                not source.is_relative_to(tree/prefix) or source.resolve()!=source):
+            continue
+        target = str(source.relative_to(tree))
+        # The first sources pass runs before header-merge. Recognize a
+        # directory whose inventoried contents are scheduled below.
+        if not source.exists() and any(n.startswith(target+'/') for n in files):
+            pass
+        elif source.is_dir():
+            if not any(source.iterdir()):
+                continue
+        elif target not in sizes or not sizes[target]:
+            continue
+        elif not source.exists():
+            files[target] = sizes[target]
+        elif not source.is_file() or source.stat().st_size!=sizes[target]:
+            continue
+        dest.parent.mkdir(parents=True,exist_ok=True)
+        if not dest.is_symlink():
+            dest.symlink_to(link)
+        if os.readlink(dest)!=link:
+            sys.exit('Link conflict '+path)
+        break
+
+print('Missing literal src paths',len(files),sum(files.values()),flush=True)
+with concurrent.futures.ThreadPoolExecutor(8) as pool, (reports/'literal.sha256').open('a') as sums, (reports/'literal-missing.txt').open('w') as missing:
+    count = 0
+    for path,result in zip(files,pool.map(restore,files.items())):
+        if result is None:
+            print(path,file=missing,flush=True)
+        else:
+            print(result,file=sums,flush=True)
+            count += 1
+
+# The thin input list can materialize only part of the shared directory.
+# Restore its actual Git link only after proving the staged files match.
+wpa = 'external/wpa_supplicant_8'
+alias = tree/wpa/'wpa_supplicant/src'
+shared = tree/wpa/'src'
+if alias.is_dir() and not alias.is_symlink():
+    if alias.resolve()!=alias or shared.resolve()!=shared:
+        sys.exit('Unexpected WPA parent link')
+    rev = projects[wpa].get('revision')
+    url = f'https://raw.githubusercontent.com/aosp-mirror-neo/platform_external_wpa_supplicant_8/{rev}/wpa_supplicant/src'
+    if subprocess.check_output(['curl','-fsSL','--retry','3','--max-time','60',url])!=b'../src':
+        sys.exit('Unexpected WPA source link')
+    wpa_count = 0
+    for path in alias.rglob('*'):
+        target = shared/path.relative_to(alias)
+        if path.is_symlink() or target.resolve()!=target:
+            sys.exit('Unexpected nested WPA link')
+        if path.is_dir() and target.is_dir():
+            continue
+        if not path.is_file() or not target.is_file() or path.read_bytes()!=target.read_bytes():
+            sys.exit('WPA source conflict '+str(path))
+        wpa_count += 1
+    backup = root/'wpa-staged-src'
+    if backup.exists() or backup.is_symlink():
+        sys.exit('Existing WPA backup')
+    alias.rename(backup)
+    try:
+        alias.symlink_to('../src')
+    except OSError:
+        backup.rename(alias)
+        raise
+    print('Verified staged WPA files',wpa_count)
+for name in ('crypto/aes-encblock.c','crypto/milenage.c','common/qca-vendor.h','common/wpa_ctrl.h'):
+    if not (alias/name).is_file() or not (alias/name).samefile(shared/name):
+        sys.exit('Incomplete WPA alias '+name)
+
+unresolved = sorted(path for path in links if not (tree/path).exists())
+with (reports/'literal-missing.txt').open('a') as log:
+    for path in unresolved:
+        print(path,file=log)
+print('Recovered',count,'unresolved candidates',len(files)-count,'links',len(links),'unresolved links',len(unresolved))
+if (reports/'literal.sha256').stat().st_size:
+    subprocess.run(['sha256sum','-c','--quiet',reports/'literal.sha256'],cwd=tree,check=True)
+if not (tree/'hardware/nxp/secure_element/frameworks/sems/com.nxp.sems.xml').is_file():
+    sys.exit('Missing required NXP input')
+
+import zipfile
+for name,object_id in boot_jars.items():
+    path = tree/name
+    if path.resolve()!=path or not path.is_file():
+        sys.exit('Missing pinned host boot class path '+name)
+    if subprocess.check_output(['git','hash-object',path],text=True).strip()!=object_id:
+        sys.exit('JDK8 Git object mismatch '+name)
+    with zipfile.ZipFile(path) as jar:
+        if jar.testzip() is not None:
+            sys.exit('Invalid boot class path '+name)
+print('Verified JDK8 host boot class path')
+
+profiles = list((tree/'toolchain/pgo-profiles/sampling/15119254-next').glob('*.afdo'))
+if len(profiles)!=25 or sum(p.stat().st_size for p in profiles)!=57091226:
+    sys.exit('Incomplete cp2a AFDO profiles')
+print('Verified cp2a profiles',len(profiles))
+
+for path,(size,oid) in runtime.items():
+    target = tree/path
+    if target.resolve()!=target or not target.is_file() or target.stat().st_size!=size or subprocess.check_output(
+            ['git','hash-object',target],text=True).strip()!=oid:
+        sys.exit('Missing or invalid Clang runtime '+path)
+print('Verified Linux Clang runtime',len(runtime))
+
+for path in llvm:
+    if not os.access(tree/path,os.X_OK):
+        sys.exit('Non-executable LLVM tool '+path)
+print('Verified LLVM build tools',len(llvm))
+
+# SDK Blueprint names the intermediate Clang filegroup for ncurses and
+# the glibc sysroot for tinfo. Use the already verified Linux inputs.
+pre = tree/'prebuilts'
+sdk = pre/'sdk/tools/linux'
+sysroot = pre/'gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8/sysroot/usr/lib'
+for lib,folder,digest in (
+        ('libncurses.so.5',pre/'clang/host/linux-x86/clang-3289846/lib64',
+         '19494299d25cbb3dd6a19b7de3906b8b33881998801d423deeadc6e2259460f5'),
+        ('libtinfo.so.5',sysroot,
+         '87ec5f63974b9a4646309fa6e0033ef45b2cdea6c98a319f98596ea613a91ddd')):
+    source = folder/lib
+    dest = sdk/'lib64'/lib
+    expected = sysroot/(lib+'.9')
+    if (dest.parent.resolve()!=dest.parent or source.resolve()!=expected or
+            hashlib.sha256(expected.read_bytes()).hexdigest()!=digest):
+        sys.exit('Invalid SDK tool dependency '+lib)
+    if not dest.is_symlink() and not dest.exists():
+        dest.symlink_to(os.path.relpath(source,dest.parent))
+    if not dest.is_symlink() or dest.resolve()!=expected:
+        sys.exit('Conflicting SDK link '+lib)
+print('Verified Linux SDK terminal libraries')
+
+if not (tree/sqlite).is_file() or not (tree/srtp).is_symlink() or not (tree/srtp/'srtp.h').is_file():
+    sys.exit('Missing SQLite or SRTP input')
+if hashlib.sha256((tree/srtp/'srtp.h').read_bytes()).hexdigest()!='365be6511c027e932dd564790c100ce174df3a6da33a69d92035fc4bb53b4175':
+    sys.exit('SRTP header differs from the verified kit')
+print('Verified cp2a SQLite and SRTP inputs')
+
+for folder,pattern in (('frameworks/rs/tests/java_api/RsTest_11/src','**/*.rscript'),
+                       ('frameworks/rs/script_api/include','*.rsh'),
+                       ('cts/tests/tests/renderscript/src','**/*.rscript'),
+                       ('packages/services/DeviceAsWebcam/tests','*')):
+    if not any(path.is_file() for path in (tree/folder).glob(pattern)):
+        sys.exit('Empty Blueprint input '+folder+'/'+pattern)
+print('Verified RenderScript and DeviceAsWebcam globs')
+
+if not (tree/icu_data).is_file() or (tree/icu_data).stat().st_size!=30533808:
+    sys.exit('Missing ICU 78 data')
+
+if not (tree/asio/'include/asio/impl/error.ipp').is_file() or not (tree/'external/scudo/standalone/tools/compute_size_class_config.cpp').is_file():
+    sys.exit('Incomplete Asio or Scudo input')
+print('Verified Asio and Scudo inputs')
+
+stats = tree/'platform_testing/libraries/device-collectors/src/main/platform-collectors/res/statsd-configs'
+protos = list(stats.rglob('*.pb'))
+if len(protos)!=36 or sum(p.stat().st_size for p in protos)!=15211:
+    sys.exit('Incomplete statsd input')
+print('Verified statsd inputs',len(protos))
+
+if not (tree/sqlite).with_name('shell.c').is_file():
+    sys.exit('Incomplete cp2a SQLite shell')
+
+if not (tree/'frameworks/native/include/media/openmax/OMX_Core.h').is_file():
+    sys.exit('Incomplete OpenMAX headers')
+print('Verified OpenMAX include link')
+
+fixes = list((tree/'cts/backported_fixes/approved').glob('*.txtpb'))
+if len(fixes)!=6 or sum(p.stat().st_size for p in fixes)!=4374:
+    sys.exit('Incomplete CTS backported fixes')
+print('Verified CTS backported fixes',len(fixes))
+
+for name in ('cts/hostsidetests/stagedinstall/testdata/apex/arm/com.android.apex.cts.shim.v2_sign_payload_with_different_key.apex',
+             'system/software_defined_vehicle/samples/service_bundles_registry/apex_configurable/file_contexts'):
+    if not (tree/name).is_file() or (tree/name).stat().st_size!=sizes[name]:
+        sys.exit('Missing test APEX input '+name)
+print('Verified CTS and SDV test input sizes')
+
+for name in ('last_current.txt','last_removed.txt'):
+    path = 'packages/modules/Scheduling/service/reboot-stats-parser/schema/'+name
+    if not (tree/path).is_file() or (tree/path).stat().st_size!=sizes[path]:
+        sys.exit('Missing Scheduling schema API '+name)
+print('Verified Scheduling schema APIs')
+
+import json
+cobalt = tree/'packages/modules/AdServices/adservices/libraries/cobalt/schemas/com.android.cobalt.data.CobaltDatabase'
+for version in (1,2):
+    if json.loads((cobalt/f'{version}.json').read_bytes())['database']['version']!=version:
+        sys.exit('Unexpected Cobalt schema version')
+print('Verified Cobalt schemas')
+
+rs = tree/'frameworks/rs'
+if not (rs/'cpp/rsCppUtils.cpp').samefile(rs/'rsCppUtils.cpp'):
+    sys.exit('Wrong RenderScript C++ link')
+print('Verified RenderScript C++ source alias')
+
+test_source = tree/'packages/modules/Virtualization/libs/apkverify/tests/apkverify_test.rs'
+if not test_source.is_file() or test_source.stat().st_size!=11803:
+    sys.exit('Missing APK verification integration test')
+print('Verified APK verification integration test input')
+
+sample = tree/'device/sample/frameworks/PlatformLibrary/java/com/example/android/platform_library/PlatformLibrary.java'
+if not sample.is_file() or sample.stat().st_size!=1851:
+    sys.exit('Missing sample SDK implementation')
+print('Verified PlatformLibrary Java source')
+
+wm = tree/'frameworks/base/services/tests/wmtests/src'
+if not any(wm.rglob('*.java')):
+    sys.exit('Missing WindowManager protolog input')
+print('WindowManager Java sources',len(list(wm.rglob('*.java'))))
+
+trusty = tree/'system/core/trusty/test/driver/trusty_driver_test.py'
+if not trusty.is_file() or trusty.stat().st_size!=3874:
+    sys.exit('Missing Trusty test source')
+print('Verified Trusty test source')
+
+test_services = tree/'frameworks/base/services/tests/apexsystemservices/services'
+if len(list(test_services.rglob('FakeApexSystemService*.java')))!=2:
+    sys.exit('Incomplete test APEX system service inputs')
+print('Verified test APEX Java inputs')
+
+hello = tree/'prebuilts/r8/tests/samples/HelloActivityWithR8'
+for name in ('res/layout/hello_activity.xml','res/values/strings.xml',
+             'src/com/example/android/helloactivitywithr8/HelloActivityWithR8.java'):
+    if not (hello/name).is_file():
+        sys.exit('Incomplete R8 sample '+name)
+print('Verified R8 sample inputs')
+
+docs = tree/'frameworks/base/api/docs'
+for name in ('html/reference/images','knowntags.txt','docs-preview-index.html'):
+    if not (docs/name).exists():
+        sys.exit('Missing offline SDK documentation '+name)
+print('Verified offline SDK docs inputs')
+
+alias = tree/health/'tests/res'
+if not alias.is_symlink() or alias.resolve()!=(tree/health/'res') or not any(alias.rglob('*.xml')):
+    sys.exit('Incomplete HealthConnectToolboxUITests resources')
+print('Verified HealthConnectToolboxUITests resources')
+
+if hashlib.sha256((tree/sap_options).read_bytes()).hexdigest()!='f807c33d62b806cb244c500ec082cddb47f1323f25df3258c72755722c080d3e':
+    sys.exit('Unexpected librilutils nanopb options')
+
+# The system-server APEX consumes a java_library through a filegroup glob.
+# Check Git blob IDs and paths from platform/frameworks/opt/car/services
+# 2bb3349c1a84b9b15c5ef05ef9c2e3dc6dde427a, not just file count or size.
+car = tree/'frameworks/opt/car/services'
+entries = []
+for source in (car/'updatableServices/src').rglob('*.java'):
+    if source.resolve()!=source or not source.is_file():
+        sys.exit('Unsafe car service source')
+    data = source.read_bytes()
+    oid = hashlib.sha1(f'blob {len(data)}\0'.encode()+data).hexdigest()
+    entries.append(f'{oid}\t{source.relative_to(car)}\n')
+if hashlib.sha256(''.join(sorted(entries)).encode()).hexdigest() != '2757d3bc47f37a72eae50077f28010fc1aa59adeace93a473f0866f720731148':
+    sys.exit('Incomplete car-frameworks-service-module sources')
+print('Verified car-frameworks-service-module Java sources',len(entries))
+
+for name, target in media_links.items():
+    link = tree/media/name
+    expected = tree/media/target
+    if not link.is_symlink() or link.resolve()!=expected or not any(expected.rglob('*.xml')):
+        sys.exit('Incomplete MediaProvider resource link '+name)
+print('Verified MediaProviderTests resource links',len(media_links))
+
+# Empty prebuilt_res globs otherwise leave AndroidMkEntries with no outputs.
+# Git tree platform/bootable/recovery 080f671785c84ae1ac38797fe1fa7364d158fab4.
+entries = []
+for directory in recovery_dirs:
+    for source in (tree/directory).glob('*.png'):
+        if source.resolve()!=source or not source.is_file():
+            sys.exit('Unsafe recovery resource')
+        data = source.read_bytes()
+        oid = hashlib.sha1(f'blob {len(data)}\0'.encode()+data).hexdigest()
+        entries.append(f'{oid}\t{source.relative_to(tree/"bootable/recovery")}\n')
+if hashlib.sha256(''.join(sorted(entries)).encode()).hexdigest() != '272397f729327dee604c84c1ded59ba90b5c1028d69dd60f689184f73647bf6f':
+    sys.exit('Incomplete recovery PNG resources')
+print('Verified recovery prebuilt_res files',len(entries))
+
+k518_kati_inputs.check(tree,sizes,kati_names)
+
+for name,(oid,mode) in cvd_blobs.items():
+    path = tree/name
+    if (path.resolve()!=path or not path.is_file() or path.stat().st_mode & 0o777 != mode
+            or subprocess.check_output(['git','hash-object',path],text=True).strip()!=oid):
+        sys.exit('Missing or changed Cuttlefish host input '+name)
+print('Verified Cuttlefish host inputs',len(cvd_blobs))
+
+if hashlib.sha256((tree/camera_external).read_bytes()).hexdigest()!='e4da42e3028b96fd81e31048151ab5af272044861d3927d537f5f4be6d28fe0b':
+    sys.exit('Wrong external camera permission definition')
+print('Verified external camera permission XML')

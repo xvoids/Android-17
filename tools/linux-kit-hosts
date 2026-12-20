@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Measure Linux tool subtrees omitted from the explicit TEST input path list."""
+from collections import Counter
+import stat
+import json
+from pathlib import Path
+import sys
+import time
+import pyfsapfs
+from k518_dmg import Partition
+
+start = time.monotonic()
+work = Path(sys.argv[1])
+partition = Partition(work/'parts')
+container = pyfsapfs.open_file_object(partition)
+volume, = container.volumes
+paths = ['clang/host/linux-x86','go/linux-x86','jdk/jdk21/linux-x86',
+         'rust-toolchain/linux-x86','build-tools/linux-x86']
+prefix = 'linux-host-files'
+link_file = 'host-links'
+if sys.argv[2:] == ['--gcc']:
+    paths = ['gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8']
+    prefix = 'gcc-files'
+    link_file = 'gcc-links'
+sizes = Counter()
+counts = Counter()
+links = {}
+
+
+def visit(folder, base):
+    for e in folder.sub_file_entries:
+        name = e.name
+        if name in ('.','..') or '/' in name or '\n' in name or '\t' in name:
+            sys.exit('Bad APFS path')
+        path = base + '/' + name
+        if stat.S_ISDIR(e.file_mode):
+            visit(e,path)
+        elif stat.S_ISLNK(e.file_mode):
+            links[path] = e.symbolic_link_target
+        elif stat.S_ISREG(e.file_mode):
+            sizes[group] += e.size
+            counts[group] += 1
+            print(path,e.size,sep='\t',file=log)
+
+
+with (work/f'reports/{prefix}.tsv').open('w') as log:
+    for group in paths:
+        path = 'prebuilts/'+group
+        folder = volume.get_file_entry_by_path('/platform/'+path)
+        if folder is None:
+            sys.exit('Missing '+path)
+        visit(folder,path)
+        log.flush()
+        print(group,counts[group],sizes[group],round(time.monotonic()-start,3),flush=True)
+print('Host tree logical bytes',sizes.total())
+(work/f'reports/{link_file}.json').write_text(json.dumps(links,indent=2))
+print('Linux host links',len(links))

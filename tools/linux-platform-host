@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+tools=$(realpath "$(dirname "$0")")
+cd "${1:?expected work}"
+root=$PWD
+rev=9b6c8c6a2f582a9d7817fd8275c8014959c60cc4
+grep -F 'path="prebuilts/build-tools" revision="'$rev'"' run/base/macbuild-reduced.xml
+repo=$root/run/platform-tools
+fresh=0
+if [[ ! -e $repo && ! -L $repo ]]; then fresh=1; fi
+if [[ ! -d $repo/.git ]];then
+    git init -q "$repo"
+fi
+if ! git -C "$repo" cat-file -e "$rev^{commit}" 2>/dev/null;then
+    "$tools/linux-fetch-revision" "$repo" https://github.com/msft-mirror-aosp/platform.prebuilts.build-tools.git "$rev"
+fi
+git -C "$repo" checkout -q --detach "$rev"
+[[ $(git -C "$repo" rev-parse HEAD) == "$rev" ]]
+git -C "$repo" diff --quiet HEAD
+cd run/platform17
+[[ ! -L prebuilts && -d prebuilts ]]
+# The root Blueprint declares bison, flex, m4, Make and Python launchers.
+# Include its licenses and Linux musl dependencies from the same commit.
+for path in path common sysroots linux_musl-x86 Android.bp LICENSE-GPL-3.0 METADATA; do
+    dest=prebuilts/build-tools/$path
+    [[ ! -L $dest ]]
+    if [[ ! -e $dest ]]; then cp -al "$repo/$path" "$dest"; fi
+    diff -qr --no-dereference "$repo/$path" "$dest"
+done
+test -x prebuilts/build-tools/path/linux-x86/uname
+test -x prebuilts/build-tools/path/linux-x86/mkdir
+prebuilts/build-tools/path/linux-x86/uname -sm
+if [[ ${K518_STAGED:-} == 1 && $fresh == 1 ]]; then
+    [[ $(realpath -e "$repo") == "$repo" && -d $repo/.git ]]
+    before=$(df -B1 --output=avail . | tail -1)
+    rm -rf --one-file-system -- "$repo"
+    echo "retired host checkout free_delta $(( $(df -B1 --output=avail . | tail -1) - before ))"
+fi

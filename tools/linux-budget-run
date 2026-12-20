@@ -1,0 +1,263 @@
+#!/usr/bin/env python3
+"""Measure a Linux build stage against a shared disk budget.
+
+Usage: tools/linux-budget-run WORK STAGE -- COMMAND [ARG ...]
+WORK is the run directory on the build filesystem. Use a child of WORK as
+the new destination for test-linux. No chdir, shell interpolation or cleanup.
+K518_BUDGET_GIB sets a whole-GiB limit on first use (default 45).
+Samples cover all users of the filesystem and current cgroup. This is a
+guard against running out of space, not a hard quota. Run foreground jobs.
+"""
+import csv
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+import time
+
+GIB = 1 << 30
+RESERVE = 3 * GIB
+SPLIT_SPACE = GIB
+MARGIN = GIB // 4
+HEADER = ("stage\tstart_ms\tend_ms\tduration_ms\telapsed_ms\texit\t"
+          "free_start_bytes\tfree_end_bytes\tmin_free_bytes\tpeak_delta_bytes\t"
+          "peak_cgroup_bytes\treason\n")
+
+
+def now_ms():
+    return time.time_ns() // 1_000_000
+
+
+def available(work):
+    fs = os.statvfs(work)
+    return fs.f_bavail * fs.f_frsize
+
+
+def memory_counter():
+    root = Path("/sys/fs/cgroup")
+    try:
+        for line in Path("/proc/self/cgroup").read_text().splitlines():
+            if line.startswith("0::/"):
+                group = root / line[4:]
+                if (group / "memory.current").is_file():
+                    return group / "memory.current"
+    except OSError:
+        pass
+    return root / "memory.current"
+
+
+def initialize(work, start):
+    reports = work / "reports"
+    reports.mkdir(parents=True, exist_ok=True)
+    state = reports / "budget.json"
+    device = work.stat().st_dev
+    setting = os.environ.get("K518_BUDGET_GIB")
+    if setting is not None and not re.fullmatch("[1-9][0-9]*", setting):
+        sys.exit("Invalid K518_BUDGET_GIB")
+    with (reports / "budget.tsv").open("a") as log:
+        fcntl.flock(log, fcntl.LOCK_EX)
+        if state.exists():
+            base = json.loads(state.read_text())
+            if base["device"] != device or base["start_ms"] > start + 1000:
+                sys.exit("Build filesystem or clock changed, check the run directory")
+            if setting and int(setting) * GIB != base["budget_bytes"]:
+                sys.exit("Budget already fixed for this run")
+        else:
+            if os.fstat(log.fileno()).st_size:
+                sys.exit("Missing budget.json for existing measurements")
+            base = dict(start_ms=start, device=device, free_bytes=available(work),
+                        budget_bytes=int(setting or "45") * GIB)
+            with state.open("x") as out:
+                print(json.dumps(base), file=out)
+        if not os.fstat(log.fileno()).st_size:
+            log.write(HEADER)
+    # A restored overlay may expose more free space than the original
+    # filesystem. Keep the original data and never loosen either guard.
+    history = reports/'disk-resumes.tsv'
+    if history.exists():
+        if history.resolve()!=history:
+            sys.exit('Unsafe disk history')
+        for line in history.read_text().splitlines():
+            _,free = map(int,line.split('\t'))
+            base["free_bytes"] = max(base["free_bytes"],free)
+    return reports, base
+
+
+def platform_pass(work, start, end=None):
+    # Only this compact pass can split the graph. The old and replacement
+    # compressed Ninja shards must coexist until the new plan is verified.
+    if not (work/'shard-store.py').is_file() or not work.with_name(work.name+'-components').is_dir():
+        return False
+    try:
+        with (work/'run/platform17/out/k518-stages.tsv').open('rb') as events:
+            events.seek(max(0, events.seek(0, os.SEEK_END)-128))
+            lines = events.read().splitlines()
+    except FileNotFoundError:
+        return False
+    # Never inherit an earlier platform-ninja marker while the next images
+    # process is still bootstrapping. On resume require its matching end.
+    if end is not None:
+        closed = lines and re.fullmatch(rb'end-\d+\t(\d+)', lines.pop())
+        if not closed or int(closed[1]) > end:
+            return False
+        end = int(closed[1])
+    phase = lines and re.fullmatch(rb'platform-ninja\t(\d+)', lines[-1])
+    return bool(phase and start <= int(phase[1]) <= (now_ms() if end is None else end))
+
+
+def check_resume(work, record):
+    reports,base = initialize(work,now_ms())
+    with (reports/'budget.tsv').open() as stream:
+        last = {r['stage']:r for r in csv.DictReader(stream,delimiter='\t')}
+    stage = last['images']
+    if (stage['exit'],stage['reason'],last['save']['exit'])!=('125','disk-limit','0'):
+        sys.exit('Expected an exported system disk stop')
+    free = available(work)
+    baseline = max(base['free_bytes'],free)
+    reserve = RESERVE
+    if platform_pass(work, int(stage['start_ms']), int(stage['end_ms'])):
+        reserve += SPLIT_SPACE
+    room = min(free-reserve,base['budget_bytes']-MARGIN-(baseline-free))
+    print('System resume free_bytes',free,'baseline_bytes',baseline,'headroom',room,flush=True)
+    # Allow for moving the export across overlay layers and Go bootstrap.
+    if room < 2*GIB or free <= int(stage['min_free_bytes']):
+        return 125
+    if record:
+        history = reports/'disk-resumes.tsv'
+        with os.fdopen(os.open(history,os.O_WRONLY|os.O_APPEND|os.O_CREAT|os.O_NOFOLLOW,0o600),'a') as log:
+            print(now_ms(),free,sep='\t',file=log)
+    return 0
+
+
+def signal_session(leader, sig):
+    # Ninja creates separate process groups. Limit signals to this stage's
+    # private session and pin each PID before checking membership.
+    live = 0
+    for proc in Path('/proc').glob('[0-9]*'):
+        pid = int(proc.name)
+        try:
+            if os.getsid(pid) != leader or proc.stat().st_uid != os.getuid():
+                continue
+            fd = os.pidfd_open(pid)
+            try:
+                if os.getsid(pid) != leader or (proc/'stat').read_text().rsplit(')', 1)[1].split()[0] in ('Z','X'):
+                    continue
+                signal.pidfd_send_signal(fd, sig)
+                live += 1
+            finally:
+                os.close(fd)
+        except (ProcessLookupError, FileNotFoundError):
+            continue
+    return live
+
+
+def terminate_group(child, sig):
+    # start_new_session makes the child the SID owner. Do not reap the leader
+    # until all its running descendants have exited, including Ninja workers.
+    try:
+        signal_session(child.pid, sig)
+        time.sleep(1)
+        for _ in range(50):
+            if not signal_session(child.pid, signal.SIGKILL):
+                return
+            time.sleep(.1)
+        raise RuntimeError('Stage processes still active')
+    finally:
+        child.wait()
+
+
+def main():
+    if len(sys.argv)==3 and sys.argv[2] in ('--check-space','--record-space'):
+        return check_resume(Path(sys.argv[1]),sys.argv[2]=='--record-space')
+    if len(sys.argv) < 5 or sys.argv[3] != "--" or not re.fullmatch(
+            r"[A-Za-z0-9_.-]+", sys.argv[2]):
+        sys.exit(__doc__)
+    work, stage = Path(sys.argv[1]), sys.argv[2]
+    os.umask(0o077)
+    start, tick = now_ms(), time.monotonic_ns()
+    reports, base = initialize(work, start)
+    if stage == 'save' and sys.argv[4:] == ['tools/linux-save-results', str(work), str(work)+'-results']:
+        subprocess.run([str(Path(__file__).with_name('linux-export-room')),str(work)],check=True)
+    first = low = available(work)
+    counter, peak = memory_counter(), -1
+    child, interrupted = None, 0
+    rc, reason = 125, "disk-limit"
+
+    def cancel(sig, frame):
+        nonlocal interrupted
+        interrupted = interrupted or sig
+
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, cancel)
+    try:
+        while True:
+            free = available(work)
+            low = min(low, free)
+            try:
+                peak = max(peak, int(counter.read_text()))
+            except (OSError, ValueError):
+                pass  # -1 means no cgroup v2 samples available.
+            if interrupted:
+                rc, reason = 128 + interrupted, "signal"
+                break
+            if low <= RESERVE or base["free_bytes"] - low >= base["budget_bytes"] - MARGIN:
+                break
+            if (stage == 'images' and child is not None and free <= RESERVE + SPLIT_SPACE
+                    and platform_pass(work, start)):
+                break
+            if child is None:
+                try:
+                    inherit = ()
+                    if stage in ('retire-kit', 'header-inputs', 'declared-inputs') and os.getenv('K518_SEGMENT_FDS'):
+                        from k518_segment_cache import descriptors
+                        inherit = descriptors()
+                    child = subprocess.Popen(sys.argv[4:], start_new_session=True, pass_fds=inherit)
+                except OSError as error:
+                    print(error, file=sys.stderr)
+                    rc, reason = (127 if isinstance(error, FileNotFoundError) else 126), "exec"
+                    break
+            try:
+                status = child.wait(timeout=0.25)
+            except subprocess.TimeoutExpired:
+                continue
+            rc, reason = (128 - status if status < 0 else status), "command"
+            break
+    finally:
+        if child is not None and child.returncode is None:
+            terminate_group(child, interrupted or signal.SIGTERM)
+            if stage == "images":
+                subprocess.run([str(Path(__file__).with_name("linux-stop-generator")),str(work)],check=True)
+    if stage == "images" and (work/'shard-store.py').is_file():
+        scratch = Path(__file__).resolve().with_name('k518_ram_outputs.py')
+        if os.path.lexists(work/'run/platform17/out/.k518-scratch'):
+            cleaned = subprocess.run(['/usr/bin/python3', '-I', scratch], cwd=work/'run/platform17')
+            if cleaned.returncode:
+                rc, reason = 1, 'scratch-cleanup'
+        store = Path(__file__).resolve().with_name('linux-shard-store')
+        closed = subprocess.run(['/usr/bin/python3', '-I', store, 'close'], cwd=work/'run/platform17')
+        if closed.returncode and not rc:
+            rc, reason = 1, 'shard-cleanup'
+    end, final = now_ms(), available(work)
+    low = min(low, final)
+    delta = max(0, base["free_bytes"] - low)
+    if interrupted:
+        rc, reason = 128 + interrupted, "signal"
+    elif final <= RESERVE or delta >= base["budget_bytes"] - MARGIN:
+        rc, reason = 125, "disk-limit"
+    duration = (time.monotonic_ns() - tick) // 1_000_000
+    elapsed = end - base["start_ms"]
+    with (reports / "budget.tsv").open("a") as log:
+        print(stage, start, end, duration, elapsed, rc, first, final, low,
+              delta, peak, reason, sep="\t", file=log)
+    print(f"stage={stage} duration_ms={duration} elapsed_ms={elapsed} exit={rc} "
+          f"peak_delta_bytes={delta} peak_cgroup_bytes={peak} reason={reason}",
+          file=sys.stderr)
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())

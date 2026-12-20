@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""TEST-only snapshot retirement with shared extents and recovery receipts."""
+import gzip
+import hashlib
+import os
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import tempfile
+
+hook = Path(__file__).resolve().parents[1]/'linux-staged-graph'
+ninja = Path(sys.argv[1]).resolve(strict=True)
+rust = 'prebuilts/rust-toolchain/linux-x86/1.93.1/lib/rustlib/'
+unused = [rust+'x86_64-pc-windows-gnu/lib/libstd.rlib',
+          rust+'aarch64-unknown-uefi/lib/libcore.rlib',
+          'prebuilts/cmdline-tools/tools/lib/lint.jar',
+          'prebuilts/vndk/v34/x86/arch-x86/shared/vndk-core/libfixture.so',
+          'external/vixl/test/aarch64/unused.h',
+          'packages/services/Car/tests/data/fixture.mp4',
+          'frameworks/base/services/tests/unused.java']
+retained = [rust+triple+'/lib/libstd.rlib' for triple in (
+    'armv7-linux-androideabi', 'x86_64-unknown-linux-gnu', 'x86_64-unknown-linux-musl',
+    'i686-unknown-linux-gnu', 'i686-unknown-linux-musl', 'future-unknown-host')]
+retained += ['packages/modules/demo/tests/needed.java',
+             'prebuilts/vndk/v34/arm/arch-arm-armv7-a-neon/shared/vndk-core/libfixture.so',
+             'external/angle/src/tests/header.h',
+             'packages/services/Car/tests/alias.dat.jpg',
+             'frameworks/base/services/tests/unlisted.java',
+             'prebuilts/tools/common/m2/repository/pinned.jar']
+
+
+def exercise(work, rollback):
+    tree = work/'run/platform17'
+    reports = work/'reports'
+    (tree/'out').mkdir(parents=True)
+    reports.mkdir()
+    os.chdir(tree)
+    expected = {}
+    inventory = []
+
+    def add(name, group='declared-inputs', alias=None, body=None):
+        file = Path(name)
+        file.parent.mkdir(exist_ok=True, parents=True)
+        if alias:
+            file.hardlink_to(alias)
+        else:
+            file.write_bytes(body or name.encode()*256)
+        digest = hashlib.sha256(file.read_bytes()).hexdigest()
+        with (reports/(group+'.sha256')).open('a') as stream:
+            print(digest, name, sep='  ', file=stream)
+        expected[name] = digest
+        other = work/group/name
+        other.parent.mkdir(exist_ok=True, parents=True)
+        other.hardlink_to(file)
+        if not name.endswith('/unlisted.java'):
+            inventory.append(('regular', file.stat().st_size, name))
+
+    for name in unused+retained:
+        add(name, 'snapshot' if name.startswith(rust) else 'declared-inputs')
+    foreign = rust+'aarch64-linux-android/lib/libcore.rlib'
+    add(foreign, 'snapshot')
+    Path('entry.cc').write_text('#include <deqp/cross.h>\n')
+    add('external/deqp/cross.h', body=b'#include "../robolectric/native.h"\n')
+    add('external/robolectric/native.h')
+    add('external/robolectric/other.inc')
+    shared = ['external/cronet/'+part+'/data.bin' for part in ('tot', 'stable')]
+    held = ['external/cronet/'+part+'/keep.bin' for part in ('tot', 'stable')]
+    for pair in (shared, held):
+        add(pair[0], 'header-inputs')
+        add(pair[1], 'header-inputs', pair[0])
+        assert Path(pair[0]).stat().st_nlink == 4
+    Path('alias').symlink_to(retained[-3])
+    inventory.append(('symlink', 0, 'alias'))
+    with gzip.open(reports/'inventory.tsv.gz', 'wt') as stream:
+        for row in inventory:
+            print(*row, sep='\t', file=stream)
+    graph = 'out/combined-test.ninja'
+    Path(graph).write_text('rule r\n  command = echo -Iexternal -Iexternal/vixl '
+                           '-Iexternal/angle/src/tests -Iframeworks/base '
+                           + retained[-1]+' > $out\nbuild final: r entry.cc '
+                           + ' '.join([foreign, held[0], retained[-6], retained[-5]])+'\n')
+    wrapper = work/'probe'
+    wrapper.write_text('#!/bin/bash\nset -e\n"'+str(ninja)+'" "$@"\n'+
+                       ('if [[ ! -e '+shared[0]+' ]]; then echo changed; fi\n' if rollback else ''))
+    wrapper.chmod(0o700)
+    script = runpy.run_path(str(hook))
+    args = [str(wrapper), graph, 'final']
+    script['stage'](*args, measure=True)
+    assert all(Path(n).exists() for n in expected)
+    result = subprocess.run([sys.executable, '-I', hook, *args], check=True, text=True,
+                            stdout=subprocess.PIPE)
+    print(result.stdout.strip())
+    assert not list(work.glob('.graph-hold.*'))
+    removed = set() if rollback else set(unused+shared)
+    assert ('rolled back' in result.stdout) == rollback
+    assert {name for name in expected if not os.path.lexists(name)} == removed
+    assert Path(held[0]).stat().st_nlink == 4 and Path('alias').is_file()
+    # Reconstruct exactly the missing map used by linux-restore-graph.
+    missing = {n: sha for n, (sha, _) in script['candidates']().items() if not os.path.lexists(n)}
+    assert missing == {n: expected[n] for n in removed}
+    for name in expected:
+        group = ('header-inputs' if name in held+shared else
+                 'snapshot' if name.startswith(rust) else 'declared-inputs')
+        peer = work/group/name
+        if name in removed:
+            assert not peer.exists()
+        else:
+            assert peer.samefile(name) and hashlib.sha256(peer.read_bytes()).hexdigest() == expected[name]
+
+
+with tempfile.TemporaryDirectory() as folder:
+    old = Path.cwd()
+    try:
+        for rollback in (False, True):
+            exercise(Path(folder)/str(rollback), rollback)
+    finally:
+        os.chdir(old)
+print('PASS TEST input retirement and rollback')
